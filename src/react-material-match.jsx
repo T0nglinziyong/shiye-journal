@@ -62,7 +62,8 @@ export function MaterialMatchDialog({assets,source,onClose,onConfirm}){
     </label>
     {preview?<div className="material-match-photo"><div><img src={preview} alt="待匹配的手账照片"/>
       {result?<svg viewBox={`0 0 ${result.width} ${result.height}`} preserveAspectRatio="none" aria-label="识别区域">
-        {matches.filter(item=>selected.has(item.assetId)).map(item=><polygon key={item.assetId}
+        {matches.map(item=><polygon key={item.assetId}
+          className={selected.has(item.assetId)?'selected':'candidate'}
           points={item.polygon.map(point=>point.join(',')).join(' ')} />)}
       </svg>:null}</div></div>:null}
     {!result?<button type="button" className="btn primary" disabled={!photo||busy} onClick={start}>
