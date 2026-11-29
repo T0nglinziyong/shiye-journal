@@ -146,6 +146,12 @@ export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{}}
   return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult});
 }
 
+export async function loadJournalMatchPhoto(jobId){
+  if(!uuid.test(jobId||''))throw Error('匹配任务编号无效');
+  const user=await requireCloudUser();
+  return unwrap(await bucket().download(`${user.id}/compute/${jobId}/input.png`),'手账照片恢复');
+}
+
 async function loadJournalMaterialResult(job){
   const user=await requireCloudUser(),prefix=`${user.id}/compute/${job.id}/`;
   if(job.result_path!==prefix+'result.json')throw Error('匹配结果路径与当前账号不匹配');

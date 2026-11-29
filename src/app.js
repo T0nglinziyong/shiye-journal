@@ -1357,7 +1357,8 @@ async function runAppAction(action,id,value){try{
   case 'import-snapshot':offlineSnapshotProject=null;openImportGallery('snapshot');break;
   case 'import':openImportGallery('material');break;
   case 'match-materials':{
-    openOverlay(createElement(MaterialMatchDialog,{assets:state.assets,source:image,onClose:closeOverlay,
+    openOverlay(createElement(MaterialMatchDialog,{assets:state.assets,source:image,
+      accountId:state.accountId,onClose:closeOverlay,
       onConfirm:async(ids,matchId)=>{
         const changed=consumeMatchedAssets(state.assets,ids,matchId);
         if(!changed.length){toast('这次匹配已记录，无需重复扣减');return;}

@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {Dialog} from './react-utility-dialogs.jsx';
-import {submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
+import {submitJournalMaterialMatch,waitForJournalMaterialMatch,loadJournalMatchPhoto} from './cloud-compute-jobs.js';
 import {stockCount} from './material-inventory.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import './material-match.css';
@@ -19,15 +19,38 @@ async function pagePNG(file){
   }finally{bitmap.close?.();}
 }
 
-export function MaterialMatchDialog({assets,source,onClose,onConfirm}){
+export function MaterialMatchDialog({assets,source,accountId,onClose,onConfirm}){
   const [photo,setPhoto]=useState(null),[preview,setPreview]=useState('');
   const [jobId,setJobId]=useState(null),[result,setResult]=useState(null);
   const [selected,setSelected]=useState(new Set()),[busy,setBusy]=useState(false);
   const [status,setStatus]=useState(''),[error,setError]=useState(''),[query,setQuery]=useState('');
+  const pendingKey=`shiye:journal-match:${accountId||'local'}`;
+  const readPending=()=>{try{return localStorage.getItem(pendingKey);}catch{return null;}};
+  const savePending=id=>{try{localStorage.setItem(pendingKey,id);}catch{}}
+  const clearPending=()=>{try{localStorage.removeItem(pendingKey);}catch{}}
   useEffect(()=>{if(!photo)return;const url=URL.createObjectURL(photo);setPreview(url);
     return ()=>URL.revokeObjectURL(url);},[photo]);
   const byId=useMemo(()=>new Map(assets.filter(item=>!item.isProjectInternal&&!item.isCreativePreset)
     .map(item=>[item.id,item])),[assets]);
+  useEffect(()=>{
+    if(!accountId)return;
+    const id=readPending();
+    if(!id)return;
+    const controller=new AbortController();
+    setBusy(true);setStatus('正在恢复上次的匹配结果…');
+    void Promise.all([loadJournalMatchPhoto(id),waitForJournalMaterialMatch(id,{signal:controller.signal})])
+      .then(([file,found])=>{
+        if(controller.signal.aborted)return;
+        setPhoto(file);setJobId(id);setResult(found);
+        setSelected(new Set(found.matches.filter(item=>item.suggested&&byId.has(item.assetId))
+          .map(item=>item.assetId)));
+        setStatus('已恢复匹配结果，请核对后确认');
+      }).catch(cause=>{
+        if(controller.signal.aborted)return;
+        clearPending();setStatus('');setError(cause?.message||'上次匹配已过期，请重新上传');
+      }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+    return ()=>controller.abort();
+  },[accountId]);
   const matches=(result?.matches||[]).filter(item=>byId.has(item.assetId));
   const visible=assets.filter(item=>byId.has(item.id)&&
     (item.title||'').toLowerCase().includes(query.trim().toLowerCase())).slice(0,100);
@@ -38,6 +61,7 @@ export function MaterialMatchDialog({assets,source,onClose,onConfirm}){
       const png=await pagePNG(photo);
       setStatus('正在上传照片并匹配素材…');
       const id=await submitJournalMaterialMatch(png);setJobId(id);
+      savePending(id);
       const found=await waitForJournalMaterialMatch(id,{onStatus:value=>setStatus(value==='running'?'正在匹配素材…':'等待计算服务器…')});
       setResult(found);setSelected(new Set(found.matches.filter(item=>item.suggested&&byId.has(item.assetId))
         .map(item=>item.assetId)));
@@ -49,7 +73,7 @@ export function MaterialMatchDialog({assets,source,onClose,onConfirm}){
     if(busy||!jobId||!result)return;
     if(!selected.size){setError('请先选择本次实际使用的素材');return;}
     setBusy(true);setError('');
-    try{await onConfirm([...selected],jobId);onClose();}
+    try{await onConfirm([...selected],jobId);clearPending();onClose();}
     catch(cause){setError(cause?.message||'库存更新失败');}
     finally{setBusy(false);}
   };
@@ -58,7 +82,8 @@ export function MaterialMatchDialog({assets,source,onClose,onConfirm}){
     <p>上传完成的手账照片，核对实际使用的素材后统一扣减库存。局部裁剪或被遮挡的素材也只扣一次。</p>
     <label className="material-match-upload">选择手账照片
       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy}
-        onChange={event=>{setPhoto(event.target.files?.[0]||null);setResult(null);setJobId(null);setSelected(new Set());setError('');}}/>
+        onChange={event=>{clearPending();setPhoto(event.target.files?.[0]||null);
+          setResult(null);setJobId(null);setSelected(new Set());setError('');}}/>
     </label>
     {preview?<div className="material-match-photo"><div><img src={preview} alt="待匹配的手账照片"/>
       {result?<svg viewBox={`0 0 ${result.width} ${result.height}`} preserveAspectRatio="none" aria-label="识别区域">
