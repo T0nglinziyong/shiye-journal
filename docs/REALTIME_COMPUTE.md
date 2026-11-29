@@ -31,7 +31,7 @@ EMQX Serverless 使用内置账号。`全部用户` 的 `#` 发布与订阅拒�
 
 新素材导入和外观修改同步到 CloudBase 后，客户端只提交素材 ID，`material-feature-index` 后台任务从私有存储下载该版本图片一次，提取压缩 SIFT、视觉词及完整颜色/形状摘要，写入 `shiye_material_features` 和倒排表 `shiye_material_feature_tokens`。应用层特征载荷限制为源图的 50%。图片哈希变化、隐藏或删除会使旧索引失效。匹配素材时复用素材分割的云端校正图和 Mask；纹理走账号限定倒排检索，低纹理分割区域走账号限定颜色/宽高比检索，再对少量候选几何核验。颜色候选不能单独证明身份，源素材图片不在匹配时重复下载。
 
-升级 v3 索引前在隔离库运行 `node scripts/test-material-features-db.mjs`，备份当前 CloudBase 数据，再执行 `deploy/cloudbase/015-material-feature-v3.sql`。旧索引会标记待重建；待计算服务和数据库迁移就绪后发布网页。用真实素材核对单页、双页、裁剪与遮挡结果，记录首次回填时间及后续匹配的云存储读取量。
+升级素材索引前在隔离库运行 `node scripts/test-material-features-db.mjs`，备份当前 CloudBase 数据。已有 v3 库增量执行 `deploy/cloudbase/016-material-feature-v4.sql`；新库先执行 015 再执行 016。小图旧特征会标记待重建；待计算服务和数据库迁移就绪后发布网页。用真实素材核对单页、双页、裁剪与遮挡结果，记录首次回填时间及后续匹配的云存储读取量。
 
 离线真实图验证：将一张成品手账与八张原素材、另 89 张干扰素材组成 97 件库，v3 特征载荷的中位占比为源图 5.8%、最高 49.3%。前 30 位候选包含八件实际素材；几何核验定位七件，另一件被遮挡的浅色卡片在 SAM 分割区域的颜色与形状候选中排第一，仍需用户确认。隔离 PostgreSQL 的查询耗时不能代表 CloudBase 真机延迟。
 

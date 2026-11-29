@@ -21,7 +21,8 @@ export function journalMatchPresentation(result,assetIds){
   const reliable=all.filter(reliableJournalMatch);
   const used=new Set(reliable.map(item=>item.assetId));
   const uncertain=all.filter(item=>!used.has(item.assetId)&&item.polygon?.length===4&&
-    item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5).slice(0,4);
+    item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5)
+    .sort((a,b)=>b.geometryScore-a.geometryScore).slice(0,4);
   const uncertainIds=new Set(uncertain.map(item=>item.assetId));
   // Low-texture paper may have no SIFT location. A separated region colour
   // winner is reviewable, but never becomes a located/auto-selected match.
@@ -45,7 +46,7 @@ export function journalMatchPresentation(result,assetIds){
   const outside=box=>Array.isArray(box)&&box.length===4&&area(box)>0&&
     !occupied.some(other=>intersection(box,other)/area(box)>.55);
   const textBoxes=(result?.textBoxes||[]).filter(item=>item.confidence>=.7&&outside(item.bbox))
-    .sort((a,b)=>b.confidence-a.confidence).slice(0,32);
+    .sort((a,b)=>a.bbox[1]-b.bbox[1]||a.bbox[0]-b.bbox[0]);
   const circles=(result?.regions||[]).filter(item=>item.regularShape==='circle'&&outside(item.bbox));
   return {reliable,uncertain,textBoxes,circles};
 }

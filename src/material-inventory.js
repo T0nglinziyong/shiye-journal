@@ -23,7 +23,7 @@ export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOStrin
   const changed=[];
   for(const id of unique){
     const asset=byId.get(id);
-    if(!asset||asset.isProjectInternal||asset.isCreativePreset)throw Error('所选素材已不在素材库中');
+    if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)throw Error('所选素材已不在可用素材库中');
     if((asset.inventoryMatchIds||[]).includes(matchId))continue;
     const count=stockCount(asset);
     if(count<1)throw Error(`${asset.title||'素材'}库存不足，请先补充库存`);

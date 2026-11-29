@@ -139,10 +139,14 @@ async function matchFinishedJournal(job,input,output,temp){
   const textureCandidates=await rpc('shiye_material_feature_candidates_v1',{
     p_user_id:job.user_id,p_words:pageWords.words,p_limit:30});
   const colorCandidates=pageWords.regions?.length?await rpc('shiye_material_region_candidates_v1',{
-    p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:3}):[];
+    p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:5}):[];
   const unique=new Map(textureCandidates.map(row=>[row.asset_id,{...row,matchSource:'database'}]));
-  for(const row of colorCandidates)if(!unique.has(row.asset_id))
-    unique.set(row.asset_id,{...row,overlap:0,matchSource:'segment'});
+  let colorAdded=0;
+  for(const row of [...colorCandidates].sort((a,b)=>Number(b.score)-Number(a.score)))
+    if(!unique.has(row.asset_id)&&colorAdded<40){
+      unique.set(row.asset_id,{...row,overlap:0,matchSource:'segment'});
+      colorAdded++;
+    }
   const candidates=[...unique.values()];
   const manifest=path.join(temp,'candidates.json');
   await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));

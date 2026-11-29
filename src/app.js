@@ -79,6 +79,7 @@ import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex
   prepareMaterialFeatureIndex,submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {consumeMatchedAssets} from './material-inventory.js';
 import {journalMatchPresentation} from './journal-match-policy.js';
+import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
 import {describeSyncError} from './sync-browser-compat.js';
@@ -857,10 +858,12 @@ function render(){
       ?ImportSimplePage({state,onAction:handle})
     :state.route==='import'&&state.importStep==='match'
       ?createElement(ImportMatchPage,{state,onAction:handle,source:image,
-        onMatchToggle:(recordIndex,assetId)=>{
+        onMatchToggle:(recordIndex,assetId,kind)=>{
           const record=state.importRecords[recordIndex];
           if(!record?.matchResult)return;
-          const shown=journalMatchPresentation(record.matchResult,state.assets.map(asset=>asset.id));
+          if(kind==='inventory'||kind==='refresh'){render();return;}
+          const shown=journalMatchPresentation(record.matchResult,state.assets.filter(asset=>
+            !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id));
           if(![...shown.reliable,...shown.uncertain].some(item=>item.assetId===assetId))return;
           record.matchSelected||=new Set();
           record.matchSelected.has(assetId)?record.matchSelected.delete(assetId):record.matchSelected.add(assetId);
@@ -868,7 +871,7 @@ function render(){
         },
         onMatchRetry:recordIndex=>void startImportJournalMatch(state.importRecords[recordIndex],{retry:true}),
         onMatchSkip:recordIndex=>{const record=state.importRecords[recordIndex];
-          if(record){record.matchStatus='skipped';record.matchSelected=new Set();record.matchResult=null;render();}}})
+          if(record){skipImportJournalMatch(record);render();}}})
     :state.route==='import'&&state.importStep==='review'
       ?createElement(ImportReviewPage,{state,format:fmt,onAction:handle,
         onSeriesChange:updateImportReviewSeries,
@@ -877,6 +880,14 @@ function render(){
         onCheckCandidate:candidate=>openCutoutCheck(null,candidate),onError:toast})
     :state.route==='import'&&state.importStep==='inspect'&&state.importRecords[state.importIndex]
       ?createElement(ImportInspectionPage,{state,format:fmt,onAction:handle,
+        assetImage:image,onMatchToggle:(recordIndex,assetId)=>{
+          const record=state.importRecords[recordIndex];
+          if(!record?.matchResult)return;
+          record.matchSelected||=new Set();
+          record.matchSelected.has(assetId)?record.matchSelected.delete(assetId):record.matchSelected.add(assetId);
+          record.matchInventorySelected=new Set(record.matchSelected);
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
         onSettingChange:changeImportCalibration,onRecognitionSettingChange:changeImportRecognitionSetting,
         onRemoveRecord:removeImportRecord,onCheckCandidate:index=>openCutoutCheck(null,state.importCandidateData[index]),
         onSamViewChange:mode=>{state.importSamDisplayMode=mode;render();},
@@ -1436,11 +1447,13 @@ async function runAppAction(action,id,value){try{
     if(state.importRecords.some(record=>!['ready','empty','skipped'].includes(record.matchStatus))){
       toast('请等待匹配完成，或重试后选择跳过');break;
     }
-    const updates=new Map(),source=state.assets.map(asset=>({...asset}));
+    const updates=new Map(),source=state.assets.map(asset=>({...asset})),projects=[];
     let confirmedCount=0;
-    for(const record of state.importRecords){
-      if(!record.matchJobId)continue;
-      const ids=[...(record.matchSelected||new Set())];
+    for(const [index,record] of state.importRecords.entries()){
+      if(!record.matchResult)continue;
+      const ids=[...(record.matchInventorySelected||record.matchSelected||new Set())];
+      projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
+        importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;
       for(const change of consumeMatchedAssets(source,ids,record.matchJobId)){
         updates.set(change.id,change);
@@ -1448,16 +1461,21 @@ async function runAppAction(action,id,value){try{
         confirmedCount++;
       }
     }
-    if(updates.size){
-      await db.transaction(['assets'],tx=>{
+    if(!projects.length){toast('请先完成匹配，再保存作品');break;}
+    await db.transaction(['assets','projects'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
-      });
-      for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
-    }
-    state.importSavedCount=confirmedCount;state.importStep='done';render();break;
+        for(const project of projects)tx.objectStore('projects').put(project);
+    });
+    for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
+    state.projects.push(...projects);
+    state.importSavedCount=projects.length;state.importMatchedStockCount=confirmedCount;
+    state.importStep='done';render();break;
   }
+  case 'import-retry-match':void startImportJournalMatch(state.importRecords[state.importIndex],{retry:true});break;
+  case 'import-skip-match':skipImportJournalMatch(state.importRecords[state.importIndex]);refreshImportJournalMatch();break;
   case 'import-switch':await switchImportRecord(Number(id));break;case 'import-back':if(state.importStep==='review'||state.importStep==='match'){state.importStep='inspect';await switchImportRecord(state.importIndex,true);}else if(state.importStep==='done'){route(state.importReturnRoute||'works',{back:true,replaceHistory:true});}else if(!state.importRecords.length||confirm('放弃未保存的照片？'))route(state.importReturnRoute||'works',{back:true,replaceHistory:true});break;
   case 'import-exit':if(state.importStep==='done'||!state.importRecords.length||confirm('放弃未保存的照片？'))route(state.importReturnRoute||'works',{back:true,replaceHistory:true});break;
+  case 'import-open-works':if(state.importStep==='done')route('works',{replaceHistory:true});break;
   case 'import-continue':if(state.importStep==='done'){resetImportBatch();render();}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
   case 'rotate-photo':await rotateImportPhoto();break;
@@ -3321,7 +3339,8 @@ async function switchImportRecord(index,skipSave=false){
     else if(rec.prefetchStatus!=='ready'&&!state.importCandidates.length&&state.importStep==='inspect')await previewCrop();
     if(rec.processingTimings?.source!=='background')mark('recognitionAndPreviewsMs');
   }
-  }finally{if(isCurrent()){state.importProcessing='';render();queueMicrotask(scheduleImportPrefetch);}}
+  }finally{if(isCurrent()){state.importProcessing='';render();queueMicrotask(scheduleImportPrefetch);
+    if(state.importMode==='match'&&rec.correctedURL)void startImportJournalMatch(rec);}}
 }
 function discardPaperPreview(){if(state.paperPreviewBitmap!==state.correctedBitmap)state.paperPreviewBitmap?.close?.();if(state.paperPreviewURL&&state.paperPreviewURL!==state.correctedURL)URL.revokeObjectURL(state.paperPreviewURL);state.paperPreviewBitmap=null;state.paperPreviewURL=null;state.paperPreviewApplied=false;}
 function cancelPaperAdjustment(){
@@ -3357,6 +3376,7 @@ async function rotateImportPhoto(){
   rec.recognitionDecodeMode=(state.preferences.candidateDiscovery||'unified')==='unified'?'research':'legacy';
   state.importFile=rec.file;state.importURL=rec.url;state.importCandidates=[];state.importCandidateData=[];state.importCandidateURLs=[];state.importCandidateSelection=new Set();rec.confirmed=false;rec.manualEdits=false;
   rec.recognitionAnalysis=null;rec.computeRawCandidates=null;rec.computeHiddenCandidates=null;rec.computeBackgrounds=[];
+  rec.matchResult=null;rec.matchSelected=null;rec.matchInventorySelected=null;rec.matchSignature=null;
   saveActiveImportRecord();
   bitmap.close?.();
   if(bitmap instanceof HTMLCanvasElement){bitmap.width=0;bitmap.height=0;}
@@ -3601,6 +3621,7 @@ async function previewCrop(){
     // users must not wait for another full-page render to confirm the photo.
     state.importProcessing='';render();
   }
+  if(state.importMode==='match')void startImportJournalMatch(record);
 }
 function recalibrateImport(){
   const [pw,ph]=paperDimensions(),calibrated=state.paperSize!=='none'&&(state.correctedBitmap||state.wholePaper),rec=state.importRecords[state.importIndex];
@@ -3708,7 +3729,6 @@ async function confirmImportPhoto(){
   const selected=[...(state.importCandidateSelection||[])];if(!selected.length&&state.importMode==='material'){toast('请选择至少一件素材，或使用手动补框');return;}
   const rec=state.importRecords[state.importIndex];rec.selectedCandidates=reviewedImportCandidates(
     state.importCandidateData||[],state.importCandidateSelection);rec.confirmed=true;saveActiveImportRecord();
-  if(state.importMode==='match')void startImportJournalMatch(rec);
   // Review/save no longer needs the 900 px analysis rasters. Keep extracted
   // candidate Blobs, but release this transient workspace on mobile devices.
   rec.recognitionAnalysis=null;
@@ -3731,10 +3751,15 @@ async function confirmImportPhoto(){
   const next=state.importRecords.findIndex(r=>!r.confirmed);if(next>=0)await switchImportRecord(next,true);else{state.importStep=state.importMode==='match'?'match':'review';render();}
 }
 async function startImportJournalMatch(record,{retry=false}={}){
-  if(state.importMode!=='match'||!record?.confirmed||importMatchJobs.has(record))return;
-  if(record.matchResult&&!retry)return;
+  if(state.importMode!=='match'||!record?.correctedURL)return;
+  if(record.matchStatus==='skipped'&&!retry)return;
+  const signature=`${record.computeSourceJobId||''}|${record.correctedURL}`;
+  if(importMatchJobs.has(record))return;
+  if(record.matchResult&&record.matchSignature===signature&&!retry)return;
+  if(retry||record.matchSignature!==signature){record.matchResult=null;record.matchSelected=null;
+    record.matchInventorySelected=null;record.matchStatus='matching';}
   if(!state.accountId){
-    record.matchStatus='empty';render();return;
+    record.matchStatus='empty';refreshImportJournalMatch();return;
   }
   const run=(async()=>{
     const account=state.accountId;
@@ -3745,25 +3770,47 @@ async function startImportJournalMatch(record,{retry=false}={}){
           if(state.accountId===account){record.matchStatus=message;render();}
         }});
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
-      record.matchStatus='matching';render();
-      const page=record.computeInputBlob||
-        (record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null);
+      record.matchStatus='matching';refreshImportJournalMatch();
+      const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
       const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null});
       record.matchJobId=jobId;
       const result=await waitForJournalMaterialMatch(jobId);
-      if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
+      if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
+        signature!==`${record.computeSourceJobId||''}|${record.correctedURL}`)return;
       record.matchResult=result;
-      record.matchSelected=new Set(journalMatchPresentation(result,state.assets.map(asset=>asset.id))
+      record.matchSelected=new Set(journalMatchPresentation(result,state.assets.filter(asset=>
+        !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id))
         .reliable.map(item=>item.assetId));
-      record.matchStatus='ready';render();
+      record.matchTextSelected=null;record.matchShapeSelected=null;record.matchTextEdits={};
+      record.matchSignature=signature;
+      record.matchInventorySelected=new Set(record.matchSelected);
+      record.workPaperColor||=Array.isArray(result.pageColor)?'#'+result.pageColor.map(value=>value.toString(16).padStart(2,'0')).join(''):'#fcfaf0';
+      record.matchStatus='ready';refreshImportJournalMatch();
     }catch(error){
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
-      record.matchStatus='failed';record.matchError=error.message||'素材库匹配失败';render();
-    }finally{importMatchJobs.delete(record);}
+      record.matchStatus='failed';record.matchError=error.message||'素材库匹配失败';refreshImportJournalMatch();
+    }finally{importMatchJobs.delete(record);
+      if(state.importMode==='match'&&state.importRecords.includes(record)&&record.correctedURL&&
+        signature!==`${record.computeSourceJobId||''}|${record.correctedURL}`)
+        queueMicrotask(()=>void startImportJournalMatch(record));}
   })();
   importMatchJobs.set(record,run);
   return run;
+}
+function refreshImportJournalMatch(){
+  if(state.route==='import'&&state.importStep==='inspect')
+    window.dispatchEvent(new Event('shiye-import-refresh'));
+  else render();
+}
+function skipImportJournalMatch(record){
+  if(!record)return;
+  const image=record.correctedBitmap||record.bitmap;
+  record.matchResult={width:image?.width||1,height:image?.height||1,
+    pageColor:[252,250,240],matches:[],regions:[],textBoxes:[]};
+  record.matchSelected=new Set();record.matchInventorySelected=new Set();
+  record.matchSignature=`${record.computeSourceJobId||''}|${record.correctedURL||''}`;
+  record.matchStatus='skipped';
 }
 async function organizeSavedProjects(projects){
   if(!state.preferences.autoOrganizeWorks||!projects?.length)return;
