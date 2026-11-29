@@ -1,6 +1,6 @@
 import {visualDensityBrief} from '../../src/creative-style-brief.js';
 const endpoint='https://api.deepseek.com/chat/completions';
-export function createDeepSeekCreativeModel({key,fetcher=fetch,model='deepseek-flash',effort='high'}={}){
+export function createDeepSeekCreativeModel({key,fetcher=fetch,imageFiles,model='deepseek-flash',effort='high'}={}){
   if(!key?.trim())throw Error('服务器未配置创作模型密钥');
   if(!['low','high','max'].includes(effort))throw Error('无效的创作思考强度');
   const invoke=async({messages,tools,signal,remainingMs,reasoningEffort,recoveringFromTruncation=false,summary=false,quick=false})=>{
@@ -20,9 +20,15 @@ export function createDeepSeekCreativeModel({key,fetcher=fetch,model='deepseek-f
       const timeout=AbortSignal.timeout(Math.min(quick?25000:summary?30000:effectiveEffort==='high'||effectiveEffort==='max'?300000:90000,remaining));
       let response;
       try{
-        response=await fetcher(endpoint,{method:'POST',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
+        const prepared=imageFiles?await imageFiles.prepare(messages,signal):{messages,inlineMessages:messages,fileIds:[]};
+        const send=outbound=>fetcher(endpoint,{method:'POST',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
           headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-          body:JSON.stringify({model,messages,...(summary?{}:{tools,tool_choice:'auto'}),thinking:{type:actionMode?'disabled':'enabled'},...(actionMode?{}:{reasoning_effort:effectiveEffort}),stream:false,...(quick?{max_tokens:1600}:summary?{max_tokens:3000}:actionMode?{max_tokens:16000}:{})})});
+          body:JSON.stringify({model,messages:outbound,...(summary?{}:{tools,tool_choice:'auto'}),thinking:{type:actionMode?'disabled':'enabled'},...(actionMode?{}:{reasoning_effort:effectiveEffort}),stream:false,...(quick?{max_tokens:1600}:summary?{max_tokens:3000}:actionMode?{max_tokens:16000}:{})})});
+        response=await send(prepared.messages);
+        if(response.status===400&&prepared.fileIds.length){
+          await response.body?.cancel();imageFiles.invalidate(prepared.fileIds);
+          response=await send(prepared.inlineMessages);
+        }
       }catch(cause){
         if(signal?.aborted)throw cause;
         if((timeout.aborted||cause?.name==='TimeoutError'||cause?.code===23)&&attempt<2&&remainingMs-(Date.now()-started)>30000){timedOut=true;continue;}

@@ -3,6 +3,7 @@ import {isMaterialKind,isMaterialRole} from './material-taxonomy.js';
 import {userMaterialClassification} from './material-classification.js';
 import {normalizeTapeFlatCrop} from './tape-flat-crop.js';
 import {wrapDisplayRotation} from './material-display-rotation.js';
+import {setStockCount,stockCount} from './material-inventory.js';
 
 export function assetEditorValue(old,values) {
   if(!values.title.trim())throw Error('请填写素材名称');
@@ -42,6 +43,9 @@ export function assetEditorValue(old,values) {
     sourceHeightMM:old.processingRecord?.sourceHeightMM||old.physicalHeightMM||null,
     displayRotationDegrees:normalizedAngle,autoStraighten:false,displayRotationSource:'user'};
   delete next.supply;
+  const requestedStock=values.stockCount===undefined?stockCount(old):values.stockCount;
+  const validatedStock=setStockCount(next,requestedStock,next.updatedAt);
+  if(validatedStock.stockCount!==stockCount(old))Object.assign(next,validatedStock);
   if(values.usageStatus!=='used'&&values.usageStatus!=='unused')throw Error('使用状态无效');
   Object.assign(next,withUsageStatus(next,values.usageStatus==='used',next.updatedAt));
   if(width!==old.physicalWidthMM||height!==old.physicalHeightMM)next.dimensionSource=width&&height?'manual':null;

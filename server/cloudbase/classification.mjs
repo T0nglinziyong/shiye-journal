@@ -13,22 +13,15 @@ const parse=async response=>{
 };
 const choices=rows=>rows.map(([id,label])=>`${id}=${label}`).join('、');
 const dataURL=(bytes,type)=>`data:${type};base64,${bytes.toString('base64')}`;
-export function materialClassificationPrompt(original){
-  const metadata={widthMM:original.physicalWidthMM,heightMM:original.physicalHeightMM,
-    source:original.sourceIdentifier,cutout:!!original.finalMaskBlobId,
-    userConfirmedType:original.categoryEvidence?.kind?.source==='user'?original.kind:null};
-  return `你是手帐实物素材编目员。第一张图是已按当前展示方向处理的单件素材抠图；第二张图（如果有）是同一件素材未抠图的局部原图，用于判断边缘和承载物。只依据这两张图分类和描述，不判断方向，不输出旋转角度，也不要求重新矫正图像。只分类这件素材，不分类它画着的物品。输出一个 JSON 对象，不要解释。\n`+
-    `类型依据：有留白、横线、格子或填写区供书写记录的是便签；整片以纯色、纹理或重复花纹为主且无明确书写功能的是纸张；已有完整标题、信息或独立版式且主要供阅读展示的是卡片；真实场景的摄影画面是照片；只有独立文字或字形而没有承载卡面的是文字素材；轮廓沿人物、动物、物件或图案裁切且呈单件装饰的是贴纸。胶带须有条带或卷状形态，票据须有票证、票根或收据特征，邮票须有邮资特征，印章须有盖印特征。包装袋、信封等字典未覆盖的独立实物选 other。\n`+
-    `透明背景、矩形裁切、白色描边、画面里的布纹或金属纹都不能单独证明背胶、真实材质或工艺。模糊时降低置信度，不要因为素材里画着饼干、布料或回形针就把实物类型改成食物、布料或装饰小物。\n`+
-    `素材类型（必选单选）：${choices(materialKinds)}。具体类型（仅选所选素材类型下的 ID；不确定填 null）：${choices(materialKindDetails)}。\n`+
-    `画面作用（选最合适的 1 项放 role，其他确实适用的放 secondaryRoles；这两处合起来是多选）：${choices(materialRoles)}。\n`+
-    `内容类别（可多选；无具体内容与其他内容不并列）：${choices(contentCategories)}。版面适配（可多选，只选具体适配项）：${choices(layoutFits)}。\n`+
-    `开放标签分组：${choices(tagGroups)}。有明确证据的分组写 1–5 个简短且具体的词，尽量覆盖内容、主题、风格、色彩和氛围；没有证据的分组留空。内容标签可同时写具体对象及其上位词，主题和风格分别描述场景与表现方式；不要在不同组重复同一词，不要把类型、尺寸、透明度、文件来源或未证实的材质写成标签。\n`+
-    `分类字段用 {"id":"上列 ID","confidence":0到1}，多选字段用此对象的数组，标签字段用 {"value":"词","confidence":0到1} 的数组。缺少证据填 null 或 []，不要编造 ID。title 用“可见内容＋实物类型”写简短中文名；不确定时用中性名称。description 用一到两句简洁中文直接描述主体、色彩、图案和构图，不重复标题，不猜测看不出的材质、背胶或用途；模糊的小图案只写轮廓或装饰画，不猜具体人物或物种。以素材本身开头，例如“浅粉色花朵居中，花瓣边缘有白色描线。”不要写“画面中”“图中”“照片里”“这是一张”“可以看到”“整体来看”，不要用“此外”“同时”“并且”等衔接词。\n`+
-    `另写 templateUseNotes（最多 100 字）：只记录从图中可见、会影响模板替换的条件，例如完整主体轮廓、印字区域是否应保留、可书写留白的位置、图案是否连续可裁切、透明度和外形。看不清就填空字符串，不凭空推断材质或可裁切性；它不是模板位置说明。给出 templateUseNotesConfidence。已有类型、画面作用、版面适配和标签仍分别填写，不在此重复。\n`+
-    `JSON 格式：{"title":"花朵贴纸","titleConfidence":0.9,"description":"浅粉色花朵居中，花瓣边缘有白色描线。","descriptionConfidence":0.9,"templateUseNotes":"花朵轮廓应完整保留，周围无书写留白。","templateUseNotesConfidence":0.85,"kind":{"id":"sticker","confidence":0.9},"kindDetail":{"id":"sticker.subject","confidence":0.8},"role":{"id":"accent","confidence":0.8},"secondaryRoles":[],"contentCategories":[],"layoutFits":[],"contentTags":[],"themeTags":[],"styleTags":[],"colorTags":[],"materialTags":[],"moodTags":[],"tags":[]}。\n`+
-    `已知元数据（只作辅助，不优先于图像）：${JSON.stringify(metadata)}\n`+
-    `只输出上述 JSON 字段，不附加解释。`;
+export function materialClassificationPrompt(){
+  return `你是手帐实物素材编目员。输入是一件已抠图并校正展示方向的素材。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
+    `类型判断：便签有可书写的留白、横线、格子或填写区；纸张以颜色、纹理或重复花纹为主；卡片已有独立标题、信息或版式；照片呈现摄影场景；文字素材只有独立文字或字形；贴纸是沿主体轮廓裁切的独立装饰。胶带呈条带或卷状；票据、邮票、印章按各自可见特征判断；其他独立实物选 other。\n`+
+    `素材类型 kind（单选）：${choices(materialKinds)}。具体类型 kindDetail（选所属 kind 下的 ID，不确定填 null）：${choices(materialKindDetails)}。\n`+
+    `画面作用 role（主作用单选，其他适用项放 secondaryRoles）：${choices(materialRoles)}。\n`+
+    `内容类别 contentCategories（可多选）：${choices(contentCategories)}。版面适配 layoutFits（可多选）：${choices(layoutFits)}。\n`+
+    `标签分组：${choices(tagGroups)}。各组只写图像支持的具体词，通常 1–5 个；无证据时留空。内容写可见对象，主题写题材，风格写表现方式，颜色写主要色彩，材质只写能辨认的材质，氛围写观感。\n`+
+    `title 是简短中文名称；description 用一两句描述主体、颜色、图案和布局。templateUseNotes 在 100 字内说明会影响模板替换的可见特征，如完整轮廓、印字区域、可书写留白或连续图案；没有明确特征时填空字符串。\n`+
+    `输出字段：title、titleConfidence、description、descriptionConfidence、templateUseNotes、templateUseNotesConfidence、kind、kindDetail、role、secondaryRoles、contentCategories、layoutFits、contentTags、themeTags、styleTags、colorTags、materialTags、moodTags、tags。kind、kindDetail、role 和多选数组中的每项写 {"id":"上述 ID","confidence":0到1}；kindDetail 可为 null。各标签数组中的每项写 {"value":"词","confidence":0到1}。无适用项填 []；所有置信度为 0 到 1。`;
 }
 export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fetch,commit}={}){
   const gateway=cloudBaseGateway(envId);
@@ -77,14 +70,11 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     const original=await record(token,userID,'assets',assetID);
     if(!original||original.id!==assetID||original.isProjectInternal)
       throw new ServiceError(404,'ASSET_NOT_FOUND','素材不存在或尚未同步');
-    const [cutout,context]=await Promise.all([
-      image(token,userID,original.blobId),
-      image(token,userID,original.candidateFrameBlobId)]);
+    const cutout=await image(token,userID,original.blobId);
     const imagesReady=performance.now();
     if(!cutout)throw new ServiceError(409,'CLASSIFICATION_IMAGE_PENDING','素材图片尚未同步，请稍后重试');
-    const prompt=materialClassificationPrompt(original);
-    const contents=[{type:'text',text:prompt},{type:'image_url',image_url:{url:cutout,detail:'low'}}];
-    if(context)contents.push({type:'image_url',image_url:{url:context,detail:'low'}});
+    const prompt=materialClassificationPrompt();
+    const contents=[{type:'text',text:prompt},{type:'image_url',image_url:{url:cutout,detail:'original'}}];
     const response=await fetcher('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',
       headers:{Authorization:'Bearer '+modelKey,'Content-Type':'application/json'},
       body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:1400,response_format:{type:'json_object'},
@@ -111,7 +101,11 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
           operations:[{store:'assets',action:'put',item:updated}],base_revision:head.revision,
           expected_epoch:head.account_epoch,operation_id:randomUUID(),sync_protocol_version:3});
         console.info(JSON.stringify({type:'shiye_classification_timing',sourceMs:Math.round(imagesReady-started),
-          modelMs:Math.round(modelReady-imagesReady),commitMs:Math.round(performance.now()-modelReady)}));
+          modelMs:Math.round(modelReady-imagesReady),commitMs:Math.round(performance.now()-modelReady),
+          promptTokens:Number(answer.usage?.prompt_tokens)||0,
+          cacheHitTokens:Number(answer.usage?.prompt_cache_hit_tokens)||0,
+          cacheMissTokens:Number(answer.usage?.prompt_cache_miss_tokens)||0,
+          completionTokens:Number(answer.usage?.completion_tokens)||0}));
         return {asset:updated,revision:receipt.revision};
       }catch(error){if(error.code!=='STALE_INPUT'||attempt===1)throw error;}
     }
@@ -132,7 +126,7 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
       materials.filter(Boolean).map(item=>String(item.title||'').slice(0,80)+'（'+
         [...(item.contentTags||[]),...(item.themeTags||[]),...(item.styleTags||[])].slice(0,6).join('、')+'）').join('；');
     const content=[{type:'text',text:prompt}];
-    if(picture)content.push({type:'image_url',image_url:{url:picture,detail:'low'}});
+    if(picture)content.push({type:'image_url',image_url:{url:picture,detail:'original'}});
     const response=await fetcher('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',
       headers:{Authorization:'Bearer '+modelKey,'Content-Type':'application/json'},
       body:JSON.stringify({model,temperature:0,max_tokens:450,response_format:{type:'json_object'},

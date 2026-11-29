@@ -41,7 +41,7 @@ export async function loadStyleReferences({root=process.env.SHIYE_CREATIVE_REFER
     if(modelBytes>4*1024*1024)throw Error('创作参考发送图像超过检查点预算');
     records.push({file:row.file,sha256:row.sha256});
     if(variant==='p1'&&observations[row.file])parts.push({type:'text',text:'风格参考图 '+row.file+'：'+observations[row.file]});
-    parts.push({type:'image_url',image_url:{url:'data:image/jpeg;base64,'+modelImage.toString('base64'),...(variant==='live_p'?{}:{detail:'high'})}});
+    parts.push({type:'image_url',_shiyeReuse:'reference',image_url:{url:'data:image/jpeg;base64,'+modelImage.toString('base64'),detail:'original'}});
   }
   return {parts:records.length?parts:[],records};
 }

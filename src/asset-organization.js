@@ -14,16 +14,22 @@ export function createAssetOrganization() {
       for(const record of records){jobs.get(record.id)?.controller.abort();jobs.set(record.id,{token,status:'queued',controller:new AbortController()});}
       notify();
       try{await waitForSave();}catch(error){if(!records.some(record=>jobs.get(record.id)?.token===token))return;for(const record of records)set(record.id,'failed');onError(error);return;}
-      await Promise.all(records.map(record=>{
+      const schedule=record=>{
         const controller=jobs.get(record.id)?.controller;
         if(!controller)return Promise.resolve();
         return queue.schedule(async signal=>{
-        if(jobs.get(record.id)?.token!==token)return;
-        set(record.id,'running');
-        try{await organize(record,()=>jobs.get(record.id)?.token===token&&!signal.aborted,signal);set(record.id,null);}
-        catch(error){if(signal.aborted)return;set(record.id,'failed');onError(error,record);}
-      },{priority,signal:controller.signal}).catch(error=>{if(error?.name!=='AbortError')throw error;});
-      }));
+          if(jobs.get(record.id)?.token!==token)return;
+          set(record.id,'running');
+          try{await organize(record,()=>jobs.get(record.id)?.token===token&&!signal.aborted,signal);set(record.id,null);}
+          catch(error){if(signal.aborted)return;set(record.id,'failed');onError(error,record);}
+        },{priority,signal:controller.signal}).catch(error=>{if(error?.name!=='AbortError')throw error;});
+      };
+      // Persist the shared prompt with one request before parallelizing a
+      // large background batch. Small batches and manual calls stay parallel.
+      if(priority==='background'&&records.length>=8){
+        await schedule(records[0]);
+        await Promise.all(records.slice(1).map(schedule));
+      }else await Promise.all(records.map(schedule));
     }
   };
 }

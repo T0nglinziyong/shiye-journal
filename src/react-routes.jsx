@@ -657,6 +657,11 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
         onClick={()=>onAction('import')}>
         <div className="card-image">＋</div><div className="card-body"><h3>导入素材</h3><p>添加照片或文件</p></div>
       </button>:null}
+      {!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
+        disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
+        onClick={()=>onAction('match-materials')}>
+        <div className="card-image">⌕</div><div className="card-body"><h3>匹配素材</h3><p>识别手账用过的素材</p></div>
+      </button>:null}
       {items.map(asset=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);

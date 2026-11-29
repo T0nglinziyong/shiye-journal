@@ -16,6 +16,8 @@ test('private style references are hash checked, direction scoped and attached o
   await writeFile(join(root,'manifest.json'),JSON.stringify(manifest));
   const refs=await loadStyleReferences({root,styles:['丰富层叠']});
   assert.equal(refs.records.length,1);assert.match(refs.parts[1].image_url.url,/^data:image\/jpeg;base64,/);
+  assert.equal(refs.parts[1]._shiyeReuse,'reference');
+  assert.equal(refs.parts[1].image_url.detail,'original');
   assert.deepEqual(await loadStyleReferences({root,styles:['疏朗']}),{parts:[],records:[]});
   const state={messages:[{role:'system',content:'rules'},{role:'user',content:'task'}]};
   attachStyleReferences(state,refs);assert.equal(state.messages.length,3);assert.equal(state.messages[1].content,'task');

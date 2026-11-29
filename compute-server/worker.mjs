@@ -116,6 +116,48 @@ async function runFastOrLegacy(input,output,job,samDaemon){
     return runPipeline(input,output,job);
   }
 }
+async function matchFinishedJournal(job,input,output,temp){
+  if(job.model!=='sift-v1')throw Error('Unsupported journal matcher');
+  const rows=[];
+  for(let offset=0;offset<1000;offset+=100){
+    const page=await query('shiye_records',{select:'id,record',user_id:'eq.'+job.user_id,
+      store:'eq.assets',order:'id.asc',limit:'100',offset:String(offset)});
+    rows.push(...page);
+    if(page.length<100)break;
+  }
+  const assets=rows.map(row=>row.record).filter(asset=>
+    /^[A-Za-z0-9_-]{1,100}$/.test(asset?.id||'')&&
+    /^[A-Za-z0-9_-]{1,100}$/.test(asset?.blobId||'')&&
+    !asset.isProjectInternal&&!asset.isCreativePreset&&!asset.hidden);
+  const blobIDs=[...new Set(assets.map(asset=>asset.blobId))];
+  const blobRows=[];
+  for(let offset=0;offset<blobIDs.length;offset+=40){
+    const ids=blobIDs.slice(offset,offset+40);
+    blobRows.push(...await query('shiye_records',{select:'id,record',user_id:'eq.'+job.user_id,
+      store:'eq.blobs',id:'in.('+ids.join(',')+')',limit:String(ids.length)}));
+  }
+  const blobs=new Map(blobRows.map(row=>[row.id,row.record]));
+  const candidates=await boundedMap(assets,4,async(asset,index)=>{
+    const meta=blobs.get(asset.blobId),storagePath=meta?.storagePath;
+    if(meta?.storageProvider!=='cloudbase'||typeof storagePath!=='string'||
+      !storagePath.startsWith(job.user_id+'/')||storagePath.includes('..'))return null;
+    const target=path.join(temp,'candidate-'+index+'.img');
+    try{await writeFile(target,await download(storagePath));}
+    catch(error){console.warn('Matching candidate unavailable',asset.id,error.message);return null;}
+    return {id:asset.id,file:target};
+  });
+  const manifest=path.join(temp,'candidates.json');
+  await writeFile(manifest,JSON.stringify(candidates.filter(Boolean)));
+  const python=env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python');
+  await new Promise((resolve,reject)=>{
+    const child=spawn(python,[path.join(root,'match-journal-materials.py'),
+      '--page',input,'--candidates',manifest,'--output',output],{stdio:['ignore','pipe','pipe']});
+    let stderr='';child.stdout.resume();child.stderr.on('data',chunk=>{stderr+=chunk.toString().slice(0,500);});
+    const timer=setTimeout(()=>child.kill('SIGKILL'),10*60_000);
+    child.on('error',error=>{clearTimeout(timer);reject(error);});
+    child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Journal matcher failed: '+stderr.slice(-300)));});
+  });
+}
 async function processJob(job,samDaemon){
   const prefix=`${job.user_id}/compute/${job.id}/`;
   if(!uuid.test(job.id)||!/^\d{10,22}$/.test(job.user_id)||job.input_path!==prefix+'input.png'||
@@ -126,6 +168,20 @@ async function processJob(job,samDaemon){
     const input=path.join(temp,'input.png'),output=path.join(temp,'output');
     await writeFile(input,await download(job.input_path));
     stages.downloadMs=Math.round(performance.now()-started);
+    if(job.kind==='journal-material-match'){
+      const manifestPath=path.join(temp,'match-result.json');
+      await matchFinishedJournal(job,input,manifestPath,temp);
+      const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+      if(manifest.version!==1||!Array.isArray(manifest.matches)||manifest.matches.length>1000)
+        throw Error('Journal matcher output invalid');
+      await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
+      const finished=await rpc('shiye_finish_compute_job_v1',{
+        p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
+      if(finished?.status!=='completed')throw Error('Job completion not committed');
+      await notify(job.id);
+      console.log('Completed journal match',job.id,'candidates',manifest.matches.length);
+      return;
+    }
     const orientationPreparation=orientationDaemon&&job.kind==='material-recognition'
       ?orientationDaemon.prepare(input).catch(error=>{
           console.warn('Direction prepass unavailable:',error.message);return null;

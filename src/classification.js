@@ -18,7 +18,7 @@ export async function classifyRecord({kind,record,settings,image,assets,request=
     '{"title":"春日拼贴","tags":["春日","柔和","植物"]}。使用的素材：'+
     used.map(asset=>asset.title+'（'+(asset.tags||[]).join('、')+'）').join('；');
   const content=image&&supportsVision(settings)?[{type:'text',text:prompt},
-    {type:'image_url',image_url:{url:image,detail:'low'}}]:prompt;
+    {type:'image_url',image_url:{url:image,detail:'original'}}]:prompt;
   const deepseek=new URL(settings.endpoint).host==='api.deepseek.com',mode=settings.reasoningMode||'automatic',
     thinking=deepseek?(mode==='automatic'||settings.disableThinking!==false?{type:'disabled'}:
       mode==='low'?{type:'enabled'}:null):null;
