@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import {build} from 'esbuild';
 import {browserHarness} from './browser-harness.mjs';
 
-const b=await browserHarness('shiye-import-entry',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173');
+const fixture=await build({entryPoints:['tests/fixtures/ui-cloudbase-harness.mjs'],bundle:true,
+  platform:'browser',format:'iife',globalName:'ShiyeUiFixture',write:false});
+const b=await browserHarness('shiye-import-entry',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173',
+  async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
+    {source:fixture.outputFiles[0].text+'\nShiyeUiFixture.installUiCloudBase(window);'}));
 const {command,evaluate,click,wait}=b;
 try{
   await wait('.series-grid');
@@ -22,6 +27,12 @@ try{
     assert.equal(await evaluate('window.__galleryOpens'),prior+1,'作品入口应直接打开图库');
     const workBefore=await evaluate('window.__galleryOpens');await click('[data-act="select-file"][data-val="gallery"]');
     assert.equal(await evaluate('window.__galleryOpens'),workBefore+1,'作品导入页相同按钮也应直接激活系统选择器');
+    await click('[data-route="matching"]');
+    await click('[data-route="works"]','.works-grid');
+    assert.equal(await evaluate('!!document.querySelector(".import-nav")'),false,
+      '切回作品标签不应重新进入临时导入流程');
+    await evaluate('[...document.querySelectorAll(".work-entry")].find(e=>e.textContent.includes("导入手账")).click()');
+    await wait('.import-nav');
     await click('[data-act="import-exit"]','.works-grid');
   }
   assert.deepEqual(b.errors,[]);

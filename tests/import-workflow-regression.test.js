@@ -75,21 +75,38 @@ test('imported work material assigned to library is used, and internal elements 
   assert.equal(candidate.seriesID,'series-A');
   assert.equal(batches[0].projects[0].drafts[0].items[0].assetID,candidate.id);
 });
-test('matched cutout links to the library asset and consumes one copy in the work transaction',async()=>{
+test('matched library material is reused at its real size and consumes one copy',async()=>{
   const {state,db,batches}=fixture(true);
-  const source={id:'existing-paper',title:'已有纸张',stockCount:2,inventoryMatchIds:[]};
+  const source={id:'existing-paper',title:'已有纸张',stockCount:2,inventoryMatchIds:[],
+    physicalWidthMM:35,physicalHeightMM:50};
   state.assets.push(source);
   state.importRecords[0].matchJobId='12345678-1234-1234-1234-123456789abc';
   state.importRecords[0].selectedCandidates[0].matchedAssetId=source.id;
   await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
   const batch=batches[0];
-  const derived=batch.assets.find(item=>item.matchedSourceAssetId===source.id);
   const stock=batch.assets.find(item=>item.id===source.id);
-  assert.equal(derived.isProjectInternal,true);
+  assert.equal(batch.assets.filter(item=>item.matchedSourceAssetId===source.id).length,0);
   assert.equal(stock.stockCount,1);
   assert.deepEqual(stock.inventoryMatchIds,[state.importRecords[0].matchJobId]);
-  assert.equal(batch.projects[0].drafts[0].items[0].assetID,derived.id);
+  const placed=batch.projects[0].drafts[0].items[0];
+  assert.equal(placed.assetID,source.id);
+  assert.equal(placed.width,35/297*1000);
+  assert.equal(placed.height,50/297*1000);
   assert.equal(state.assets.find(item=>item.id===source.id).stockCount,1);
+});
+test('writing and page circles become editable layers without creating inventory',async()=>{
+  const {state,db,batches}=fixture(true);
+  state.importRecords[0].selectedCandidates=[];
+  state.importRecords[0].matchResult={width:100,height:100,matches:[],pageColor:[250,250,245],
+    regions:[{bbox:[70,70,80,80],regularShape:'circle',rgbMedian:[118,160,190]}],
+    textBoxes:[{bbox:[10,10,30,20],confidence:.94,text:'手写',
+      vectorPaths:[[[.1,.1],[.9,.1],[.5,.9]]]}]};
+  await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+  const batch=batches[0],draft=batch.projects[0].drafts[0];
+  assert.equal(batch.assets.length,0);
+  assert.equal(draft.items.length,0);
+  assert.deepEqual(draft.primitives.map(item=>item.kind),['ellipse','vector']);
+  assert.ok(draft.primitives.every(item=>item.width>0&&item.height>0));
 });
 test('snapshot save stores one corrected full-page PNG and no materials',async()=>{
   const {state,db,batches}=fixture(true);state.importMode='snapshot';

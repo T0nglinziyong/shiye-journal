@@ -6,4 +6,10 @@
 .journal-import-match-item img{width:52px;height:52px;object-fit:contain;flex:none}
 .journal-import-match-item span{display:grid;gap:4px;min-width:0;flex:1}.journal-import-match-item strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .journal-import-match-item select{width:100%;min-width:0;max-width:100%;font-size:12px}
+.import-match-page>p,.review-residual-note,.journal-import-layer-summary{color:#657669;line-height:1.55}
+.journal-import-layer-summary{margin:10px 0 2px;font-size:13px}
+.review-filtered-regions{margin:12px 0;padding:10px;border:1px solid #dce4da;border-radius:10px}
+.review-filtered-regions summary{cursor:pointer;color:#52634b;font-weight:600}
+.review-filtered-regions .journal-import-match-list{margin-top:10px}
+.review-filtered-regions .btn{width:max-content}
 .asset-stock-control{border-top:1px solid #e5e9e1;padding-top:12px}.asset-stock-control h3{margin:0 0 10px;font-size:15px}.asset-stock-stepper{display:flex;align-items:center;gap:10px}.asset-stock-stepper button{width:44px;height:44px;border:1px solid #cbd8ca;border-radius:12px;background:#f5f7f2;font-size:24px;color:#36543e}.asset-stock-stepper input{width:100px;min-width:0;height:44px;text-align:center;border:1px solid #cbd8ca;border-radius:10px;font-size:18px}

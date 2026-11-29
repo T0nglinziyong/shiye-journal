@@ -54,7 +54,8 @@ function AppShell(){
   useLayoutEffect(()=>{shellSetter=setShell;overlaySetter=setOverlay;
     return ()=>{shellSetter=null;overlaySetter=null;};},[]);
   useLayoutEffect(()=>mobile?keepMobileNavAtScreenBottom():undefined,[mobile]);
-  const active=route=>shell.route===route||(route==='library'&&['series','import'].includes(shell.route));
+  const active=route=>shell.route===route||(route==='library'&&shell.route==='series')||
+    (shell.route==='import'&&route===(shell.importMode==='work'?'works':'library'));
   const navigation=<nav className="main-nav" aria-label="主导航">
       <button data-route="library" className={active('library')?'active':''} onClick={()=>shellActions.navigate?.('library')}><Icon name="folder"/> 素材</button><button data-route="matching" className={active('matching')?'active':''} onClick={()=>shellActions.navigate?.('matching')}><Icon name="sparkles"/> 搭配</button><button data-route="works" className={active('works')?'active':''} onClick={()=>shellActions.navigate?.('works')}><Icon name="book"/> 作品</button>
     </nav>;

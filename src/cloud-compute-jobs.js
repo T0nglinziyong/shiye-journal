@@ -210,6 +210,8 @@ async function loadJournalMaterialResult(job){
   const blob=unwrap(await bucket().download(job.result_path),'匹配结果下载');
   const result=JSON.parse(await blob.text());
   if(result.version!==1||!Number.isInteger(result.width)||!Number.isInteger(result.height)||
+    result.pageColor!==undefined&&(!Array.isArray(result.pageColor)||result.pageColor.length!==3||
+      !result.pageColor.every(value=>Number.isInteger(value)&&value>=0&&value<=255))||
     !Array.isArray(result.matches)||result.matches.length>1000||
     result.matches.some(item=>typeof item.assetId!=='string'||!Number.isFinite(item.score)||
       item.matchSource!==undefined&&!['database','segment'].includes(item.matchSource)||
@@ -218,9 +220,21 @@ async function loadJournalMaterialResult(job){
           !point.every(Number.isFinite))))||
     result.regions!==undefined&&(!Array.isArray(result.regions)||result.regions.length>250||
       result.regions.some(region=>!Array.isArray(region.bbox)||region.bbox.length!==4||
-        !region.bbox.every(Number.isFinite)||!Array.isArray(region.candidates)||
+        !region.bbox.every(Number.isFinite)||
+        region.regularShape!==undefined&&region.regularShape!==null&&region.regularShape!=='circle'||
+        region.rgbMedian!==undefined&&(!Array.isArray(region.rgbMedian)||region.rgbMedian.length!==3||
+          !region.rgbMedian.every(value=>Number.isInteger(value)&&value>=0&&value<=255))||
+        !Array.isArray(region.candidates)||
         region.candidates.length>5||region.candidates.some(candidate=>
           typeof candidate.assetId!=='string'||!Number.isFinite(candidate.score))))||
+    result.textBoxes!==undefined&&(!Array.isArray(result.textBoxes)||result.textBoxes.length>300||
+      result.textBoxes.some(item=>!Array.isArray(item.bbox)||item.bbox.length!==4||
+        !item.bbox.every(Number.isFinite)||typeof item.text!=='string'||item.text.length>180||
+        !Number.isFinite(item.confidence)||item.confidence<0||item.confidence>1||
+        !Array.isArray(item.vectorPaths)||item.vectorPaths.length>120||
+        item.vectorPaths.some(path=>!Array.isArray(path)||path.length>1000||
+          path.some(point=>!Array.isArray(point)||point.length!==2||
+            !point.every(value=>Number.isFinite(value)&&value>=0&&value<=1)))))||
     result.unverified!==undefined&&(!Array.isArray(result.unverified)||result.unverified.length>20||
       result.unverified.some(item=>typeof item.assetId!=='string'||!Number.isInteger(item.overlap))))
     throw Error('匹配结果格式无效');

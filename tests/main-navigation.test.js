@@ -24,3 +24,19 @@ test('asset detail returns to its series detail while other main tabs retain pos
   assert.equal(mainSection('import','work'),'works');
   assert.equal(mainSection('import','material'),'library');
 });
+
+test('temporary work import never becomes the works tab location or Back target',()=>{
+  const nav=createMainNavigation();
+  const works={route:'works',scrollY:470};
+  const sheet={route:'import',importStep:'match'};
+  nav.record(works);
+  nav.visit(works,'import',{importMode:'work'});
+  nav.record(sheet,'work');
+  assert.deepEqual(nav.last('works'),works);
+  nav.visit(sheet,'matching',{importMode:'work'});
+  nav.record({route:'matching'});
+  assert.deepEqual(nav.last('works'),works);
+  nav.visit(sheet,'works',{importMode:'work'});
+  assert.deepEqual(nav.back('works'),works);
+  assert.equal(nav.back('works'),null);
+});
