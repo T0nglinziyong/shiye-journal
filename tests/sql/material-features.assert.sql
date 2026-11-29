@@ -7,7 +7,7 @@ do $$ begin
   end if;
 end $$;
 select public.shiye_upsert_material_features_v1('10000000001',
-  '[{"assetId":"a1","blobId":"b1","imageHash":"h1","words":[2,4],"feature":{"version":2,"width":10,"height":10,"points":[],"descriptors":"eJwDAAAAAAE="}}]');
+  '[{"assetId":"a1","blobId":"b1","imageHash":"h1","words":[2,4],"feature":{"version":3,"width":10,"height":10,"count":0,"sift":"eJwDAAAAAAE=","summary":{"labMedian":[210,130,130]}}}]');
 do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>0 then
     raise exception 'Cached image version must not be downloaded again';
@@ -17,6 +17,14 @@ do $$ begin
   end if;
   if (select count(*) from public.shiye_material_feature_candidates_v1('10000000002',array[4,8],80))<>0 then
     raise exception 'Features leaked across accounts';
+  end if;
+  if (select count(*) from public.shiye_material_region_candidates_v1('10000000001',
+      '[{"labMedian":[211,129,130],"ratio":1}]',3))<>1 then
+    raise exception 'Segment colour lookup failed';
+  end if;
+  if (select count(*) from public.shiye_material_region_candidates_v1('10000000002',
+      '[{"labMedian":[211,129,130],"ratio":1}]',3))<>0 then
+    raise exception 'Segment colour lookup leaked across accounts';
   end if;
 end $$;
 reset role;

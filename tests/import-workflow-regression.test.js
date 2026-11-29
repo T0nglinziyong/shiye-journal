@@ -75,6 +75,22 @@ test('imported work material assigned to library is used, and internal elements 
   assert.equal(candidate.seriesID,'series-A');
   assert.equal(batches[0].projects[0].drafts[0].items[0].assetID,candidate.id);
 });
+test('matched cutout links to the library asset and consumes one copy in the work transaction',async()=>{
+  const {state,db,batches}=fixture(true);
+  const source={id:'existing-paper',title:'已有纸张',stockCount:2,inventoryMatchIds:[]};
+  state.assets.push(source);
+  state.importRecords[0].matchJobId='12345678-1234-1234-1234-123456789abc';
+  state.importRecords[0].selectedCandidates[0].matchedAssetId=source.id;
+  await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+  const batch=batches[0];
+  const derived=batch.assets.find(item=>item.matchedSourceAssetId===source.id);
+  const stock=batch.assets.find(item=>item.id===source.id);
+  assert.equal(derived.isProjectInternal,true);
+  assert.equal(stock.stockCount,1);
+  assert.deepEqual(stock.inventoryMatchIds,[state.importRecords[0].matchJobId]);
+  assert.equal(batch.projects[0].drafts[0].items[0].assetID,derived.id);
+  assert.equal(state.assets.find(item=>item.id===source.id).stockCount,1);
+});
 test('snapshot save stores one corrected full-page PNG and no materials',async()=>{
   const {state,db,batches}=fixture(true);state.importMode='snapshot';
   state.importRecords[0].balanceLight=false;

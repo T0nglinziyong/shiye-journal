@@ -10,6 +10,7 @@ import {importDefaultTitle} from './import-default-names.js';
 import {initialMaterialClassification,defaultKindDetail} from './material-classification.js';
 import {materialImageAttributes} from './material-image-attributes.js';
 import {boundedMap} from './bounded-map.js';
+import {consumeMatchedAssets} from './material-inventory.js';
 
 export function importPaperDimensions(record) {
   const size=record.paperSize==='custom'?{width:record.customImportWidth,height:record.customImportHeight}:paperDimensions(record.paperSize)||paperDimensions('a4');
@@ -95,6 +96,7 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
       p.seriesID=choice==='__none__'||choice==='__no_library__'?null:choice||null;
       for(const [sourceCandidateIndex,c] of elements.entries()) {
         const id=uid(),blobId=uid(),maskId=uid(),candidateFrameBlobId=uid(),region=c.region;
+        const candidateToLibrary=copyToLibrary&&!c.matchedAssetId;
         const stored=await materialStorageBlobs(c.blob,c.candidateFrameBlob||c.originalBlob||c.blob,c.width,c.height);
         const systemAttributes=await materialImageAttributes(stored.cutout).catch(()=>({fileSizeBytes:stored.cutout.size,
           cutoutState:'mask_applied',imageState:'derived'}));
@@ -105,9 +107,10 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
         });
         assets.push({...candidateMetadata(c,record,state.importBatchSeriesID),id,blobId,imageHash,systemAttributes,
           initialMaskBlobId:maskId,finalMaskBlobId:maskId,candidateFrameBlobId,
-          isProjectInternal:!copyToLibrary,
-          usageStatus:copyToLibrary?'used':'unused',usageUpdatedAt:copyToLibrary?now:null,
-          seriesID:copyToLibrary?(choice==='__none__'?null:choice||null):null,
+          isProjectInternal:!candidateToLibrary,
+          ...(c.matchedAssetId?{matchedSourceAssetId:c.matchedAssetId}:{}),
+          usageStatus:candidateToLibrary?'used':'unused',usageUpdatedAt:candidateToLibrary?now:null,
+          seriesID:candidateToLibrary?(choice==='__none__'?null:choice||null):null,
           createdAt:now,importBatchID,sourcePageID,sourcePageIndex,sourceCandidateIndex,
           sourceIdentifier:'imported-work-element'});
         blobs.push({id:maskId,data:encodedMask},
@@ -146,6 +149,19 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
     }
   }
   if(!savedCount)throw Error('请选择至少一件素材或一个页面');
+  // Inventory changes and the reconstructed work share one local/cloud commit.
+  // A retry with the same match job cannot consume the same physical copy twice.
+  const stockSource=state.assets.map(item=>({...item})),stockUpdates=new Map();
+  for(const record of state.importRecords){
+    if(!record.matchJobId)continue;
+    const used=(record.selectedCandidates||[]).filter(item=>item.selected&&item.matchedAssetId)
+      .map(item=>item.matchedAssetId);
+    if(!used.length)continue;
+    for(const change of consumeMatchedAssets(stockSource,used,record.matchJobId,now)){
+      stockUpdates.set(change.id,change);
+      Object.assign(stockSource.find(item=>item.id===change.id),change);
+    }
+  }
   // Commit the whole batch once. A failed transaction never leaves a partly
   // imported batch that would be duplicated when the user retries.
   // Import-completed must never be displayed for a candidate whose saved
@@ -153,8 +169,11 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
   // reliable editing after a later reload on iOS.
   const invalid=blobs.find(row=>!(row.data instanceof Blob)||row.data.size<8);
   if(invalid)throw Error('素材原图或抠图字节尚未准备完整，未保存当前批次；请重新识别后再试');
-  const result=db.stageImport?await db.stageImport({assets,blobs,projects}):await db.transaction(['assets','blobs','projects'],tx=>{for(const a of assets)tx.objectStore('assets').put(a);for(const b of blobs)tx.objectStore('blobs').put(b);for(const p of projects)tx.objectStore('projects').put(p);});
-  state.assets.push(...assets);state.projects.push(...projects);for(const b of blobs)urls.set(b.id,URL.createObjectURL(b.data));
+  const committedAssets=[...assets,...stockUpdates.values()];
+  const result=db.stageImport?await db.stageImport({assets:committedAssets,blobs,projects}):await db.transaction(['assets','blobs','projects'],tx=>{for(const a of committedAssets)tx.objectStore('assets').put(a);for(const b of blobs)tx.objectStore('blobs').put(b);for(const p of projects)tx.objectStore('projects').put(p);});
+  state.assets.push(...assets);
+  for(const change of stockUpdates.values())Object.assign(state.assets.find(item=>item.id===change.id),change);
+  state.projects.push(...projects);for(const b of blobs)urls.set(b.id,URL.createObjectURL(b.data));
   state.importSavedCount=savedCount;state.importPending=!!result?.pending;state.importStep='done';render();
   // The import is already durable on this device. Let the completed screen
   // paint before starting its larger cloud batch, bypassing the edit delay.

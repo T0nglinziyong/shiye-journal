@@ -118,35 +118,54 @@ async function runFastOrLegacy(input,output,job,samDaemon){
 }
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
+  const segmentationJobId=job.parameters?.segmentationJobId;
+  let segmentArgs=[];
+  if(segmentationJobId){
+    if(!uuid.test(segmentationJobId))throw Error('Invalid segmentation source');
+    const manifestPath=path.join(temp,'source-segments.json');
+    try{
+      await writeFile(manifestPath,await download(`${job.user_id}/compute/${segmentationJobId}/result.json`));
+      segmentArgs=['--segments',manifestPath];
+    }catch(error){console.warn('Segmentation scratch expired; texture-only match',job.id,error.message);}
+  }
   // Index preparation runs independently on import/edit or when this page
   // opens. Matching itself performs one database retrieval for ranked assets.
   const pageWordsPath=path.join(temp,'page-words.json');
-  await runJournalPython(['--page',input,'--page-words','--output',pageWordsPath]);
+  await runJournalPython(['--page',input,...segmentArgs,'--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
-  const candidates=await rpc('shiye_material_feature_candidates_v1',{
+  const textureCandidates=await rpc('shiye_material_feature_candidates_v1',{
     p_user_id:job.user_id,p_words:pageWords.words,p_limit:30});
+  const colorCandidates=pageWords.regions?.length?await rpc('shiye_material_region_candidates_v1',{
+    p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:3}):[];
+  const unique=new Map(textureCandidates.map(row=>[row.asset_id,{...row,matchSource:'database'}]));
+  for(const row of colorCandidates)if(!unique.has(row.asset_id))
+    unique.set(row.asset_id,{...row,overlap:0,matchSource:'segment'});
+  const candidates=[...unique.values()];
   const manifest=path.join(temp,'candidates.json');
   await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));
   const geometryPath=path.join(temp,'geometry.json');
-  let geometry=[];
+  let geometry=[],segments=[];
   if(candidates.length){
     try{
-      await runJournalPython(['--page',input,'--candidates',manifest,'--output',geometryPath]);
-      geometry=JSON.parse(await readFile(geometryPath,'utf8')).matches||[];
+      await runJournalPython(['--page',input,...segmentArgs,'--candidates',manifest,'--output',geometryPath]);
+      const verified=JSON.parse(await readFile(geometryPath,'utf8'));
+      geometry=verified.matches||[];
+      segments=verified.regions||[];
     }catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
   }
   const located=new Map(geometry.map(item=>[item.assetId,item]));
   const result={version:1,width:pageWords.width,height:pageWords.height,
+    regions:segments,
     matches:candidates.map(row=>{
       const location=located.get(row.asset_id);
       return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
         suggested:Boolean(location?.suggested),
         ...(location?.polygon?{polygon:location.polygon,inliers:location.inliers}:{}),
-        matchSource:'database'};
+        matchSource:row.matchSource};
     })};
   await writeFile(output,JSON.stringify(result));
   console.log('Journal database match',job.id,'words',pageWords.words.length,
-    'matches',candidates.length,'located',geometry.length);
+    'matches',candidates.length,'located',geometry.length,'regions',segments.length);
 }
 function runJournalPython(args){
   const python=env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python');
