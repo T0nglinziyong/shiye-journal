@@ -99,11 +99,19 @@ def match_one(feature, page, target_features, matcher):
     keep = mask.ravel().astype(bool)
     count = int(keep.sum())
     ratio = count / len(good)
-    if count < 5 or ratio < .4:
+    if count < 5:
         return None
     spread = np.ptp(matched_a[keep, 0, :], axis=0)
     coverage = float(spread[0] * spread[1] / (feature['width'] * feature['height']))
     if coverage < .015:
+        return None
+    # Faint repeated motifs produce ambiguous descriptors even when many
+    # independent points agree on a broad, consistent paper transform.
+    unique_points = len({tuple(np.rint(point).astype(int))
+                         for point in matched_a[keep, 0, :]})
+    broad_consensus = (count >= 12 and unique_points >= 10 and ratio >= .3
+                       and coverage >= .2)
+    if ratio < .4 and not broad_consensus:
         return None
     corners = np.float32([[0, 0], [feature['width'], 0],
                           [feature['width'], feature['height']], [0, feature['height']]])
@@ -111,6 +119,12 @@ def match_one(feature, page, target_features, matcher):
     area = abs(float(cv2.contourArea(quad)))
     page_area = page.shape[0] * page.shape[1]
     if not np.isfinite(quad).all() or area < 80 or area > .85 * page_area:
+        return None
+    margin_x, margin_y = page.shape[1] * .15, page.shape[0] * .15
+    if (np.any(quad[:, 0] < -margin_x) or
+            np.any(quad[:, 0] > page.shape[1] + margin_x) or
+            np.any(quad[:, 1] < -margin_y) or
+            np.any(quad[:, 1] > page.shape[0] + margin_y)):
         return None
     if not cv2.isContourConvex(np.int32(quad.reshape(-1, 1, 2))):
         return None
@@ -120,7 +134,8 @@ def match_one(feature, page, target_features, matcher):
     return {"score": score, "inliers": count, "inlierRatio": round(ratio, 3),
             "sourceCoverage": round(coverage, 3),
             "polygon": np.round(quad, 1).tolist(),
-            "suggested": count >= 9 and score >= 8 and coverage >= .04}
+            "suggested": (count >= 9 and score >= 8 and coverage >= .04)
+                         or broad_consensus}
 
 
 def main():
