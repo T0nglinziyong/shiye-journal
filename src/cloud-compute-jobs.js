@@ -134,11 +134,57 @@ export async function submitJournalMaterialMatch(pageBlob){
   const inputPath=`${user.id}/compute/${id}/input.png`;
   unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),'手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
-    p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v1',
+    p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
     p_parameters:{},p_input_path:inputPath}),'匹配任务提交');
   try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
   catch(error){console.warn('匹配任务实时唤醒暂不可用',error?.message);}
   return id;
+}
+
+// Import/edit commits the actual image first. Index jobs contain only IDs;
+// CloudBase resolves current Blob metadata, so no material bytes cross the
+// browser a second time.
+export async function enqueueMaterialFeatureIndex(assetIds){
+  const ids=[...new Set(assetIds)].filter(id=>/^[A-Za-z0-9_-]{1,100}$/.test(id));
+  if(!ids.length)return [];
+  const user=await requireCloudUser(),jobs=[];
+  for(let offset=0;offset<ids.length;offset+=20){
+    const id=crypto.randomUUID(),batch=ids.slice(offset,offset+20);
+    unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
+      p_id:id,p_request_id:id,p_kind:'material-feature-index',p_model:'sift-v2',
+      p_parameters:{assetIds:batch},p_input_path:`${user.id}/compute/${id}/index`
+    }),'素材特征任务提交');
+    jobs.push(id);
+    try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
+    catch(error){console.warn('素材特征任务唤醒稍后重试',error?.message);}
+  }
+  return jobs;
+}
+
+export async function prepareMaterialFeatureIndex({onProgress=()=>{}}={}){
+  await requireCloudUser();
+  const missing=unwrap(await cloudClient().rpc('shiye_material_feature_missing_ids_v1'),
+    '素材特征状态查询')||[];
+  const ids=missing.map(row=>row.asset_id).filter(id=>/^[A-Za-z0-9_-]{1,100}$/.test(id));
+  if(!ids.length)return 0;
+  onProgress(`正在为 ${ids.length} 件素材建立可复用特征索引…`);
+  let finished=0;
+  // Reuse the existing durable job path. Imported material bytes stay in
+  // CloudBase; the phone only waits for indexed asset IDs.
+  const total=Math.ceil(ids.length/20);
+  for(let offset=0;offset<ids.length;offset+=80){
+    const jobs=await enqueueMaterialFeatureIndex(ids.slice(offset,offset+80));
+    await Promise.all(jobs.map(async jobId=>{
+      await waitForComputeResult(jobId,{decode:async job=>{
+        const user=await requireCloudUser(),expected=`${user.id}/compute/${job.id}/result.json`;
+        if(job.result_path!==expected)throw Error('素材索引结果路径无效');
+        return true;
+      }});
+      finished++;
+      onProgress(`素材特征索引 ${finished}/${total} 批已完成`);
+    }));
+  }
+  return ids.length;
 }
 
 export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{}}={}){
@@ -160,9 +206,13 @@ async function loadJournalMaterialResult(job){
   if(result.version!==1||!Number.isInteger(result.width)||!Number.isInteger(result.height)||
     !Array.isArray(result.matches)||result.matches.length>1000||
     result.matches.some(item=>typeof item.assetId!=='string'||!Number.isFinite(item.score)||
-      !Array.isArray(item.polygon)||item.polygon.length!==4||
-      item.polygon.some(point=>!Array.isArray(point)||point.length!==2||
-        !point.every(Number.isFinite))))throw Error('匹配结果格式无效');
+      item.matchSource!==undefined&&item.matchSource!=='database'||
+      item.polygon!==undefined&&(!Array.isArray(item.polygon)||item.polygon.length!==4||
+        item.polygon.some(point=>!Array.isArray(point)||point.length!==2||
+          !point.every(Number.isFinite))))||
+    result.unverified!==undefined&&(!Array.isArray(result.unverified)||result.unverified.length>20||
+      result.unverified.some(item=>typeof item.assetId!=='string'||!Number.isInteger(item.overlap))))
+    throw Error('匹配结果格式无效');
   return result;
 }
 
