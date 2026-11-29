@@ -162,7 +162,9 @@ async function matchFinishedJournal(job,input,output,temp){
       const location=located.get(row.asset_id);
       return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
         suggested:Boolean(location?.suggested),
-        ...(location?.polygon?{polygon:location.polygon,inliers:location.inliers}:{}),
+        ...(location?.polygon?{polygon:location.polygon,inliers:location.inliers,
+          geometryScore:location.score,inlierRatio:location.inlierRatio,
+          sourceCoverage:location.sourceCoverage}:{}),
         matchSource:row.matchSource};
     })};
   await writeFile(output,JSON.stringify(result));

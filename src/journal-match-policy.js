@@ -1,0 +1,51 @@
+// Retrieval is not localization. Only independent geometric evidence may
+// mark a library material as found on the page or select it for stock use.
+const area=box=>Math.max(0,box[2]-box[0])*Math.max(0,box[3]-box[1]);
+const intersection=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*
+  Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
+export const polygonBox=polygon=>{
+  if(!Array.isArray(polygon)||polygon.length!==4||polygon.some(p=>
+    !Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))return null;
+  return [Math.min(...polygon.map(p=>p[0])),Math.min(...polygon.map(p=>p[1])),
+    Math.max(...polygon.map(p=>p[0])),Math.max(...polygon.map(p=>p[1]))];
+};
+export function reliableJournalMatch(item){
+  if(!polygonBox(item?.polygon))return false;
+  const count=Number(item.inliers)||0,ratio=Number(item.inlierRatio)||0,
+    coverage=Number(item.sourceCoverage)||0,score=Number(item.geometryScore)||0;
+  return count>=9&&ratio>=.4&&coverage>=.04&&score>=8 ||
+    count>=16&&ratio>=.35&&coverage>=.2&&score>=6;
+}
+export function journalMatchPresentation(result,assetIds){
+  const visible=new Set(assetIds),all=(result?.matches||[]).filter(item=>visible.has(item.assetId));
+  const reliable=all.filter(reliableJournalMatch);
+  const used=new Set(reliable.map(item=>item.assetId));
+  const uncertain=all.filter(item=>!used.has(item.assetId)&&item.polygon?.length===4&&
+    item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5).slice(0,4);
+  const uncertainIds=new Set(uncertain.map(item=>item.assetId));
+  // Low-texture paper may have no SIFT location. A separated region colour
+  // winner is reviewable, but never becomes a located/auto-selected match.
+  const colour=new Map();
+  for(const region of result?.regions||[]){
+    if(region.regularShape==='circle'||!Array.isArray(region.bbox)||
+      area(region.bbox)<.006*(result.width||1)*(result.height||1)||
+      reliable.some(item=>{
+        const found=polygonBox(item.polygon),shared=intersection(region.bbox,found);
+        return shared/area(region.bbox)>.85&&shared/area(found)>.7;
+      }))continue;
+    const [first,second]=region.candidates||[];
+    if(!first||!visible.has(first.assetId)||used.has(first.assetId)||
+      uncertainIds.has(first.assetId)||first.score<.68||
+      first.score-(second?.score||0)<.07)continue;
+    if(!colour.has(first.assetId)||first.score>colour.get(first.assetId).score)
+      colour.set(first.assetId,{assetId:first.assetId,score:first.score,matchSource:'segment'});
+  }
+  uncertain.push(...[...colour.values()].sort((a,b)=>b.score-a.score).slice(0,Math.max(0,4-uncertain.length)));
+  const occupied=reliable.map(item=>polygonBox(item.polygon));
+  const outside=box=>Array.isArray(box)&&box.length===4&&area(box)>0&&
+    !occupied.some(other=>intersection(box,other)/area(box)>.55);
+  const textBoxes=(result?.textBoxes||[]).filter(item=>item.confidence>=.7&&outside(item.bbox))
+    .sort((a,b)=>b.confidence-a.confidence).slice(0,32);
+  const circles=(result?.regions||[]).filter(item=>item.regularShape==='circle'&&outside(item.bbox));
+  return {reliable,uncertain,textBoxes,circles};
+}

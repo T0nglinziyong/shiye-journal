@@ -75,7 +75,7 @@ test('imported work material assigned to library is used, and internal elements 
   assert.equal(candidate.seriesID,'series-A');
   assert.equal(batches[0].projects[0].drafts[0].items[0].assetID,candidate.id);
 });
-test('matched library material is reused at its real size and consumes one copy',async()=>{
+test('work import leaves inventory untouched and saves selected cutouts independently',async()=>{
   const {state,db,batches}=fixture(true);
   const source={id:'existing-paper',title:'已有纸张',stockCount:2,inventoryMatchIds:[],
     physicalWidthMM:35,physicalHeightMM:50};
@@ -86,15 +86,14 @@ test('matched library material is reused at its real size and consumes one copy'
   const batch=batches[0];
   const stock=batch.assets.find(item=>item.id===source.id);
   assert.equal(batch.assets.filter(item=>item.matchedSourceAssetId===source.id).length,0);
-  assert.equal(stock.stockCount,1);
-  assert.deepEqual(stock.inventoryMatchIds,[state.importRecords[0].matchJobId]);
+  assert.equal(stock,undefined);
   const placed=batch.projects[0].drafts[0].items[0];
-  assert.equal(placed.assetID,source.id);
-  assert.equal(placed.width,35/297*1000);
-  assert.equal(placed.height,50/297*1000);
-  assert.equal(state.assets.find(item=>item.id===source.id).stockCount,1);
+  assert.notEqual(placed.assetID,source.id);
+  assert.ok(Math.abs(placed.width-.24*800/1200*1000)<.001);
+  assert.equal(placed.height,.29*1000);
+  assert.equal(state.assets.find(item=>item.id===source.id).stockCount,2);
 });
-test('writing and page circles become editable layers without creating inventory',async()=>{
+test('work import does not treat uncertain OCR and circles as confirmed editable layers',async()=>{
   const {state,db,batches}=fixture(true);
   state.importRecords[0].selectedCandidates=[];
   state.importRecords[0].matchResult={width:100,height:100,matches:[],pageColor:[250,250,245],
@@ -105,8 +104,7 @@ test('writing and page circles become editable layers without creating inventory
   const batch=batches[0],draft=batch.projects[0].drafts[0];
   assert.equal(batch.assets.length,0);
   assert.equal(draft.items.length,0);
-  assert.deepEqual(draft.primitives.map(item=>item.kind),['ellipse','vector']);
-  assert.ok(draft.primitives.every(item=>item.width>0&&item.height>0));
+  assert.equal(draft.primitives.length,0);
 });
 test('snapshot save stores one corrected full-page PNG and no materials',async()=>{
   const {state,db,batches}=fixture(true);state.importMode='snapshot';

@@ -13,3 +13,20 @@
 .review-filtered-regions .journal-import-match-list{margin-top:10px}
 .review-filtered-regions .btn{width:max-content}
 .asset-stock-control{border-top:1px solid #e5e9e1;padding-top:12px}.asset-stock-control h3{margin:0 0 10px;font-size:15px}.asset-stock-stepper{display:flex;align-items:center;gap:10px}.asset-stock-stepper button{width:44px;height:44px;border:1px solid #cbd8ca;border-radius:12px;background:#f5f7f2;font-size:24px;color:#36543e}.asset-stock-stepper input{width:100px;min-width:0;height:44px;text-align:center;border:1px solid #cbd8ca;border-radius:10px;font-size:18px}
+.import-match-page .journal-match-photo{margin:14px 0;min-height:0}
+.import-match-page .journal-match-photo>div{position:relative;width:100%}
+.import-match-page .journal-match-photo img{display:block;max-height:none;width:100%;height:auto}
+.import-match-page .journal-match-photo svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.import-match-page .journal-match-photo polygon.reliable{fill:#2d70541a;stroke:#24684b;stroke-width:2;vector-effect:non-scaling-stroke}
+.import-match-page .journal-match-photo rect.shape{fill:#8aaecb17;stroke:#5f91ac;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.import-match-page .journal-match-photo rect.text{fill:#bd9a6010;stroke:#a68551;stroke-width:1;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}
+.import-match-page .journal-match-photo svg text{fill:white;stroke:#24684b;stroke-width:4;paint-order:stroke;font-size:28px;font-weight:700}
+.import-match-page .material-match-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;max-height:none;margin:8px 0 18px}
+.import-match-page .material-match-item{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid #dce4da;border-radius:12px;background:#fff;cursor:pointer}
+.import-match-page .material-match-item.uncertain{background:#faf9f4}
+.import-match-page .material-match-item>span:last-child{display:grid;min-width:0;gap:4px}
+.import-match-page .material-match-item strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.import-match-page .material-match-item small{color:#68766d}
+.import-match-page .material-match-item img{width:64px;height:64px;object-fit:contain}
+.journal-match-number{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2d7054;color:white;flex:none;font-size:12px}
+@media(max-width:680px){.import-match-page{padding-top:18px}.import-match-page .material-match-list{grid-template-columns:1fr}}

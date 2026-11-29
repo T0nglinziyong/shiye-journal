@@ -94,9 +94,9 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   if(width===2560){
     click('[data-route="library"]');
     click('.swift-tabs button:nth-child(2)');
-    click('[data-act="import-work"]');
+    click('[data-act="match-materials"]');
     assert.equal(win.document.querySelector('#view').dataset.renderedRoute,'import');
-    assert.ok(win.document.querySelector('.import-nav'),'journal import uses a page');
+    assert.ok(win.document.querySelector('.import-nav'),'material matching uses a page');
     assert.equal(win.document.querySelector('#modal').open,false);
     click('.import-back');
     await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='library');

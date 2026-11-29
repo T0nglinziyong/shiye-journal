@@ -22,6 +22,13 @@ try{
     assert.equal(await evaluate('window.__galleryOpens'),sourceBefore+1,'导入页“从图库中选择”必须直接激活系统文件选择器');
     assert.equal(await evaluate('document.querySelectorAll(".import-source-actions").length'),1,'不能再打开应用自己的二级菜单');
     await click('[data-act="import-exit"]','.asset-grid');
+    const matchBefore=await evaluate('window.__galleryOpens');
+    await click('[data-act="match-materials"]','.import-nav');
+    assert.equal(await evaluate('window.__galleryOpens'),matchBefore+1,'素材匹配复用同一个照片导入入口');
+    assert.match(await evaluate('document.querySelector(".import-progress").textContent'),/校正照片.*核对素材.*完成/);
+    assert.ok(await evaluate('(()=>{const nav=document.querySelector(".import-nav");return nav.scrollWidth<=nav.clientWidth+1&&[...nav.querySelectorAll(".import-progress>span")].every(step=>step.scrollWidth<=step.clientWidth+1)})()'),
+      '匹配步骤在手机和平板上应完整显示');
+    await click('[data-act="import-exit"]','.asset-grid');
     await click('[data-route="works"]','.works-grid');
     const prior=await evaluate('window.__galleryOpens');await evaluate('[...document.querySelectorAll(".work-entry")].find(e=>e.textContent.includes("导入手账")).click()');await wait('.import-nav');
     assert.equal(await evaluate('window.__galleryOpens'),prior+1,'作品入口应直接打开图库');
@@ -36,5 +43,5 @@ try{
     await click('[data-act="import-exit"]','.works-grid');
   }
   assert.deepEqual(b.errors,[]);
-  console.log('Material and work import tiles open the gallery directly in four Chromium viewports');
+  console.log('Material import, matching and work import open the gallery in four Chromium viewports');
 }finally{await b.close();}
