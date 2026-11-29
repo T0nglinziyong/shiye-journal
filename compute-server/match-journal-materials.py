@@ -34,7 +34,7 @@ def grayscale(path, longest=1800):
     return gray, (w, h), scale
 
 
-def visual_words(descriptors, limit=1200):
+def visual_words(descriptors, limit=1200, bands=4):
     if descriptors is None or len(descriptors) == 0:
         return []
     # Four stable 14-bit SimHash bands. Fixed seed makes imported material and
@@ -44,39 +44,171 @@ def visual_words(descriptors, limit=1200):
     sample = descriptors[:limit].astype(np.float32)
     sample /= np.maximum(np.linalg.norm(sample, axis=1, keepdims=True), 1)
     words = set()
-    for band in range(4):
+    for band in range(bands):
         signs = (sample @ projections[band].T) > 0
         packed = signs @ (1 << np.arange(14, dtype=np.int32))
         words.update((band * 16384 + packed).tolist())
     return sorted(words)
 
 
+def material_summary(path):
+    image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if image is None:
+        raise ValueError('Image could not be decoded')
+    if image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    alpha = image[:, :, 3] if image.shape[2] == 4 else np.full(image.shape[:2], 255, np.uint8)
+    color = image[:, :, :3]
+    ratio = min(1, 256 / max(color.shape[:2]))
+    if ratio < 1:
+        size = (max(1, round(color.shape[1] * ratio)), max(1, round(color.shape[0] * ratio)))
+        color = cv2.resize(color, size, interpolation=cv2.INTER_AREA)
+        alpha = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA)
+    lab = cv2.cvtColor(color, cv2.COLOR_BGR2LAB)
+    visible = alpha >= 128
+    if not visible.any():
+        visible[:] = True
+    pixels = lab[visible]
+    med = np.median(pixels, axis=0).astype(int).tolist()
+    spread = np.median(np.abs(pixels.astype(np.int16) - np.asarray(med)), axis=0).astype(int).tolist()
+    histogram = [np.histogram(pixels[:, channel], bins=12, range=(0, 256))[0].tolist()
+                 for channel in range(3)]
+    # Full coarse colour and alpha shape evidence is kept; only SIFT is budgeted.
+    zones = []
+    for row in range(3):
+        for col in range(3):
+            y0, y1 = row * lab.shape[0] // 3, (row + 1) * lab.shape[0] // 3
+            x0, x1 = col * lab.shape[1] // 3, (col + 1) * lab.shape[1] // 3
+            patch, mask = lab[y0:y1, x0:x1], visible[y0:y1, x0:x1]
+            zones.append(np.median(patch[mask], axis=0).astype(int).tolist() if mask.any() else None)
+    occupancy = []
+    for row in range(8):
+        for col in range(8):
+            patch = visible[row * visible.shape[0] // 8:(row + 1) * visible.shape[0] // 8,
+                            col * visible.shape[1] // 8:(col + 1) * visible.shape[1] // 8]
+            occupancy.append(round(float(patch.mean()), 2) if patch.size else 0)
+    gray = cv2.cvtColor(color, cv2.COLOR_BGR2GRAY)
+    return {"labMedian": med, "labDeviation": spread, "labHistogram": histogram,
+            "labZones": zones, "alphaOccupancy": occupancy,
+            "visibleFraction": round(float(visible.mean()), 3),
+            "gradientStrength": round(float(cv2.Laplacian(gray, cv2.CV_32F).std()), 2)}
+
+
+def pack_sift(keys, descriptors, count):
+    selected = descriptors[:count]
+    quantized = np.uint8(np.clip(np.rint(selected / 16), 0, 15))
+    nibble = (quantized[:, 0::2] << 4) | quantized[:, 1::2]
+    xy = np.asarray([key.pt for key in keys[:count]], np.float32).reshape(-1, 2)
+    # Coordinates retain subpixel accuracy at the 850 px index resolution.
+    position = np.clip(np.rint(xy * 16), 0, 65535).astype('<u2')
+    scale = np.uint8(np.clip(np.rint([key.size * 4 for key in keys[:count]]), 0, 255))
+    angle = np.uint8(np.rint([key.angle * 255 / 360 for key in keys[:count]]))
+    raw = position.tobytes() + scale.tobytes() + angle.tobytes() + nibble.tobytes()
+    return base64.b64encode(zlib.compress(raw, 6)).decode('ascii')
+
+
 def extract_feature(path, max_features=350):
-    gray, original, scale = grayscale(path, 850)
+    gray, _, _ = grayscale(path, 850)
     detector = cv2.SIFT_create(nfeatures=max_features, contrastThreshold=.015)
     keys, descriptors = detector.detectAndCompute(gray, None)
     if descriptors is None:
-        keys, descriptors = [], np.empty((0, 128), np.uint8)
+        keys, descriptors = [], np.empty((0, 128), np.float32)
     descriptors = np.uint8(np.clip(np.rint(descriptors), 0, 255))
-    points = np.asarray([key.pt for key in keys], dtype=np.float32).reshape(-1, 2)
-    packed = base64.b64encode(zlib.compress(descriptors.tobytes(), 6)).decode('ascii')
-    return {"version": 2, "width": gray.shape[1], "height": gray.shape[0],
-            "points": np.round(points, 2).tolist(), "descriptors": packed,
-            "words": visual_words(descriptors)}
+    summary = material_summary(path)
+    budget = path.stat().st_size // 2
+    count = min(max_features, len(keys))
+    while True:
+        feature = {"version": 3, "width": gray.shape[1], "height": gray.shape[0],
+                   "count": count, "sift": pack_sift(keys, descriptors, count),
+                   "summary": summary}
+        words = visual_words(descriptors[:min(count, 96)], limit=96, bands=3)
+        encoded = json.dumps({"feature": feature, "words": words}, separators=(',', ':')).encode()
+        if len(encoded) <= budget:
+            feature['words'] = words
+            return feature
+        if count == 0:
+            raise ValueError('Source image too small for the complete feature summary')
+        count = max(0, count - max(1, count // 8))
 
 
 def unpack_feature(feature):
-    if feature.get('version') != 2:
+    if feature.get('version') != 3:
         raise ValueError('Unsupported feature version')
-    points = np.asarray(feature['points'], dtype=np.float32).reshape(-1, 2)
+    count = feature['count']
+    if not isinstance(count, int) or count < 0 or count > 500:
+        raise ValueError('Feature point count invalid')
     decoder = zlib.decompressobj()
-    raw = decoder.decompress(base64.b64decode(feature['descriptors']), 100000)
+    raw = decoder.decompress(base64.b64decode(feature['sift']), 100000)
     if decoder.unconsumed_tail or not decoder.eof:
         raise ValueError('Feature payload too large or incomplete')
-    descriptors = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 128).astype(np.float32)
-    if len(points) != len(descriptors) or len(points) > 500:
+    if len(raw) != count * 70:
         raise ValueError('Feature row size mismatch')
+    points = np.frombuffer(raw[:count * 4], dtype='<u2').reshape(-1, 2).astype(np.float32) / 16
+    packed = np.frombuffer(raw[count * 6:], dtype=np.uint8).reshape(-1, 64)
+    descriptors = np.empty((count, 128), np.float32)
+    descriptors[:, 0::2] = (packed >> 4) * 16
+    descriptors[:, 1::2] = (packed & 15) * 16
     return points, descriptors
+
+
+def segmented_regions(path, page_path, expected_size):
+    if not path:
+        return []
+    manifest = json.loads(path.read_text())
+    width, height = expected_size
+    if (manifest.get('version') != 2 or manifest.get('width') != width or
+            manifest.get('height') != height or len(manifest.get('objects', [])) > 250):
+        raise ValueError('Segmentation does not share the corrected page')
+    page = cv2.imread(str(page_path), cv2.IMREAD_COLOR)
+    lab = cv2.cvtColor(page, cv2.COLOR_BGR2LAB)
+    gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+    detector = cv2.SIFT_create(nfeatures=350, contrastThreshold=.015)
+    regions = []
+    for item in manifest['objects']:
+        box = item.get('bbox_xyxy', [])
+        if len(box) != 4 or not all(isinstance(v, int) for v in box):
+            continue
+        x0, y0, x1, y1 = box
+        if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
+            continue
+        if not (.001 < item.get('area', 0) / (width * height) < .55):
+            continue
+        shape = (y1-y0, x1-x0)
+        raw = base64.b64decode(item.get('maskBits', ''))
+        if len(raw) != (shape[0]*shape[1]+7)//8:
+            continue
+        mask = np.unpackbits(np.frombuffer(raw, np.uint8), bitorder='little')[:shape[0]*shape[1]].reshape(shape).astype(bool)
+        if not mask.any():
+            continue
+        median = np.median(lab[y0:y1, x0:x1][mask], axis=0).astype(int).tolist()
+        crop = gray[y0:y1, x0:x1].copy()
+        crop[~mask] = 255
+        _, descriptors = detector.detectAndCompute(crop, None)
+        regions.append({'bbox': box, 'labMedian': median,
+                        'ratio': (x1-x0)/(y1-y0),
+                        'words': visual_words(descriptors, limit=96)})
+    regions.sort(key=lambda item: (item['bbox'][2]-item['bbox'][0])*
+                 (item['bbox'][3]-item['bbox'][1]), reverse=True)
+    return regions
+
+
+def rank_segment_candidates(regions, candidates):
+    for region in regions:
+        ranked = []
+        for item in candidates:
+            feature = item['feature']
+            summary = feature.get('summary') or {}
+            color = summary.get('labMedian')
+            if not isinstance(color, list) or len(color) != 3:
+                continue
+            distance = sum(((a-b)/limit)**2 for a,b,limit in zip(region['labMedian'],color,(18,14,14)))**.5
+            ratio = feature.get('width', 1)/max(1,feature.get('height', 1))
+            shape_penalty = min(1.5, abs(np.log(max(.01, region['ratio']/ratio))))
+            score = round(1/(1+distance+shape_penalty*.5), 3)
+            ranked.append({'assetId': item['assetId'], 'score': score})
+        region['candidates'] = sorted(ranked, key=lambda row: -row['score'])[:5]
+        region.pop('words', None)
+    return regions
 
 
 def match_one(feature, page, target_features, matcher):
@@ -143,6 +275,7 @@ def main():
     parser.add_argument('--page', type=Path)
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--index-manifest', type=Path)
+    parser.add_argument('--segments', type=Path)
     parser.add_argument('--page-words', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -165,10 +298,18 @@ def main():
     if not args.page:
         parser.error('--page is required')
     page, original_size, scale = grayscale(args.page)
+    regions = segmented_regions(args.segments, args.page, original_size)
     detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
     target_features = detector.detectAndCompute(page, None)
     if args.page_words:
-        args.output.write_text(json.dumps({"words": visual_words(target_features[1]),
+        page_words = visual_words(target_features[1])
+        if regions:
+            # Region words remove neighbouring handwriting/background while
+            # retaining a single bounded database lookup for the whole page.
+            page_words = sorted(set(page_words).union(*[set(item['words']) for item in regions]))[:6000]
+        args.output.write_text(json.dumps({"words": page_words,
+                                           "regions": [{key: item[key] for key in ('bbox','labMedian','ratio')}
+                                                       for item in regions[:24]],
                                            "width": original_size[0], "height": original_size[1]}))
         return
     if not args.candidates:
@@ -177,6 +318,10 @@ def main():
     candidates = json.loads(args.candidates.read_text())
     matches = []
     for item in candidates:
+        if item['feature'].get('version') != 3:
+            # During the database reindex, old rows may still rank. They are
+            # never interpreted with the new compact SIFT decoder.
+            continue
         result = match_one(item['feature'], page, target_features, matcher)
         if result:
             result['assetId'] = item['assetId']
@@ -185,7 +330,8 @@ def main():
             matches.append(result)
     matches.sort(key=lambda item: item['score'], reverse=True)
     args.output.write_text(json.dumps({"version": 1, "width": original_size[0],
-                                       "height": original_size[1], "matches": matches},
+                                       "height": original_size[1], "matches": matches,
+                                       "regions": rank_segment_candidates(regions,candidates)},
                                       ensure_ascii=False))
 
 

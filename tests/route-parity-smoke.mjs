@@ -51,15 +51,6 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   if(!win.document.querySelector('.series-grid'))click('.swift-tabs button:nth-child(1)');
   assert.ok($('.series-grid'));
   click('.swift-tabs button:nth-child(2)');assert.ok($('.asset-grid .action-card'));
-  if(width===320){
-    click('[data-act="match-materials"]');
-    assert.equal(win.document.querySelector('#view').dataset.renderedRoute,'materialMatch');
-    assert.equal(win.document.querySelector('.material-match-page .material-match-photo'),null);
-    assert.equal(win.document.querySelectorAll('.material-match-panel').length,2);
-    assert.equal(win.document.querySelector('#modal').open,false,'matching uses a page, not a dialog');
-    click('.material-match-heading .btn');
-    await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='library');
-  }
   click('[data-route="matching"]');click('[data-route="works"]');click('[data-route="library"]');
   assert.ok($('.asset-grid .action-card'),'Returning to Materials preserves All Materials');
 
@@ -71,6 +62,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.equal($('#work-kind').options.length,3);
   assert.equal($('#work-status').options.length,4);
   assert.equal($('#work-sort').options.length,6);
+  await waitFor(()=>!!win.document.querySelector('.card[data-act="open-project"]'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));await waitFor(()=>!!win.document.querySelector('#project-meta-preview'));click('#project-meta-preview');assert.ok($('.project-preview-cover'));
   click('[data-act="project-meta"]');await waitFor(()=>!!win.document.querySelector('#project-meta-save'));assert.equal(win.document.querySelector('#project-meta-template'),null);
   $('#project-meta-used').value='used';click('#project-meta-save');
@@ -99,6 +91,16 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
     await waitFor(()=>!!win.document.querySelector('.settings-list'));
   }
   click('[data-act="settings-back"]');
+  if(width===2560){
+    click('[data-route="library"]');
+    click('.swift-tabs button:nth-child(2)');
+    click('[data-act="import-work"]');
+    assert.equal(win.document.querySelector('#view').dataset.renderedRoute,'import');
+    assert.ok(win.document.querySelector('.import-nav'),'journal import uses a page');
+    assert.equal(win.document.querySelector('#modal').open,false);
+    click('.import-back');
+    await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='library');
+  }
 }
 await win.happyDOM.abort();
 console.log('Route parity smoke: 7 viewports, empty collection, matching, works, import, editor and 4 settings sections');

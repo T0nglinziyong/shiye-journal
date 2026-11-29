@@ -23,7 +23,9 @@ const expected={
   // processing, mask bytes, and commit behavior remain unchanged.
   // Reviewed change: a confirmed import records its selected pieces as checked.
   // Keep an explicit user review choice through cloud reclassification.
-  'import-save.js':'bfdbb7041b1d7d879976796c1f3216acc68d56ad',
+  // Reviewed change: an imported journal can link a segmented piece to an
+  // existing library asset and consume that asset's stock in the same batch.
+  'import-save.js':'31a1806f820138100729746429013879bd747fcc',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){

@@ -127,15 +127,27 @@ export function waitForSegmentationJob(jobId,options={}){
   return waitForComputeResult(jobId,{...options,decode:loadSegmentationResult});
 }
 
-export async function submitJournalMaterialMatch(pageBlob){
-  if(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000)
+export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null}={}){
+  if((!sourceJobId&&(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000))||
+    (sourceJobId&&!uuid.test(sourceJobId)))
     throw Error('请上传有效的手账照片');
   const user=await requireCloudUser(),id=crypto.randomUUID();
   const inputPath=`${user.id}/compute/${id}/input.png`;
-  unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),'手账照片上传');
+  if(sourceJobId){
+    // The work import already uploaded exactly this rectified page for SAM.
+    // A storage-side copy keeps matching and segmentation in one coordinate system.
+    try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),
+      '校正图复用');}
+    catch(error){
+      if(![400,404].includes(Number(error?.status))||!file(pageBlob))throw error;
+      unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),
+        '校正图恢复上传');
+    }
+  }else unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),
+    '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
-    p_parameters:{},p_input_path:inputPath}),'匹配任务提交');
+    p_parameters:sourceJobId?{segmentationJobId:sourceJobId}:{},p_input_path:inputPath}),'匹配任务提交');
   try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
   catch(error){console.warn('匹配任务实时唤醒暂不可用',error?.message);}
   return id;
@@ -192,12 +204,6 @@ export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{}}
   return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult});
 }
 
-export async function loadJournalMatchPhoto(jobId){
-  if(!uuid.test(jobId||''))throw Error('匹配任务编号无效');
-  const user=await requireCloudUser();
-  return unwrap(await bucket().download(`${user.id}/compute/${jobId}/input.png`),'手账照片恢复');
-}
-
 async function loadJournalMaterialResult(job){
   const user=await requireCloudUser(),prefix=`${user.id}/compute/${job.id}/`;
   if(job.result_path!==prefix+'result.json')throw Error('匹配结果路径与当前账号不匹配');
@@ -206,10 +212,15 @@ async function loadJournalMaterialResult(job){
   if(result.version!==1||!Number.isInteger(result.width)||!Number.isInteger(result.height)||
     !Array.isArray(result.matches)||result.matches.length>1000||
     result.matches.some(item=>typeof item.assetId!=='string'||!Number.isFinite(item.score)||
-      item.matchSource!==undefined&&item.matchSource!=='database'||
+      item.matchSource!==undefined&&!['database','segment'].includes(item.matchSource)||
       item.polygon!==undefined&&(!Array.isArray(item.polygon)||item.polygon.length!==4||
         item.polygon.some(point=>!Array.isArray(point)||point.length!==2||
           !point.every(Number.isFinite))))||
+    result.regions!==undefined&&(!Array.isArray(result.regions)||result.regions.length>250||
+      result.regions.some(region=>!Array.isArray(region.bbox)||region.bbox.length!==4||
+        !region.bbox.every(Number.isFinite)||!Array.isArray(region.candidates)||
+        region.candidates.length>5||region.candidates.some(candidate=>
+          typeof candidate.assetId!=='string'||!Number.isFinite(candidate.score))))||
     result.unverified!==undefined&&(!Array.isArray(result.unverified)||result.unverified.length>20||
       result.unverified.some(item=>typeof item.assetId!=='string'||!Number.isInteger(item.overlap))))
     throw Error('匹配结果格式无效');
