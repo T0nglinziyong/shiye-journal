@@ -51,6 +51,15 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   if(!win.document.querySelector('.series-grid'))click('.swift-tabs button:nth-child(1)');
   assert.ok($('.series-grid'));
   click('.swift-tabs button:nth-child(2)');assert.ok($('.asset-grid .action-card'));
+  if(width===320){
+    click('[data-act="match-materials"]');
+    assert.equal(win.document.querySelector('#view').dataset.renderedRoute,'materialMatch');
+    assert.equal(win.document.querySelector('.material-match-page .material-match-photo'),null);
+    assert.equal(win.document.querySelectorAll('.material-match-panel').length,2);
+    assert.equal(win.document.querySelector('#modal').open,false,'matching uses a page, not a dialog');
+    click('.material-match-heading .btn');
+    await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='library');
+  }
   click('[data-route="matching"]');click('[data-route="works"]');click('[data-route="library"]');
   assert.ok($('.asset-grid .action-card'),'Returning to Materials preserves All Materials');
 

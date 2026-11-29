@@ -117,54 +117,101 @@ async function runFastOrLegacy(input,output,job,samDaemon){
   }
 }
 async function matchFinishedJournal(job,input,output,temp){
-  if(job.model!=='sift-v1')throw Error('Unsupported journal matcher');
-  const rows=[];
-  for(let offset=0;offset<1000;offset+=100){
-    const page=await query('shiye_records',{select:'id,record',user_id:'eq.'+job.user_id,
-      store:'eq.assets',order:'id.asc',limit:'100',offset:String(offset)});
-    rows.push(...page);
-    if(page.length<100)break;
-  }
-  const assets=rows.map(row=>row.record).filter(asset=>
-    /^[A-Za-z0-9_-]{1,100}$/.test(asset?.id||'')&&
-    /^[A-Za-z0-9_-]{1,100}$/.test(asset?.blobId||'')&&
-    !asset.isProjectInternal&&!asset.isCreativePreset&&!asset.hidden);
-  const blobIDs=[...new Set(assets.map(asset=>asset.blobId))];
-  const blobRows=[];
-  for(let offset=0;offset<blobIDs.length;offset+=40){
-    const ids=blobIDs.slice(offset,offset+40);
-    blobRows.push(...await query('shiye_records',{select:'id,record',user_id:'eq.'+job.user_id,
-      store:'eq.blobs',id:'in.('+ids.join(',')+')',limit:String(ids.length)}));
-  }
-  const blobs=new Map(blobRows.map(row=>[row.id,row.record]));
-  const candidates=await boundedMap(assets,4,async(asset,index)=>{
-    const meta=blobs.get(asset.blobId),storagePath=meta?.storagePath;
-    if(meta?.storageProvider!=='cloudbase'||typeof storagePath!=='string'||
-      !storagePath.startsWith(job.user_id+'/')||storagePath.includes('..'))return null;
-    const target=path.join(temp,'candidate-'+index+'.img');
-    try{await writeFile(target,await download(storagePath));}
-    catch(error){console.warn('Matching candidate unavailable',asset.id,error.message);return null;}
-    return {id:asset.id,file:target};
-  });
+  if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
+  // Index preparation runs independently on import/edit or when this page
+  // opens. Matching itself performs one database retrieval for ranked assets.
+  const pageWordsPath=path.join(temp,'page-words.json');
+  await runJournalPython(['--page',input,'--page-words','--output',pageWordsPath]);
+  const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
+  const candidates=await rpc('shiye_material_feature_candidates_v1',{
+    p_user_id:job.user_id,p_words:pageWords.words,p_limit:30});
   const manifest=path.join(temp,'candidates.json');
-  await writeFile(manifest,JSON.stringify(candidates.filter(Boolean)));
+  await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));
+  const geometryPath=path.join(temp,'geometry.json');
+  let geometry=[];
+  if(candidates.length){
+    try{
+      await runJournalPython(['--page',input,'--candidates',manifest,'--output',geometryPath]);
+      geometry=JSON.parse(await readFile(geometryPath,'utf8')).matches||[];
+    }catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
+  }
+  const located=new Map(geometry.map(item=>[item.assetId,item]));
+  const result={version:1,width:pageWords.width,height:pageWords.height,
+    matches:candidates.map(row=>{
+      const location=located.get(row.asset_id);
+      return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
+        suggested:Boolean(location?.suggested),
+        ...(location?.polygon?{polygon:location.polygon,inliers:location.inliers}:{}),
+        matchSource:'database'};
+    })};
+  await writeFile(output,JSON.stringify(result));
+  console.log('Journal database match',job.id,'words',pageWords.words.length,
+    'matches',candidates.length,'located',geometry.length);
+}
+function runJournalPython(args){
   const python=env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python');
-  await new Promise((resolve,reject)=>{
-    const child=spawn(python,[path.join(root,'match-journal-materials.py'),
-      '--page',input,'--candidates',manifest,'--output',output],{stdio:['ignore','pipe','pipe']});
-    let stderr='';child.stdout.resume();child.stderr.on('data',chunk=>{stderr+=chunk.toString().slice(0,500);});
+  return new Promise((resolve,reject)=>{
+    const child=spawn(python,[path.join(root,'match-journal-materials.py'),...args],{stdio:['ignore','pipe','pipe']});
+    let stderr='';child.stdout.resume();child.stderr.on('data',chunk=>{stderr=(stderr+chunk.toString()).slice(-1000);});
     const timer=setTimeout(()=>child.kill('SIGKILL'),10*60_000);
     child.on('error',error=>{clearTimeout(timer);reject(error);});
     child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Journal matcher failed: '+stderr.slice(-300)));});
   });
 }
+async function indexMissingMaterialFeatures(userId,temp,assetIds=null){
+  let after='',indexed=0;
+  for(;;){
+    const missing=await rpc('shiye_material_feature_missing_v1',{
+      p_user_id:userId,p_after:after,p_limit:60,p_asset_ids:assetIds});
+    if(!missing.length)break;
+    after=missing.at(-1).asset_id;
+    const entries=await boundedMap(missing,4,async(row,index)=>{
+      if(!/^[A-Za-z0-9_-]{1,100}$/.test(row.asset_id)||
+         !/^[A-Za-z0-9_-]{1,100}$/.test(row.blob_id)||
+         typeof row.storage_path!=='string'||!row.storage_path.startsWith(userId+'/')||
+         row.storage_path.includes('..'))return null;
+      const file=path.join(temp,'index-'+indexed+'-'+index+'.img');
+      try{await writeFile(file,await download(row.storage_path));}
+      catch(error){console.warn('Feature source unavailable',row.asset_id,error.message);return null;}
+      return {assetId:row.asset_id,blobId:row.blob_id,imageHash:row.image_hash,file};
+    });
+    const valid=entries.filter(Boolean);
+    if(valid.length){
+      const manifest=path.join(temp,'index-input-'+indexed+'.json');
+      const output=path.join(temp,'index-output-'+indexed+'.json');
+      await writeFile(manifest,JSON.stringify(valid));
+      await runJournalPython(['--index-manifest',manifest,'--output',output]);
+      const features=JSON.parse(await readFile(output,'utf8'));
+      for(let offset=0;offset<features.length;offset+=8){
+        indexed+=await rpc('shiye_upsert_material_features_v1',{
+          p_user_id:userId,p_items:features.slice(offset,offset+8)});
+      }
+      await boundedMap(valid,8,entry=>rm(entry.file,{force:true}));
+    }
+    if(missing.length<60)break;
+  }
+  return indexed;
+}
 async function processJob(job,samDaemon){
   const prefix=`${job.user_id}/compute/${job.id}/`;
-  if(!uuid.test(job.id)||!/^\d{10,22}$/.test(job.user_id)||job.input_path!==prefix+'input.png'||
+  if(!uuid.test(job.id)||!/^\d{10,22}$/.test(job.user_id)||
+    job.input_path!==prefix+(job.kind==='material-feature-index'?'index':'input.png')||
     !Number.isInteger(job.attempts)||job.attempts<1||job.attempts>3)throw Error('Claimed job invalid');
   const temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
   const started=performance.now(),stages={};
   try{
+    if(job.kind==='material-feature-index'){
+      if(job.model!=='sift-v2'||!Array.isArray(job.parameters?.assetIds)||
+        job.parameters.assetIds.length<1||job.parameters.assetIds.length>20)throw Error('Invalid feature-index job');
+      const indexed=await indexMissingMaterialFeatures(job.user_id,temp,job.parameters.assetIds);
+      await upload(prefix+'result.json',Buffer.from(JSON.stringify({version:1,indexed})),'application/json');
+      const finished=await rpc('shiye_finish_compute_job_v1',{
+        p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
+      if(finished?.status!=='completed')throw Error('Index completion not committed');
+      await notify(job.id);
+      console.log('Indexed material features',job.id,indexed);
+      return;
+    }
     const input=path.join(temp,'input.png'),output=path.join(temp,'output');
     await writeFile(input,await download(job.input_path));
     stages.downloadMs=Math.round(performance.now()-started);

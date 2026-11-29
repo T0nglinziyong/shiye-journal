@@ -1,5 +1,5 @@
 export function mainSection(route,importMode='material'){
-  if(['series','library','assetDetail'].includes(route))return 'library';
+  if(['series','library','assetDetail','materialMatch'].includes(route))return 'library';
   if(['works','projectPreview','editor','templates','trash'].includes(route))return 'works';
   if(route==='import')return importMode==='work'?'works':'library';
   return route==='matching'?'matching':null;

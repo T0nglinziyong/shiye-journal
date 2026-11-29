@@ -1,0 +1,61 @@
+begin;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>1 then
+    raise exception 'New asset should need indexing';
+  end if;
+end $$;
+select public.shiye_upsert_material_features_v1('10000000001',
+  '[{"assetId":"a1","blobId":"b1","imageHash":"h1","words":[2,4],"feature":{"version":2,"width":10,"height":10,"points":[],"descriptors":"eJwDAAAAAAE="}}]');
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>0 then
+    raise exception 'Cached image version must not be downloaded again';
+  end if;
+  if (select count(*) from public.shiye_material_feature_candidates_v1('10000000001',array[4,8],80))<>1 then
+    raise exception 'Indexed candidate lookup failed';
+  end if;
+  if (select count(*) from public.shiye_material_feature_candidates_v1('10000000002',array[4,8],80))<>0 then
+    raise exception 'Features leaked across accounts';
+  end if;
+end $$;
+reset role;
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_tokens
+      where user_id='10000000001' and asset_id='a1')<>2 then
+    raise exception 'Inverted index was not populated';
+  end if;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000001',true);
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_missing_ids_v1())<>0 then
+    raise exception 'Indexed asset should be absent from client preparation list';
+  end if;
+end $$;
+reset role;
+update public.shiye_records set record='{"id":"a1","blobId":"b1","imageHash":"h1-new"}'
+  where user_id='10000000001' and store='assets' and id='a1';
+set local role service_role;
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>1 then
+    raise exception 'Changed image must be reindexed';
+  end if;
+  if (select count(*) from public.shiye_material_feature_candidates_v1('10000000001',array[4],80))<>0 then
+    raise exception 'Stale image version remained eligible';
+  end if;
+end $$;
+reset role;
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_tokens
+      where user_id='10000000001' and asset_id='a1')<>0 then
+    raise exception 'Stale inverted-index rows remained eligible';
+  end if;
+end $$;
+set local role authenticated;
+do $$ begin
+  if (select count(*) from public.shiye_material_feature_missing_ids_v1())<>1 then
+    raise exception 'Changed image should be exposed for background reindexing';
+  end if;
+end $$;
+rollback;

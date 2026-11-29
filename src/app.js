@@ -69,14 +69,14 @@ import './material-polish.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {AssetOrganizationContext} from './react-organization.jsx';
-import {MaterialMatchDialog} from './react-material-match.jsx';
+import {MaterialMatchPage} from './react-material-match.jsx';
 import {consumeMatchedAssets} from './material-inventory.js';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
 import {cloudClient,cloudEnabled,cloudRealtime,cloudRealtimeEnabled,requireCloudUser} from './cloud-session.js';
 import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
-import {submitSegmentationJob,waitForSegmentationJob} from './cloud-compute-jobs.js';
+import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex} from './cloud-compute-jobs.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
 import {describeSyncError} from './sync-browser-compat.js';
@@ -445,7 +445,7 @@ document.addEventListener('click',scheduleBackgroundReconcile);
 document.addEventListener('focusout',scheduleBackgroundReconcile);
 modal.addEventListener('close',scheduleBackgroundReconcile);
 let navigationScope=null;
-const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates']);
+const navigationRoutes=new Set(['series','library','assetDetail','materialMatch','matching','works','projectPreview','editor','settings','import','trash','templates']);
 function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
@@ -851,6 +851,18 @@ function render(){
       ?createElement(SettingsDataPage,{state,cloudEnabled,onAction:handle})
     :state.route==='settings'&&state.settingsSection==='AI 与创作'
       ?createElement(SettingsAIPage,{settings:state.aiSettings,preferences:state.preferences,onAction:handle})
+    :state.route==='materialMatch'
+      ?createElement(MaterialMatchPage,{assets:state.assets,source:image,
+        accountId:state.accountId,onClose:()=>navigateBack('library'),
+        onConfirm:async(ids,matchId)=>{
+          const changed=consumeMatchedAssets(state.assets,ids,matchId);
+          if(!changed.length){toast('这次匹配已记录，无需重复扣减');return;}
+          await db.transaction(['assets'],tx=>{
+            for(const item of changed)tx.objectStore('assets').put(item);
+          });
+          for(const item of changed)Object.assign(state.assets.find(asset=>asset.id===item.id),item);
+          render();toast(`已记录 ${changed.length} 件素材，库存各减一`);
+        }})
     :state.route==='import'&&(state.importStep==='done'||!state.importRecords[state.importIndex])
       ?ImportSimplePage({state,onAction:handle})
     :state.route==='import'&&state.importStep==='review'
@@ -1357,18 +1369,7 @@ async function runAppAction(action,id,value){try{
   case 'import-snapshot':offlineSnapshotProject=null;openImportGallery('snapshot');break;
   case 'import':openImportGallery('material');break;
   case 'match-materials':{
-    openOverlay(createElement(MaterialMatchDialog,{assets:state.assets,source:image,
-      accountId:state.accountId,onClose:closeOverlay,
-      onConfirm:async(ids,matchId)=>{
-        const changed=consumeMatchedAssets(state.assets,ids,matchId);
-        if(!changed.length){toast('这次匹配已记录，无需重复扣减');return;}
-        await db.transaction(['assets'],tx=>{
-          for(const item of changed)tx.objectStore('assets').put(item);
-        });
-        for(const item of changed)Object.assign(state.assets.find(asset=>asset.id===item.id),item);
-        render();toast(`已记录 ${changed.length} 件素材，库存各减一`);
-      }}));
-    break;
+    route('materialMatch');break;
   }
   case 'back-library':navigateBack('library');break;case 'back-works':case 'editor-done':{
     if(state.cutSession){toast('请先在剪刀面板完成或放弃本次操作');break;}
@@ -2857,6 +2858,10 @@ async function openCutoutCheck(id,candidate=null){
       });
       candidateFrame=storedMaterial.frame;
       Object.assign(a,updated);if(urls.has(a.blobId))URL.revokeObjectURL(urls.get(a.blobId));urls.set(a.blobId,URL.createObjectURL(blob));
+      const indexAccount=state.accountId;
+      if(cloudEnabled)void db.flushProjects().then(()=>
+        state.accountId===indexAccount?enqueueMaterialFeatureIndex([a.id]):null)
+        .catch(error=>console.warn('素材特征将在下次匹配时补建',error));
     }
     render();toast('素材外观已更新');
   }});};
@@ -2916,7 +2921,13 @@ function openDetail(id){
       if(next===record){toast('素材信息未变化');return;}
       const rotated=await applyMaterialDisplayRotation(db,record,next);
       if(!rotated.blob)await db.put('assets',next);
-      else refreshRotatedMaterial(record.blobId,rotated.blob);
+      else{
+        refreshRotatedMaterial(record.blobId,rotated.blob);
+        const indexAccount=state.accountId;
+        if(cloudEnabled)void db.flushProjects().then(()=>
+          state.accountId===indexAccount?enqueueMaterialFeatureIndex([record.id]):null)
+          .catch(error=>console.warn('旋转素材特征将在下次匹配时补建',error));
+      }
       Object.assign(record,rotated.asset);
       render();toast('素材信息已保存');
     }}));
@@ -3714,6 +3725,11 @@ async function organizeSavedProjects(projects){
 }
 async function organizeSavedAssets(records,{projects=[]}={}){
   if(projects.length)void organizeSavedProjects(projects);
+  const indexAccount=state.accountId;
+  if(cloudEnabled&&records.length)void db.flushProjects()
+    .then(()=>state.accountId===indexAccount?
+      enqueueMaterialFeatureIndex(records.map(record=>record.id)):null)
+    .catch(error=>console.warn('素材特征将在下次匹配时补建',error));
   if(state.preferences.autoOrganize&&records.length){
     const accountID=state.accountId;let warned=false;
     void (async()=>{await db.flushProjects();await assetOrganization.run(records,{organize:async(record,isCurrent)=>{
