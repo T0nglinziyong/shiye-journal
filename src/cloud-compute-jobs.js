@@ -63,7 +63,7 @@ async function readJob(jobId){
   return unwrap(result,'识别任务状态查询');
 }
 
-export async function waitForSegmentationJob(jobId,{signal,onStatus=()=>{}}={}){
+async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
   if(!uuid.test(jobId||''))throw Error('任务编号无效');
   let wake=()=>{},timer,lastHintRetry=Date.now();
   const pause=ms=>new Promise((resolve,reject)=>{
@@ -96,7 +96,7 @@ export async function waitForSegmentationJob(jobId,{signal,onStatus=()=>{}}={}){
         throw error;
       }
       onStatus(job.status);
-      if(job.status==='completed')return loadSegmentationResult(job);
+      if(job.status==='completed')return decode(job);
       if(job.status==='failed')throw Error('模型识别失败：'+(job.error_code||'请稍后重试'));
       // Re-send a queued job's hint promptly. For an interrupted worker, start
       // re-sending near the 15-minute lease expiry so the client can recover
@@ -121,6 +121,43 @@ export async function waitForSegmentationJob(jobId,{signal,onStatus=()=>{}}={}){
     window.removeEventListener('focus',focused);
     document.removeEventListener('visibilitychange',visible);
   }
+}
+
+export function waitForSegmentationJob(jobId,options={}){
+  return waitForComputeResult(jobId,{...options,decode:loadSegmentationResult});
+}
+
+export async function submitJournalMaterialMatch(pageBlob){
+  if(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000)
+    throw Error('请上传有效的手账照片');
+  const user=await requireCloudUser(),id=crypto.randomUUID();
+  const inputPath=`${user.id}/compute/${id}/input.png`;
+  unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),'手账照片上传');
+  unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
+    p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v1',
+    p_parameters:{},p_input_path:inputPath}),'匹配任务提交');
+  try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
+  catch(error){console.warn('匹配任务实时唤醒暂不可用',error?.message);}
+  return id;
+}
+
+export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{}}={}){
+  // Reuse the durable job wait/retry mechanism, with a different result decoder.
+  return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult});
+}
+
+async function loadJournalMaterialResult(job){
+  const user=await requireCloudUser(),prefix=`${user.id}/compute/${job.id}/`;
+  if(job.result_path!==prefix+'result.json')throw Error('匹配结果路径与当前账号不匹配');
+  const blob=unwrap(await bucket().download(job.result_path),'匹配结果下载');
+  const result=JSON.parse(await blob.text());
+  if(result.version!==1||!Number.isInteger(result.width)||!Number.isInteger(result.height)||
+    !Array.isArray(result.matches)||result.matches.length>1000||
+    result.matches.some(item=>typeof item.assetId!=='string'||!Number.isFinite(item.score)||
+      !Array.isArray(item.polygon)||item.polygon.length!==4||
+      item.polygon.some(point=>!Array.isArray(point)||point.length!==2||
+        !point.every(Number.isFinite))))throw Error('匹配结果格式无效');
+  return result;
 }
 
 async function loadSegmentationResult(job){

@@ -4,23 +4,25 @@ import {PNG} from 'pngjs';
 import {createCloudMaterialClassifier,materialClassificationPrompt} from '../server/cloudbase/classification.mjs';
 import {initialMaterialClassification} from '../src/material-classification.js';
 
-test('classification prompt uses physical form, current multi-select roles and leaf layout IDs',()=>{
- const prompt=materialClassificationPrompt({physicalWidthMM:30,physicalHeightMM:40,
-  sourceIdentifier:'sample',finalMaskBlobId:'mask-1'});
- assert.match(prompt,/只分类这件素材，不分类它画着的物品/);
- assert.match(prompt,/不判断方向，不输出旋转角度/);
- assert.match(prompt,/有留白、横线、格子或填写区供书写记录的是便签/);
- assert.match(prompt,/已有完整标题、信息或独立版式且主要供阅读展示的是卡片/);
- assert.match(prompt,/只有独立文字或字形而没有承载卡面的是文字素材/);
- assert.match(prompt,/role，其他确实适用的放 secondaryRoles/);
+test('classification prompt provides current taxonomy and concise output contract',()=>{
+ const prompt=materialClassificationPrompt();
+ assert.match(prompt,/已抠图并校正展示方向的素材/);
+ assert.match(prompt,/便签有可书写的留白、横线、格子或填写区/);
+ assert.match(prompt,/卡片已有独立标题、信息或版式/);
+ assert.match(prompt,/贴纸是沿主体轮廓裁切的独立装饰/);
+ assert.match(prompt,/secondaryRoles/);
  assert.match(prompt,/paper\.patterned=花纹纸/);
  assert.match(prompt,/point\.free=自由摆放/);
- assert.match(prompt,/整片以纯色、纹理或重复花纹为主且无明确书写功能的是纸张/);
  assert.match(prompt,/descriptionConfidence/);
  assert.match(prompt,/templateUseNotesConfidence/);
- assert.match(prompt,/浅粉色花朵居中/);
+ assert.doesNotMatch(prompt,/"cutout":/);
  assert.doesNotMatch(prompt,/orientation\.deltaDegrees/);
- assert.doesNotMatch(prompt,/版面适配.*page=页面铺底/);
+ assert.doesNotMatch(prompt,/已知元数据|第二张图/);
+});
+
+test('classification instructions are identical for different materials',()=>{
+ assert.equal(materialClassificationPrompt({physicalWidthMM:30,sourceIdentifier:'first'}),
+  materialClassificationPrompt({physicalWidthMM:55,sourceIdentifier:'second'}));
 });
 
 test('cloud classification reads account-owned images and commits a user-safe result',async()=>{
@@ -36,7 +38,7 @@ test('cloud classification reads account-owned images and commits a user-safe re
    const payload=JSON.parse(options.body);
    assert.deepEqual(payload.thinking,{type:'disabled'});
    assert.equal(payload.max_tokens,1400);
-   assert.deepEqual(payload.messages[0].content.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),['low','low']);
+   assert.deepEqual(payload.messages[0].content.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),['original']);
    assert.match(payload.messages[0].content[0].text,/paper\.patterned=花纹纸/);
    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({
     title:'布片',titleConfidence:.99,description:'画面中有一张方形纸片，纸片上有浅色格纹。',descriptionConfidence:.91,
@@ -77,6 +79,7 @@ test('cloud classification reads account-owned images and commits a user-safe re
  assert.equal(Object.hasOwn(result,'orientation'),false);
  assert.equal(committed.processingRecord?.displayRotationDegrees,undefined);
  assert.ok(seen.some(url=>url.includes('/v1/storages/object/')));
+ assert.ok(!seen.some(url=>url.includes('frame-1')));
  assert.equal(seen.filter(url=>url.startsWith('https://api.deepseek.com/')).length,1);
  assert.equal(seen.some(url=>url.includes('frame-1-preview480.webp')),false);
 });

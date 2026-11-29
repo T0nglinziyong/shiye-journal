@@ -2,10 +2,12 @@ import {createJobLanePool} from '../../compute-server/job-lane-pool.mjs';
 import {SamDaemonClient} from '../../compute-server/sam-daemon-client.mjs';
 import {createCreativeNetwork} from './network.mjs';
 import {createDeepSeekCreativeModel} from './deepseek.mjs';
+import {createDeepSeekImageFiles} from './deepseek-image-files.mjs';
 import {runCloudCreativeJob} from './cloud-job.mjs';
 
 export function createCreativeWorker({key,dns='system',samRoot,rpc,store,listCheckpoints,listActive,lookup,lookupRecords,notify,logger=console}){
-  const network=createCreativeNetwork({dns}),model=createDeepSeekCreativeModel({key,fetcher:network.fetcher});
+  const network=createCreativeNetwork({dns}),imageFiles=createDeepSeekImageFiles({key,fetcher:network.fetcher});
+  const model=createDeepSeekCreativeModel({key,fetcher:network.fetcher,imageFiles});
   const daemons=[new SamDaemonClient(samRoot),new SamDaemonClient(samRoot)],active=new Map(),timers=new Map(),retryUntil=new Map();
   let closed=false,recovering=null;
   const later=(id,delay)=>{

@@ -69,6 +69,8 @@ import './material-polish.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {AssetOrganizationContext} from './react-organization.jsx';
+import {MaterialMatchDialog} from './react-material-match.jsx';
+import {consumeMatchedAssets} from './material-inventory.js';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -1353,7 +1355,21 @@ async function runAppAction(action,id,value){try{
 
   case 'import-work':openImportGallery('work');break;
   case 'import-snapshot':offlineSnapshotProject=null;openImportGallery('snapshot');break;
-  case 'import':openImportGallery('material');break;case 'back-library':navigateBack('library');break;case 'back-works':case 'editor-done':{
+  case 'import':openImportGallery('material');break;
+  case 'match-materials':{
+    openOverlay(createElement(MaterialMatchDialog,{assets:state.assets,source:image,onClose:closeOverlay,
+      onConfirm:async(ids,matchId)=>{
+        const changed=consumeMatchedAssets(state.assets,ids,matchId);
+        if(!changed.length){toast('这次匹配已记录，无需重复扣减');return;}
+        await db.transaction(['assets'],tx=>{
+          for(const item of changed)tx.objectStore('assets').put(item);
+        });
+        for(const item of changed)Object.assign(state.assets.find(asset=>asset.id===item.id),item);
+        render();toast(`已记录 ${changed.length} 件素材，库存各减一`);
+      }}));
+    break;
+  }
+  case 'back-library':navigateBack('library');break;case 'back-works':case 'editor-done':{
     if(state.cutSession){toast('请先在剪刀面板完成或放弃本次操作');break;}
     if(state.inspectorSession){toast('请先在对象编辑窗口保存或放弃更改');break;}
     // The ink layer may have a short coalescing timer. Flush its committed

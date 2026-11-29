@@ -12,6 +12,19 @@ test('organization waits for cloud ACK, runs three requests at once, and settles
   gates.a.reject(Error('offline'));await new Promise(r=>setImmediate(r));assert.equal(activity.status('a'),'failed');assert.equal(activity.status('c'),'running');
   gates.c.resolve();gates.d.resolve();await task;assert.equal(activity.status('c'),undefined);assert.equal(activity.status('d'),undefined);assert.equal(errors,1);
 });
+test('large background batch warms the shared prompt before parallel requests',async()=>{
+  const activity=createAssetOrganization(),first=gate(),ids='abcdefgh'.split(''),started=[];
+  const task=activity.run(ids.map(id=>({id})),{queue:createClassificationQueue(4),organize:async record=>{
+    started.push(record.id);
+    if(record.id==='a')await first.promise;
+  }});
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(started,['a']);
+  assert.deepEqual(ids.slice(1).map(id=>activity.status(id)),Array(7).fill('queued'));
+  first.resolve();await task;
+  assert.deepEqual(started,ids);
+  assert.ok(ids.every(id=>activity.status(id)===undefined));
+});
 test('manual classifications take the next free slot ahead of queued background calls',async()=>{
   const queue=createClassificationQueue(1),first=gate(),order=[];
   const a=queue.schedule(async()=>{order.push('active');await first.promise;});
