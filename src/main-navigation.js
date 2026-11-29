@@ -13,8 +13,10 @@ export function createMainNavigation(){
     visit(snapshot,nextRoute,{back=false,replaceHistory=false,importMode='material'}={}){
       const section=mainSection(snapshot.route,importMode),target=mainSection(nextRoute,importMode);
       if(!section)return;
-      locations.set(section,structuredClone(snapshot));
-      if(!back&&!replaceHistory&&section===target&&nextRoute!==snapshot.route){
+      // Import is a temporary flow opened from a tab. It must never replace
+      // that tab's remembered page, including when another tab is visited.
+      if(snapshot.route!=='import')locations.set(section,structuredClone(snapshot));
+      if(!back&&!replaceHistory&&snapshot.route!=='import'&&section===target&&nextRoute!==snapshot.route){
         const stack=stacks.get(section)||[];
         stack.push(structuredClone(snapshot));
         if(stack.length>24)stack.shift();
@@ -23,7 +25,7 @@ export function createMainNavigation(){
     },
     record(snapshot,importMode='material'){
       const section=mainSection(snapshot.route,importMode);
-      if(section)locations.set(section,structuredClone(snapshot));
+      if(section&&snapshot.route!=='import')locations.set(section,structuredClone(snapshot));
     },
     last(section,valid=()=>true){
       const snapshot=locations.get(section);

@@ -119,6 +119,9 @@ async function runFastOrLegacy(input,output,job,samDaemon){
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
   const segmentationJobId=job.parameters?.segmentationJobId;
+  const textBoxesPromise=orientationDaemon?orientationDaemon.analyze(input).catch(error=>{
+    console.warn('Journal text detection unavailable:',error.message);return [];
+  }):Promise.resolve([]);
   let segmentArgs=[];
   if(segmentationJobId){
     if(!uuid.test(segmentationJobId))throw Error('Invalid segmentation source');
@@ -145,17 +148,16 @@ async function matchFinishedJournal(job,input,output,temp){
   await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));
   const geometryPath=path.join(temp,'geometry.json');
   let geometry=[],segments=[];
-  if(candidates.length){
-    try{
-      await runJournalPython(['--page',input,...segmentArgs,'--candidates',manifest,'--output',geometryPath]);
-      const verified=JSON.parse(await readFile(geometryPath,'utf8'));
-      geometry=verified.matches||[];
-      segments=verified.regions||[];
-    }catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
-  }
+  try{
+    await runJournalPython(['--page',input,...segmentArgs,'--candidates',manifest,'--output',geometryPath]);
+    const verified=JSON.parse(await readFile(geometryPath,'utf8'));
+    geometry=verified.matches||[];
+    segments=verified.regions||[];
+  }catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
   const located=new Map(geometry.map(item=>[item.assetId,item]));
+  const textBoxes=await textBoxesPromise;
   const result={version:1,width:pageWords.width,height:pageWords.height,
-    regions:segments,
+    pageColor:pageWords.pageColor,regions:segments,textBoxes,
     matches:candidates.map(row=>{
       const location=located.get(row.asset_id);
       return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,

@@ -34,7 +34,7 @@ window.document.querySelector('.swift-tabs button:nth-child(2)').click();
 window.document.querySelector('[data-route="works"]').click();
 assert.equal(window.document.querySelectorAll('.works-grid [data-act="open-project"]').length,0);
 window.document.querySelector('#work-import').click();
-assert.match(window.document.querySelector('.import-nav').textContent,/检查照片.*确认归类.*完成/);
+assert.match(window.document.querySelector('.import-nav').textContent,/准备照片.*匹配素材.*确认剩余.*完成/);
 assert.equal(window.document.querySelectorAll('.import-source-actions button').length,3);
 window.document.querySelector('[data-act="import-exit"]').click();
 window.document.querySelector('#work-create').click();

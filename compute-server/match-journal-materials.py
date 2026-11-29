@@ -180,11 +180,25 @@ def segmented_regions(path, page_path, expected_size):
         mask = np.unpackbits(np.frombuffer(raw, np.uint8), bitorder='little')[:shape[0]*shape[1]].reshape(shape).astype(bool)
         if not mask.any():
             continue
+        contour, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL,
+                                      cv2.CHAIN_APPROX_SIMPLE)
+        largest = max(contour, key=cv2.contourArea) if contour else None
+        perimeter = cv2.arcLength(largest, True) if largest is not None else 0
+        circularity = 4 * np.pi * cv2.contourArea(largest) / (perimeter * perimeter) if perimeter else 0
+        fill = float(mask.mean())
+        pixels = page[y0:y1, x0:x1][mask]
+        deviation = np.median(np.abs(pixels.astype(np.float32)-np.median(pixels, axis=0)), axis=0)
+        circle = (x0 > 3 and y0 > 3 and x1 < width-3 and y1 < height-3
+                  and .72 <= (x1-x0)/(y1-y0) <= 1.38 and .57 <= fill <= .94
+                  and circularity >= .69 and len(contour) == 1
+                  and float(np.max(deviation)) <= 12)
         median = np.median(lab[y0:y1, x0:x1][mask], axis=0).astype(int).tolist()
+        rgb = np.median(page[y0:y1, x0:x1][mask], axis=0).astype(int)[::-1].tolist()
         crop = gray[y0:y1, x0:x1].copy()
         crop[~mask] = 255
         _, descriptors = detector.detectAndCompute(crop, None)
-        regions.append({'bbox': box, 'labMedian': median,
+        regions.append({'bbox': box, 'labMedian': median, 'rgbMedian': rgb,
+                        'regularShape': 'circle' if circle else None,
                         'ratio': (x1-x0)/(y1-y0),
                         'words': visual_words(descriptors, limit=96)})
     regions.sort(key=lambda item: (item['bbox'][2]-item['bbox'][0])*
@@ -298,6 +312,12 @@ def main():
     if not args.page:
         parser.error('--page is required')
     page, original_size, scale = grayscale(args.page)
+    color_page = cv2.imread(str(args.page), cv2.IMREAD_COLOR)
+    sampled = cv2.resize(color_page, (128, 128), interpolation=cv2.INTER_AREA).reshape(-1,3)
+    neutral = sampled[(sampled.mean(axis=1)>180)&
+                      ((sampled.max(axis=1)-sampled.min(axis=1))<26)]
+    page_color = np.median(neutral if len(neutral)>100 else sampled,
+                           axis=0).astype(int)[::-1].tolist()
     regions = segmented_regions(args.segments, args.page, original_size)
     detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
     target_features = detector.detectAndCompute(page, None)
@@ -308,6 +328,7 @@ def main():
             # retaining a single bounded database lookup for the whole page.
             page_words = sorted(set(page_words).union(*[set(item['words']) for item in regions]))[:6000]
         args.output.write_text(json.dumps({"words": page_words,
+                                           "pageColor": page_color,
                                            "regions": [{key: item[key] for key in ('bbox','labMedian','ratio')}
                                                        for item in regions[:24]],
                                            "width": original_size[0], "height": original_size[1]}))
@@ -331,6 +352,7 @@ def main():
     matches.sort(key=lambda item: item['score'], reverse=True)
     args.output.write_text(json.dumps({"version": 1, "width": original_size[0],
                                        "height": original_size[1], "matches": matches,
+                                       "pageColor": page_color,
                                        "regions": rank_segment_candidates(regions,candidates)},
                                       ensure_ascii=False))
 

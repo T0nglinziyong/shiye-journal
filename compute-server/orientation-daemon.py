@@ -12,6 +12,7 @@ os.environ.setdefault("PADDLE_PDX_MODEL_SOURCE", "BOS")
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
 import numpy as np
+import cv2
 from PIL import Image
 from paddleocr import DocImgOrientationClassification
 from rapidocr import RapidOCR
@@ -40,6 +41,42 @@ def text_locations(image):
         xy = np.asarray(box, dtype=np.float32)
         places.append((float(xy[:, 0].mean()), float(xy[:, 1].mean())))
     return places
+
+
+def text_boxes(image):
+    """Text is a page layer, not a new inventory material."""
+    result = ocr(image)
+    boxes = []
+    for quad, content, confidence in zip(result.boxes if result.boxes is not None else [],
+                                         result.txts if result.txts is not None else [],
+                                         result.scores if result.scores is not None else []):
+        if confidence < .48 or not content.strip():
+            continue
+        xy = np.asarray(quad, dtype=np.float32)
+        x0, y0, x1, y1 = [round(float(value)) for value in
+                          (xy[:, 0].min(), xy[:, 1].min(), xy[:, 0].max(), xy[:, 1].max())]
+        crop = image[max(0,y0):min(image.shape[0],y1),max(0,x0):min(image.shape[1],x1)]
+        paths = []
+        if crop.size and x1-x0 >= 4 and y1-y0 >= 4:
+            gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+            binary = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                           cv2.THRESH_BINARY_INV, 25, 15)
+            contours, _ = cv2.findContours(binary, cv2.RETR_CCOMP,
+                                           cv2.CHAIN_APPROX_SIMPLE)
+            for contour in contours:
+                if cv2.contourArea(contour) < 2.5 or cv2.contourArea(contour) > crop.shape[0]*crop.shape[1]*.4:
+                    continue
+                simplified = cv2.approxPolyDP(contour, 1.15, True).reshape(-1, 2)
+                if len(simplified) < 3:
+                    continue
+                paths.append([[round(float(x)/crop.shape[1], 4),
+                               round(float(y)/crop.shape[0], 4)] for x,y in simplified])
+                if len(paths) >= 120:
+                    break
+        boxes.append({"bbox": [x0,y0,x1,y1],
+                      "text": content.strip()[:180], "confidence": round(float(confidence), 3),
+                      "vectorPaths": paths})
+    return boxes[:300]
 
 
 def run(job):
@@ -86,7 +123,10 @@ for line in sys.stdin:
     request = None
     try:
         request = json.loads(line)
-        if request.get("stage") == "prepare":
+        if request.get("stage") == "analyze":
+            image = np.asarray(Image.open(request["input"]).convert("RGB"))
+            response = {"id": request["id"], "ok": True, "textBoxes": text_boxes(image)}
+        elif request.get("stage") == "prepare":
             image = np.asarray(Image.open(request["input"]).convert("RGB"))
             locations = text_locations(image)
             response = {"id": request["id"], "ok": True, "locations": locations}

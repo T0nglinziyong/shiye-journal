@@ -25,7 +25,9 @@ const expected={
   // Keep an explicit user review choice through cloud reclassification.
   // Reviewed change: an imported journal can link a segmented piece to an
   // existing library asset and consume that asset's stock in the same batch.
-  'import-save.js':'31a1806f820138100729746429013879bd747fcc',
+  // Matched pieces now reuse the library image at its physical size; OCR ink
+  // and regular shapes become editable scene layers without inventory rows.
+  'import-save.js':'caaab0bb9e72362a7682007ad0b058e447f696a1',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){
