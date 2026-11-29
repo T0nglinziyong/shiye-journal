@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {Dialog} from './react-utility-dialogs.jsx';
 import {submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {stockCount} from './material-inventory.js';
+import {TapeAssetImage} from './tape-asset-image.jsx';
 import './material-match.css';
 
 async function pagePNG(file){
@@ -71,14 +72,16 @@ export function MaterialMatchDialog({assets,source,onClose,onConfirm}){
         const asset=byId.get(item.assetId);return <label key={item.assetId} className="material-match-item">
           <input type="checkbox" checked={selected.has(item.assetId)} disabled={busy}
             onChange={()=>toggle(item.assetId)}/>
-          {source(asset.blobId)||asset.staticPath?<img src={source(asset.blobId)||asset.staticPath} alt=""/>:null}
+          {source(asset.blobId)||asset.staticPath?<TapeAssetImage asset={asset}
+            src={source(asset.blobId)||asset.staticPath} alt=""/>:null}
           <span><strong>{asset.title}</strong><small>{item.suggested?'较可靠':'请人工确认'} · 库存 {stockCount(asset)}</small></span>
         </label>;})}</div>:<p>没有可靠的自动匹配。可在下方搜索并手动选择实际使用的素材。</p>}
       <h3>补选素材</h3>
       <input type="search" placeholder="按名称搜索素材库" value={query} onChange={event=>setQuery(event.target.value)}/>
       {query.trim()?<div className="material-match-list">{visible.map(asset=><label key={asset.id} className="material-match-item">
         <input type="checkbox" checked={selected.has(asset.id)} disabled={busy} onChange={()=>toggle(asset.id)}/>
-        {source(asset.blobId)||asset.staticPath?<img src={source(asset.blobId)||asset.staticPath} alt=""/>:null}
+        {source(asset.blobId)||asset.staticPath?<TapeAssetImage asset={asset}
+          src={source(asset.blobId)||asset.staticPath} alt=""/>:null}
         <span><strong>{asset.title}</strong><small>库存 {stockCount(asset)}</small></span>
       </label>)}</div>:null}
       <button type="button" className="btn primary" disabled={busy||!selected.size} onClick={confirm}>
