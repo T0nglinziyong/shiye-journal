@@ -24,7 +24,6 @@ import {paperPresets} from './paper-sizes.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
-import {classifyJournalCandidates} from './journal-import-match.js';
 import {matchingViewModel} from './matching-view.js';
 import {normalizeRecommendationDirection} from './matching-materials.js';
 import {styleGroups,purposeGroups,matchingContentOptions,matchingIntentPlaceholder} from './matching-directions.js';
@@ -66,6 +65,7 @@ import {materialSizeLabel} from './material-size-label.js';
 import {matchingStageItems,matchingPageSize,keepCornerVisible} from './matching-stage.js';
 import {loadSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
+import {journalMatchPresentation} from './journal-match-policy.js';
 
 function RouteImage({asset,source,priority=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
@@ -658,10 +658,10 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
         onClick={()=>onAction('import')}>
         <div className="card-image">＋</div><div className="card-body"><h3>导入素材</h3><p>添加照片或文件</p></div>
       </button>:null}
-      {!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import-work" data-react-action="true"
+      {!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
-        onClick={()=>onAction('import-work')}>
-        <div className="card-image">⌕</div><div className="card-body"><h3>导入手账</h3><p>识别库内素材与新素材</p></div>
+        onClick={()=>onAction('match-materials')}>
+        <div className="card-image">⌕</div><div className="card-body"><h3>匹配素材</h3><p>在完成的手账中找出库内素材</p></div>
       </button>:null}
       {items.map(asset=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
@@ -2113,17 +2113,17 @@ export function ImportSimplePage({state,onAction}){
     data-react-action="true" onClick={()=>onAction(name,null,value)}>{label}</button>;
   const isDone=state.importStep==='done';
   const kind=state.importMode==='work'?'作品':state.importMode==='snapshot'?'快照':'素材';
-  const destination=state.importReturnRoute==='library'||state.importMode==='material'?'素材库':'作品';
+  const destination=state.importReturnRoute==='library'||['material','match'].includes(state.importMode)?'素材库':'作品';
   const cloudClassificationPending=state.importMode==='material'&&state.preferences.autoOrganize;
   return <><ImportNavigation state={state} onAction={onAction}/>{isDone?<section className="import-done" aria-labelledby="import-done-title"><div className="import-done-card">
-    <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">导入完成</h1>
-    <p className="import-done-count">已导入 <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
-    <p className="import-done-message">{state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
+    <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{state.importMode==='match'?'匹配完成':'导入完成'}</h1>
+    <p className="import-done-count">{state.importMode==='match'?'已记录使用':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
+    <p className="import-done-message">{state.importMode==='match'?'已记录使用情况，库存已更新。':state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}{button('import-continue','继续导入',null,'btn primary')}</div>
   </div></section>:<section className="import-intro"><div className="eyebrow">FROM YOUR DESK TO YOUR PAGES</div>
-    <h1>{state.importMode==='work'?'导入手账':'先认出纸，再留住喜欢的'}</h1>
-    <p>从相册多选，逐张确认纸张和{state.importMode==='work'?'页面':'素材'}。</p>
+    <h1>{state.importMode==='work'?'导入手账':state.importMode==='match'?'匹配素材':'先认出纸，再留住喜欢的'}</h1>
+    <p>{state.importMode==='match'?'从相册选择完成的手账，校正页面后核对用过的库内素材。':`从相册多选，逐张确认纸张和${state.importMode==='work'?'页面':'素材'}。`}</p>
     <div className="import-empty"><div className="photo-symbol">▧</div><h2>添加照片</h2>
       <p>从相册多选，或拍摄一张白纸上的素材。</p>
       <div className="import-source-actions">
@@ -2131,14 +2131,14 @@ export function ImportSimplePage({state,onAction}){
         {button('select-file','▣　拍摄图片','camera')}
         {button('select-file','▱　从文件中导入','files')}
         {state.importMode==='work'?<small>选择可编辑 JSON 作品文件会直接导入，不经过照片识别。</small>:null}
-      </div><small>每批最多 12 张；使用较小图像识别，从原始工作图提取素材</small>
+      </div><small>{state.importMode==='match'?'每批最多 12 张；匹配结果须核对后才更新库存':'每批最多 12 张；使用较小图像识别，从原始工作图提取素材'}</small>
     </div>
   </section>}</>;
 }
 
 function ImportNavigation({state,onAction}){
-  const steps=state.importMode==='work'?
-    [['inspect','准备照片'],['match','匹配素材'],['review','确认剩余'],['done','完成']]:
+  const steps=state.importMode==='match'?
+    [['inspect','校正照片'],['match','核对素材'],['done','完成']]:
     [['inspect','检查照片'],['review','确认归类'],['done','完成']];
   const index=steps.findIndex(([key])=>key===state.importStep);
   return <div className="import-nav" aria-label="导入进度">
@@ -2150,67 +2150,58 @@ function ImportNavigation({state,onAction}){
       </span>)}
     </div></div>
     <button className="import-cancel" data-act="import-exit" data-react-action="true"
-      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':'取消导入'}</button>
+      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':state.importMode==='match'?'退出匹配':'取消导入'}</button>
   </div>;
 }
 
-export function ImportMatchPage({state,onAction,onMatchAssign,onMatchRetry,onMatchSkip}){
+export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetry,onMatchSkip}){
   const records=state.importRecords||[];
   const waiting=records.some(record=>!['ready','empty','skipped'].includes(record.matchStatus));
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className="import-review import-match-page" data-react-page="importMatch">
-      <h1>先对照素材库</h1>
-      <p>确认已经用过的素材。文字与规则图形会单独处理，确认后再检查剩余素材。</p>
+      <h1>核对匹配素材</h1>
+      <p>图上只标出有位置证据的素材；不确定的结果请手动核对，再统一更新库存。</p>
       {records.map((record,ri)=>{
-        const kinds=classifyJournalCandidates(record.selectedCandidates||[],record.matchResult,record.matchChoice);
-        const links=(record.matchLinks||[]).filter(link=>record.selectedCandidates?.[link.candidateIndex]?.selected&&
-          !['surface','shape','text','fragment'].includes(kinds[link.candidateIndex])&&
-          (link.suggested||link.source!=='segment'||
-            link.matchScore>=.6&&
-            (record.selectedCandidates[link.candidateIndex].region?.w||0)*
-            (record.selectedCandidates[link.candidateIndex].region?.h||0)>.02)).slice(0,16);
-        const suggested=links.filter(link=>record.matchChoice?.[link.candidateIndex]).length;
-        const textCount=kinds.filter(kind=>kind==='text').length;
-        const shapeCount=kinds.filter(kind=>kind==='shape').length;
+        const result=record.matchResult;
+        const byId=new Map(state.assets.filter(asset=>!asset.isProjectInternal&&!asset.isCreativePreset)
+          .map(asset=>[asset.id,asset]));
+        const {reliable,uncertain,textBoxes,circles}=journalMatchPresentation(result,byId.keys());
+        const chosen=record.matchSelected||new Set();
+        const card=(item,index,uncertainMatch=false)=>{
+          const asset=byId.get(item.assetId);
+          return <label className={`material-match-item ${uncertainMatch?'uncertain':''}`} key={item.assetId}>
+            <input type="checkbox" checked={chosen.has(item.assetId)} onChange={()=>onMatchToggle(ri,item.assetId)}/>
+            <span className="journal-match-number">{uncertainMatch?'?':index+1}</span>
+            <RouteImage asset={asset} source={source}/>
+            <span><strong>{asset.title||'库内素材'}</strong><small>{uncertainMatch?item.matchSource==='segment'?'颜色与形状相近 · 位置未核实':'几何证据不足 · 待确认':'已定位 · 请核对'}</small></span>
+          </label>;
+        };
         return <div className="review-record" key={ri}>
-          <div className="review-record-head"><img src={record.correctedURL||record.url} alt="校正后的手账"/>
-            <div><h2>照片 {ri+1}</h2><small>{record.matchStatus==='ready'?`已定位 ${suggested} 件库内素材；其余可逐项确认`:
+          <div className="review-record-head"><div><h2>照片 {ri+1}</h2><small>{record.matchStatus==='ready'?`已定位 ${reliable.length} 件；待确认 ${uncertain.length} 件`:
               record.matchStatus==='failed'?`匹配失败：${record.matchError||'请重试'}`:
               record.matchStatus==='empty'?'素材库暂时为空':
                 record.matchStatus==='skipped'?'已跳过素材库匹配':'正在对照素材库…'}</small></div>
           </div>
-          {record.matchStatus==='ready'?<p className="journal-import-layer-summary">文字区域 {textCount} · 圆形 {shapeCount} · 其余区域将在下一步检查</p>:null}
+          <div className="material-match-photo journal-match-photo"><div><img src={record.correctedURL||record.url} alt="校正后的手账"/>
+            {result?<svg viewBox={`0 0 ${result.width} ${result.height}`} preserveAspectRatio="none" aria-label="素材、图形和文字位置">
+              {reliable.map((item,index)=><g key={item.assetId}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/>
+                <text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
+              {circles.map((item,index)=><rect key={`circle-${index}`} className="shape" x={item.bbox[0]} y={item.bbox[1]}
+                width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
+              {textBoxes.map((item,index)=><rect key={`text-${index}`} className="text" x={item.bbox[0]} y={item.bbox[1]}
+                width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
+            </svg>:null}</div></div>
+          {result?<p className="journal-import-layer-summary">已定位素材 {reliable.length} · 文字区域 {textBoxes.length} · 圆形 {circles.length}</p>:null}
           {record.matchStatus==='failed'?<div className="review-actions">
             <button className="btn" onClick={()=>onMatchRetry(ri)}>重试</button>
             <button className="btn" onClick={()=>onMatchSkip(ri)}>跳过匹配</button></div>:null}
-          {record.matchStatus==='ready'?<div className="journal-import-match-list">
-            {links.map(link=>{
-              const ci=link.candidateIndex,candidate=record.selectedCandidates[ci];
-              const region=record.matchResult.regions?.find(item=>
-                Math.abs(item.bbox[0]/record.matchResult.width-candidate.region.x)<.015&&
-                Math.abs(item.bbox[1]/record.matchResult.height-candidate.region.y)<.015);
-              const local=new Set((region?.candidates||[]).map(item=>item.assetId));
-              const options=(record.matchResult.matches||[]).filter(item=>
-                item.polygon?.length===4||item.assetId===link.assetId||local.has(item.assetId))
-                .sort((a,b)=>Number(b.assetId===link.assetId)-Number(a.assetId===link.assetId)||
-                  Number(local.has(b.assetId))-Number(local.has(a.assetId))||b.score-a.score).slice(0,8);
-              return <label className="journal-import-match-item" key={ci}>
-                <img src={candidate.url} alt=""/><span><strong>{candidate.title||`区域 ${ci+1}`}</strong>
-                  <select aria-label={`区域 ${ci+1} 的素材来源`} value={record.matchChoice?.[ci]||''}
-                    onChange={event=>onMatchAssign(ri,ci,event.target.value)}>
-                    <option value="">不是库内素材</option>
-                    {options.map(item=>{
-                      const asset=state.assets.find(a=>a.id===item.assetId);
-                      return asset?<option key={item.assetId} value={item.assetId}>{asset.title||'库内素材'}</option>:null;
-                    })}
-                  </select></span></label>;
-            })}
-          </div>:null}
+          {result?<><h3>已定位素材</h3><div className="material-match-list">{reliable.length?reliable.map((item,index)=>card(item,index)):<p>暂无可靠定位</p>}</div>
+            <h3>待确认素材</h3><div className="material-match-list">{uncertain.length?uncertain.map((item,index)=>card(item,index,true)):<p>暂无候选</p>}</div></>:null}
         </div>;
       })}
       <div className="review-actions"><button className="btn" onClick={()=>onAction('import-back')}>返回检查照片</button>
         <button className="btn primary" data-act="import-confirm-match" disabled={waiting}
-          onClick={()=>onAction('import-confirm-match')}>确认匹配，检查剩余素材</button></div>
+          onClick={()=>onAction('import-confirm-match')}>确认使用并更新库存</button></div>
     </section></>;
 }
 
@@ -2226,6 +2217,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
   const previewRef=useRef(null);
   const snapshot=state.importMode==='snapshot',previewing=!!state.showCorrectionPreview,manual=!!state.showManualBox;
   const work=state.importMode==='work';
+  const matching=state.importMode==='match';
   const candidates=state.importCandidates||[];
   const draft=state.importRegionDraft;
   const selected=[...(state.importSamMergeSelection||[])];
@@ -2234,7 +2226,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
     state.importRecords[state.importIndex]?.computeBackgrounds||[]);
   const busy=!!state.importProcessing;
   const sam=isComputeRecognition(state.importRecognition||state.preferences.recognition);
-  const showRegions=!!(!manual&&!previewing&&!state.editingPaperCorners&&(!work||state.importSamMerging)&&
+  const showRegions=!!(!manual&&!previewing&&!state.editingPaperCorners&&(!(work||matching)||state.importSamMerging)&&
     (candidates.length||state.importSamMerging)&&
     (state.correctedURL||state.importURL));
   const canEditRegions=!!(state.correctedURL||state.importURL);
@@ -2243,8 +2235,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
-      {!snapshot?<div className="eyebrow">FROM YOUR DESK TO YOUR PAGES</div>:null}<h1>{work?'准备手账照片':'检查这一批'}</h1>
-      {!snapshot?<p>{work?'确认校正后的页面，接下来先对照素材库。':'逐张确认，最后一起归类。'}</p>:null}<p className="import-processing" role="status">{state.importProcessing||(snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</p>
+      {!snapshot?<div className="eyebrow">FROM YOUR DESK TO YOUR PAGES</div>:null}<h1>{matching?'校正手账照片':work?'检查手账照片':'检查这一批'}</h1>
+      {!snapshot?<p>{matching?'确认页面边缘后对照素材库。':work?'逐张确认页面与要导入的对象。':'逐张确认，最后一起归类。'}</p>:null}<p className="import-processing" role="status">{state.importProcessing||(snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?(work||matching)?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</p>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
         <button className="btn" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
@@ -2264,7 +2256,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
         <div className="photo-preview" id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{showRegions?<SamRegionOverlay regions={draft?.regions||candidates}
           frameSize={state.correctedBitmap||state.importBitmap}
           mode={draft?'regions':state.importSamDisplayMode||'boxes'} selected={draft?new Set(draft.highlight||[]):state.importSamMerging?state.importSamMergeSelection:null}
-          onRegionClick={state.importSamMerging&&!draft&&!busy?onSamRegionClick:null}/>:!manual&&!previewing&&!busy&&state.importFile?<PaperCorrection key={`${state.importIndex}-${state.importURL}`} state={state} previewRef={previewRef} onChange={onPaperChange}/>:null}</div>
+          onRegionClick={state.importSamMerging&&!draft&&!busy?onSamRegionClick:null}/>:!manual&&!previewing&&!busy&&state.importFile&&(state.editingPaperCorners||!state.correctedURL)?<PaperCorrection key={`${state.importIndex}-${state.importURL}`} state={state} previewRef={previewRef} onChange={onPaperChange}/>:null}</div>
         {manual?<ManualBoxEditor state={state} previewRef={previewRef} allowRotation={!sam} onCancel={onManualCancel}
           onDone={onManualDone} onError={onManualError}/>:<>
           {state.importSamMerging?<small className="import-action-hint" role="status">{draft?.message||'点选区域后选择合并或拆分。'}</small>:null}
@@ -2283,7 +2275,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
         </>}
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
-        {!snapshot?<><p>校正后自动识别；如有漏检，使用左侧的“调整框选”。</p><hr/></>:null}
+        {!snapshot?<><p>{matching?'校正后对照素材库；当前只检查页面范围。':'校正后自动识别；如有漏检，使用左侧的“调整框选”。'}</p><hr/></>:null}
         <div className="inspector-scroll"><div className="inspector-settings">
           {!snapshot?<h3>纸张矫正</h3>:null}
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
@@ -2301,7 +2293,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
           {!snapshot?<><small>{state.paperSize==='none'?'当前照片不计算素材尺寸':'尺寸变化仅更新标尺；不重新抠图'}</small>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             <small>设为默认值会同步本批后续照片，并用于以后新导入的照片；之前的照片不变。</small></>:null}
-        </div>{!snapshot&&!work?<><hr/><h3>候选素材 · {candidates.length}</h3>
+        </div>{!snapshot&&!matching?<><hr/><h3>候选素材 · {candidates.length}</h3>
           {button('recognition-diagnostics','导出识别诊断',false,'btn mini')}
           <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><button className={`import-candidate-tile ${(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)?'selected':''}`}
             data-act="import-toggle-candidate" data-id={index} data-react-action="true"
@@ -2309,7 +2301,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,
             onClick={()=>state.importSamMerging?onSamRegionClick(index):onAction('import-toggle-candidate',String(index))}><span className="candidate-thumb"><img src={state.importCandidateURLs?.[index]||''} alt=""/></span>
             <span>素材 {index+1} {(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)?'✓':'○'}</span><small>{state.importCandidateData?.[index]?.width?`${format(state.importCandidateData[index].width)} × ${format(state.importCandidateData[index].height)} mm`:'尺寸待检查'}</small></button>
             <button className="btn mini" data-import-check={index} disabled={busy||!!draft} onClick={()=>onCheckCandidate(index)}>检查边缘</button></div>)}</div></>:null}</div>
-        <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft}>→ {work?'开始匹配':'确认'}</button>
+        <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft}>→ {matching?'开始匹配':'确认'}</button>
       </section></div>
     </section></>;
 }
@@ -2383,15 +2375,9 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
         const columns=record.workPaperColumns===true||pattern==='columns';
         const candidates=record.selectedCandidates||[];
-        const matched=candidates.filter(candidate=>candidate.journalKind==='matched').length;
-        const text=candidates.filter(candidate=>candidate.journalKind==='text').length;
-        const shapes=candidates.filter(candidate=>candidate.journalKind==='shape').length;
-        const remaining=candidates.filter(candidate=>candidate.journalKind==='new');
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt=""/>
-            <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{work?
-              `库内 ${matched} · 文字 ${text} · 图形 ${shapes} · 待检查 ${remaining.length}`:
-              `${candidates.filter(c=>c.selected).length} 个已选素材`}</small>}</div>
+            <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 个已选素材`}</small>}</div>
             <span>✓ 已确认</span>
           </div>
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
@@ -2401,15 +2387,6 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
               seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
           </label>:null}
-          {work?<p className="review-residual-note">这里只显示尚未归入素材库、文字或规则图形的区域。若有误判，可返回“匹配素材”调整。</p>:null}
-          {work&&candidates.some(candidate=>['text','shape','surface','fragment'].includes(candidate.journalKind))?
-            <details className="review-filtered-regions"><summary>查看暂不作为素材的区域</summary>
-              <div className="journal-import-match-list">{candidates.map((candidate,ci)=>
-                ['text','shape','surface','fragment'].includes(candidate.journalKind)?
-                  <div className="journal-import-match-item" key={ci}><img src={candidate.url} alt=""/>
-                    <span><strong>{candidate.journalKind==='text'?'文字':candidate.journalKind==='shape'?'规则图形':candidate.journalKind==='surface'?'页面底色与书写区域':'重复或过细区域'}</strong>
-                      <button type="button" className="btn mini" onClick={()=>onAction('review-promote',String(ri),String(ci))}>作为新素材</button></span></div>:null)}</div>
-            </details>:null}
           <div className="review-candidates">
             {snapshot?<div className="review-candidate selected review-snapshot"><div className="review-thumbnail">
               <img src={record.correctedURL||record.url} alt="校正后完整页面"/>
@@ -2426,7 +2403,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   <input id={`review-background-color-${ri}`} type="color" aria-label="底纸颜色" value={color}
                     onChange={event=>{record.workPaperColor=event.target.value;setRevision(value=>value+1);}}/>
                 </div></div>:null}
-              {candidates.map((candidate,ci)=>work&&candidate.journalKind!=='new'?null:<div className={`review-candidate ${candidate.selected?'selected':''}`}
+              {candidates.map((candidate,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
                 data-index={ri} data-candidate={ci} key={ci} tabIndex={0}
                 onContextMenu={event=>openMenu(event,ri,ci)}
                 onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}

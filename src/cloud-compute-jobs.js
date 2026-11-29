@@ -214,6 +214,9 @@ async function loadJournalMaterialResult(job){
       !result.pageColor.every(value=>Number.isInteger(value)&&value>=0&&value<=255))||
     !Array.isArray(result.matches)||result.matches.length>1000||
     result.matches.some(item=>typeof item.assetId!=='string'||!Number.isFinite(item.score)||
+      item.geometryScore!==undefined&&!Number.isFinite(item.geometryScore)||
+      item.inlierRatio!==undefined&&(!Number.isFinite(item.inlierRatio)||item.inlierRatio<0||item.inlierRatio>1)||
+      item.sourceCoverage!==undefined&&(!Number.isFinite(item.sourceCoverage)||item.sourceCoverage<0||item.sourceCoverage>1)||
       item.matchSource!==undefined&&!['database','segment'].includes(item.matchSource)||
       item.polygon!==undefined&&(!Array.isArray(item.polygon)||item.polygon.length!==4||
         item.polygon.some(point=>!Array.isArray(point)||point.length!==2||

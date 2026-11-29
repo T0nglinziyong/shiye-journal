@@ -23,11 +23,10 @@ const expected={
   // processing, mask bytes, and commit behavior remain unchanged.
   // Reviewed change: a confirmed import records its selected pieces as checked.
   // Keep an explicit user review choice through cloud reclassification.
-  // Reviewed change: an imported journal can link a segmented piece to an
-  // existing library asset and consume that asset's stock in the same batch.
-  // Matched pieces now reuse the library image at its physical size; OCR ink
-  // and regular shapes become editable scene layers without inventory rows.
-  'import-save.js':'caaab0bb9e72362a7682007ad0b058e447f696a1',
+  // Reviewed rollback: work import again stores only the cutouts explicitly
+  // selected for the work. Library matching and inventory updates are a
+  // separate flow, so unverified OCR and geometric marks cannot alter it.
+  'import-save.js':'bfdbb7041b1d7d879976796c1f3216acc68d56ad',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){
