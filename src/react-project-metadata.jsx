@@ -1,7 +1,7 @@
 import React,{useRef,useState} from 'react';
 import {useUnsavedInput} from './unsaved-inputs.js';
 
-export function ProjectMetadataDialog({project,onClose,onSave,onPreview,onAddToBook}){
+export function ProjectMetadataDialog({project,onClose,onSave,onPreview}){
   const [title,setTitle]=useState(project.title),[tags,setTags]=useState((project.styleTags||[]).join(', ')),
     [used,setUsed]=useState(!!project.isUsed),[usageTouched,setUsageTouched]=useState(false),
     [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -31,8 +31,6 @@ export function ProjectMetadataDialog({project,onClose,onSave,onPreview,onAddToB
         </select></label>
         <button type="button" className="btn primary" id="project-meta-save" disabled={busy}
           onClick={()=>void save()}>保存作品信息</button>
-        {!project.isSnapshot&&!project.isDraft?<button type="button" className="btn" id="project-meta-book"
-          disabled={busy} onClick={()=>{onClose();onAddToBook();}}>加入帐本</button>:null}
         <button type="button" className="btn" id="project-meta-preview" onClick={()=>{
           onClose();onPreview();}}>查看完整作品</button>
         {error?<p role="alert">{error}</p>:null}

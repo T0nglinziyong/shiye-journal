@@ -36,8 +36,8 @@ try{
   await b.click('[data-route="works"]','.works-grid');
   await b.evaluate(`window.confirm=()=>true`);
   for(const [tab,id,title] of [
-    [2,'editable-delete-test','可编辑删除验收'],
-    [3,'draft-delete-test','草稿删除验收']]){
+    [1,'editable-delete-test','可编辑删除验收'],
+    [2,'draft-delete-test','草稿删除验收']]){
     await b.click(`.swift-tabs button:nth-child(${tab})`);
     const card=`[data-act="open-project"][data-id="${id}"]`;
     await b.wait(card);
@@ -74,9 +74,9 @@ try{
     })()`);
     assert.equal(immediate.card,false,`${title}删除后必须立即从列表消失：`+JSON.stringify({
       ...immediate,errors:b.errors,console:b.consoleMessages.slice(-8)}));
-    assert.equal(immediate.trash.includes(id),tab!==3,`${title}的最近删除状态不正确`);
-    if(tab===3)continue;
-    await b.click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
+    assert.equal(immediate.trash.includes(id),tab!==2,`${title}的最近删除状态不正确`);
+    if(tab===2)continue;
+    await b.click('.swift-tabs button:nth-child(3)','.recently-deleted-grid');
     assert.ok(await b.evaluate(`document.body.textContent.includes(${JSON.stringify(title)})`),
       `${title}应立即在最近删除出现`);
     const deletedCard=`[data-trash-id]:has([data-cover-project-id="${id}"])`;

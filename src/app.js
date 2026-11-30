@@ -70,7 +70,7 @@ import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {AssetOrganizationContext} from './react-organization.jsx';
 import './material-match.css';
-import './journal-books.css';
+import './work-pages.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -165,8 +165,8 @@ import {visibleMaterials} from './asset-retention.js';
 const runCreativeAgent=async(...args)=>(await import('./creative-runner.js')).runCreativeAgent(...args);
 import {materialAliases} from './material-alias.js';
 import {snapshotRecord,workInTab} from './work-collections.js';
-import {journalBookRecords,createJournalBook,moveProjectToBook,reorderBookPage,bookAcceptsProject} from './journal-books.js';
-import {JournalBookDialog} from './react-journal-book-dialog.jsx';
+import {journalBookRecords} from './journal-books.js';
+import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage} from './work-pages.js';
 import {generationProfile} from './creation-methods.js';
 import {imageProvenance,projectForReconstruction} from './image-workflow.js';
 import {generatePageImage} from './ai-image-generation.js';
@@ -203,6 +203,7 @@ const fileInput=document.querySelector('#file-input'),workFileInput=document.que
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
 const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+state.pageOverviewOpen=false;
 // Action changes are published independently of their DOM representation.
 const actionStore=createActionStore(state);
 actionStore.register('app/action',async({action,id,value})=>({result:await runAppAction(action,id,value)}));
@@ -497,7 +498,7 @@ function applyNavigation(snapshot){
   state.query=snapshot.query||'';state.kind=snapshot.kind||'all';
   state.status=snapshot.status||'all';state.sort=snapshot.sort||'newest';
   state.libraryRecent=!!snapshot.libraryRecent;
-  parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=snapshot.workTab||'all';
+  parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','draft','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
   parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'recent';
@@ -710,8 +711,8 @@ function render(){
     render();
   };
   const workTab=id=>{
-    parity.workTab=id;parity.templateID=null;resetCatalogPage('works');
-    if(id==='trash'||id==='templates'||id==='bookshelf')finishSelection(parity);
+    parity.workTab=['all','draft','trash'].includes(id)?id:'all';parity.templateID=null;resetCatalogPage('works');
+    if(id==='trash')finishSelection(parity);
     render();
   };
   const selectionToggle=mode=>{
@@ -1210,12 +1211,10 @@ function updateEditorInspector(id,value){
   else if(id==='paper-pattern'&&['plain','grid','lines','dots','columns'].includes(value)){applyScenePagePatch(d,{paperPattern:value},{policy:USER_SCENE_POLICY});changed=true;}
   else if(id==='paper-columns'&&typeof value==='boolean'){applyScenePagePatch(d,{paperColumns:value},{policy:USER_SCENE_POLICY});changed=true;}
   else if(id==='page-ratio'){
-    if(state.activeProject?.bookID&&value!==d.pageRatio){toast('请先将作品移出手账本，再修改纸张尺寸');return;}
-    if(presetPaperDimensions(value)){setDraftPaperSize(d,value);changed=true;}
+    if(presetPaperDimensions(value)){for(const page of workPages(state.activeProject))setDraftPaperSize(page,value);changed=true;}
   }else if(id==='page-mode'&&['single','spread'].includes(value)){
-    if(state.activeProject?.bookID&&!d.matchingTwoPageWorkspace&&value!==d.pageMode){toast('请先将作品移出手账本，再修改单双页');return;}
     if(d.matchingTwoPageWorkspace)d.inactivePageDimmed=value==='single';
-    else{d.pageMode=value;d.canvas=canvasSize(value,d.pageRatio);}
+    else for(const page of workPages(state.activeProject)){page.pageMode=value;page.canvas=canvasSize(value,page.pageRatio);}
     changed=true;
   }
   else return;
@@ -1459,7 +1458,7 @@ async function runAppAction(action,id,value){try{
       await matchingSession.reflectProject(p);
     }
     if(returnToMatching)state.offlineEditingReturnID=null;
-    parity.workTab=p.bookID&&state.books.some(book=>book.id===p.bookID)?'bookshelf':decision.tab;
+    parity.workTab=decision.tab;
     parity.selectionMode=null;parity.selected.clear();parity.showOnlySelected=false;
     resetCatalogPage('works');
     state.activeProject=null;state.activeDraft=null;
@@ -1573,58 +1572,43 @@ async function runAppAction(action,id,value){try{
         saveProject();await flushSave();route('editor');
       }}));break;
   }
-  case 'book-create-dialog':case 'book-add-dialog':{
-    const target=action==='book-add-dialog'?state.projects.find(p=>p.id===id):null;
-    openOverlay(createElement(JournalBookDialog,{
-      books:state.books,project:target,onClose:closeOverlay,
-      onCreate:async(spec,projectID)=>{
-        const book=createJournalBook(spec);
-        const project=projectID?state.projects.find(row=>row.id===projectID):null;
-        if(project&&!bookAcceptsProject(book,project))throw Error('新手账本的单双页或尺寸与作品不一致');
-        const change=project?moveProjectToBook([...state.books,book],project,book.id):null;
-        const updated=change?.project||null;
-        const changedBooks=change?.books||[book];
-        await db.transaction(updated?['meta','projects']:['meta'],tx=>{
-          for(const changed of changedBooks)tx.objectStore('meta').put(changed);
-          if(updated)tx.objectStore('projects').put(updated);
-        });
-        state.books=state.books.map(old=>changedBooks.find(row=>row.id===old.id)||old);
-        state.books.push(changedBooks.find(row=>row.id===book.id)||book);
-        if(updated)state.projects=state.projects.map(row=>row.id===updated.id?updated:row);
-        state.openBookID=book.id;parity.workTab='bookshelf';render();toast('手账本已创建');
-      },
-      onAssign:async(projectID,bookID)=>{
-        const project=state.projects.find(row=>row.id===projectID);
-        if(!project)throw Error('作品不存在');
-        const change=moveProjectToBook(state.books,project,bookID);
-        await db.transaction(['meta','projects'],tx=>{
-          for(const book of change.books)tx.objectStore('meta').put(book);
-          tx.objectStore('projects').put(change.project);
-        });
-        state.books=state.books.map(book=>change.books.find(row=>row.id===book.id)||book);
-        state.projects=state.projects.map(row=>row.id===projectID?change.project:row);
-        if(bookID){state.openBookID=bookID;parity.workTab='bookshelf';}
-        render();toast(bookID?'已加入手账本':'已从手账本移出');
-      }
-    }));break;
+  case 'work-pages-toggle':{
+    if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    state.pageOverviewOpen=!state.pageOverviewOpen;render();break;
   }
-  case 'book-open':state.openBookID=id;parity.workTab='bookshelf';render();break;
-  case 'book-close':state.openBookID=null;render();break;
-  case 'book-reorder':{
-    const book=state.books.find(row=>row.id===state.openBookID);
-    if(!book)break;
-    const next=reorderBookPage(book,id,Number(value));
-    await db.put('meta',next);
-    state.books=state.books.map(row=>row.id===book.id?next:row);render();break;
+  case 'work-page-open':{
+    const p=state.activeProject;if(!p||!workPageIDs(p).includes(id)||id===state.activeDraft)break;
+    if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    p.activeDraftID=id;state.activeDraft=id;state.selected=null;state.multiSelected=[];
+    state.fabricInspectorOpen=false;resetEditorHistory(state);
+    state.zoom=state.canvasViewports?.get(p.id+':'+id)?.scale||1;
+    if(window.innerWidth<=700)state.pageOverviewOpen=false;
+    saveProject();render();break;
   }
-  case 'book-page':if(id){
-    const book=state.books.find(row=>row.id===state.activeProject?.bookID);
-    const before=book?.projectIDs.indexOf(state.activeProject?.id)??-1;
-    const after=book?.projectIDs.indexOf(id)??-1;
-    state.bookFlipDirection=after>before?'next':'previous';
-    state.bookFlipSequence=(state.bookFlipSequence||0)+1;
-    await handle('open-project',id,'book-flip');
-  }break;
+  case 'work-page-add':case 'work-page-duplicate':{
+    const p=state.activeProject;if(!p)break;
+    if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    const page=addWorkPage(p,{afterID:id,duplicate:action==='work-page-duplicate'});
+    state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
+    state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
+    if(window.innerWidth<=700)state.pageOverviewOpen=false;
+    saveProject();render();break;
+  }
+  case 'work-page-move':{
+    const p=state.activeProject;if(!p)break;
+    moveWorkPage(p,id,Number(value));saveProject();render();break;
+  }
+  case 'work-page-delete':{
+    const p=state.activeProject;if(!p)break;
+    if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
+    if(!confirm('删除这一页？此操作无法撤销。'))break;
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    state.activeDraft=removeWorkPage(p,id);state.selected=null;state.multiSelected=[];
+    state.fabricInspectorOpen=false;resetEditorHistory(state);saveProject();render();break;
+  }
   case 'open-project':{const opening=++editorOpenSequence;let p=state.projects.find(p=>p.id===id);if(!p)break;
     // A different work's local stage must not delay the clicked cover/detail.
     // Reopening the exact work waits for its own stage so the full document
@@ -1637,9 +1621,7 @@ async function runAppAction(action,id,value){try{
     // metadata again before its document adds a network/cache round trip.
     p=state.projects.find(project=>project.id===id)||p;
     if(p.projectDocumentPath){toast('正在读取完整作品…');p=await db.completeProject(p);if(opening!==editorOpenSequence)break;if(!p)throw Error('作品完整数据尚未载入');state.projects=state.projects.map(old=>old.id===p.id?p:old);}
-    state.openBookID=p.bookID&&state.books.some(book=>book.id===p.bookID)?p.bookID:null;
-    if(value!=='book-flip')state.bookFlipDirection=null;
-    rememberProjectSaveBaseline(p);
+    state.pageOverviewOpen=false;rememberProjectSaveBaseline(p);
     state.activeProject=p;state.activeDraft=p.activeDraftID;state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=state.canvasViewports?.get(p.id+':'+state.activeDraft)?.scale||1;route('editor');break;}
   case 'preview-back':navigateBack('works');break;case 'preview-continue':{await handle('open-project',state.previewProjectID);break;}
   case 'snapshot-favorite':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const next={...p,isFavorite:!p.isFavorite};await db.put('projects',next);Object.assign(p,next);
@@ -2135,8 +2117,11 @@ async function runAppAction(action,id,value){try{
   case 'fabric-history-restore-draft':{
     const p=state.activeProject,entry=p?.drafts.find(d=>d.id===id);
     if(!entry||!confirm(`是否回到「${historyTitle(entry,p.drafts.indexOf(entry))}」？当前修改可通过撤销恢复。`))break;
+    const previousPageID=p.activeDraftID;
     if(state.activeDraft===id)checkpoint();else resetEditorHistory(state);
     restoreHistoryDraft(p,id);state.activeDraft=id;state.selected=null;state.multiSelected=[];
+    if(Array.isArray(p.pageDraftIDs)&&!p.pageDraftIDs.includes(id))
+      p.pageDraftIDs=p.pageDraftIDs.map(pageID=>pageID===previousPageID?id:pageID);
     state.fabricInspectorOpen=false;saveProject();render();break;
   }
   case 'fabric-history-rename-draft':{
@@ -2146,6 +2131,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-history-delete-draft':{
     const p=state.activeProject,entry=p?.drafts.find(d=>d.id===id);if(!entry)break;
+    if(workPageIDs(p).includes(id)){toast('请在页面总览中管理或删除页面');break;}
     if(!confirm(`删除历史记录「${historyTitle(entry,p.drafts.indexOf(entry))}」？`))break;
     deleteDraft(p,id);state.activeDraft=p.activeDraftID;state.selected=null;state.multiSelected=[];
     resetEditorHistory(state);saveProject();render();break;
@@ -2155,6 +2141,9 @@ async function runAppAction(action,id,value){try{
     makeAutoSceneSnapshot(p,{reason:'before-restore',force:true});
     const restored=restoreAutoSceneSnapshot(p,id);p.drafts=restored.drafts;
     p.activeDraftID=restored.activeDraftID;state.activeDraft=restored.activeDraftID;
+    p.pageDraftIDs=(restored.pageDraftIDs||p.pageDraftIDs||[])
+      .filter(pageID=>p.drafts.some(page=>page.id===pageID));
+    if(!p.pageDraftIDs.includes(p.activeDraftID))p.pageDraftIDs.unshift(p.activeDraftID);
     state.selected=null;state.multiSelected=[];resetEditorHistory(state);saveProject();render();break;
   }
   case 'fabric-history-rename-auto':{
@@ -2687,7 +2676,12 @@ function handleAIPanelAction(action){
   else if(action==='settings'){state.settingsSection='AI 与创作';route('settings');}
   else if(action==='start')void startAICreation();
   else if(action==='stop'){aiController?.abort(Error('已停止创作，之前成功的步骤已保存'));const id=state.activeProject?.creativeTask?.id;if(id&&['uploading','queued','running'].includes(state.activeProject.creativeTask.status))void backgroundCreation.cancel(id).catch(error=>toast(error.message));}
-  else if(action==='result'&&state.aiResultDraftID){state.activeDraft=state.aiResultDraftID;state.activeProject.activeDraftID=state.activeDraft;state.selected=null;state.undo=[];state.redo=[];render();}
+  else if(action==='result'&&state.aiResultDraftID){
+    const p=state.activeProject,previousPageID=p.activeDraftID;
+    state.activeDraft=state.aiResultDraftID;p.activeDraftID=state.activeDraft;
+    if(Array.isArray(p.pageDraftIDs)&&!p.pageDraftIDs.includes(state.activeDraft))
+      p.pageDraftIDs=p.pageDraftIDs.map(pageID=>pageID===previousPageID?state.activeDraft:pageID);
+    state.selected=null;state.undo=[];state.redo=[];saveProject();render();}
   else if(action==='report'&&aiReport)download(new Blob([
     JSON.stringify(publicAIDiagnosticReport(aiReport),null,2)],{type:'application/json'}),
     `拾页AI诊断-${new Date().toISOString().slice(0,10)}.json`);
@@ -3100,7 +3094,6 @@ function openProjectMetadata(){
   if(!project)return;
   openOverlay(createElement(ProjectMetadataDialog,{
     project,onClose:closeOverlay,onPreview:()=>route('projectPreview'),
-    onAddToBook:()=>handle('book-add-dialog',project.id),
     onSave:async({title,styleTags,isUsed,usageTouched})=>{
       if(!title)throw Error('请填写作品名称');
       const changed=title!==project.title||
@@ -4009,11 +4002,14 @@ setCloudProjectPreview(project=>localWorkCovers.ensure(project));
 async function exportPNG(){const d=current(),canvas=await rasterize(d,2);canvas.toBlob(blob=>download(blob,(state.activeProject.title||'拾页作品')+'.png'),'image/png');}
 async function exportPDF(){
   await flushSave();
-  const d=current(),height=d.physicalPageHeightMM||297,width=height*d.canvas.width/d.canvas.height;
-  const scale=Math.min(height*300/25.4/d.canvas.height,8192/Math.max(d.canvas.width,d.canvas.height));
-  const canvas=await rasterize(d,scale);
   const {pagePDF,canvasPDFPage}=await import('./pdf-export.js');
-  download(await pagePDF([await canvasPDFPage(canvas,width,height)]),state.activeProject.title+'.pdf');
+  const pages=[];
+  for(const d of workPages(state.activeProject)){
+    const height=d.physicalPageHeightMM||297,width=height*d.canvas.width/d.canvas.height;
+    const scale=Math.min(height*300/25.4/d.canvas.height,8192/Math.max(d.canvas.width,d.canvas.height));
+    pages.push(await canvasPDFPage(await rasterize(d,scale),width,height));
+  }
+  download(await pagePDF(pages),state.activeProject.title+'.pdf');
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
 async function rasterize(d,scale,{preview=false}={}){

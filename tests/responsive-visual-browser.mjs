@@ -130,7 +130,7 @@ try{
     await choose('.view-head .actions','完成');
 
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
-    await click('.swift-tabs button:nth-child(2)','.works-grid');
+    await click('.swift-tabs button:nth-child(1)','.works-grid');
     await choose('.view-head .actions','选择');
     await verifyTray(5);
     await screenshot('works-selection',width,height);
@@ -143,7 +143,7 @@ try{
     await verifyDeletedTray(width,regularWidth);
     await screenshot('asset-trash-selection',width,height);
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
-    await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
+    await click('.swift-tabs button:nth-child(3)','.recently-deleted-grid');
     await choose('.view-head .actions','选择');
     await verifyDeletedTray(width,regularWidth);
     await screenshot('work-trash-selection',width,height);

@@ -42,6 +42,8 @@ import {SceneCover} from './scene-cover.jsx';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
+import {workPages} from './work-pages.js';
+import {WorkPageOverview} from './react-work-pages.jsx';
 import {catalogDataPage,catalogVisibleItems,pageSize,pageSlice,setCatalogDataPage} from './catalog-pagination.js';
 import {searchableSeries} from './library-model.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
@@ -139,7 +141,7 @@ function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
     onPointerCancel={()=>{cancel();press.current.start=null;}}
     onPointerLeave={()=>{cancel();press.current.start=null;}}
     onContextMenu={event=>{if(holdDisabled||!onHold)return;event.preventDefault();
-      cancel();press.current.start={};fire();}}
+      cancel();press.current.start=null;press.current.consumed=false;onHold();}}
     onKeyDown={event=>{if(!holdDisabled&&onHold&&
       (event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){
       event.preventDefault();onHold();}}}
@@ -743,54 +745,10 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
     const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
     setCatalogDataPage('works',1);
   };
-  if(tab==='bookshelf'){
-    const books=state.books||[],open=books.find(book=>book.id===state.openBookID);
-    const pages=open?.projectIDs.map(id=>projects.find(project=>project.id===id))
-      .filter(project=>project&&!project.isDraft&&!project.isSnapshot)||[];
-    return <div className="works-page journal-books-page"><PageHeading title={open?.title||'书架'} actions={
-      open?<button className="btn" onClick={()=>onAction('book-close')}>返回书架</button>:
-        <button className="btn primary" onClick={()=>onAction('book-create-dialog')}>＋ 新建手账本</button>}/>
-      <CatalogTabs tabs={WORK_TABS} active={tab} onChange={onTabChange}/>
-      {open?<><p>{open.pageMode==='spread'?'双页':'单页'} · {open.pageRatio} · {pages.length} 页</p>
-        <div className="grid works-grid journal-book-pages">{pages.map((project,index)=>{
-          const draft=project.drafts?.find(d=>d.id===project.activeDraftID)||project.drafts?.[0];
-          return <div key={project.id} className="card journal-book-page-card" draggable
-            onDragStart={event=>event.dataTransfer.setData('text/plain',project.id)}
-            onDragOver={event=>event.preventDefault()}
-            onDrop={event=>{event.preventDefault();onAction('book-reorder',event.dataTransfer.getData('text/plain'),index);}}>
-            <button className="journal-book-page-open" onClick={()=>onAction('open-project',project.id)}>
-              <div className="card-image"><div className="thumb-sheet" style={{width:'75%',background:draft?paperBackgroundCSS(draft):'#fff'}}>
-                {project.coverStaticPath?<img className="work-reference" src={project.coverStaticPath} alt=""/>:
-                  draft?<SceneCover draft={draft} asset={asset} source={source} snapshotOnly
-                    cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
-                    loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
-                    projectID={project.id} revision={project.updatedAt}/>:null}
-              </div></div><strong>{index+1}. {project.title}</strong>
-            </button><div className="journal-book-reorder">
-              <button disabled={index===0} onClick={()=>onAction('book-reorder',project.id,index-1)}>↑</button>
-              <button disabled={index===pages.length-1} onClick={()=>onAction('book-reorder',project.id,index+1)}>↓</button>
-              <button onClick={()=>onAction('book-add-dialog',project.id)}>移出 / 移动</button>
-            </div></div>;
-        })}</div>{!pages.length?<p className="empty">手账本还没有页面；在“全部作品”中将尺寸相同的作品加入。</p>:null}</>:
-        <div className="grid works-grid journal-book-covers">{books.map(book=>{
-          const first=book.projectIDs.map(id=>projects.find(p=>p.id===id)).find(Boolean);
-          const firstDraft=first?.drafts?.find(d=>d.id===first.activeDraftID)||first?.drafts?.[0];
-          return <button key={book.id} className="card journal-book-cover" onClick={()=>onAction('book-open',book.id)}>
-            <div className="card-image"><div className="journal-book-cover-art">{first?.coverStaticPath?<img src={first.coverStaticPath} alt=""/>:
-              firstDraft?<SceneCover draft={firstDraft} asset={asset} source={source} snapshotOnly
-                cloudEnabled={cloudEnabled} localCover={()=>localCover(first)}
-                loadLocalCover={loadLocalCover?()=>loadLocalCover(first):undefined}
-                projectID={first.id} revision={first.updatedAt}/>:<span>拾页</span>}</div></div>
-            <div className="card-body"><h3>{book.title}</h3><p>{book.pageMode==='spread'?'双页':'单页'} · {book.pageRatio} · {book.projectIDs.filter(id=>projects.some(p=>p.id===id)).length} 页</p></div>
-          </button>;
-        })}</div>}
-    </div>;
-  }
   const sorts=[['access-desc','最近访问 · 降序'],['access-asc','最近访问 · 升序'],
     ['updated-desc','最近修改 · 降序'],['updated-asc','最近修改 · 升序'],
     ['name-asc','名称 · 升序'],['name-desc','名称 · 降序']];
   return <div className="works-page"><div className="catalog-toolbar"><PageHeading title="我的作品" actions={<>
-    <button id="works-template-library" className="btn mini" onClick={()=>onTabChange('templates')}>模板库</button>
     <SelectionToggle mode="work" selection={selection} onToggle={onSelectionToggle}/></>}/>
     <CatalogTabs tabs={WORK_TABS} active={tab} onChange={onTabChange}/>
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
@@ -872,7 +830,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
-          </div></div><div className="card-body"><h3>{project.title}</h3><p>⊙　{project.isDraft?'草稿':project.bookID?(state.books||[]).find(book=>book.id===project.bookID)?.title||'可编辑作品':'可编辑作品'} <span>{new Date(project.updatedAt).toLocaleDateString()}</span></p>
+          </div></div><div className="card-body"><h3>{project.title}</h3><p className="work-card-meta"><span>⊙　{project.isDraft?'草稿':'可编辑作品'} · {workPages(project).length} 页</span><span>{new Date(project.updatedAt).toLocaleDateString()}</span></p>
             <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>•••</button></div>
         </PressCard>;
       })}
@@ -1606,14 +1564,12 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const typing=!!state.editingTextID||document.activeElement?.matches?.('textarea[data-fabric="textarea"], .canvas-inline-text');
   if(!typing)editorFittedViewportHeight=visibleHeight;
   const viewportHeight=typing?Math.max(visibleHeight,editorFittedViewportHeight):visibleHeight;
-  const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72));
+  const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72)-
+    (state.pageOverviewOpen&&window.innerWidth>700?264:0));
   const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?200:166));
   const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
-  const book=(state.books||[]).find(row=>row.id===project.bookID);
-  const bookPages=book?.projectIDs.map(id=>state.projects.find(row=>row.id===id))
-    .filter(row=>row&&!row.isDraft&&!row.isSnapshot)||[];
-  const bookIndex=bookPages.findIndex(row=>row.id===project.id);
+  const pages=workPages(project);
   const tapCutPreview=event=>{
     if(state.cutPreview?.spec.operation!=='split')return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1634,25 +1590,20 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     <button className="btn" data-act="back-works">返回</button>
     <div><h1 contentEditable={!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
-      <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div><div className="actions">
+      <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
+    <button type="button" className="btn primary mobile-editor-done" data-act="editor-done">完成</button>
+    <div className="actions">
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
+        <button type="button" className="editor-page-overview-trigger" title="页面总览"
+          aria-label={`页面总览，第 ${Math.max(1,pages.findIndex(page=>page.id===draft.id)+1)} / ${pages.length} 页`}
+          aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('work-pages-toggle')}
+          dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
         <FabricHeaderMenu kind="history" project={project} onAction={onAction} onAIOpen={onAIOpen}/>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
         <button className="btn" data-act="redo" aria-label="重做">↷</button>
         <button className="btn primary" data-act="editor-done">完成</button>
         <FabricHeaderMenu kind="export" project={project} onAction={onAction}/>
       </div></div>
-    {bookIndex>=0?<nav className="journal-book-editor-nav" aria-label="手账本页面">
-      <button disabled={bookIndex===0} onClick={()=>onAction('book-page',bookPages[bookIndex-1]?.id)}>‹</button>
-      <details><summary>{book.title} · {bookIndex+1}/{bookPages.length} 页 · 全部页面</summary>
-        <div className="journal-book-editor-pages">{bookPages.map((page,index)=><button key={page.id}
-          className={page.id===project.id?'active':''} onClick={event=>{
-            event.currentTarget.closest('details').open=false;onAction('book-page',page.id);}}>
-          {page.coverStaticPath?<img src={page.coverStaticPath} alt=""/>:<span>第 {index+1} 页</span>}
-          <small>{index+1}. {page.title}</small></button>)}</div>
-      </details>
-      <button disabled={bookIndex===bookPages.length-1} onClick={()=>onAction('book-page',bookPages[bookIndex+1]?.id)}>›</button>
-    </nav>:null}
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
     <FabricCutPanel state={state} draft={draft} onAction={onAction}/>
@@ -1665,13 +1616,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction}/>:null}
     {selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions bounds={state.fabricSelectionBounds}
       draft={draft} onAction={onAction}/>:null}
-    <div className="editor-shell swift-editor-workspace"
+    {state.pageOverviewOpen?<WorkPageOverview project={project} loadAsset={loadFabricAsset}
+      onAction={onAction} onClose={()=>onAction('work-pages-toggle')}/>:null}
+    <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor"><section className="editor-stage"><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className={`page-wrap ${state.bookFlipDirection?'journal-book-flip-'+state.bookFlipDirection:''}`} key={`${draft.id}:${state.bookFlipSequence||0}`}><FabricPageViewport draft={draft} width={width} height={height}
+    </div><div className="page-wrap" key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         const canvas=editorFabricCanvases.get(draft.id);
