@@ -10,8 +10,9 @@ EMQX Serverless 使用内置账号。`全部用户` 的 `#` 发布与订阅拒�
 | --- | --- |
 | `shiye-gpu-4090` | 订阅 `shiye-job` |
 | `shiye-user-<CloudBase user id>` | 仅订阅 `shiye/users/<CloudBase user id>/sync` |
+| `shiye-web-subscriber` | 仅订阅 `shiye/users/#`，不允许发布任何主题 |
 
-云函数使用已配置的 HTTPS API Key 发布，PWA 不能发布 MQTT 主题。每个 PWA 用户使用独立随机 MQTT 密码，CloudBase 函数只向已登录账号返回其自己的凭据。切勿把这些凭据放在前端构建或仓库。Serverless 不支持通过 HTTP/JWT 动态认证，因此新增 CloudBase 用户时需同时新增一个 MQTT 账号及精确主题授权。
+云函数使用已配置的 HTTPS API Key 发布，PWA 不能发布 MQTT 主题。公开注册模式设置云函数 `SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD` 后，CloudBase 仅向已登录用户返回订阅凭据及其自身主题；不必逐个创建 EMQX 账号。此共享口令可被浏览器用户查看，持有者在 MQTT 层能订阅其他用户的通知；通知不得含图片、文字或敏感元数据，所有业务数据始终由 CloudBase 身份和 RLS 核验。若需要严格隔离，需动态授权服务或恢复逐用户账号。不要将口令放入 Git、前端构建或文档。旧的逐用户账号可保留到验证迁移结束。
 
 ## 任务流程
 

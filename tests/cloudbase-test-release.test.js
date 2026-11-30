@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {makeReleaseRequest, releaseTest, TEST_ENV} from '../scripts/cloudbase-test-release.mjs';
+import {makeReleaseRequest, releaseTest, SITE_TARGETS, TEST_ENV} from '../scripts/cloudbase-test-release.mjs';
 
 const sha = 'a'.repeat(40);
 const current = {Status: 'SUCCESS', StaticConfig: {
@@ -30,6 +30,19 @@ test('release stops when target or build config differs', () => {
   assert.throws(() => makeReleaseRequest({...current, StaticConfig: {...current.StaticConfig, CodeBranch: 'main'}}, sha));
   assert.throws(() => makeReleaseRequest({...current, StaticConfig: {...current.StaticConfig, CodeRepo: 'attacker/shiye-journal'}}, sha));
   assert.throws(() => makeReleaseRequest(current, 'short'));
+});
+
+test('separate release targets pin their branch, app and site mode',()=>{
+  const preview=makeReleaseRequest(current,sha,SITE_TARGETS.preview);
+  assert.equal(preview.ServiceName,'shiye-journal-preview');
+  assert.equal(preview.StaticConfig.CodeBranch,'test');
+  assert.equal(preview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'test');
+  const production=makeReleaseRequest(current,sha,SITE_TARGETS.main);
+  assert.equal(production.ServiceName,'shiye-journal-test');
+  assert.equal(production.StaticConfig.CodeBranch,'main');
+  assert.equal(production.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
+  assert.throws(()=>makeReleaseRequest({...current,StaticConfig:{...current.StaticConfig,
+    CodeBranch:'unreviewed'}},sha,SITE_TARGETS.main));
 });
 
 test('release verifies live identity before reporting success', async () => {

@@ -20,7 +20,8 @@ export function startEmqxRevisionRealtime({userID,onChange,onReady=()=>{},onErro
     const session=await response.json();
     if(closed)return;
     if(session.topic!==expectedTopic||session.endpoint!=='wss://g9eb1e1c.ala.cn-hangzhou.emqxsl.cn:8084/mqtt'||
-      !/^shiye-user-[A-Za-z0-9_-]{1,64}$/.test(session.username||'')||typeof session.password!=='string')
+      !(session.username==='shiye-web-subscriber'||/^shiye-user-[A-Za-z0-9_-]{1,64}$/.test(session.username||''))||
+      typeof session.password!=='string')
       throw Error('实时订阅配置与当前账号不一致');
     const module=connect?null:await import('mqtt');
     const factory=connect||module.connect||module.default?.connect;

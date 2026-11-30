@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {passwordIdentifier,otpIdentifier,configuredOAuthProviders,
   requestLoginOtp,verifyLoginOtp,requestIdentityBinding,
-  confirmIdentityBinding} from '../src/cloud-auth-methods.js';
+  confirmIdentityBinding,requestEmailSignup,confirmEmailSignup} from '../src/cloud-auth-methods.js';
 
 test('password login preserves username case and classifies bound identifiers',()=>{
   assert.deepEqual(passwordIdentifier(' Xlfsth601802 '),{username:'Xlfsth601802'});
@@ -22,6 +22,19 @@ test('OTP login refuses account creation and uses the returned challenge',async(
   assert.deepEqual(verified,{token:'123456'});
   assert.deepEqual(otpIdentifier('phone','13800138000'),{phone:'+8613800138000'});
   assert.throws(()=>otpIdentifier('phone','abc'),/手机号/);
+});
+
+test('email registration verifies a new account with a password',async()=>{
+  let request,confirmed;
+  const auth={signUp:async value=>{
+    request=value;
+    return {data:{verifyOtp:async code=>{confirmed=code;return {data:{user:{id:'new'}}};}}};
+  }};
+  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','short'),/12 位/);
+  const verify=await requestEmailSignup(auth,' new@example.com ','twelve-characters');
+  assert.deepEqual(request,{email:'new@example.com',password:'twelve-characters'});
+  await confirmEmailSignup(verify,'123456');
+  assert.deepEqual(confirmed,{token:'123456'});
 });
 
 test('only configured OAuth providers are displayed',()=>{

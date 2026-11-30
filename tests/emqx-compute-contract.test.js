@@ -28,6 +28,23 @@ test('MQTT credentials are selected only by verified CloudBase identity',async()
   assert.equal(published.length,0);
 });
 
+test('new users may use the shared subscribe-only broker identity',async()=>{
+  const password='z'.repeat(32);
+  assert.deepEqual(realtimeUserCredential('new-user',{
+    SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD:password}),
+  {username:'shiye-web-subscriber',password});
+  assert.equal(realtimeUserCredential('bad/owner',{SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD:password}),null);
+});
+
+test('preview access uses authenticated identity and a server-owned allowlist',async()=>{
+  const handler=createCloudBaseService({verifyUser:async()=>({userID:user}),
+    testAllowedUsers:[other]});
+  assert.equal((await handler(event('/api/test-access','GET'))).status,403);
+  const allowed=createCloudBaseService({verifyUser:async()=>({userID:user}),
+    testAllowedUsers:[user]});
+  assert.equal((await allowed(event('/api/test-access','GET',{userID:other}))).status,200);
+});
+
 test('a user cannot wake a job owned by another account',async()=>{
   const calls=[];
   const handler=createCloudBaseService({verifyUser:async()=>({userID:user}),

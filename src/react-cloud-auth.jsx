@@ -6,12 +6,14 @@ import {requestIdentityBinding,confirmIdentityBinding} from './cloud-auth-method
 
 let loginRoot;
 function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
-  onConfirmReset,onOAuth,onSwitchAccount,oauthProviders=[],onRetry,retryReady=false}){
+  onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onSwitchAccount,
+  oauthProviders=[],onRetry,retryReady=false}){
   const [busy,setBusy]=useState(false);
   const [mode,setMode]=useState('password');
   const [codeSent,setCodeSent]=useState(false);
   const [resetSent,setResetSent]=useState(false);
-  const selectMode=next=>{setMode(next);setCodeSent(false);setResetSent(false);};
+  const [signupSent,setSignupSent]=useState(false);
+  const selectMode=next=>{setMode(next);setCodeSent(false);setResetSent(false);setSignupSent(false);};
   const submit=async event=>{
     event.preventDefault();
     const form=event.currentTarget;
@@ -20,6 +22,10 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
       if(mode==='password'){
         await onLogin(form.elements.identifier.value,form.elements.password.value);
         form.elements.password.value='';
+      }else if(mode==='signup'){
+        if(signupSent)await onConfirmSignup(form.elements.identifier.value,form.elements.code.value);
+        else setSignupSent(await onSignup(form.elements.identifier.value,form.elements.password.value));
+        if(form.elements.password)form.elements.password.value='';
       }else if(mode==='reset'){
         if(resetSent)await onConfirmReset(form.elements.identifier.value,
           form.elements.code.value,form.elements.password.value);
@@ -30,20 +36,20 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
     }finally{setBusy(false);}
   };
   return <main className="cloud-login">
-    <section className="panel"><h1>登录拾页</h1>
-      <p>账号采用邀请制。请使用已授权的用户名、邮箱或手机号登录。</p>
+    <section className="panel"><h1>{mode==='signup'?'注册拾页':testSite?'登录拾页测试站':'登录拾页'}</h1>
+      <p>{testSite?'测试站仅供已授权用户使用。':'注册后即可使用自己的素材库与服务器分割功能。'}</p>
       {retryReady&&<button className="btn primary" type="button" disabled={busy}
         onClick={async()=>{setBusy(true);try{await onRetry();}finally{setBusy(false);}}}>重试连接</button>}
       <form data-login hidden={!visible} onSubmit={submit}>
-        <div className="cloud-login-modes" role="tablist" aria-label="登录方式">
+        {mode!=='signup'&&<div className="cloud-login-modes" role="tablist" aria-label="登录方式">
           {[['password','密码'],['email','邮箱验证码'],['phone','短信验证码']].map(([id,label])=><button
             key={id} type="button" role="tab" aria-selected={mode===id} disabled={busy}
             onClick={()=>selectMode(id)}>{label}</button>)}
-        </div>
-        <label>{mode==='email'||mode==='reset'?'邮箱':mode==='phone'?'手机号':'用户名 / 邮箱 / 手机号'}
-          <input name="identifier" type={mode==='email'||mode==='reset'?'email':mode==='phone'?'tel':'text'}
-            autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'?'email':'username'} required
-            onChange={()=>{setCodeSent(false);setResetSent(false);}}/></label>
+        </div>}
+        <label>{mode==='email'||mode==='reset'||mode==='signup'?'邮箱':mode==='phone'?'手机号':'用户名 / 邮箱 / 手机号'}
+          <input name="identifier" type={mode==='email'||mode==='reset'||mode==='signup'?'email':mode==='phone'?'tel':'text'}
+            autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'||mode==='signup'?'email':'username'} required
+            onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/></label>
         {mode==='password'?<label>密码<input name="password" type="password"
           autoComplete="current-password" required/></label>:null}
         {(mode==='email'||mode==='phone')&&codeSent?<label>验证码<input name="code"
@@ -51,13 +57,21 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         {mode==='reset'&&resetSent?<><label>邮件验证码<input name="code" inputMode="numeric"
           autoComplete="one-time-code" required/></label><label>新密码（至少 12 位）
           <input name="password" type="password" minLength="12" autoComplete="new-password" required/></label></>:null}
+        {mode==='signup'&&!signupSent?<label>密码（至少 12 位）<input name="password" type="password"
+          minLength="12" autoComplete="new-password" required/></label>:null}
+        {mode==='signup'&&signupSent?<label>邮件验证码<input name="code" inputMode="numeric"
+          autoComplete="one-time-code" required/></label>:null}
         <button className="btn primary" type="submit" disabled={busy}>
-          {busy?'请稍候…':mode==='reset'?(resetSent?'重置密码':'发送重置验证码'):
+          {busy?'请稍候…':mode==='signup'?(signupSent?'验证并注册':'发送注册验证码'):
+            mode==='reset'?(resetSent?'重置密码':'发送重置验证码'):
             mode==='password'?'登录':codeSent?'验证并登录':'发送验证码'}</button>
         {(mode==='email'||mode==='phone')&&codeSent?<button className="btn" type="button"
           disabled={busy} onClick={()=>setCodeSent(false)}>重新发送</button>:null}
         {mode==='password'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('reset')}>忘记密码？</button>:null}
         {mode==='reset'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('password')}>返回登录</button>:null}
+        {mode==='signup'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('password')}>返回登录</button>:null}
+        {!testSite&&mode==='password'?<button className="cloud-login-link" type="button"
+          onClick={()=>selectMode('signup')}>注册新账号</button>:null}
       </form><p role="status">{status}</p>
       {visible&&retryReady?<button className="cloud-login-link" type="button"
         onClick={onSwitchAccount}>切换账号</button>:null}
@@ -162,7 +176,7 @@ function AccountIdentityDialog({account,onClose}){
     finally{setBusy(false);}
   };
   return <AuthDialog title="账号与登录方式" onClose={onClose}>
-    <p>受邀账号：{account.username}</p>
+    <p>拾页账号：{account.username}</p>
     {user?<>
       <div className="cloud-identity-row"><span>邮箱：{user.email||'未绑定'}</span>
         <button className="btn" type="button" disabled={busy} onClick={()=>chooseMode('email')}>{user.email?'更换':'绑定'}</button></div>
@@ -172,7 +186,7 @@ function AccountIdentityDialog({account,onClose}){
       {account.oauthProviders?.filter(provider=>!providers.includes(provider.id)).map(provider=><button
         key={provider.id} className="btn" type="button" disabled={busy}
         onClick={()=>void link(provider.id)}>绑定{provider.label}</button>)}
-      <p>验证码和第三方登录只有与当前受邀身份绑定时，才能打开这个账号的资料。</p>
+      <p>验证码和第三方登录须与当前身份绑定后才能打开这个账号的资料。</p>
     </>:null}
     {mode?<form className="cloud-identity-form" onSubmit={bind}>
       <label>{mode==='email'?'新邮箱':'新手机号'}<input name="identifier"

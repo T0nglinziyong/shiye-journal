@@ -1,5 +1,14 @@
 # 拾页 CloudBase-only 部署说明
 
+## 双站迁移清单（尚未上线）
+
+1. 保留现有 `shiye-pg-test-d1gg723f7fb356ccc` 的账号、文件和主域名路由。当前应用 `shiye-journal-test` 将作为 `main` 的正式发布目标，避免更换主域名导致浏览器待同步队列留在旧 origin。
+2. 在同一环境新增 Git 应用 `shiye-journal-preview`，源为 `test`，先验收默认 CloudBase 网址，再绑定 `test.shiyejournal.vip`。`test` 构建变量 `VITE_SHIYE_SITE_MODE=test`；`main` 构建变量 `VITE_SHIYE_SITE_MODE=public`。两站目前共享数据库与用户私有资料，测试分支的写操作仍可能影响被授权用户的正式资料。
+3. 云函数先部署 `/api/test-access`，受保护环境变量 `SHIYE_TEST_ALLOWED_USER_IDS` 只列出允许测试站的现有 CloudBase user ID。公开站邮箱注册由 `signUp` 验证码完成，`008-auto-test-access.sql` 的现有触发器创建普通账号。分别验收新用户、原有账号和禁止访问测试站的用户。
+4. EMQX 添加仅订阅 `shiye/users/#` 的 `shiye-web-subscriber`；保留全局 `#` 拒绝规则及旧账号。云函数受保护变量 `SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD` 至少 20 位。该共享凭据可被用户从浏览器读取，消息层无法严格隔离用户；不得传递图片、正文或私密信息，业务数据仍由 CloudBase 核验。
+5. GitHub 环境 `cloudbase-test` 发布预览应用，`cloudbase-production` 发布当前应用；只有准确的 `test`/`main` SHA 通过检查才发布。正式域名在测试站验证、`main` 合并及主域名实站核对后才宣布切换完成。
+6. 微型规格 PostgreSQL 的控制台目前显示不支持实例备份，也不提供外网直连。`017-public-signup-and-compute-limits.sql` 的全局任务并发/日配额须先获得可恢复备份再执行。上线前还需对注册量、存储和 GPU 用量设置额度保护。
+
 **唯一云平台：腾讯 CloudBase（身份认证、PostgreSQL、私有云存储与静态网站）。** `test` 对应 CloudBase 静态测试项目，`main` 只在单独正式配置完成后发布。本文件代替之前的其他托管平台说明。
 
 ## 测试环境

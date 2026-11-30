@@ -409,7 +409,10 @@ function captureSettings(){
 const routeScroll=new Map();
 const mainNavigation=createMainNavigation();
 const mainRoute=name=>mainSection(name,state.importMode);
+const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
+const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
+  if(publicSite&&target!=='library')return;
   if(target==='library'&&['series','library'].includes(state.route))return;
   if(target===state.route)return;
   if(mainRoute(state.route)===target){
@@ -480,6 +483,7 @@ window.addEventListener('scroll',scheduleNavigationSnapshot,{passive:true});
 window.addEventListener('pagehide',rememberNavigation);
 function validNavigation(snapshot){
   if(!snapshot||!navigationRoutes.has(snapshot.route))return false;
+  if(publicSite&&previewOnlyRoutes.has(snapshot.route))return false;
   if(snapshot.route==='assetDetail'&&!asset(snapshot.detailAssetID))return false;
   if(snapshot.route==='projectPreview'&&!state.projects.some(p=>p.id===snapshot.previewProjectID))return false;
   if(snapshot.route==='editor'){
@@ -557,6 +561,7 @@ function navigateBack(fallback='series'){
 }
 let editorOpenSequence=0,editorSessionBaseline=null;
 function route(name,{back=false,restoreSnapshot=null,replaceHistory=false}={}){
+  if(publicSite&&previewOnlyRoutes.has(name))return;
   if(state.route==='editor'&&name!=='editor'&&state.cutSession){
     if(sceneEditSessionChanged(state.cutSession)){
       toast('请先在剪刀面板完成或放弃本次操作');return;
