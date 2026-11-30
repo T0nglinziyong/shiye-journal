@@ -76,7 +76,7 @@ def text_boxes(image):
                     continue
                 paths.append([[round(float(x)/crop.shape[1], 4),
                                round(float(y)/crop.shape[0], 4)] for x,y in simplified])
-                if len(paths) >= 120:
+                if len(paths) >= 320:
                     break
         boxes.append({"bbox": [x0,y0,x1,y1],
                       "text": content.strip()[:180], "confidence": round(float(confidence), 3),
