@@ -15,6 +15,29 @@ export function setStockCount(asset,value,at=new Date().toISOString()){
   return {...asset,stockCount:count,stockUpdatedAt:at,updatedAt:at};
 }
 
+// A placed material counts once per finished work. Inventory deductions without
+// a surviving work still count; the match job ID prevents double counting.
+export function materialUsageCount(asset,projects=[]){
+  const unmatched=new Set(asset?.inventoryMatchIds||[]);
+  let works=0,legacyImports=0;
+  for(const work of projects){
+    if(work?.isDraft||work?.isTemplate)continue;
+    const used=new Set(work?.usedAssetIDs||[]);
+    for(const draft of work?.drafts||[]){
+      const visit=node=>{
+        if(node.type==='material'&&node.assetID)used.add(node.assetID);
+        for(const child of node.children||[])visit(child);
+      };
+      for(const node of draft.layers?.length?draft.layers:(draft.items||[]))visit(node);
+    }
+    if(!used.has(asset?.id))continue;
+    works++;
+    if(work.sourceMatchJobId)unmatched.delete(work.sourceMatchJobId);
+    else if(work.source==='imported')legacyImports++;
+  }
+  return works+Math.max(0,unmatched.size-legacyImports);
+}
+
 export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString()){
   if(!/^[a-f0-9-]{36}$/i.test(matchId||''))throw Error('匹配任务编号无效');
   const unique=[...new Set(ids)];
@@ -26,7 +49,7 @@ export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOStrin
     if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)throw Error('所选素材已不在可用素材库中');
     if((asset.inventoryMatchIds||[]).includes(matchId))continue;
     const count=stockCount(asset);
-    if(count<1)throw Error(`${asset.title||'素材'}库存不足，请先补充库存`);
+    if(count<1)throw Error(`${asset.title||'素材'}库存不足；可取消该项扣减后继续保存作品`);
     changed.push({...setStockCount(asset,count-1,at),
       inventoryMatchIds:[...(asset.inventoryMatchIds||[]),matchId]});
   }

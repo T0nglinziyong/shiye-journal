@@ -9,20 +9,31 @@ export const polygonBox=polygon=>{
   return [Math.min(...polygon.map(p=>p[0])),Math.min(...polygon.map(p=>p[1])),
     Math.max(...polygon.map(p=>p[0])),Math.max(...polygon.map(p=>p[1]))];
 };
+export function journalMatchResultWithOverrides(result,overrides){
+  if(!result||!overrides||!Object.keys(overrides).length)return result;
+  return {...result,overriddenAssetIds:Object.keys(overrides),matches:(result.matches||[]).map(item=>{
+    const replacement=overrides[item.assetId];
+    return replacement?{...item,assetId:replacement,originalAssetId:item.assetId,
+      manualOverride:true}:item;
+  })};
+}
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
+  if(item.manualOverride)return true;
   const count=Number(item.inliers)||0,ratio=Number(item.inlierRatio)||0,
     coverage=Number(item.sourceCoverage)||0,score=Number(item.geometryScore)||0;
   return count>=9&&ratio>=.4&&coverage>=.04&&score>=8 ||
     count>=16&&ratio>=.35&&coverage>=.2&&score>=6;
 }
 export function journalMatchPresentation(result,assetIds){
-  const visible=new Set(assetIds),all=(result?.matches||[]).filter(item=>visible.has(item.assetId));
+  const visible=new Set(assetIds),suppressed=new Set(result?.overriddenAssetIds||[]),
+    all=(result?.matches||[]).filter(item=>visible.has(item.assetId)&&!suppressed.has(item.assetId));
   const reliable=all.filter(reliableJournalMatch);
   const used=new Set(reliable.map(item=>item.assetId));
-  const uncertain=all.filter(item=>!used.has(item.assetId)&&item.polygon?.length===4&&
-    item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5)
-    .sort((a,b)=>b.geometryScore-a.geometryScore).slice(0,4);
+  const uncertain=all.filter(item=>!used.has(item.assetId)&&
+    (item.manualOverride||item.polygon?.length===4&&
+      item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))
+    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,4);
   const uncertainIds=new Set(uncertain.map(item=>item.assetId));
   // Low-texture paper may have no SIFT location. A separated region colour
   // winner is reviewable, but never becomes a located/auto-selected match.
@@ -35,9 +46,9 @@ export function journalMatchPresentation(result,assetIds){
         return shared/area(region.bbox)>.85&&shared/area(found)>.7;
       }))continue;
     const [first,second]=region.candidates||[];
-    if(!first||!visible.has(first.assetId)||used.has(first.assetId)||
-      uncertainIds.has(first.assetId)||first.score<.68||
-      first.score-(second?.score||0)<.07)continue;
+    if(!first||!visible.has(first.assetId)||suppressed.has(first.assetId)||used.has(first.assetId)||
+      uncertainIds.has(first.assetId)||first.score<(region.searchKind==='colorTile'?.8:.68)||
+      (first.score-(second?.score||0)<.07&&first.score<.82))continue;
     if(!colour.has(first.assetId)||first.score>colour.get(first.assetId).score)
       colour.set(first.assetId,{assetId:first.assetId,score:first.score,matchSource:'segment'});
   }

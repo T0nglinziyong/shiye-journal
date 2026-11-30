@@ -78,7 +78,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {consumeMatchedAssets} from './material-inventory.js';
-import {journalMatchPresentation} from './journal-match-policy.js';
+import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
@@ -837,7 +837,7 @@ function render(){
       onAIPromptChange:value=>{state.aiPrompt=value;}})
     :state.route==='assetDetail'&&asset(state.detailAssetID)
       ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),seriesTitle:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID)?.title,
-        source:image,kindName,format:fmt,onAction:handle,assets:state.assets,
+        source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
         onSelectSimilar:id=>{state.detailAssetID=id;render();},
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
@@ -862,7 +862,7 @@ function render(){
           const record=state.importRecords[recordIndex];
           if(!record?.matchResult)return;
           if(kind==='inventory'||kind==='refresh'){render();return;}
-          const shown=journalMatchPresentation(record.matchResult,state.assets.filter(asset=>
+          const shown=journalMatchPresentation(journalMatchResultWithOverrides(record.matchResult,record.matchOverrides),state.assets.filter(asset=>
             !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id));
           if(![...shown.reliable,...shown.uncertain].some(item=>item.assetId===assetId))return;
           record.matchSelected||=new Set();
@@ -884,8 +884,46 @@ function render(){
           const record=state.importRecords[recordIndex];
           if(!record?.matchResult)return;
           record.matchSelected||=new Set();
-          record.matchSelected.has(assetId)?record.matchSelected.delete(assetId):record.matchSelected.add(assetId);
-          record.matchInventorySelected=new Set(record.matchSelected);
+          record.matchInventorySelected||=new Set(record.matchSelected);
+          if(record.matchSelected.has(assetId)){
+            record.matchSelected.delete(assetId);record.matchInventorySelected.delete(assetId);
+          }else{record.matchSelected.add(assetId);record.matchInventorySelected.add(assetId);}
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
+        onMatchReplace:(recordIndex,originalId,replacementId)=>{
+          const record=state.importRecords[recordIndex];
+          const available=state.assets.some(asset=>asset.id===replacementId&&!asset.hidden&&
+            !asset.isProjectInternal&&!asset.isCreativePreset);
+          const original=record?.matchResult?.matches?.find(item=>item.assetId===originalId);
+          if(!available||!original)return;
+          const current=record.matchOverrides?.[originalId]||originalId;
+          if(current===replacementId)return;
+          record.matchOverrides={...record.matchOverrides};
+          if(replacementId===originalId)delete record.matchOverrides[originalId];
+          else record.matchOverrides[originalId]=replacementId;
+          record.matchSelected||=new Set();record.matchSelected.delete(current);
+          record.matchSelected.add(replacementId);
+          record.matchInventorySelected||=new Set();
+          const deduct=record.matchInventorySelected.delete(current);
+          if(deduct)record.matchInventorySelected.add(replacementId);
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
+        onMatchAdd:(recordIndex,assetId)=>{
+          const record=state.importRecords[recordIndex];
+          if(!record||!state.assets.some(asset=>asset.id===assetId&&!asset.hidden&&
+            !asset.isProjectInternal&&!asset.isCreativePreset))return;
+          const shown=journalMatchPresentation(journalMatchResultWithOverrides(record.matchResult,record.matchOverrides),
+            state.assets.map(asset=>asset.id));
+          if([...shown.reliable,...shown.uncertain].some(item=>item.assetId===assetId))return;
+          record.matchAddedAssetIds||=new Set();record.matchAddedAssetIds.add(assetId);
+          record.matchSelected||=new Set();record.matchSelected.add(assetId);
+          record.matchInventorySelected||=new Set();record.matchInventorySelected.add(assetId);
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
+        onMatchRemoveAdded:(recordIndex,assetId)=>{
+          const record=state.importRecords[recordIndex];if(!record)return;
+          record.matchAddedAssetIds?.delete(assetId);record.matchSelected?.delete(assetId);
+          record.matchInventorySelected?.delete(assetId);
           window.dispatchEvent(new Event('shiye-import-refresh'));
         },
         onSettingChange:changeImportCalibration,onRecognitionSettingChange:changeImportRecognitionSetting,
@@ -1451,7 +1489,8 @@ async function runAppAction(action,id,value){try{
     let confirmedCount=0;
     for(const [index,record] of state.importRecords.entries()){
       if(!record.matchResult)continue;
-      const ids=[...(record.matchInventorySelected||record.matchSelected||new Set())];
+      const ids=record.matchDeductStock===false?[]:
+        [...(record.matchInventorySelected||record.matchSelected||new Set())];
       projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
         importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;
@@ -3757,6 +3796,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
   if(importMatchJobs.has(record))return;
   if(record.matchResult&&record.matchSignature===signature&&!retry)return;
   if(retry||record.matchSignature!==signature){record.matchResult=null;record.matchSelected=null;
+    record.matchOverrides={};record.matchAddedAssetIds=new Set();
     record.matchInventorySelected=null;record.matchStatus='matching';}
   if(!state.accountId){
     record.matchStatus='empty';refreshImportJournalMatch();return;

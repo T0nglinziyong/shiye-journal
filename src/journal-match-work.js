@@ -1,6 +1,6 @@
-import {project,itemFromAsset,textBlock,primitive} from './domain.js';
+import {project,itemFromAsset,primitive} from './domain.js';
 import {importPaperDimensions} from './import-save.js';
-import {journalMatchPresentation,polygonBox} from './journal-match-policy.js';
+import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 
 const hex=rgb=>Array.isArray(rgb)&&rgb.length===3&&rgb.every(x=>Number.isInteger(x)&&x>=0&&x<=255)
   ?'#'+rgb.map(x=>x.toString(16).padStart(2,'0')).join(''):'#fcfaf0';
@@ -10,7 +10,7 @@ const bounds=(box,result,d)=>({x:(box[0]+box[2])/(2*result.width)*d.canvas.width
   height:(box[3]-box[1])/result.height*d.canvas.height});
 
 export function buildMatchedJournalWork(record,assets,title='导入手账'){
-  const result=record.matchResult;
+  const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
   if(!result?.width||!result?.height)throw Error('请先完成素材与文字识别');
   const [paperWidth,paperHeight]=importPaperDimensions(record);
   const ratio=result.width/result.height;
@@ -29,7 +29,9 @@ export function buildMatchedJournalWork(record,assets,title='导入手账'){
     .map(asset=>[asset.id,asset]));
   const {reliable,uncertain,textBoxes,circles}=journalMatchPresentation(result,byId.keys());
   const selected=record.matchSelected||new Set();
+  p.usedAssetIDs=[...selected].filter(id=>byId.has(id));
   p.candidateAssetIDs=[];
+  p.sourceMatchJobId=record.matchJobId||null;
   for(const match of [...reliable,...uncertain]){
     if(!selected.has(match.assetId))continue;
     const asset=byId.get(match.assetId),box=polygonBox(match.polygon);
@@ -45,15 +47,20 @@ export function buildMatchedJournalWork(record,assets,title='导入手账'){
       rotation:item.rotation,zIndex:item.zIndex};
     d.items.push(item);
   }
+  for(const id of record.matchAddedAssetIds||[]){
+    if(selected.has(id)&&byId.has(id)&&!p.candidateAssetIDs.includes(id))p.candidateAssetIDs.push(id);
+  }
   const chosenText=record.matchTextSelected;
   textBoxes.forEach((item,index)=>{
     if(chosenText&&!chosenText.has(index))return;
-    const content=record.matchTextEdits?.[index]??item.text;
-    if(!content?.trim())return;
+    // OCR text is only a review hint. Printing it with a font changes the
+    // user's handwriting; the recognized ink silhouettes remain vector paths.
+    const paths=(item.vectorPaths||[]).filter(path=>Array.isArray(path)&&path.length>=3&&
+      path.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)));
+    if(!paths.length)return;
     const at=bounds(item.bbox,result,d);
-    d.textBlocks.push({...textBlock(content,d),x:at.x,y:at.y,width:Math.max(12,at.width),
-      height:Math.max(12,at.height),fontSize:Math.max(8,Math.min(38,at.height*.75)),
-      alignment:'left',zIndex:1000+index});
+    d.primitives.push({...primitive('vector',d),...at,vectorPaths:paths,
+      fill:item.inkColor||'#262824',stroke:null,lineWidth:0,zIndex:1000+index});
   });
   const chosenShapes=record.matchShapeSelected;
   circles.forEach((region,index)=>{

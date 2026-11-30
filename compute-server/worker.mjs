@@ -133,15 +133,32 @@ async function matchFinishedJournal(job,input,output,temp){
   }
   // Index preparation runs independently on import/edit or when this page
   // opens. Matching itself performs one database retrieval for ranked assets.
+  const matchStarted=performance.now();
   const pageWordsPath=path.join(temp,'page-words.json');
-  await runJournalPython(['--page',input,...segmentArgs,'--page-words','--output',pageWordsPath]);
+  const pageCachePath=path.join(temp,'page-features.npz');
+  await runJournalPython(['--page',input,...segmentArgs,'--page-cache',pageCachePath,
+    '--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
-  const textureCandidates=await rpc('shiye_material_feature_candidates_v1',{
-    p_user_id:job.user_id,p_words:pageWords.words,p_limit:30});
-  const colorCandidates=pageWords.regions?.length?await rpc('shiye_material_region_candidates_v1',{
-    p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:5}):[];
+  const preparedMs=Math.round(performance.now()-matchStarted);
+  const [textureCandidates,colorCandidates]=await Promise.all([
+    rpc('shiye_material_feature_candidates_v1',{
+      p_user_id:job.user_id,p_words:pageWords.words,p_limit:30}),
+    pageWords.regions?.length?rpc('shiye_material_region_candidates_v1',{
+      p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:5}):Promise.resolve([])]);
+  const retrievedMs=Math.round(performance.now()-matchStarted)-preparedMs;
   const unique=new Map(textureCandidates.map(row=>[row.asset_id,{...row,matchSource:'database'}]));
   let colorAdded=0;
+  // Preserve the top paper-colour candidate from each coarse tile. Without
+  // this, several near-white SAM regions can fill the global colour cap first.
+  const tileFirst=new Map();
+  for(const row of colorCandidates)
+    if(row.region_index>=pageWords.segmentRegionCount&&!tileFirst.has(row.region_index))
+      tileFirst.set(row.region_index,row);
+  for(const row of tileFirst.values())
+    if(!unique.has(row.asset_id)&&colorAdded<12){
+      unique.set(row.asset_id,{...row,overlap:0,matchSource:'colorTile'});
+      colorAdded++;
+    }
   for(const row of [...colorCandidates].sort((a,b)=>Number(b.score)-Number(a.score)))
     if(!unique.has(row.asset_id)&&colorAdded<40){
       unique.set(row.asset_id,{...row,overlap:0,matchSource:'segment'});
@@ -153,7 +170,8 @@ async function matchFinishedJournal(job,input,output,temp){
   const geometryPath=path.join(temp,'geometry.json');
   let geometry=[],segments=[];
   try{
-    await runJournalPython(['--page',input,...segmentArgs,'--candidates',manifest,'--output',geometryPath]);
+    await runJournalPython(['--page',input,'--page-cache',pageCachePath,
+      '--candidates',manifest,'--output',geometryPath]);
     const verified=JSON.parse(await readFile(geometryPath,'utf8'));
     geometry=verified.matches||[];
     segments=verified.regions||[];
@@ -173,7 +191,9 @@ async function matchFinishedJournal(job,input,output,temp){
     })};
   await writeFile(output,JSON.stringify(result));
   console.log('Journal database match',job.id,'words',pageWords.words.length,
-    'matches',candidates.length,'located',geometry.length,'regions',segments.length);
+    'matches',candidates.length,'located',geometry.length,'regions',segments.length,
+    'timingMs',{prepared:preparedMs,retrieved:retrievedMs,
+      verified:Math.round(performance.now()-matchStarted)-preparedMs-retrievedMs});
 }
 function runJournalPython(args){
   const python=env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python');
