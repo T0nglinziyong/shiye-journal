@@ -44,7 +44,7 @@ export function makeReleaseRequest(version, sha, target=SITE_TARGETS.legacy) {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Expected a full branch SHA.');
   if (version.Status !== 'SUCCESS' || !version.StaticConfig) throw new Error('Latest CloudBase version is not a successful static app.');
   const current = version.StaticConfig;
-  if (!['/', './'].includes(current.AppPath) || current.CodeSource !== 'github' ||
+  if (current.AppPath !== target.deployPath || current.CodeSource !== 'github' ||
       ![target.branch,target.previousBranch].includes(current.CodeBranch)) {
     throw new Error(`Existing app path or GitHub source differs from the reviewed deployment: AppPath=${current.AppPath}, CodeSource=${current.CodeSource}, CodeBranch=${current.CodeBranch}.`);
   }
