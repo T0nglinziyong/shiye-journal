@@ -40,7 +40,8 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(preview.StaticConfig.CodeBranch,'test');
   assert.equal(preview.StaticConfig.StaticCmd.DeployCmd,'tcb hosting deploy ./dist /test');
   assert.equal(preview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'test');
-  assert.equal(SITE_TARGETS.preview.originUrl.endsWith('/test'),true);
+  assert.equal(SITE_TARGETS.preview.url.endsWith('.webapps.tcloudbase.com'),true);
+  assert.equal(SITE_TARGETS.preview.originUrl,undefined);
   assert.equal(makeReleaseRequest({...previewConfig,StaticConfig:{...previewConfig.StaticConfig,
     CodeBranch:'feat/public-signup-site-split'}},sha,SITE_TARGETS.preview).StaticConfig.CodeBranch,'test');
   assert.throws(()=>makeReleaseRequest(current,sha,SITE_TARGETS.preview));

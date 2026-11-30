@@ -3,7 +3,7 @@
 ## 双站迁移清单（尚未上线）
 
 1. 保留现有 `shiye-pg-test-d1gg723f7fb356ccc` 的账号、文件和主域名路由。当前应用 `shiye-journal-test` 将作为 `main` 的正式发布目标，避免更换主域名导致浏览器待同步队列留在旧 origin。
-2. 同一环境的 Git 应用 `shiye-journal-preview` 已从功能分支成功构建到 `/test`；合入后才切到 `test`。现有主域名应用继续使用 `/`。预览应用默认网址需加 `/test/`；默认域名仅适于开发测试，且本次浏览器访问返回 `Site Unavailable`，尚不能算实站验收。若使用 CloudBase 网关绑定 `test.shiyejournal.vip`，需将 `StaticStorePrefix` 设为 `/test`；当前个人套餐的唯一自定义域名名额已被主站占用，域名绑定受阻，不得把预览部署成功当作域名开通。`test` 构建变量 `VITE_SHIYE_SITE_MODE=test`；`main` 构建变量 `VITE_SHIYE_SITE_MODE=public`。两站目前共享数据库与用户私有资料，测试分支的写操作仍可能影响被授权用户的正式资料。
+2. 同一环境的 Git 应用 `shiye-journal-preview` 已从功能分支成功构建到 `/test`；合入后才切到 `test`。现有主域名应用继续使用 `/`。CloudBase 的预览应用域名根网址已经映射到 `/test` 文件目录，再在网址附加 `/test/` 会查找不存在的 `test/test/index.html`；默认域名仅适于开发测试，根网址仍待实站验收。若使用 CloudBase 网关绑定 `test.shiyejournal.vip`，需将 `StaticStorePrefix` 设为 `/test`；当前个人套餐的唯一自定义域名名额已被主站占用，域名绑定受阻，不得把预览部署成功当作域名开通。`test` 构建变量 `VITE_SHIYE_SITE_MODE=test`；`main` 构建变量 `VITE_SHIYE_SITE_MODE=public`。两站目前共享数据库与用户私有资料，测试分支的写操作仍可能影响被授权用户的正式资料。
 3. 云函数先部署 `/api/test-access`，受保护环境变量 `SHIYE_TEST_ALLOWED_USER_IDS` 只列出允许测试站的现有 CloudBase user ID。公开站邮箱注册由 `signUp` 验证码完成，`008-auto-test-access.sql` 的现有触发器创建普通账号。分别验收新用户、原有账号和禁止访问测试站的用户。
 4. EMQX 已创建 `shiye-web-subscriber`，其用户名规则允许订阅 `shiye/users/#`、拒绝发布 `#`。现有 Serverless 授权是黑名单模式，`全部用户` 尚无全局拒绝规则；因此其他订阅主题并未被严格限制。云函数受保护变量 `SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD` 至少 20 位，仍待配置。共享凭据可被用户从浏览器读取，不得在消息中传图片、正文或私密信息，业务数据仍由 CloudBase 核验。
 5. GitHub 环境 `cloudbase-test` 发布预览应用，`cloudbase-production` 发布当前应用；只有准确的 `test`/`main` SHA 通过检查才发布。正式域名在测试站验证、`main` 合并及主域名实站核对后才宣布切换完成。
@@ -16,7 +16,7 @@
 ## 测试环境
 - CloudBase envId: `shiye-pg-test-d1gg723f7fb356ccc`
 - 网页：`https://shiye-journal-test-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com`
-- 正式访问域名：`https://shiyejournal.vip/`，目前仍由原 CloudBase 应用服务。预览应用默认地址为 `https://shiye-journal-preview-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com/test/`，但浏览器访问尚未成功；`test.shiyejournal.vip` 尚未绑定，受个人套餐域名名额限制。根域名 DNS 在阿里云，HTTPS 证书在腾讯云。
+- 正式访问域名：`https://shiyejournal.vip/`，目前仍由原 CloudBase 应用服务。预览应用默认地址为 `https://shiye-journal-preview-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com/`，根网址仍待浏览器实站验收；`test.shiyejournal.vip` 尚未绑定，受个人套餐域名名额限制。根域名 DNS 在阿里云，HTTPS 证书在腾讯云。
 - 静态前端：`npm ci`，`npm run build`，目录 `dist`，网站根目录 `/`。当前原站仍由 GitHub `test` 版本提供；双站切换后现有应用从 `main` 构建，新预览应用从 `test` 构建。
 - 前端公开配置：`VITE_SHIYE_CLOUDBASE_ENV_ID`、`VITE_SHIYE_CLOUDBASE_PUBLISHABLE_KEY`。
 - 认证：已执行 `deploy/cloudbase/008-auto-test-access.sql` 的创建触发器会为新 Auth 用户建立独立资料库，不给新用户管理员权限。前端已实现邮箱注册验证码流程，仍须在上线前用新账号实测 CloudBase 控制台的注册配置。公开站允许自助注册；测试站调用 `/api/test-access`，仅允许白名单账号打开应用。已注册用户可用密码、邮箱验证码或中国大陆短信验证码登录，验证码登录不会创建新用户。第三方提供商必须单独验收并配置 `VITE_SHIYE_OAUTH_PROVIDERS` 才展示；不得把不同 Auth user ID 自动合并。

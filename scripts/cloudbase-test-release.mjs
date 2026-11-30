@@ -10,8 +10,8 @@ export const SITE_TARGETS = Object.freeze({
   legacy:{envId:TEST_ENV,app:TEST_APP,branch:'test',url:TEST_URL,mode:null,deployPath:'/'},
   main:{envId:TEST_ENV,app:TEST_APP,branch:'main',url:'https://shiyejournal.vip',
     mode:'public',previousBranch:'test',deployPath:'/'},
-  preview:{envId:TEST_ENV,app:PREVIEW_APP,branch:'test',url:'https://test.shiyejournal.vip',
-    originUrl:PREVIEW_URL+'/test',mode:'test',deployPath:'/test',
+  preview:{envId:TEST_ENV,app:PREVIEW_APP,branch:'test',url:PREVIEW_URL,
+    mode:'test',deployPath:'/test',
     previousBranch:'feat/public-signup-site-split'},
 });
 const HOST = 'tcb.tencentcloudapi.com';
