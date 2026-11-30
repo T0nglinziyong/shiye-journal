@@ -34,6 +34,7 @@ test('release stops when target or build config differs', () => {
 
 test('separate release targets pin their branch, app and site mode',()=>{
   const previewConfig={...current,StaticConfig:{...current.StaticConfig,
+    AppPath:'./',
     StaticCmd:{...current.StaticConfig.StaticCmd,DeployCmd:'tcb hosting deploy ./dist /test'}}};
   const preview=makeReleaseRequest(previewConfig,sha,SITE_TARGETS.preview);
   assert.equal(preview.ServiceName,'shiye-journal-preview');
