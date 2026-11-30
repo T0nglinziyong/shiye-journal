@@ -142,9 +142,9 @@ export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,on
       </>:null}
     </div>)}
   </div>,previewRef.current):null}<div className="import-photo-tools">
-    <button type="button" className="btn" onClick={onCancel}>取消标记</button>
-    <button type="button" className="btn" onClick={removeSelected}>移除选中</button>
-    <button type="button" className="btn" onClick={()=>{update([]);select(null);drag.current=null;}}>清空框</button>
-    <button type="button" className="btn" disabled={busy} onClick={()=>void finish()}>完成标记</button>
+    <button type="button" className="btn" onClick={onCancel}>退出</button>
+    <button type="button" className="btn" onClick={removeSelected}>移除</button>
+    <button type="button" className="btn" onClick={()=>{update([]);select(null);drag.current=null;}}>清空</button>
+    <button type="button" className="btn primary" disabled={busy} onClick={()=>void finish()}>完成框选</button>
   </div></>;
 }

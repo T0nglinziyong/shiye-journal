@@ -42,11 +42,12 @@ test('a different account begins on the first page after cached page state is cl
   clearCatalogPages();
   assert.equal(catalogVisibleItems('library',rows,20).current,1);
 });
-test('snapshot and editable works never share a tab',()=>{
+test('bookshelf, completed works, drafts and trash keep snapshots out of the active catalog',()=>{
   const picture=snapshotRecord({title:'一页画面',previewBlobId:'preview',width:800,height:1200});
-  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab(picture,tab)),[true,false,false,false,false]);
-  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:false},tab)),[false,true,false,false,false]);
-  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:true},tab)),[false,false,true,false,false]);
+  assert.deepEqual(WORK_TABS.map(([tab])=>tab),['bookshelf','all','draft','trash']);
+  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab(picture,tab)),[false,false,false,false]);
+  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:false},tab)),[false,true,false,false]);
+  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:true},tab)),[false,false,true,false]);
 });
 test('style and purpose groups are disjoint and allow no preset',()=>{
   const all=styleGroups.flatMap(group=>group.options);assert.equal(new Set(all).size,all.length);

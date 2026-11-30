@@ -20,13 +20,13 @@ try{
     await click('[data-trash-all]');assert.equal(await evaluate('document.querySelector(".deleted-selection-tray strong").textContent'),'已选 2 项');
     await capture('asset-bulk-selected',width,height);
     await click('[data-trash-select]');
-    await click('[data-route="works"]','.swift-tabs');await click('.swift-tabs button:nth-child(5)','.recently-deleted-grid');
+    await click('[data-route="works"]','.swift-tabs');await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
     assert.equal(await evaluate('document.querySelectorAll(".deleted-row").length'),1);
     await capture('work-recovery',width,height);
   }
   await click('[data-route="library"]','.swift-tabs');await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');await click('[data-trash-select]','.deleted-selection-tray:not([hidden])');await click('[data-trash-all]');await click('[data-trash-recover]');
   assert.equal((await records('trash')).filter(entry=>entry.kind==='asset').length,0);assert.ok((await records('assets')).some(asset=>asset.id==='trash-asset'));
-  await click('[data-route="works"]','.swift-tabs');await click('.swift-tabs button:nth-child(5)','.recently-deleted-grid');await evaluate('window.confirm=()=>true');await click('[data-remove="tw1"]');
+  await click('[data-route="works"]','.swift-tabs');await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');await evaluate('window.confirm=()=>true');await click('[data-remove="tw1"]');
   assert.equal((await records('trash')).filter(entry=>entry.kind==='project').length,0);
   assert.deepEqual(b.errors,[]);console.log('Trash/offline browser verification passed in four viewports:',directory);
 }finally{await b.close();}

@@ -557,7 +557,7 @@ export function FabricHeaderMenu({kind,project,onAction,onAIOpen}){
   const [anchor,setAnchor]=useState(null);
   const close=useCallback(()=>setAnchor(null),[]);
   const run=(action,id,value)=>{close();onAction(action,id,value);};
-  const entries=[['save-snapshot','保存快照'],['export-png','导出 PNG'],
+  const entries=[['export-png','导出 PNG'],
     ['export-pdf','导出 PDF'],['download-project-json','导出可编辑 JSON'],
     ['export-scene-json','导出标准 Scene JSON'],['print','打印'],
     ['creative-json','导入创作指令']];

@@ -12,7 +12,7 @@
 .import-primary-tools.import-mode-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
 .import-primary-tools.import-mode-tools:has(> .btn:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
 .import-primary-tools .btn{min-width:0;width:100%;padding:10px 6px!important;white-space:nowrap}
-.import-primary-tools.import-region-tools{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.import-primary-tools.import-region-tools{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 .import-primary-tools .btn.is-muted{background:#e0e5dc!important;border-color:#d5dbd1!important;color:#566358!important;opacity:1;cursor:pointer}
 .import-primary-tools .btn.primary{background:#52634b;border-color:#52634b;color:#fff}
 .import-primary-tools .btn.active{background:#52634b!important;color:#fff!important}

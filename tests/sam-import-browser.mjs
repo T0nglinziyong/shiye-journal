@@ -162,29 +162,8 @@ try{
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobsBeforePost+1,
     'changing a paper corner must apply a new correction and segmentation');
   await waitImportIdle();
-  await click('[data-act="rotate-photo"]');
-  for(let attempt=0;attempt<300;attempt++){
-    if(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length')>jobsBeforePost+1)break;
-    await sleep(100);
-  }
-  await wait('.import-view-switch button:not(:disabled)',30000);
-  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobsBeforePost+2,
-    'rotation must invalidate the old corrected page and request fresh segmentation');
-  assert.equal(await evaluate(`document.querySelector('#paper-orientation').value`),'portrait');
-  const rotatedInput=await evaluate(`(async()=>{const requests=window.__SHIYE_UI_CLOUD__.state.jobRequests;
-    const blob=window.__SHIYE_UI_CLOUD__.state.objects.get(requests.at(-1).p_input_path);
-    const image=await createImageBitmap(blob);const result=[image.width,image.height];image.close();return result;})()`);
-  assert.ok(rotatedInput[1]>rotatedInput[0],`the rotated A4 image should be portrait: ${rotatedInput}`);
-  await evaluate(`(()=>{const select=document.querySelector('#paper-orientation');select.value='landscape';
-    select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await wait('.paper-handle');
-  assert.equal(await evaluate(`document.querySelector('.photo-preparation-content h3')?.textContent`),'调整页面边框');
-  await evaluate(`(()=>{const select=document.querySelector('#paper-orientation');select.value='portrait';
-    select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await click('[data-act="preview-crop"]','[data-act="apply-paper-preview"]');
-  await click('[data-act="apply-paper-preview"]','.import-primary-tools');
-  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobsBeforePost+2,
-    'restoring the applied paper orientation should reuse the existing segmentation');
+  assert.equal(await evaluate('!!document.querySelector("[data-act=rotate-photo],#paper-orientation")'),false,
+    'the import screen leaves orientation to automatic paper correction');
   await click('[data-act="manual-import-box"]','.multi-box-editor');
   await evaluate(`document.querySelector('.multi-box-editor').scrollIntoView({block:'center'})`);
   const blank=await evaluate(`(()=>{const r=document.querySelector('.multi-box-editor').getBoundingClientRect();
@@ -194,10 +173,10 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:blank.x+blank.w,y:blank.y+blank.h,button:'left',clickCount:1});
   await click('.import-photo-tools:not(.import-primary-tools) button:last-child');
   for(let attempt=0;attempt<300;attempt++){
-    if(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length')>jobsBeforePost+2)break;
+    if(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length')>jobsBeforePost+1)break;
     await sleep(100);
   }
-  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobsBeforePost+3,
+  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobsBeforePost+2,
     'a newly drawn box must submit one targeted segmentation');
   await waitImportIdle();
 

@@ -1,7 +1,7 @@
 import React,{useRef,useState} from 'react';
 import {useUnsavedInput} from './unsaved-inputs.js';
 
-export function ProjectMetadataDialog({project,onClose,onSave,onSnapshot,onPreview}){
+export function ProjectMetadataDialog({project,onClose,onSave,onPreview,onAddToBook}){
   const [title,setTitle]=useState(project.title),[tags,setTags]=useState((project.styleTags||[]).join(', ')),
     [used,setUsed]=useState(!!project.isUsed),[usageTouched,setUsageTouched]=useState(false),
     [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -14,13 +14,6 @@ export function ProjectMetadataDialog({project,onClose,onSave,onSnapshot,onPrevi
     try{await onSave({title:title.trim(),styleTags:tags.split(/[,，]/).map(tag=>tag.trim()).filter(Boolean),
       isUsed:used,usageTouched});onClose();}
     catch(cause){setError(cause.message||'保存失败');}
-    finally{setBusy(false);}
-  };
-  const snapshot=async()=>{
-    if(busy)return;
-    setBusy(true);setError('');
-    try{await onSnapshot();onClose();}
-    catch(cause){setError(cause.message||'快照保存失败');}
     finally{setBusy(false);}
   };
   return <div className="cloud-admin-backdrop" onMouseDown={event=>{
@@ -38,8 +31,8 @@ export function ProjectMetadataDialog({project,onClose,onSave,onSnapshot,onPrevi
         </select></label>
         <button type="button" className="btn primary" id="project-meta-save" disabled={busy}
           onClick={()=>void save()}>保存作品信息</button>
-        {!project.isSnapshot?<button type="button" className="btn" id="project-meta-snapshot"
-          disabled={busy} onClick={()=>void snapshot()}>保存快照</button>:null}
+        {!project.isSnapshot&&!project.isDraft?<button type="button" className="btn" id="project-meta-book"
+          disabled={busy} onClick={()=>{onClose();onAddToBook();}}>加入帐本</button>:null}
         <button type="button" className="btn" id="project-meta-preview" onClick={()=>{
           onClose();onPreview();}}>查看完整作品</button>
         {error?<p role="alert">{error}</p>:null}
