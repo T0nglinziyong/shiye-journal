@@ -12,9 +12,14 @@ const html=await readFile(new URL('index.html',root),'utf8');
 const win=new Window({url:'https://shiyejournal.vip/',settings:{enableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true}});
 win.document.body.innerHTML=html.match(/<body>([\s\S]*)<\/body>/)[1];
 stubCanvas(win);
+win.console.warn=win.console.warn.bind(win.console);
 Object.defineProperty(win.document,'fonts',{value:{load:async()=>[]},configurable:true});
 win.indexedDB=indexedDB;win.IDBKeyRange=IDBKeyRange;win.structuredClone=structuredClone;
-installUiCloudBase(win);
+installUiCloudBase(win,{assets:[{id:'public-asset',blobId:'public-blob',
+  staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/%3E',
+  title:'测试纸张',kind:'paper',role:'background',physicalWidthMM:50,physicalHeightMM:70,
+  stockCount:3,reviewStatus:'ready',usageStatus:'unused',materialTags:['和纸'],
+  createdAt:'2026-11-30T00:00:00.000Z'}]});
 win.URL.createObjectURL=()=>`blob:test-${Math.random()}`;win.URL.revokeObjectURL=()=>{};
 win.eval(await builtApp(root,html,win));
 await waitFor(()=>!!win.document.querySelector('.series-grid'));
@@ -34,6 +39,37 @@ win.document.querySelector('[aria-label="我的账号"] .cloud-account-footer bu
 $('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!$('.asset-grid'));
 assert.ok($('[data-act="match-materials"]'));
+assert.doesNotMatch($('.four-filter-controls').textContent,/预设/);
+assert.equal($('[data-card-revision*="shiye-creative-preset"]'),null);
+$('[data-id="public-asset"]').click();
+await waitFor(()=>!!$('.detail-facts'));
+const facts=[...win.document.querySelectorAll('.detail-facts small')].map(node=>node.textContent);
+assert.deepEqual(facts,['真实尺寸','素材类型','主要作用','材质与质感','剩余库存','使用次数']);
+assert.match($('.detail-facts').textContent,/3 件.*0 次/);
+assert.equal($('[data-act="detail-check"]'),null);
+assert.equal($('[data-act="detail-match"]'),null);
+assert.equal($('[data-act="asset-print-pdf"]')?.textContent,'去导出');
+$('[data-act="detail-edit"]').click();
+await waitFor(()=>!!$('#asset-title'));
+assert.ok($('#asset-seriesID').closest('.material-info-panel')===
+  $('#asset-title').closest('.material-info-panel'));
+for(const id of ['asset-template-use-notes','asset-layoutFits','asset-reviewStatus','asset-usageStatus'])
+  assert.equal($('#'+id),null);
+$('#asset-dialog-close').click();
+$('[data-act="detail-back"]').click();
+await waitFor(()=>!!$('.asset-grid'));
+$('.swift-tabs button:first-child').click();
+await waitFor(()=>!!$('.series-grid'));
+$('.series-entry').click();
+await waitFor(()=>!!$('#series-name'));
+assert.ok($('#series-about'));
+assert.ok($('#series-cover-layout'));
+assert.equal($('#series-style-tags'),null);
+assert.equal($('#series-semantic-tags'),null);
+assert.equal($('#series-auto-cover'),null);
+$('#series-cancel').click();
+$('.swift-tabs button:nth-child(2)').click();
+await waitFor(()=>!!$('.asset-grid'));
 $('[data-act="match-materials"]').click();
 await waitFor(()=>!!$('.import-nav'));
 assert.match($('.import-progress').textContent,/校正照片.*核对素材/);

@@ -8,6 +8,7 @@ import {scheduleForegroundIdle} from './foreground-idle.js';
 import {stockCount} from './material-inventory.js';
 
 const tabNames=['基本信息','尺寸与胶带','分类与标签'];
+const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const [tab,setTab]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -118,7 +119,9 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const guideFraction=value=>Math.min(1,Math.max(0,value));
   const submit=async()=>{
     if(busy)return;setBusy(true);setError('');
-    try{await onSave({...form,reviewStatusTouched});onClose();}
+    try{const values={...form,reviewStatusTouched};
+      if(publicSite)delete values.usageStatus;
+      await onSave(values);onClose();}
     catch(cause){setError(cause.message||'保存失败');}
     finally{setBusy(false);}
   };
@@ -165,14 +168,15 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
           {field('名称','title')}
           <label>详细描述<textarea id="asset-description" rows="3" maxLength="500"
             value={form.description} onChange={event=>set('description',event.target.value)}/></label>
-          <label>替换与裁切说明<textarea id="asset-template-use-notes" rows="3" maxLength="300"
+          {!publicSite?<label>替换与裁切说明<textarea id="asset-template-use-notes" rows="3" maxLength="300"
             placeholder="例如：人物轮廓应完整保留；右侧有留白可写字；背景为连续纹样，可裁切。"
-            value={form.templateUseNotes} onChange={event=>set('templateUseNotes',event.target.value)}/></label>
+            value={form.templateUseNotes} onChange={event=>set('templateUseNotes',event.target.value)}/></label>:null}
           {select('素材类型','kind',materialKinds)}
           {select('具体类型','kindDetail',[['','待细分'],...materialKindDetails.filter(([, ,parent])=>parent===form.kind)])}
           {multiple('画面作用','roles',materialRoles)}
           {multiple('内容类别','contentCategories',contentCategories)}
-          {multiple('版面适配','layoutFits',layoutFitGroups)}
+          {!publicSite?multiple('版面适配','layoutFits',layoutFitGroups):null}
+          {select('所属系列','seriesID',[['','不归入系列'],...series.map(item=>[item.id,item.title])])}
         </div>
         <div className="stack material-info-panel" hidden={tab!==1}>
           <div className="form-grid">{field('实物宽 mm','width','number')}
@@ -213,9 +217,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
             {field('材质与质感','materialTags')}{field('情绪与氛围','moodTags')}
             {field('其他标签','tags')}
           </div>
-          {select('所属系列','seriesID',[['','不归入系列'],...series.map(item=>[item.id,item.title])])}
-          {select('整理状态','reviewStatus',[['ready','已整理'],['pendingReview','待检查']])}
-          {select('使用状态','usageStatus',[['unused','未使用'],['used','已使用']])}
+          {!publicSite?<>{select('整理状态','reviewStatus',[['ready','已整理'],['pendingReview','待检查']])}
+            {select('使用状态','usageStatus',[['unused','未使用'],['used','已使用']])}</>:null}
         </div>
         <p id="asset-save-error" role="alert">{error}</p>
       </div></div>

@@ -2775,7 +2775,8 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
     else state[store]=rows[store];}
-  if(stores.includes('assets'))state.assets=withCreativePresetAssets(state.assets);
+  if(stores.includes('assets'))state.assets=publicSite?
+    state.assets.filter(entry=>!isCreativePreset(entry)):withCreativePresetAssets(state.assets);
   const meta=rows.meta;
   // Authenticated account metadata synchronizes display and all AI settings,
   // including provider-specific keys. Never serialize credentials into task ZIPs.
@@ -4426,7 +4427,8 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
   const cached=await db.cachedCollections();if(cached){
     const {meta:cachedMeta,...collections}=cached;
     Object.assign(state,collections);state.accountId=accountId;
-    state.assets=withCreativePresetAssets(state.assets);
+    state.assets=publicSite?state.assets.filter(entry=>!isCreativePreset(entry)):
+      withCreativePresetAssets(state.assets);
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);

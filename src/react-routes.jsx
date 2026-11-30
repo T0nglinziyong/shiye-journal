@@ -610,7 +610,7 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
     onPageChange?.();
   };
   const kinds=materialKinds.map(([id])=>id);
-  const status=[['all','全部状态'],['preset','预设'],['ready','已整理'],['pendingReview','未整理'],['used','已使用'],
+  const status=[['all','全部状态'],...(!publicSite?[['preset','预设']]:[]),['ready','已整理'],['pendingReview','未整理'],['used','已使用'],
     ['unused','未使用'],['inside','系列中'],['outside','系列外'],['favorite','已收藏']];
   const sorts=[['newest','添加时间 · 降序'],['oldest','添加时间 · 升序'],
     ['name','名称 · 升序'],['name-desc','名称 · 降序']];
@@ -954,7 +954,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
     setRevision(revision=>revision+1);};
   const options=(items,value)=>items.map(([id,label])=><option key={id} value={id}>{label}</option>);
   const kinds=materialKinds;
-  const statuses=[['all','全部状态'],['preset','预设'],['ready','已整理'],['unready','未整理'],['used','已使用'],
+  const statuses=[['all','全部状态'],...(!publicSite?[['preset','预设']]:[]),['ready','已整理'],['unready','未整理'],['used','已使用'],
     ['unused','未使用'],['favorite','已收藏'],['inside','系列中'],['outside','系列外']];
   return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar">
     <div className="series-navigation"><button type="button" className="btn" id="series-return"
@@ -1726,23 +1726,28 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
       <h1>{asset.title}</h1>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
-        {!asset.isCreativePreset?<div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div>:null}
+        {!publicSite&&!asset.isCreativePreset?<div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div>:null}
         <div><small>素材类型</small><span>{kindName(asset.kind)} · {materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}</span></div>
         <div><small>主要作用</small><span>{materialRoleName(asset.role)||'待记录'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
+        {publicSite?<><div><small>剩余库存</small><span>{stockCount(asset)} 件</span></div>
+          <div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div></>:null}
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
-      <div className="detail-dots">● ● ● ●</div><hr/><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p>
-      {!publicSite?<button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>:null}
+      <div className="detail-dots">● ● ● ●</div><hr/>
+      {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
+      {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
+        <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
         <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>setSimilarOpen(true)}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
-        {!publicSite?<button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>:null}
-      </div><div className="detail-small">
+        {publicSite?<button className="btn" data-act="asset-print-pdf" data-react-action="true" onClick={onExportPrint}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去导出</span></button>:
+          <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
+      </div>{!publicSite?<div className="detail-small">
         {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>
         <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button></>:null}
         <button type="button" data-act="asset-print-pdf" data-react-action="true"
           onClick={onExportPrint}>▤　导出打印 PDF</button>
-      </div>
+      </div>:null}
     </div></section>
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>

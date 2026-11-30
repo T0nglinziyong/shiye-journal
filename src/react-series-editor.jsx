@@ -2,6 +2,7 @@ import {SeriesArtwork} from './react-series-artwork.jsx';
 import {seriesCoverModes,seriesCoverMode} from './series-cover-layout.js';
 import React,{useRef,useState} from 'react';
 import {useUnsavedInput} from './unsaved-inputs.js';
+const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,onError,defaultCoverLayout='auto'}){
   const [title,setTitle]=useState(series?.title||''),[about,setAbout]=useState(series?.introduction||''),
@@ -41,25 +42,25 @@ export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,
         onChange={event=>setTitle(event.target.value)}/></label>
         <label>系列介绍<textarea id="series-about" value={about}
           onChange={event=>setAbout(event.target.value)}/></label>
-        <label>风格标签<input id="series-style-tags" value={styles}
+        {!publicSite?<><label>风格标签<input id="series-style-tags" value={styles}
           onChange={event=>setStyles(event.target.value)}/></label>
         <label>内容标签<input id="series-semantic-tags" value={semantics}
           onChange={event=>setSemantics(event.target.value)}/></label>
-        <p>用逗号分隔多个标签，搜索系列时也能找到它们。</p>
+        <p>用逗号分隔多个标签，搜索系列时也能找到它们。</p></>:null}
         <h3>系列封面</h3><p>整齐摆放最多显示九件；自由叠放可以使用全部素材。</p>
-        <button type="button" className="btn" id="series-auto-cover" onClick={()=>{
+        {!publicSite?<button type="button" className="btn" id="series-auto-cover" onClick={()=>{
           setAutomatic(true);setChosen(members.map(asset=>asset.id));
-        }}>使用自动封面</button>
+        }}>使用自动封面</button>:null}
         <label>封面排版<select id="series-cover-layout" aria-label="系列封面排版" value={coverLayout} onChange={event=>{setCoverLayout(event.target.value);setLayoutModified(true);}}>{seriesCoverModes.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <div className="series-editor-cover"><SeriesArtwork members={automatic?members:chosen.map(id=>members.find(a=>a.id===id)).filter(Boolean)} mode={coverLayout} source={source} priority/></div>
         <p id="series-cover-state">{automatic?`自动封面 · ${members.length} 件`:`已选择 ${chosen.length} 件`}{coverLayout==='grid'&&(automatic?members.length:chosen.length)>9?' · 当前排版显示前九件':''}</p>
-        <div className="mini-assets cover-picker">{members.map(asset=><button type="button"
+        {!publicSite?<div className="mini-assets cover-picker">{members.map(asset=><button type="button"
           className={`mini-asset ${chosen.includes(asset.id)?'selected':''}`} key={asset.id}
           data-cover={asset.id} aria-pressed={chosen.includes(asset.id)} onClick={()=>choose(asset.id)}>
           {source(asset.blobId)||asset.staticPath?<img src={source(asset.blobId)||asset.staticPath}
             data-asset-image-id={asset.id} alt={asset.title}/>:<span>无预览</span>}
           <span>{asset.title}</span>
-        </button>)}</div>
+        </button>)}</div>:null}
         {!members.length?<p>先向系列添加素材，再选择封面。</p>:null}
         <p id="series-error" role="alert">{error}</p>
         <button type="button" className="btn primary" id="series-save" disabled={busy}
