@@ -34,11 +34,12 @@ test('release stops when target or build config differs', () => {
 
 test('separate release targets pin their branch, app and site mode',()=>{
   const previewConfig={...current,StaticConfig:{...current.StaticConfig,
-    AppPath:'./',
+    AppPath:'/test',
     StaticCmd:{...current.StaticConfig.StaticCmd,DeployCmd:'tcb hosting deploy ./dist /test'}}};
   const preview=makeReleaseRequest(previewConfig,sha,SITE_TARGETS.preview);
   assert.equal(preview.ServiceName,'shiye-journal-preview');
   assert.equal(preview.StaticConfig.CodeBranch,'test');
+  assert.equal(preview.StaticConfig.AppPath,'/test');
   assert.equal(preview.StaticConfig.StaticCmd.DeployCmd,'tcb hosting deploy ./dist /test');
   assert.equal(preview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'test');
   assert.equal(SITE_TARGETS.preview.url.endsWith('.webapps.tcloudbase.com'),true);
@@ -46,6 +47,7 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(makeReleaseRequest({...previewConfig,StaticConfig:{...previewConfig.StaticConfig,
     CodeBranch:'feat/public-signup-site-split'}},sha,SITE_TARGETS.preview).StaticConfig.CodeBranch,'test');
   assert.throws(()=>makeReleaseRequest(current,sha,SITE_TARGETS.preview));
+  assert.throws(()=>makeReleaseRequest({...previewConfig,StaticConfig:{...previewConfig.StaticConfig,AppPath:'./'}},sha,SITE_TARGETS.preview));
   assert.throws(()=>makeReleaseRequest(previewConfig,sha,SITE_TARGETS.main));
   const production=makeReleaseRequest(current,sha,SITE_TARGETS.main);
   assert.equal(production.ServiceName,'shiye-journal-test');
