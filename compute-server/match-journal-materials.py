@@ -13,9 +13,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-SMALL_SOURCE_BYTES = 64 * 1024
-SMALL_FEATURE_LIMIT = 500
-MAX_INDEX_BYTES = 96 * 1024
+# The median source among the larger real-material sample is about 129 KiB;
+# a shared 64 KiB ceiling is roughly half of that, regardless of source codec.
+MAX_FEATURE_POINTS = 500
+MAX_INDEX_BYTES = 64 * 1024
 
 
 def grayscale(path, longest=1800):
@@ -102,7 +103,6 @@ def pack_sift(keys, descriptors, count, version=3):
     selected = descriptors[:count]
     if version == 4:
         # Older indexed rows use this compact format; keep decoding compatible.
-        # Large sources can still choose it when the 50% budget is restrictive.
         quantized = np.digitize(selected, (8, 24, 56)).astype(np.uint8)
         packed = ((quantized[:, 0::4] << 6) | (quantized[:, 1::4] << 4) |
                   (quantized[:, 2::4] << 2) | quantized[:, 3::4])
@@ -119,11 +119,9 @@ def pack_sift(keys, descriptors, count, version=3):
 
 
 def extract_feature(path, max_features=None):
-    source_bytes = path.stat().st_size
-    small = source_bytes <= SMALL_SOURCE_BYTES
     if max_features is None:
-        max_features = SMALL_FEATURE_LIMIT if small else 350
-    if not 1 <= max_features <= SMALL_FEATURE_LIMIT:
+        max_features = MAX_FEATURE_POINTS
+    if not 1 <= max_features <= MAX_FEATURE_POINTS:
         raise ValueError('Feature point limit invalid')
     gray, _, _ = grayscale(path, 850)
     detector = cv2.SIFT_create(nfeatures=max_features, contrastThreshold=.015)
@@ -135,30 +133,22 @@ def extract_feature(path, max_features=None):
     keys = [keys[index] for index in order]
     descriptors = descriptors[order]
     summary = material_summary(path)
-    # Tiny JPEGs are often highly compressed despite containing fine printing.
-    # Their file byte count is not a useful upper bound on recognition evidence.
-    budget = MAX_INDEX_BYTES if small else source_bytes // 2
-    choices = []
-    for version in ((3,) if small else (3, 4)):
-        count = min(max_features, len(keys))
-        while True:
-            feature = {"version": version, "width": gray.shape[1], "height": gray.shape[0],
-                       "count": count, "sift": pack_sift(keys, descriptors, count, version),
-                       "summary": summary}
-            word_limit = 256 if small else 96
-            words = visual_words(descriptors[:min(count, word_limit)], limit=word_limit, bands=3)
-            encoded = json.dumps({"feature": feature, "words": words}, separators=(',', ':')).encode()
-            if len(encoded) <= budget:
-                feature['words'] = words
-                choices.append(feature)
-                break
-            if count == 0:
-                raise ValueError('Source image too small for the complete feature summary')
-            count = max(0, count - max(1, count // 8))
-    if small:
-        return choices[0]
-    four, two = choices
-    return two if four['count'] < 90 and two['count'] >= max(35, round(four['count'] * 1.3)) else four
+    # A highly compressed small source may contain more useful detail than its
+    # byte count suggests, so every material receives the same index capacity.
+    count = min(max_features, len(keys))
+    while True:
+        feature = {"version": 3, "indexPolicy": "fixed64k-v1",
+                   "width": gray.shape[1], "height": gray.shape[0],
+                   "count": count, "sift": pack_sift(keys, descriptors, count, 3),
+                   "summary": summary}
+        words = visual_words(descriptors[:min(count, 256)], limit=256, bands=3)
+        encoded = json.dumps({"feature": feature, "words": words}, separators=(',', ':')).encode()
+        if len(encoded) <= MAX_INDEX_BYTES:
+            feature['words'] = words
+            return feature
+        if count == 0:
+            raise ValueError('Complete feature summary exceeds the index ceiling')
+        count = max(0, count - max(1, count // 8))
 
 
 def unpack_feature(feature):
