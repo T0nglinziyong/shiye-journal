@@ -7,11 +7,12 @@ export const TEST_URL = 'https://shiye-journal-test-shiye-pg-test-d1gg723f7fb356
 export const PREVIEW_APP = 'shiye-journal-preview';
 export const PREVIEW_URL = 'https://shiye-journal-preview-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com';
 export const SITE_TARGETS = Object.freeze({
-  legacy:{envId:TEST_ENV,app:TEST_APP,branch:'test',url:TEST_URL,mode:null},
+  legacy:{envId:TEST_ENV,app:TEST_APP,branch:'test',url:TEST_URL,mode:null,deployPath:'/'},
   main:{envId:TEST_ENV,app:TEST_APP,branch:'main',url:'https://shiyejournal.vip',
-    mode:'public',previousBranch:'test'},
+    mode:'public',previousBranch:'test',deployPath:'/'},
   preview:{envId:TEST_ENV,app:PREVIEW_APP,branch:'test',url:'https://test.shiyejournal.vip',
-    originUrl:PREVIEW_URL,mode:'test'},
+    originUrl:PREVIEW_URL+'/test',mode:'test',deployPath:'/test',
+    previousBranch:'feat/public-signup-site-split'},
 });
 const HOST = 'tcb.tencentcloudapi.com';
 const VERSION = '2018-06-08';
@@ -52,7 +53,7 @@ export function makeReleaseRequest(version, sha, target=SITE_TARGETS.legacy) {
   const config = Object.fromEntries(Object.entries(current).filter(([key]) => RELEASE_KEYS.has(key)));
   if (!['', '.', './', './dist', 'dist', undefined, null].includes(config.BuildPath)) throw new Error('Unexpected build path.');
   if (config.StaticCmd?.InstallCmd !== 'npm ci' || config.StaticCmd?.BuildCmd !== 'npm run build' ||
-      config.StaticCmd?.DeployCmd !== 'tcb hosting deploy ./dist /') {
+      config.StaticCmd?.DeployCmd !== `tcb hosting deploy ./dist ${target.deployPath}`) {
     throw new Error('Existing build commands differ from the reviewed deployment.');
   }
   const variables = config.StaticEnv?.Variables;

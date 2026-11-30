@@ -3,7 +3,7 @@
 ## 双站迁移清单（尚未上线）
 
 1. 保留现有 `shiye-pg-test-d1gg723f7fb356ccc` 的账号、文件和主域名路由。当前应用 `shiye-journal-test` 将作为 `main` 的正式发布目标，避免更换主域名导致浏览器待同步队列留在旧 origin。
-2. 在同一环境新增 Git 应用 `shiye-journal-preview`，源为 `test`，先验收默认 CloudBase 网址，再绑定 `test.shiyejournal.vip`。`test` 构建变量 `VITE_SHIYE_SITE_MODE=test`；`main` 构建变量 `VITE_SHIYE_SITE_MODE=public`。两站目前共享数据库与用户私有资料，测试分支的写操作仍可能影响被授权用户的正式资料。
+2. 在同一环境新增 Git 应用 `shiye-journal-preview`，初始从已审核的功能分支构建，合入后切到 `test`；把构建文件部署在 `/test`，现有主域名应用继续使用 `/`。预览应用默认网址使用 `/test/`，`test.shiyejournal.vip` 通过 HTTP 网关 `StaticStorePrefix=/test` 从域名根路径读取预览文件，避免两站覆盖。`test` 构建变量 `VITE_SHIYE_SITE_MODE=test`；`main` 构建变量 `VITE_SHIYE_SITE_MODE=public`。两站目前共享数据库与用户私有资料，测试分支的写操作仍可能影响被授权用户的正式资料。
 3. 云函数先部署 `/api/test-access`，受保护环境变量 `SHIYE_TEST_ALLOWED_USER_IDS` 只列出允许测试站的现有 CloudBase user ID。公开站邮箱注册由 `signUp` 验证码完成，`008-auto-test-access.sql` 的现有触发器创建普通账号。分别验收新用户、原有账号和禁止访问测试站的用户。
 4. EMQX 已创建 `shiye-web-subscriber`，其用户名规则允许订阅 `shiye/users/#`、拒绝发布 `#`。现有 Serverless 授权是黑名单模式，`全部用户` 尚无全局拒绝规则；因此其他订阅主题并未被严格限制。云函数受保护变量 `SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD` 至少 20 位，仍待配置。共享凭据可被用户从浏览器读取，不得在消息中传图片、正文或私密信息，业务数据仍由 CloudBase 核验。
 5. GitHub 环境 `cloudbase-test` 发布预览应用，`cloudbase-production` 发布当前应用；只有准确的 `test`/`main` SHA 通过检查才发布。正式域名在测试站验证、`main` 合并及主域名实站核对后才宣布切换完成。

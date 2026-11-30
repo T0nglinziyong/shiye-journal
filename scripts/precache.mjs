@@ -13,7 +13,8 @@ await writeFile(join(root,'version.json'),JSON.stringify({
 // Cache only the HTML entry and the files it references directly. Import,
 // editor, AI, PDF and font chunks are fetched when their feature opens.
 const html=await readFile(join(root,'index.html'),'utf8');
-const entryAssets=[...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(match=>match[1]);
+const entryAssets=[...html.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^\"]+)"/g)]
+  .map(match=>'/'+match[1]);
 const creativePresetPaths=(await readdir(join(root,'creative-presets')))
   .filter(name=>name.endsWith('.png')).map(name=>'/creative-presets/'+name);
 const list=[...new Set(['/index.html','/manifest.webmanifest','/favicon-32.png','/apple-touch-icon.png','/icon-192.png','/icon-512.png','/version.json',...entryAssets,...creativePresetPaths])];

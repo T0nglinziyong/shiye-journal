@@ -1,6 +1,8 @@
 const CACHE='shiye-full-shell-__BUILD_ID__';
 const RUNTIME='shiye-runtime-__BUILD_ID__';
-const SHELL=__ASSETS__;
+const SCOPE_PREFIX=new URL(self.registration?.scope||'/',self.location?.origin||'https://shiye.local')
+  .pathname.replace(/\/$/,'');
+const SHELL=__ASSETS__.map(path=>SCOPE_PREFIX+path);
 const pathOf=url=>new URL(url,self.location.origin).pathname;
 const ASSETS=new Set(SHELL.map(pathOf));
 self.addEventListener('install',event=>event.waitUntil(
@@ -28,11 +30,12 @@ self.addEventListener('fetch',event=>{
   const req=event.request,url=new URL(req.url);
   if(req.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
   if(req.mode==='navigate'){
-    event.respondWith(fetch(req).catch(async()=>await caches.match('/')||Response.error()));
+    event.respondWith(fetch(req).catch(async()=>await caches.match(SCOPE_PREFIX+'/')||Response.error()));
     return;
   }
   if(!ASSETS.has(url.pathname)){
-    if(!/^\/assets\/[^/]+\.(?:js|css|woff2?|ttf|otf|wasm)$/.test(url.pathname))return;
+    if(!new RegExp('^'+SCOPE_PREFIX+'/assets/[^/]+\\.(?:js|css|woff2?|ttf|otf|wasm)$')
+      .test(url.pathname))return;
     event.respondWith(caches.open(RUNTIME).then(async cache=>{
       const cached=await cache.match(req);
       if(cached)return cached;
