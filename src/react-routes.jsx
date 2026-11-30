@@ -743,11 +743,55 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
     const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
     setCatalogDataPage('works',1);
   };
+  if(tab==='bookshelf'){
+    const books=state.books||[],open=books.find(book=>book.id===state.openBookID);
+    const pages=open?.projectIDs.map(id=>projects.find(project=>project.id===id))
+      .filter(project=>project&&!project.isDraft&&!project.isSnapshot)||[];
+    return <div className="works-page journal-books-page"><PageHeading title={open?.title||'书架'} actions={
+      open?<button className="btn" onClick={()=>onAction('book-close')}>返回书架</button>:
+        <button className="btn primary" onClick={()=>onAction('book-create-dialog')}>＋ 新建手账本</button>}/>
+      <CatalogTabs tabs={WORK_TABS} active={tab} onChange={onTabChange}/>
+      {open?<><p>{open.pageMode==='spread'?'双页':'单页'} · {open.pageRatio} · {pages.length} 页</p>
+        <div className="grid works-grid journal-book-pages">{pages.map((project,index)=>{
+          const draft=project.drafts?.find(d=>d.id===project.activeDraftID)||project.drafts?.[0];
+          return <div key={project.id} className="card journal-book-page-card" draggable
+            onDragStart={event=>event.dataTransfer.setData('text/plain',project.id)}
+            onDragOver={event=>event.preventDefault()}
+            onDrop={event=>{event.preventDefault();onAction('book-reorder',event.dataTransfer.getData('text/plain'),index);}}>
+            <button className="journal-book-page-open" onClick={()=>onAction('open-project',project.id)}>
+              <div className="card-image"><div className="thumb-sheet" style={{width:'75%',background:draft?paperBackgroundCSS(draft):'#fff'}}>
+                {project.coverStaticPath?<img className="work-reference" src={project.coverStaticPath} alt=""/>:
+                  draft?<SceneCover draft={draft} asset={asset} source={source} snapshotOnly
+                    cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
+                    loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
+                    projectID={project.id} revision={project.updatedAt}/>:null}
+              </div></div><strong>{index+1}. {project.title}</strong>
+            </button><div className="journal-book-reorder">
+              <button disabled={index===0} onClick={()=>onAction('book-reorder',project.id,index-1)}>↑</button>
+              <button disabled={index===pages.length-1} onClick={()=>onAction('book-reorder',project.id,index+1)}>↓</button>
+              <button onClick={()=>onAction('book-add-dialog',project.id)}>移出 / 移动</button>
+            </div></div>;
+        })}</div>{!pages.length?<p className="empty">手账本还没有页面；在“全部作品”中将尺寸相同的作品加入。</p>:null}</>:
+        <div className="grid works-grid journal-book-covers">{books.map(book=>{
+          const first=book.projectIDs.map(id=>projects.find(p=>p.id===id)).find(Boolean);
+          const firstDraft=first?.drafts?.find(d=>d.id===first.activeDraftID)||first?.drafts?.[0];
+          return <button key={book.id} className="card journal-book-cover" onClick={()=>onAction('book-open',book.id)}>
+            <div className="card-image"><div className="journal-book-cover-art">{first?.coverStaticPath?<img src={first.coverStaticPath} alt=""/>:
+              firstDraft?<SceneCover draft={firstDraft} asset={asset} source={source} snapshotOnly
+                cloudEnabled={cloudEnabled} localCover={()=>localCover(first)}
+                loadLocalCover={loadLocalCover?()=>loadLocalCover(first):undefined}
+                projectID={first.id} revision={first.updatedAt}/>:<span>拾页</span>}</div></div>
+            <div className="card-body"><h3>{book.title}</h3><p>{book.pageMode==='spread'?'双页':'单页'} · {book.pageRatio} · {book.projectIDs.filter(id=>projects.some(p=>p.id===id)).length} 页</p></div>
+          </button>;
+        })}</div>}
+    </div>;
+  }
   const sorts=[['access-desc','最近访问 · 降序'],['access-asc','最近访问 · 升序'],
     ['updated-desc','最近修改 · 降序'],['updated-asc','最近修改 · 升序'],
     ['name-asc','名称 · 升序'],['name-desc','名称 · 降序']];
-  return <div className="works-page"><div className="catalog-toolbar"><PageHeading title="我的作品" actions={
-    <SelectionToggle mode="work" selection={selection} onToggle={onSelectionToggle}/>}/>
+  return <div className="works-page"><div className="catalog-toolbar"><PageHeading title="我的作品" actions={<>
+    <button id="works-template-library" className="btn mini" onClick={()=>onTabChange('templates')}>模板库</button>
+    <SelectionToggle mode="work" selection={selection} onToggle={onSelectionToggle}/></>}/>
     <CatalogTabs tabs={WORK_TABS} active={tab} onChange={onTabChange}/>
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
@@ -796,18 +840,14 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         </div>:null}
         <span className="catalog-total">{list.length} 项</span></div>
       </div></div></div><div className="grid works-grid">
-      {tab==='all'||tab==='snapshot'?<>
-        {tab==='all'?<><button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
+      {tab==='all'?<>
+        <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('import-work')}>
           <div className="card-image">＋</div><div className="card-body"><h3>导入手账</h3><p>从照片识别素材并收进作品</p></div>
         </button><button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('new-project')}>
           <div className="card-image">＋</div><div className="card-body"><h3>空白创作</h3><p>从一张空白页面开始</p></div>
-        </button></>:<button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
-          onClick={()=>onAction('import-snapshot')}>
-          <div className="card-image">＋</div><div className="card-body"><h3>导入画面快照</h3><p>保存独立、不可编辑的图片</p></div>
-        </button>}
-      </>:null}
+        </button></>:null}
       {tab!=='templates'&&visible.map((project,index)=>{
         const draft=project.drafts.find(d=>d.id===project.activeDraftID)||project.drafts[0];
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
@@ -832,7 +872,8 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
-          </div></div><div className="card-body"><h3>{project.title}{project.isSnapshot&&project.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3><p>⊙　{project.isSnapshot?'画面快照':project.isDraft?'草稿':'可编辑作品'} <span>{new Date(project.updatedAt).toLocaleDateString()}</span></p></div>
+          </div></div><div className="card-body"><h3>{project.title}</h3><p>⊙　{project.isDraft?'草稿':project.bookID?(state.books||[]).find(book=>book.id===project.bookID)?.title||'可编辑作品':'可编辑作品'} <span>{new Date(project.updatedAt).toLocaleDateString()}</span></p>
+            <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>•••</button></div>
         </PressCard>;
       })}
     </div><ReactSelectionTray selection={selection} mode="work" projects={projects}
@@ -1569,6 +1610,10 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?200:166));
   const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
+  const book=(state.books||[]).find(row=>row.id===project.bookID);
+  const bookPages=book?.projectIDs.map(id=>state.projects.find(row=>row.id===id))
+    .filter(row=>row&&!row.isDraft&&!row.isSnapshot)||[];
+  const bookIndex=bookPages.findIndex(row=>row.id===project.id);
   const tapCutPreview=event=>{
     if(state.cutPreview?.spec.operation!=='split')return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1597,6 +1642,17 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         <button className="btn primary" data-act="editor-done">完成</button>
         <FabricHeaderMenu kind="export" project={project} onAction={onAction}/>
       </div></div>
+    {bookIndex>=0?<nav className="journal-book-editor-nav" aria-label="手账本页面">
+      <button disabled={bookIndex===0} onClick={()=>onAction('book-page',bookPages[bookIndex-1]?.id)}>‹</button>
+      <details><summary>{book.title} · {bookIndex+1}/{bookPages.length} 页 · 全部页面</summary>
+        <div className="journal-book-editor-pages">{bookPages.map((page,index)=><button key={page.id}
+          className={page.id===project.id?'active':''} onClick={event=>{
+            event.currentTarget.closest('details').open=false;onAction('book-page',page.id);}}>
+          {page.coverStaticPath?<img src={page.coverStaticPath} alt=""/>:<span>第 {index+1} 页</span>}
+          <small>{index+1}. {page.title}</small></button>)}</div>
+      </details>
+      <button disabled={bookIndex===bookPages.length-1} onClick={()=>onAction('book-page',bookPages[bookIndex+1]?.id)}>›</button>
+    </nav>:null}
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
     <FabricCutPanel state={state} draft={draft} onAction={onAction}/>
@@ -1615,7 +1671,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className="page-wrap"><FabricPageViewport draft={draft} width={width} height={height}
+    </div><div className={`page-wrap ${state.bookFlipDirection?'journal-book-flip-'+state.bookFlipDirection:''}`} key={`${draft.id}:${state.bookFlipSequence||0}`}><FabricPageViewport draft={draft} width={width} height={height}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         const canvas=editorFabricCanvases.get(draft.id);
@@ -2327,9 +2383,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
       <div className="inspect-columns"><section className="panel import-preparation"><h2>照片 {state.importIndex+1}</h2><div className="photo-preparation-content">
-        <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'选择画面范围'}</h3>
+        <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'选择画面内容'}</h3>
           <div className="import-view-actions">
-            <button type="button" data-act="rotate-photo" data-react-action="true" disabled={busy||manual} onClick={()=>onAction('rotate-photo')} aria-label="旋转 90 度" title="旋转 90 度">↻ <span>旋转 90°</span></button>
             {!snapshot?<div className="import-view-switch" aria-label="切换分割视图">
               <button type="button" className={state.importSamDisplayMode!=='regions'?'active':''} disabled={!showRegions} aria-pressed={state.importSamDisplayMode!=='regions'} onClick={()=>onSamViewChange('boxes')}>候选框</button>
               <button type="button" className={state.importSamDisplayMode==='regions'?'active':''} disabled={!showRegions} aria-pressed={state.importSamDisplayMode==='regions'} onClick={()=>onSamViewChange('regions')}>彩色区域</button>
@@ -2349,14 +2404,15 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           onDone={onManualDone} onError={onManualError}/>:<>
           {state.importSamMerging?<small className="import-action-hint" role="status">{draft?.message||'点选区域后选择合并或拆分。'}</small>:null}
           <div className={`import-photo-tools import-primary-tools ${previewing||state.editingPaperCorners||state.importSamMerging||snapshot?'import-mode-tools':''} ${state.importSamMerging&&!draft?'import-region-tools':''}`}>
-            {previewing?<>{button('readjust-paper','返回调整')}{button('cancel-paper-adjust','取消')}{button('apply-paper-preview',state.paperPreviewApplied?'返回识别结果':'使用校正结果')}</>:
-              state.editingPaperCorners?<>{button('preview-crop','查看矫正结果')}{button('cancel-paper-adjust','返回识别结果')}</>:
+            {previewing?<>{button('readjust-paper','返回调整')}{button('apply-paper-preview','使用矫正结果')}</>:
+              state.editingPaperCorners?<>{button('cancel-paper-adjust','退出')}{button('preview-crop','查看矫正结果')}</>:
               state.importSamMerging?draft?<><button type="button" className="btn" disabled={busy} onClick={onSamCancel}>取消</button>
                 {draft.kind!=='minimum'?<button type="button" className="btn primary" disabled={busy} onClick={onSamConfirm}>{`确认${draft.kind==='merge'?'合并':'拆分'}`}</button>:null}</>:
-                <><button type="button" className="btn primary" disabled={busy} onClick={onSamMergeToggle}>完成编辑</button>
-                  <button type="button" className={`btn ${selected.length>=2&&!largeMerge?'primary':'is-muted'}`} disabled={busy} onClick={onSamMerge}>合并所选</button>
-                  <button type="button" className={`btn ${selected.length===1&&canSplit?'primary':'is-muted'}`} disabled={busy} onClick={onSamSplit}>拆分所选</button></>:
-              <>{button('preview-crop','预览矫正')}
+                <><button type="button" className="btn" disabled={busy} onClick={onSamMergeToggle}>退出</button>
+                  <button type="button" className={`btn ${selected.length>=2&&!largeMerge?'primary':'is-muted'}`} disabled={busy} onClick={onSamMerge}>合并</button>
+                  <button type="button" className={`btn ${selected.length===1&&canSplit?'primary':'is-muted'}`} disabled={busy} onClick={onSamSplit}>拆分</button>
+                  <button type="button" className="btn primary" disabled={busy} onClick={onSamMergeToggle}>完成框选</button></>:
+              <>{button('preview-crop','页面矫正')}
                 {!snapshot?button('manual-import-box','调整框选',state.editingPaperCorners):null}
                 {!snapshot?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
           </div>
@@ -2365,22 +2421,18 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
         {!snapshot?<><p>{matching?'校正后对照素材库；当前只检查页面范围。':'校正后自动识别；如有漏检，使用左侧的“调整框选”。'}</p><hr/></>:null}
         <div className="inspector-scroll"><div className="inspector-settings">
-          {!snapshot?<h3>纸张矫正</h3>:null}
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
           {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input id="import-paper-width" type="number" min="1" max="10000" defaultValue={state.customImportWidth} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
             <label>高 mm<input id="import-paper-height" type="number" min="1" max="10000" defaultValue={state.customImportHeight} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label></div>:null}
-          {(snapshot||state.paperSize!=='none')?<><label>{snapshot?'页面方向':'纸张方向'}<select id="paper-orientation" disabled={busy} value={state.paperOrientation||'auto'} onChange={event=>onSettingChange('paperOrientation',event.target.value)}>
-            <option value="auto">自动</option><option value="portrait">竖向</option><option value="landscape">横向</option></select></label>
-            {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
-            </>:null}
+          {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">未检测到纸张时使用整张照片<input id="whole-paper" type="checkbox" disabled={busy} checked={!!state.wholePaper} onChange={event=>onSettingChange('wholePaper',event.target.checked)}/></label>
-              <h3>合并共同载体</h3><label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
-              <h3>轮廓后处理</h3><label className="toggle-row">填充内部空洞<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
+              <label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
+              <label className="toggle-row">填充内部空洞<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               <label className="toggle-row">规则形状规整<input id="import-shape-regularization" type="checkbox" disabled={busy} checked={state.importShapeRegularization!==false} onChange={event=>onRecognitionSettingChange('importShapeRegularization',event.target.checked)}/></label>
               <label className="toggle-row">恢复重复孔洞<input id="import-apertures" type="checkbox" disabled={busy} checked={state.importApertures!==false} onChange={event=>onRecognitionSettingChange('importApertures',event.target.checked)}/></label></>:null}
-          {!snapshot?<><small>{state.paperSize==='none'?'当前照片不计算素材尺寸':'尺寸变化仅更新标尺；不重新抠图'}</small>
+          {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
-            <small>设为默认值会同步本批后续照片，并用于以后新导入的照片；之前的照片不变。</small></>:null}
+            </>:null}
         </div>{matching?<><hr/><h3>匹配素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':

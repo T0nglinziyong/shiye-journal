@@ -209,6 +209,11 @@ async function loadJournalMaterialResult(job){
   if(job.result_path!==prefix+'result.json')throw Error('匹配结果路径与当前账号不匹配');
   const blob=unwrap(await bucket().download(job.result_path),'匹配结果下载');
   const result=JSON.parse(await blob.text());
+  validateJournalMaterialResult(result);
+  return result;
+}
+
+export function validateJournalMaterialResult(result){
   if(result.version!==1||!Number.isInteger(result.width)||!Number.isInteger(result.height)||
     result.pageColor!==undefined&&(!Array.isArray(result.pageColor)||result.pageColor.length!==3||
       !result.pageColor.every(value=>Number.isInteger(value)&&value>=0&&value<=255))||
@@ -217,7 +222,7 @@ async function loadJournalMaterialResult(job){
       item.geometryScore!==undefined&&!Number.isFinite(item.geometryScore)||
       item.inlierRatio!==undefined&&(!Number.isFinite(item.inlierRatio)||item.inlierRatio<0||item.inlierRatio>1)||
       item.sourceCoverage!==undefined&&(!Number.isFinite(item.sourceCoverage)||item.sourceCoverage<0||item.sourceCoverage>1)||
-      item.matchSource!==undefined&&!['database','segment'].includes(item.matchSource)||
+      item.matchSource!==undefined&&!['database','segment','colorTile'].includes(item.matchSource)||
       item.polygon!==undefined&&(!Array.isArray(item.polygon)||item.polygon.length!==4||
         item.polygon.some(point=>!Array.isArray(point)||point.length!==2||
           !point.every(Number.isFinite))))||
@@ -234,7 +239,7 @@ async function loadJournalMaterialResult(job){
       result.textBoxes.some(item=>!Array.isArray(item.bbox)||item.bbox.length!==4||
         !item.bbox.every(Number.isFinite)||typeof item.text!=='string'||item.text.length>180||
         !Number.isFinite(item.confidence)||item.confidence<0||item.confidence>1||
-        !Array.isArray(item.vectorPaths)||item.vectorPaths.length>120||
+        !Array.isArray(item.vectorPaths)||item.vectorPaths.length>320||
         item.vectorPaths.some(path=>!Array.isArray(path)||path.length>1000||
           path.some(point=>!Array.isArray(point)||point.length!==2||
             !point.every(value=>Number.isFinite(value)&&value>=0&&value<=1)))))||

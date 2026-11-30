@@ -1,9 +1,9 @@
 import {project,uid} from './domain.js';
 
-export const WORK_TABS=[['snapshot','画面快照'],['all','可编辑作品'],['draft','草稿'],['templates','模板'],['trash','最近删除']];
+export const WORK_TABS=[['bookshelf','书架'],['all','全部作品'],['draft','草稿'],['trash','最近删除']];
 
 export function workInTab(work,tab){
-  if(tab==='trash'||tab==='templates')return false;
+  if(tab==='trash'||tab==='templates'||tab==='bookshelf')return false;
   if(tab==='snapshot')return work.isSnapshot===true;
   if(tab==='draft')return work.isSnapshot!==true&&work.isDraft===true;
   return work.isSnapshot!==true&&work.isDraft!==true;

@@ -218,12 +218,12 @@ try {
   await mouseDrag({x:overlay.x+.1*overlay.w,y:overlay.y+.75*overlay.h},{x:overlay.x+.3*overlay.w,y:overlay.y+.9*overlay.h});
   await capture('manual-box',2560,1440);
   assert.equal(await evaluate('document.querySelectorAll(".import-region").length'),3,JSON.stringify(overlay));
-  await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="完成标记").click()');
+  await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="完成框选").click()');
   for(let i=0;i<Math.ceil(Number(process.env.SHIYE_WAIT_MS||30000)/20)&&!String(await evaluate('document.querySelector("#toast").textContent')).includes('框内没有可区分的素材边缘或颜色');i++)await sleep(20);
   assert.ok(String(await evaluate('document.querySelector("#toast").textContent')).includes('框内没有可区分的素材边缘或颜色'),'Blank manual box must not become a material');
   assert.equal(await evaluate('!!document.querySelector(".multi-box-editor")'),true);
-  await evaluate('[...document.querySelectorAll(".import-photo-tools button")].find(b=>b.textContent==="移除选中").click()');
-  await evaluate('[...document.querySelectorAll(".import-photo-tools button")].find(b=>b.textContent==="完成标记").click()');
+  await evaluate('[...document.querySelectorAll(".import-photo-tools button")].find(b=>b.textContent==="移除").click()');
+  await evaluate('[...document.querySelectorAll(".import-photo-tools button")].find(b=>b.textContent==="完成框选").click()');
   for(let i=0;i<Math.ceil(Number(process.env.SHIYE_WAIT_MS||30000)/20)&&await evaluate('!!document.querySelector(".multi-box-editor")');i++)await sleep(20);
   assert.equal(await evaluate('!!document.querySelector(".multi-box-editor")'),false,'Manual extraction must finish after removing the blank box');
   assert.equal(await evaluate('document.querySelectorAll(".import-candidate-tile").length'),2);

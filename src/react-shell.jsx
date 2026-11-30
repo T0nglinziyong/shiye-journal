@@ -71,7 +71,7 @@ function AppShell(){
       onBack={closeOverlay}>{overlay}</RegionBoundary>:null}
     <div id="toast" role="status" aria-live="polite"/>
     <dialog id="modal"><div className="modal-shell"><button type="button" className="modal-close" aria-label="关闭">×</button><div id="modal-body"/></div></dialog>
-    <input id="file-input" type="file" accept="image/*" multiple hidden/><input id="work-file-input" type="file" accept="image/*,.json,.zip" hidden/><input id="creation-result-input" type="file" hidden/><input id="snapshot-file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden/><input id="backup-input" type="file" accept=".shiyepwa" hidden/><input id="emergency-input" type="file" accept=".shiyerecovery,.json" hidden/>
+    <input id="file-input" type="file" accept="image/*" multiple hidden/><input id="work-file-input" type="file" accept="image/*,.json,.zip" hidden/><input id="creation-result-input" type="file" hidden/><input id="backup-input" type="file" accept=".shiyepwa" hidden/><input id="emergency-input" type="file" accept=".shiyerecovery,.json" hidden/>
   </>;
 }
 
