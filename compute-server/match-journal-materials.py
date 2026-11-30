@@ -13,6 +13,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+SMALL_SOURCE_BYTES = 64 * 1024
+SMALL_FEATURE_LIMIT = 500
+MAX_INDEX_BYTES = 96 * 1024
+
 
 def grayscale(path, longest=1800):
     image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
@@ -97,9 +101,8 @@ def material_summary(path):
 def pack_sift(keys, descriptors, count, version=3):
     selected = descriptors[:count]
     if version == 4:
-        # Small image files cannot store enough 4-bit descriptors under the
-        # 50%-of-source budget. These nonuniform 2-bit bins preserve the dark
-        # SIFT histogram while doubling the number of spatial observations.
+        # Older indexed rows use this compact format; keep decoding compatible.
+        # Large sources can still choose it when the 50% budget is restrictive.
         quantized = np.digitize(selected, (8, 24, 56)).astype(np.uint8)
         packed = ((quantized[:, 0::4] << 6) | (quantized[:, 1::4] << 4) |
                   (quantized[:, 2::4] << 2) | quantized[:, 3::4])
@@ -115,7 +118,13 @@ def pack_sift(keys, descriptors, count, version=3):
     return base64.b64encode(zlib.compress(raw, 6)).decode('ascii')
 
 
-def extract_feature(path, max_features=350):
+def extract_feature(path, max_features=None):
+    source_bytes = path.stat().st_size
+    small = source_bytes <= SMALL_SOURCE_BYTES
+    if max_features is None:
+        max_features = SMALL_FEATURE_LIMIT if small else 350
+    if not 1 <= max_features <= SMALL_FEATURE_LIMIT:
+        raise ValueError('Feature point limit invalid')
     gray, _, _ = grayscale(path, 850)
     detector = cv2.SIFT_create(nfeatures=max_features, contrastThreshold=.015)
     keys, descriptors = detector.detectAndCompute(gray, None)
@@ -126,15 +135,18 @@ def extract_feature(path, max_features=350):
     keys = [keys[index] for index in order]
     descriptors = descriptors[order]
     summary = material_summary(path)
-    budget = path.stat().st_size // 2
+    # Tiny JPEGs are often highly compressed despite containing fine printing.
+    # Their file byte count is not a useful upper bound on recognition evidence.
+    budget = MAX_INDEX_BYTES if small else source_bytes // 2
     choices = []
-    for version in (3, 4):
+    for version in ((3,) if small else (3, 4)):
         count = min(max_features, len(keys))
         while True:
             feature = {"version": version, "width": gray.shape[1], "height": gray.shape[0],
                        "count": count, "sift": pack_sift(keys, descriptors, count, version),
                        "summary": summary}
-            words = visual_words(descriptors[:min(count, 96)], limit=96, bands=3)
+            word_limit = 256 if small else 96
+            words = visual_words(descriptors[:min(count, word_limit)], limit=word_limit, bands=3)
             encoded = json.dumps({"feature": feature, "words": words}, separators=(',', ':')).encode()
             if len(encoded) <= budget:
                 feature['words'] = words
@@ -143,6 +155,8 @@ def extract_feature(path, max_features=350):
             if count == 0:
                 raise ValueError('Source image too small for the complete feature summary')
             count = max(0, count - max(1, count // 8))
+    if small:
+        return choices[0]
     four, two = choices
     return two if four['count'] < 90 and two['count'] >= max(35, round(four['count'] * 1.3)) else four
 

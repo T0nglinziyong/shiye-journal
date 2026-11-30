@@ -1,10 +1,16 @@
--- Reindex only small-material features whose v3 keypoint budget lost too much
--- evidence. v4 packs two-bit SIFT descriptors, retaining the same 50% bound.
-update public.shiye_material_features
-set image_hash='reindex-v4:'||image_hash
-where feature->>'version'='3'
-  and (feature->>'count')::integer<90
-  and image_hash not like 'reindex-v4:%';
+-- Reindex small files without the old 50%-of-source cap. The old v4 two-bit
+-- packing remains readable, but new small-file indexes prefer full 4-bit SIFT.
+-- Missing legacy file-size metadata is covered when the old point count is low.
+update public.shiye_material_features f
+set image_hash='reindex-small-full:'||f.image_hash
+from public.shiye_records a
+where a.user_id=f.user_id and a.store='assets' and a.id=f.asset_id
+  and f.feature->>'version' in ('3','4')
+  and (case when a.record->>'fileSizeBytes' ~ '^[0-9]{1,9}$'
+            then (a.record->>'fileSizeBytes')::bigint<=65536 else false end
+       or (f.feature->>'version'='4' and (f.feature->>'count')::integer<90)
+       or (f.feature->>'version'='3' and (f.feature->>'count')::integer<90))
+  and f.image_hash not like 'reindex-small-full:%';
 
 create index if not exists shiye_material_feature_lab_l_v4
   on public.shiye_material_features(user_id,

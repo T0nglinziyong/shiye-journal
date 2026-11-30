@@ -21,6 +21,7 @@ try{
   for(const file of ['tests/sql/material-features.fixture.sql','deploy/cloudbase/009-compute-jobs.sql',
     'deploy/cloudbase/013-journal-material-match.sql','deploy/cloudbase/014-material-feature-index.sql',
     'deploy/cloudbase/015-material-feature-v3.sql',
+    'tests/sql/material-feature-small-reindex.seed.sql',
     'deploy/cloudbase/016-material-feature-v4.sql',
     'tests/sql/material-features.assert.sql']){
     run(['exec','-i',name,'psql','-h','127.0.0.1','-U','postgres','-v','ON_ERROR_STOP=1'],

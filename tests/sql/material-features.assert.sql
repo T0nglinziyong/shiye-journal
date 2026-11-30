@@ -3,7 +3,10 @@ set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>1 then
-    raise exception 'New asset should need indexing';
+    raise exception 'Small source must be reindexed after lifting the 50%% cap';
+  end if;
+  if (select count(*) from public.shiye_material_feature_missing_v1('10000000002'))<>0 then
+    raise exception 'Large source must retain its valid cached index';
   end if;
 end $$;
 select public.shiye_upsert_material_features_v1('10000000001',
