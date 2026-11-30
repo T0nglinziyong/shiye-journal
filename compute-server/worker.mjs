@@ -119,7 +119,8 @@ async function runFastOrLegacy(input,output,job,samDaemon){
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
   const segmentationJobId=job.parameters?.segmentationJobId;
-  const textBoxesPromise=orientationDaemon?orientationDaemon.analyze(input).catch(error=>{
+  const materialsOnly=job.parameters?.materialsOnly===true;
+  const textBoxesPromise=!materialsOnly&&orientationDaemon?orientationDaemon.analyze(input).catch(error=>{
     console.warn('Journal text detection unavailable:',error.message);return [];
   }):Promise.resolve([]);
   let segmentArgs=[];

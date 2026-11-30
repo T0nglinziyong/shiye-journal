@@ -104,6 +104,9 @@ jobs:
       - name: Built UI and deployment smoke
         if: matrix.shard == 'ui'
         run: npm run test:ui
+      - name: Public materials site smoke
+        if: matrix.shard == 'ui'
+        run: VITE_SHIYE_SITE_MODE=public npm run build:ui && node tests/public-site-ui.mjs
       - name: Package local box acceptance harness
         if: github.event_name == 'pull_request' && matrix.shard == 'ui'
         run: |

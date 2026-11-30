@@ -4,13 +4,13 @@ CloudBase 是身份、任务状态、图片和业务修订的唯一可信来源�
 
 ## 主题与权限
 
-EMQX Serverless 使用内置账号。`全部用户` 的 `#` 发布与订阅拒绝规则必须存在；用户规则优先于全局规则。
+EMQX Serverless 使用内置账号。当前控制台采用黑名单模式，`全部用户` 尚无 `#` 拒绝规则；未明确拒绝的订阅仍可能获准。公开站按单个精确主题订阅，避免正常客户端接收别人的通知；这不构成 MQTT 层的严格账号隔离。以后要实现严格隔离，需切换白名单授权并先逐个验证云函数、GPU 和已有用户账号的必要权限，不能直接切换导致现有通知中断。
 
 | 客户端账号 | 唯一允许的操作 |
 | --- | --- |
 | `shiye-gpu-4090` | 订阅 `shiye-job` |
 | `shiye-user-<CloudBase user id>` | 仅订阅 `shiye/users/<CloudBase user id>/sync` |
-| `shiye-web-subscriber` | 仅订阅 `shiye/users/#`，不允许发布任何主题 |
+| `shiye-web-subscriber` | 授权订阅 `shiye/users/#`，明确拒绝发布 `#`；黑名单模式下其他订阅尚未被兜底拒绝 |
 
 云函数使用已配置的 HTTPS API Key 发布，PWA 不能发布 MQTT 主题。公开注册模式设置云函数 `SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD` 后，CloudBase 仅向已登录用户返回订阅凭据及其自身主题；不必逐个创建 EMQX 账号。此共享口令可被浏览器用户查看，持有者在 MQTT 层能订阅其他用户的通知；通知不得含图片、文字或敏感元数据，所有业务数据始终由 CloudBase 身份和 RLS 核验。若需要严格隔离，需动态授权服务或恢复逐用户账号。不要将口令放入 Git、前端构建或文档。旧的逐用户账号可保留到验证迁移结束。
 
@@ -59,7 +59,7 @@ EMQX Serverless 使用内置账号。`全部用户` 的 `#` 发布与订阅拒�
 ## 部署顺序
 
 1. 备份并核验数据库，再应用 `deploy/cloudbase/009-compute-jobs.sql`。
-2. 在 EMQX 配置上述账号和授权，先核验 `#` 拒绝兜底及跨账号订阅被拒绝。
+2. 在 EMQX 配置上述账号和授权，核验正常客户端只订阅自己的精确主题，且共享账号无法发布。当前授权模式不能保证跨账号订阅被拒绝。
 3. 云函数环境设置 `SHIYE_CLOUDBASE_SERVICE_KEY`、`SHIYE_GPU_WORKER_TOKEN`、`SHIYE_EMQX_USER_CREDENTIALS_B64`，保留既有 EMQX HTTP API 变量。`SHIYE_EMQX_USER_CREDENTIALS_B64` 是 JSON 映射 `{userId:{username,password}}` 的 UTF-8 Base64。
 4. 构建并部署 `shiye-api`，核对 `/api/realtime-notify` 仍可用。发布 PWA 的 `test` Git 构建并核对 `/version.json` 的准确提交。
 5. 在计算机上将 `compute-server/shiye-compute.service` 安装为用户级 systemd 服务；机密配置放在 `~/.config/shiye-compute/worker.env`，权限 `0600`。SAM 代码和权重在 `SHIYE_SAM_ROOT`，不加入前端构建。快速分割还需在该 Python 环境安装 `ultralytics`（本机验证版 8.4.208），并将 `FastSAM-s.pt` 放在 `SHIYE_SAM_ROOT/checkpoints/`；FastSAM 用 FP32，SAM 2.1 用 BF16。服务启动后以真实矫正图验证新模型再发布 PWA。

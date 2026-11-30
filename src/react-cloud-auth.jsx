@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {createPortal,flushSync} from 'react-dom';
 import {StorageUsageDialog,PlatformHealthDialog} from './react-admin-dialog.jsx';
 import {requestIdentityBinding,confirmIdentityBinding} from './cloud-auth-methods.js';
+const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 let loginRoot;
 function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
@@ -176,17 +177,18 @@ function AccountIdentityDialog({account,onClose}){
     finally{setBusy(false);}
   };
   return <AuthDialog title="账号与登录方式" onClose={onClose}>
-    <p>拾页账号：{account.username}</p>
+    <div className="cloud-identity-intro"><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span>
+      <div><strong>{account.username}</strong><small>管理可以登录此账号的方式</small></div></div>
     {user?<>
-      <div className="cloud-identity-row"><span>邮箱：{user.email||'未绑定'}</span>
+      <div className="cloud-identity-row"><span><small>电子邮箱</small><strong>{user.email||'未绑定'}</strong></span>
         <button className="btn" type="button" disabled={busy} onClick={()=>chooseMode('email')}>{user.email?'更换':'绑定'}</button></div>
-      <div className="cloud-identity-row"><span>手机号：{user.phone||'未绑定'}</span>
+      <div className="cloud-identity-row"><span><small>手机号</small><strong>{user.phone||'未绑定'}</strong></span>
         <button className="btn" type="button" disabled={busy} onClick={()=>chooseMode('phone')}>{user.phone?'更换':'绑定'}</button></div>
-      <p>第三方身份：{providers.length?providers.join('、'):'未绑定'}</p>
+      {providers.length||account.oauthProviders?.length?<p>其他登录方式：{providers.length?providers.join('、'):'尚未绑定'}</p>:null}
       {account.oauthProviders?.filter(provider=>!providers.includes(provider.id)).map(provider=><button
         key={provider.id} className="btn" type="button" disabled={busy}
         onClick={()=>void link(provider.id)}>绑定{provider.label}</button>)}
-      <p>验证码和第三方登录须与当前身份绑定后才能打开这个账号的资料。</p>
+      <p className="cloud-identity-hint">绑定邮箱或手机号后，也可以使用验证码登录此账号。</p>
     </>:null}
     {mode?<form className="cloud-identity-form" onSubmit={bind}>
       <label>{mode==='email'?'新邮箱':'新手机号'}<input name="identifier"
@@ -214,6 +216,23 @@ export function CloudAccountMenu({account}){
       document.removeEventListener('keydown',escape);};
   },[open]);
   const choose=callback=>{setOpen(false);callback();};
+  if(publicSite)return <div className="cloud-account cloud-account-public" ref={host}>
+    <button type="button" className="cloud-account-trigger" aria-label={`账号：${account.username}`}
+      onClick={()=>setDialog('overview')}><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span><span className="cloud-account-trigger-name">{account.username}</span></button>
+    {dialog==='overview'?<AuthDialog title="我的账号" onClose={()=>setDialog(null)}>
+      <div className="cloud-identity-intro"><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span>
+        <div><strong>{account.username}</strong><small>你的素材和设置会随账号同步</small></div></div>
+      <div className="cloud-account-options">
+        <button type="button" onClick={()=>setDialog('identity')}><span><strong>登录与绑定</strong><small>邮箱、手机号和其他登录方式</small></span><b aria-hidden="true">›</b></button>
+        <button type="button" onClick={()=>setDialog('storage')}><span><strong>资料概览</strong><small>查看当前账号的素材和资料数量</small></span><b aria-hidden="true">›</b></button>
+        <button type="button" onClick={()=>setDialog('password')}><span><strong>修改密码</strong><small>更新当前账号的登录密码</small></span><b aria-hidden="true">›</b></button>
+      </div><div className="cloud-account-footer"><button type="button" className="btn" onClick={()=>setDialog(null)}>关闭</button>
+        <button type="button" className="btn" data-logout onClick={()=>{setDialog(null);account.onLogout();}}>退出登录</button></div>
+    </AuthDialog>:null}
+    {dialog==='password'?<PasswordDialog client={account.client} onClose={()=>setDialog('overview')}/>:null}
+    {dialog==='identity'?<AccountIdentityDialog account={account} onClose={()=>setDialog('overview')}/>:null}
+    {dialog==='storage'?<StorageUsageDialog onClose={()=>setDialog('overview')}/>:null}
+  </div>;
   return <div className="cloud-account" ref={host}>
     <button type="button" className="btn mini" aria-expanded={open}
       aria-controls="cloud-account-menu" onClick={()=>setOpen(value=>!value)}>账号</button>
