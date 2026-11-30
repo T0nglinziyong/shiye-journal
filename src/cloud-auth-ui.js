@@ -7,10 +7,12 @@ import {cloudClearCache,cloudPendingLocalSummary,cloudResumeCache,
   cloudSetResetCleanupPending,cloudCloseCacheBeforeRemoteReset} from './cloud-store.js';
 import {renderLoginGate,clearLoginGate} from './react-cloud-auth.jsx';
 import {updateShell} from './react-shell.jsx';
-import {passwordIdentifier,requestLoginOtp,verifyLoginOtp,configuredOAuthProviders} from './cloud-auth-methods.js';
+import {passwordIdentifier,requestLoginOtp,verifyLoginOtp,requestEmailSignup,
+  confirmEmailSignup,configuredOAuthProviders} from './cloud-auth-methods.js';
 import {foregroundIsIdle,foregroundRecentlyActive} from './foreground-idle.js';
 
 const oauthProviders=configuredOAuthProviders(import.meta.env?.VITE_SHIYE_OAUTH_PROVIDERS);
+const testSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='test';
 
 export async function startCloudSession(onReady){
   if(!cloudEnabled){
@@ -26,11 +28,11 @@ export async function startCloudSession(onReady){
   }
   const client=cloudClient();
   const gate={visible:false,status:'正在恢复登录…',retryReady:false};
-  let otpChallenge=null,resetChallenge=null;
+  let otpChallenge=null,resetChallenge=null,signupChallenge=null;
   let stopResetWatch=()=>{};
   const showGate=patch=>{Object.assign(gate,patch);renderLoginGate({...gate,
     onLogin:login,onSendOtp:sendOtp,onVerifyOtp:verifyOtp,onResetPassword:resetPassword,
-    onConfirmReset:confirmReset,
+    onConfirmReset:confirmReset,onSignup:signup,onConfirmSignup:confirmSignup,testSite,
     onOAuth:oauthLogin,onSwitchAccount:switchAccount,oauthProviders,onRetry:retry});};
   const hasSession=async()=>{
     let timer;
@@ -91,6 +93,27 @@ export async function startCloudSession(onReady){
     }catch(error){showGate({visible:true,retryReady:signedIn,
       status:error.message||'验证码登录失败'});}
   }
+  async function signup(email,password){
+    if(testSite)return false;
+    signupChallenge=null;
+    showGate({status:'正在发送注册验证码…'});
+    try{
+      const verify=await requestEmailSignup(client.auth,email,password);
+      signupChallenge={email:email.trim(),verify};
+      showGate({status:'注册验证码已发送，请查收邮件。'});
+      return true;
+    }catch(error){showGate({status:error.message||'注册失败'});return false;}
+  }
+  async function confirmSignup(email,code){
+    showGate({status:'正在创建账号…'});
+    try{
+      if(!signupChallenge||signupChallenge.email!==email.trim())throw Error('请重新获取注册验证码');
+      await confirmEmailSignup(signupChallenge.verify,code);
+      signupChallenge=null;
+      await enter();
+    }catch(error){showGate({visible:true,retryReady:await hasSession(),
+      status:error.message||'注册验证失败'});}
+  }
   async function resetPassword(email){
     resetChallenge=null;
     showGate({status:'正在发送密码重置邮件…'});
@@ -128,6 +151,11 @@ export async function startCloudSession(onReady){
     stopResetWatch();
     showGate({status:'正在核对账号权限…'});
     const {user,account}=await requireCloudUser({withAccount:true});
+    if(testSite){
+      const access=await cloudApiRequest('/api/test-access',{method:'GET'});
+      if(access.status===403)throw Object.assign(Error('此账号没有测试站访问权限，请使用正式站。'),{status:403});
+      if(!access.ok)throw Error('暂时无法核对测试站权限，请重试连接');
+    }
     const wipeOldLocalData=async()=>{
       window.dispatchEvent(new Event('shiye-account-reset-detected'));
       await cloudCloseCacheBeforeRemoteReset();

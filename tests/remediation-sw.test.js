@@ -3,6 +3,24 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
+test('preview service worker caches its own directory and resolves offline entry there',async()=>{
+  const source=(await readFile(new URL('../public/sw.js',import.meta.url),'utf8'))
+    .replace('__BUILD_ID__','test').replace('__ASSETS__',"['/','/index.html','/assets/index-hash.js']");
+  const listeners=new Map();let installed,offline;
+  const self={location:{origin:'https://preview.example'},registration:{scope:'https://preview.example/test/'},
+    addEventListener:(name,fn)=>listeners.set(name,fn)};
+  const caches={open:async()=>({addAll:async paths=>{installed=paths;}}),
+    match:async path=>{offline=path;return new Response('preview-page');}};
+  vm.runInNewContext(source,{self,caches,Promise,URL,Response,Set,fetch:async()=>{throw Error('offline');}});
+  let pending;
+  listeners.get('install')({waitUntil:promise=>pending=promise});await pending;
+  assert.deepEqual(Array.from(installed),['/test/','/test/index.html','/test/assets/index-hash.js']);
+  listeners.get('fetch')({request:{url:'https://preview.example/test/',method:'GET',mode:'navigate'},
+    respondWith:promise=>pending=promise});
+  assert.equal((await pending).status,200);
+  assert.equal(offline,'/test/');
+});
+
 test('original TTF and OTF fonts remain available offline after first use',async()=>{
   const source=(await readFile(new URL('../public/sw.js',import.meta.url),'utf8'))
     .replaceAll('__BUILD_ID__','test').replace('__ASSETS__','[]');

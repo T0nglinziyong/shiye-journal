@@ -2,6 +2,9 @@ import {defineConfig} from 'vite';
 import {fileURLToPath} from 'node:url';
 
 export default defineConfig(({mode})=>({
+  // The preview files live under /test in the shared static host. Relative
+  // assets also work when its custom domain rewrites / to that directory.
+  base:process.env.VITE_SHIYE_SITE_MODE==='test'?'./':'/',
   plugins:['ui-test','browser-test'].includes(mode)?[{
     name:'cloudbase-ui-fixture',enforce:'pre',
     resolveId(source,importer){

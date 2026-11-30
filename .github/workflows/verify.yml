@@ -104,6 +104,9 @@ jobs:
       - name: Built UI and deployment smoke
         if: matrix.shard == 'ui'
         run: npm run test:ui
+      - name: Public materials site smoke
+        if: matrix.shard == 'ui'
+        run: VITE_SHIYE_SITE_MODE=public npm run build:ui && node tests/public-site-ui.mjs
       - name: Package local box acceptance harness
         if: github.event_name == 'pull_request' && matrix.shard == 'ui'
         run: |
@@ -162,8 +165,37 @@ jobs:
           node-version: '22'
       - name: Check deployment contract
         run: node --test tests/cloudbase-test-release.test.js
-      - name: Release existing CloudBase app and verify public version
+      - name: Release preview app and verify exact version
         env:
           TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
           TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_RELEASE_SITE: preview
+        run: node scripts/cloudbase-test-release.mjs
+
+  deploy-cloudbase-main:
+    name: Deploy CloudBase main
+    needs: verify
+    if: always() && needs.verify.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cloudbase-production
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Only release the tested branch head
+        env:
+          TESTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Check deployment contract
+        run: node --test tests/cloudbase-test-release.test.js
+      - name: Release production app and verify exact version
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_RELEASE_SITE: main
         run: node scripts/cloudbase-test-release.mjs

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {createStorageUsageController,formatStorageBytes as bytes} from './storage-usage-ui.js';
 import {cloudApiRequest} from './cloud-api-origin.js';
+const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 function AdminFrame({title,onClose,children}){
  const closeRef=useRef(onClose);closeRef.current=onClose;
@@ -24,12 +25,19 @@ export function StorageUsageDialog({onClose}){
    setBusy(true);setError('');
    try{setReport(await controller.getUsage());}
    catch(cause){setError(cause.code==='MIGRATION_REQUIRED'?
-     '账号容量统计尚未启用：管理员需执行 deploy/cloudbase/006-account-usage.sql。':
+     publicSite?'资料统计暂不可用，请稍后重试。':'账号容量统计尚未启用：管理员需执行 deploy/cloudbase/006-account-usage.sql。':
      cause.message||'CloudBase 存储统计暂不可用');}
    finally{setBusy(false);}
  };
  useEffect(()=>{void load();},[]);
  const db=report?.database;
+ if(publicSite)return <AdminFrame title="我的资料概览" onClose={onClose}>
+  <p>查看当前账号的资料数量。图片占用的空间暂不显示在这里。</p>
+  <div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load()}>{busy?'正在更新…':'刷新'}</button></div>
+  {error?<p role="alert">{error}</p>:null}
+  {db?<div className="cloud-usage-cards"><div><strong>{Number(db.assetCount||0).toLocaleString()}</strong><span>件素材</span></div>
+    <div><strong>{Number(db.recordCount||0).toLocaleString()}</strong><span>条资料记录</span></div></div>:null}
+ </AdminFrame>;
  return <AdminFrame title="CloudBase 账号容量" onClose={onClose}>
   <p>仅统计当前登录账号的数据库元数据；JSON 逻辑字节不代表实际计费表空间。云存储用量请查看 CloudBase 套餐用量。</p>
   <div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load()}>{busy?'核对中…':'刷新统计'}</button></div>

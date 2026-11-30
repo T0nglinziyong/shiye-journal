@@ -37,6 +37,19 @@ export async function verifyLoginOtp(verifyOtp,code){
   if(error)throw Error(error.message||'验证码错误或已过期');
 }
 
+export async function requestEmailSignup(auth,email,password){
+  const identifier=otpIdentifier('email',email);
+  if(String(password||'').length<12)throw Error('密码至少需要 12 位');
+  const {data,error}=await auth.signUp({...identifier,password});
+  if(error)throw Error(error.message||'注册验证码发送失败');
+  if(typeof data?.verifyOtp!=='function')throw Error('注册服务未返回验证码校验方法');
+  return data.verifyOtp;
+}
+
+export async function confirmEmailSignup(verifyOtp,code){
+  await verifyLoginOtp(verifyOtp,code);
+}
+
 export async function requestIdentityBinding(auth,kind,value){
   const identifier=otpIdentifier(kind,value);
   const {data,error}=await auth.updateUser(identifier);

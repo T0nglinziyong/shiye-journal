@@ -41,3 +41,26 @@
 .cloud-identity-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;overflow-wrap:anywhere}
 .cloud-identity-row .btn{flex:none}
 .cloud-identity-form{border-top:1px solid #dce1d6;padding-top:16px}
+.cloud-account-avatar{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;background:#dcebdc;color:#315b44;font-size:17px;font-weight:700}
+.cloud-account-trigger{display:flex;align-items:center;gap:8px;max-width:170px;padding:4px 8px 4px 4px;border:1px solid #dce6d9;border-radius:14px;background:#fff;color:#315b44;font-size:13px;font-weight:700}
+.cloud-account-trigger-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cloud-identity-intro{display:flex;gap:14px;align-items:center;margin:18px 0 22px;padding:16px;border-radius:16px;background:#f3f7f1}
+.cloud-identity-intro .cloud-account-avatar{width:50px;height:50px;font-size:22px}
+.cloud-identity-intro strong,.cloud-identity-intro small,.cloud-identity-row strong,.cloud-identity-row small{display:block}
+.cloud-identity-intro strong{overflow-wrap:anywhere}
+.cloud-identity-intro small,.cloud-identity-row small,.cloud-account-options small,.cloud-identity-hint{color:#718074;font-size:12px;font-weight:400}
+.cloud-identity-row{padding:12px 0;border-bottom:1px solid #e7ebe5}
+.cloud-identity-row strong{margin-top:4px;font-size:14px;font-weight:600}
+.cloud-account-options{display:grid;border:1px solid #e2e8df;border-radius:16px;overflow:hidden}
+.cloud-account-options button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:15px;border:0;border-bottom:1px solid #e8ece5;background:#fff;text-align:left;color:#2b4232}
+.cloud-account-options button:last-child{border-bottom:0}
+.cloud-account-options button:hover{background:#f5f8f3}
+.cloud-account-options strong,.cloud-account-options small{display:block}
+.cloud-account-options small{margin-top:3px}
+.cloud-account-options b{font-size:22px;font-weight:300;color:#84958a}
+.cloud-account-footer{display:flex;justify-content:space-between;gap:12px;margin-top:20px}
+.public-topbar .top-actions{margin-left:auto}
+.cloud-usage-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.cloud-usage-cards>div{display:grid;gap:5px;padding:18px;border:1px solid #e2e8df;border-radius:14px;background:#f7faf5}
+.cloud-usage-cards strong{font-size:26px;color:#315b44}.cloud-usage-cards span{font-size:13px;color:#718074}
+@media(max-width:699px){.cloud-account-trigger-name{display:none}.cloud-account-trigger{padding:3px}.cloud-account-avatar{width:32px;height:32px}.public-topbar .brand{min-width:0}.public-topbar .brand small{display:none}}
