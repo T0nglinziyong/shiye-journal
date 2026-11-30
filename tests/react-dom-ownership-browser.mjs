@@ -16,8 +16,8 @@ try{
       await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
       await click('.swift-tabs button:nth-child(1)','.series-grid');
       await click('[data-route="works"]','.swift-tabs');
-      await click('.swift-tabs button:nth-child(4)','.journal-template-grid');
-      await click('.swift-tabs button:nth-child(5)','.recently-deleted-grid');
+      await click('#works-template-library','.journal-template-grid');
+      await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
       await click('.swift-tabs button:nth-child(2)','.works-grid');
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'));
     }

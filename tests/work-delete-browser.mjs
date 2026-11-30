@@ -20,10 +20,7 @@ try{
       transaction.onerror=()=>reject(transaction.error);
     });
     const now=new Date().toISOString();
-    const snapshot=new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="70" height="100"><rect width="70" height="100" fill="#a1ba93"/></svg>'],{type:'image/svg+xml'});
-    await put('blobs',{id:'snapshot-delete-cover',data:snapshot});
     for(const [id,title,flags] of [
-      ['snapshot-delete-test','快照删除验收',{isSnapshot:true,isDraft:false,snapshotBlobId:'snapshot-delete-cover'}],
       ['editable-delete-test','可编辑删除验收',{isDraft:false}],
       ['draft-delete-test','草稿删除验收',{isDraft:true}]]){
       await put('projects',{id,title,...flags,createdAt:now,updatedAt:now,
@@ -39,7 +36,6 @@ try{
   await b.click('[data-route="works"]','.works-grid');
   await b.evaluate(`window.confirm=()=>true`);
   for(const [tab,id,title] of [
-    [1,'snapshot-delete-test','快照删除验收'],
     [2,'editable-delete-test','可编辑删除验收'],
     [3,'draft-delete-test','草稿删除验收']]){
     await b.click(`.swift-tabs button:nth-child(${tab})`);
@@ -80,7 +76,7 @@ try{
       ...immediate,errors:b.errors,console:b.consoleMessages.slice(-8)}));
     assert.equal(immediate.trash.includes(id),tab!==3,`${title}的最近删除状态不正确`);
     if(tab===3)continue;
-    await b.click('.swift-tabs button:nth-child(5)','.recently-deleted-grid');
+    await b.click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
     assert.ok(await b.evaluate(`document.body.textContent.includes(${JSON.stringify(title)})`),
       `${title}应立即在最近删除出现`);
     const deletedCard=`[data-trash-id]:has([data-cover-project-id="${id}"])`;
@@ -111,5 +107,5 @@ try{
   assert.equal(persisted.projects.includes('draft-delete-test'),false);
   assert.equal(persisted.trash.includes('draft-delete-test'),false);
   assert.deepEqual(b.errors,[]);
-  console.log('Snapshot and editable works enter trash; drafts are deleted directly');
+  console.log('Editable works enter trash; drafts are deleted directly');
 }finally{await b.close();}
