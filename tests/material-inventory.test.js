@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stockCount,setStockCount,consumeMatchedAssets} from '../src/material-inventory.js';
+import {stockCount,setStockCount,consumeMatchedAssets,materialUsageCount} from '../src/material-inventory.js';
 
 const matchId='16c82090-08f3-4765-8ea8-7ee6576df07d';
 test('legacy materials have one copy; the editor accepts only whole nonnegative stock',()=>{
@@ -22,4 +22,14 @@ test('one confirmed journal consumes each selected material once, even on retry'
 test('hidden work-internal material cannot be consumed as available inventory',()=>{
   assert.throws(()=>consumeMatchedAssets([{id:'a',title:'内部素材',hidden:true,
     isProjectInternal:true,stockCount:1}],['a'],matchId),/可用素材库/);
+});
+
+test('usage count includes finished works and avoids counting their inventory deduction twice',()=>{
+  const asset={id:'a',inventoryMatchIds:[matchId]};
+  const imported={source:'imported',sourceMatchJobId:matchId,isDraft:false,
+    usedAssetIDs:['a'],drafts:[]};
+  const created={source:'created',isDraft:false,drafts:[{layers:[{type:'material',assetID:'a'}]}]};
+  const draft={isDraft:true,drafts:[{layers:[{type:'material',assetID:'a'}]}]};
+  assert.equal(materialUsageCount(asset,[imported,created,draft]),2);
+  assert.equal(materialUsageCount(asset,[]),1);
 });

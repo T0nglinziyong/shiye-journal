@@ -232,6 +232,29 @@ def segmented_regions(path, page_path, expected_size):
     return regions
 
 
+def colour_tiles(page_path):
+    """Coarse colour evidence for paper hidden by handwriting or stickers.
+
+    A tile is retrieval evidence only. It is never treated as a located item,
+    and region-local SIFT must not spend time scanning it again.
+    """
+    image = cv2.imread(str(page_path), cv2.IMREAD_COLOR)
+    lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
+    height, width = lab.shape[:2]
+    tiles = []
+    for row in range(3):
+        for col in range(4):
+            box = [col*width//4,row*height//3,(col+1)*width//4,(row+1)*height//3]
+            x0,y0,x1,y1 = box
+            pixels = lab[y0:y1,x0:x1].reshape(-1,3)
+            median = np.median(pixels,axis=0).astype(int).tolist()
+            if median[0] < 150:
+                continue
+            tiles.append({'bbox':box,'labMedian':median,'ratio':(x1-x0)/(y1-y0),
+                          'searchKind':'colorTile'})
+    return tiles
+
+
 def rank_segment_candidates(regions, candidates):
     for region in regions:
         ranked = []
@@ -263,6 +286,8 @@ def match_in_regions(feature, page, regions, asset_id, matcher, cache=None):
     cache = cache if cache is not None else {}
     trials = []
     for region in regions:
+        if region.get('searchKind') == 'colorTile':
+            continue
         if not any(row['assetId'] == asset_id and row['score'] >= .4
                    for row in region.get('candidates', [])[:5]):
             continue
@@ -294,7 +319,7 @@ def match_one(feature, page, target_features, matcher):
             if first.distance < .72 * second.distance]
     if len(good) < 5:
         return None
-    points_b = np.asarray([key.pt for key in keys_b], dtype=np.float32)
+    points_b = keys_b if isinstance(keys_b, np.ndarray) else np.asarray([key.pt for key in keys_b], dtype=np.float32)
     matched_a = np.float32([points_a[p.queryIdx] for p in good]).reshape(-1, 1, 2)
     matched_b = np.float32([points_b[p.trainIdx] for p in good]).reshape(-1, 1, 2)
     matrix, mask = cv2.findHomography(matched_a, matched_b, cv2.RANSAC, 5,
@@ -349,6 +374,7 @@ def main():
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--index-manifest', type=Path)
     parser.add_argument('--segments', type=Path)
+    parser.add_argument('--page-cache', type=Path)
     parser.add_argument('--page-words', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -370,26 +396,49 @@ def main():
         return
     if not args.page:
         parser.error('--page is required')
-    page, original_size, scale = grayscale(args.page)
-    color_page = cv2.imread(str(args.page), cv2.IMREAD_COLOR)
-    sampled = cv2.resize(color_page, (128, 128), interpolation=cv2.INTER_AREA).reshape(-1,3)
-    neutral = sampled[(sampled.mean(axis=1)>180)&
-                      ((sampled.max(axis=1)-sampled.min(axis=1))<26)]
-    page_color = np.median(neutral if len(neutral)>100 else sampled,
-                           axis=0).astype(int)[::-1].tolist()
-    regions = segmented_regions(args.segments, args.page, original_size)
-    detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
-    target_features = detector.detectAndCompute(page, None)
+    if args.candidates and args.page_cache and args.page_cache.exists():
+        with np.load(args.page_cache, allow_pickle=False) as cached:
+            page = cached['gray']
+            original_size = tuple(int(v) for v in cached['size'])
+            scale = float(cached['scale'][0])
+            page_color = cached['page_color'].tolist()
+            regions = json.loads(cached['regions'].tobytes().decode('utf8'))
+            points = cached['points']
+            descriptors = cached['descriptors']
+            target_features = (points, descriptors if len(descriptors) else None)
+    else:
+        page, original_size, scale = grayscale(args.page)
+        color_page = cv2.imread(str(args.page), cv2.IMREAD_COLOR)
+        sampled = cv2.resize(color_page, (128, 128), interpolation=cv2.INTER_AREA).reshape(-1,3)
+        neutral = sampled[(sampled.mean(axis=1)>180)&
+                          ((sampled.max(axis=1)-sampled.min(axis=1))<26)]
+        page_color = np.median(neutral if len(neutral)>100 else sampled,
+                               axis=0).astype(int)[::-1].tolist()
+        regions = segmented_regions(args.segments, args.page, original_size)
+        regions.extend(colour_tiles(args.page))
+        detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
+        target_features = detector.detectAndCompute(page, None)
+        if args.page_words and args.page_cache:
+            keys, descriptors = target_features
+            points = np.asarray([key.pt for key in keys], np.float32).reshape(-1, 2)
+            np.savez(args.page_cache, gray=page, size=np.asarray(original_size),
+                     scale=np.asarray([scale]), page_color=np.asarray(page_color),
+                     regions=np.frombuffer(json.dumps(regions).encode('utf8'), np.uint8),
+                     points=points,
+                     descriptors=descriptors if descriptors is not None else np.empty((0,128),np.float32))
     if args.page_words:
         page_words = visual_words(target_features[1])
         if regions:
             # Region words remove neighbouring handwriting/background while
             # retaining a single bounded database lookup for the whole page.
-            page_words = sorted(set(page_words).union(*[set(item['words']) for item in regions]))[:6000]
+            page_words = sorted(set(page_words).union(*[set(item.get('words', [])) for item in regions]))[:6000]
+        segment_regions = [item for item in regions if item.get('searchKind') != 'colorTile'][:12]
+        tile_regions = [item for item in regions if item.get('searchKind') == 'colorTile'][:12]
         args.output.write_text(json.dumps({"words": page_words,
                                            "pageColor": page_color,
                                            "regions": [{key: item[key] for key in ('bbox','labMedian','ratio')}
-                                                       for item in regions[:24]],
+                                                       for item in segment_regions+tile_regions],
+                                           "segmentRegionCount": len(segment_regions),
                                            "width": original_size[0], "height": original_size[1]}))
         return
     if not args.candidates:

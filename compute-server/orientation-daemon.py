@@ -57,10 +57,15 @@ def text_boxes(image):
                           (xy[:, 0].min(), xy[:, 1].min(), xy[:, 0].max(), xy[:, 1].max())]
         crop = image[max(0,y0):min(image.shape[0],y1),max(0,x0):min(image.shape[1],x1)]
         paths = []
+        ink_color = '#262824'
         if crop.size and x1-x0 >= 4 and y1-y0 >= 4:
             gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
             binary = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
                                            cv2.THRESH_BINARY_INV, 25, 15)
+            pixels = crop[(binary > 0) & (gray < 175)]
+            if len(pixels) >= 8:
+                colour = np.median(pixels, axis=0).astype(np.uint8)
+                ink_color = '#' + ''.join(f'{int(channel):02x}' for channel in colour)
             contours, _ = cv2.findContours(binary, cv2.RETR_CCOMP,
                                            cv2.CHAIN_APPROX_SIMPLE)
             for contour in contours:
@@ -75,7 +80,7 @@ def text_boxes(image):
                     break
         boxes.append({"bbox": [x0,y0,x1,y1],
                       "text": content.strip()[:180], "confidence": round(float(confidence), 3),
-                      "vectorPaths": paths})
+                      "vectorPaths": paths, "inkColor": ink_color})
     return boxes[:300]
 
 

@@ -65,7 +65,8 @@ import {materialSizeLabel} from './material-size-label.js';
 import {matchingStageItems,matchingPageSize,keepCornerVisible} from './matching-stage.js';
 import {loadSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
-import {journalMatchPresentation} from './journal-match-policy.js';
+import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
+import {stockCount,materialUsageCount} from './material-inventory.js';
 
 function RouteImage({asset,source,priority=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
@@ -1692,7 +1693,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],onSelectSimilar,onExportPrint}){
+export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onExportPrint}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [,refresh]=useState(0);
   useEffect(()=>{const update=()=>refresh(value=>value+1);window.addEventListener('shiye-asset-refresh',update);return ()=>window.removeEventListener('shiye-asset-refresh',update);},[]);
@@ -1715,6 +1716,7 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
       <h1>{asset.title}</h1>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
+        {!asset.isCreativePreset?<div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div>:null}
         <div><small>素材类型</small><span>{kindName(asset.kind)} · {materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}</span></div>
         <div><small>主要作用</small><span>{materialRoleName(asset.role)||'待记录'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
@@ -2164,7 +2166,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
       <h1>核对匹配素材</h1>
       <p>核对库存、文字、图形和纸张；保存后生成可编辑作品。</p>
       {records.map((record,ri)=>{
-        const result=record.matchResult;
+        const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
         const byId=new Map(state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
           .map(asset=>[asset.id,asset]));
         const {reliable,uncertain,textBoxes,circles}=journalMatchPresentation(result,byId.keys());
@@ -2172,8 +2174,10 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
         const stock=record.matchInventorySelected||chosen;
         const card=(item,index,uncertainMatch=false)=>{
           const asset=byId.get(item.assetId);
+          const remaining=stockCount(asset),alreadyDeducted=(asset?.inventoryMatchIds||[]).includes(record.matchJobId);
+          const shortage=remaining<1&&!alreadyDeducted;
           return <label className={`material-match-item ${uncertainMatch?'uncertain':''}`} key={item.assetId}>
-            <input type="checkbox" checked={stock.has(item.assetId)} onChange={()=>{
+            <input type="checkbox" checked={stock.has(item.assetId)} disabled={record.matchDeductStock===false} onChange={()=>{
               record.matchInventorySelected=new Set(stock);
               if(record.matchInventorySelected.has(item.assetId))record.matchInventorySelected.delete(item.assetId);
               else {record.matchInventorySelected.add(item.assetId);record.matchSelected||=new Set();
@@ -2182,7 +2186,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
             }}/>
             <span className="journal-match-number">{uncertainMatch?'?':index+1}</span>
             <RouteImage asset={asset} source={source}/>
-            <span><strong>{asset.title||'库内素材'}</strong><small>{uncertainMatch?item.matchSource==='segment'?'颜色与形状相近 · 位置未核实':'几何证据不足 · 待确认':'已定位 · 请核对'} · 勾选扣库存 1</small></span>
+            <span><strong>{asset.title||'库内素材'}</strong><small>{uncertainMatch?item.matchSource==='segment'?'颜色与形状相近 · 位置未核实':'几何证据不足 · 待确认':'已定位 · 请核对'} · 库存 {remaining} · {shortage?'库存不足，可取消勾选跳过扣减并保存作品':record.matchDeductStock===false?'不扣库存':'勾选扣库存 1'}</small></span>
           </label>;
         };
         return <div className="review-record" key={ri}>
@@ -2206,8 +2210,14 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
           {record.matchStatus==='failed'?<div className="review-actions">
             <button className="btn" onClick={()=>onMatchRetry(ri)}>重试</button>
             <button className="btn" onClick={()=>onMatchSkip(ri)}>跳过匹配</button></div>:null}
-          {result?<><h3>已定位素材</h3><div className="material-match-list">{reliable.length?reliable.map((item,index)=>card(item,index)):<p>暂无可靠定位</p>}</div>
+          {result?<><label className="match-deduct-toggle">是否扣除库存
+            <input type="checkbox" checked={record.matchDeductStock!==false} onChange={event=>{
+              record.matchDeductStock=event.target.checked;onMatchToggle(ri,null,'refresh');}}/></label>
+            <h3>已定位素材</h3><div className="material-match-list">{reliable.length?reliable.map((item,index)=>card(item,index)):<p>暂无可靠定位</p>}</div>
             <h3>待确认素材</h3><div className="material-match-list">{uncertain.length?uncertain.map((item,index)=>card(item,index,true)):<p>暂无候选</p>}</div></>:null}
+          {record.matchAddedAssetIds?.size?<><h3>手动添加</h3><div className="material-match-list">{[...record.matchAddedAssetIds].map((id,index)=>{
+            const asset=byId.get(id);return asset?card({assetId:id,matchSource:'manual'},index,true):null;
+          })}</div></>:null}
           {result?<div className="journal-match-work-settings">
             <label>作品名称<input defaultValue={record.workTitle||`照片 ${ri+1} · 手账`} onChange={event=>{record.workTitle=event.target.value;}}/></label>
             {result.width/result.height>1.1?<>
@@ -2218,14 +2228,12 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
               <option value="plain">纯色</option><option value="grid">方格</option><option value="lines">横线</option><option value="dots">点阵</option>
             </select></label>
             <label className="toggle-row">双栏排版<input type="checkbox" checked={record.workPaperColumns===true} onChange={event=>{record.workPaperColumns=event.target.checked;onMatchToggle(ri,null,'refresh');}}/></label>
-            <h3>文字 · {textBoxes.length}</h3><div className="journal-match-review-rows">{textBoxes.map((item,index)=><label key={`text-${index}`}>
+            <h3>原笔迹 · {textBoxes.length}</h3><p className="muted">按原照片的笔迹轮廓生成可编辑图层；识别文字只用于核对，不会重新排成印刷字体。</p><div className="journal-match-review-rows">{textBoxes.map((item,index)=><label key={`text-${index}`}>
               <input type="checkbox" defaultChecked={record.matchTextSelected?.has(index)!==false} onChange={event=>{
                 record.matchTextSelected||=new Set(textBoxes.map((_,i)=>i));
                 event.target.checked?record.matchTextSelected.add(index):record.matchTextSelected.delete(index);
               }}/>
-              <input aria-label={`文字 ${index+1}`} defaultValue={record.matchTextEdits?.[index]??item.text} onChange={event=>{
-                record.matchTextEdits||={};record.matchTextEdits[index]=event.target.value;
-              }}/></label>)}</div>
+              <span>{item.text} · {item.vectorPaths?.length?'原笔迹已提取':'暂无可用笔迹轮廓'}</span></label>)}</div>
             <h3>圆形 · {circles.length}</h3><div className="journal-match-review-rows">{circles.map((item,index)=><label key={`circle-${index}`}>
               <input type="checkbox" defaultChecked={record.matchShapeSelected?.has(index)!==false} onChange={event=>{
                 record.matchShapeSelected||=new Set(circles.map((_,i)=>i));
@@ -2241,22 +2249,58 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
 }
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
+  onMatchReplace,onMatchAdd,onMatchRemoveAdded,
   onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
   const [,setRevision]=useState(0);
+  const [matchPicker,setMatchPicker]=useState(null);
+  const [matchSearch,setMatchSearch]=useState('');
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
     return ()=>window.removeEventListener('shiye-import-refresh',refresh);
   },[]);
+  useEffect(()=>{setMatchPicker(null);setMatchSearch('');},[state.importIndex]);
   const previewRef=useRef(null);
   const snapshot=state.importMode==='snapshot',previewing=!!state.showCorrectionPreview,manual=!!state.showManualBox;
   const work=state.importMode==='work';
   const matching=state.importMode==='match';
   const activeMatch=state.importRecords[state.importIndex];
   const availableMatchAssets=(state.assets||[]).filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
-  const matchView=matching?journalMatchPresentation(activeMatch?.matchResult,availableMatchAssets.map(asset=>asset.id)):null;
+  const effectiveMatchResult=journalMatchResultWithOverrides(activeMatch?.matchResult,activeMatch?.matchOverrides);
+  const matchView=matching?journalMatchPresentation(effectiveMatchResult,availableMatchAssets.map(asset=>asset.id)):null;
   const matchAssets=new Map(availableMatchAssets.map(asset=>[asset.id,asset]));
+  const pickerOriginal=matchPicker?.originalId;
+  const pickerScores=new Map();
+  if(matchPicker&&pickerOriginal){
+    for(const region of activeMatch?.matchResult?.regions||[]){
+      if(!(region.candidates||[]).some(candidate=>candidate.assetId===pickerOriginal))continue;
+      for(const candidate of region.candidates||[])
+        pickerScores.set(candidate.assetId,Math.max(pickerScores.get(candidate.assetId)||0,candidate.score));
+    }
+    const original=activeMatch?.matchResult?.matches?.find(item=>item.assetId===pickerOriginal);
+    const target=polygonBox(original?.polygon);
+    if(target){
+      for(const alternative of activeMatch.matchResult.matches||[]){
+        const box=polygonBox(alternative.polygon);
+        if(!box)continue;
+        const shared=Math.max(0,Math.min(box[2],target[2])-Math.max(box[0],target[0]))*
+          Math.max(0,Math.min(box[3],target[3])-Math.max(box[1],target[1]));
+        const area=Math.min((box[2]-box[0])*(box[3]-box[1]),
+          (target[2]-target[0])*(target[3]-target[1]));
+        if(shared/Math.max(1,area)<.25)continue;
+        pickerScores.set(alternative.assetId,Math.max(pickerScores.get(alternative.assetId)||0,
+          Number(alternative.score)||0));
+      }
+    }
+  }
+  const pickerSuggestions=[...pickerScores].sort((a,b)=>b[1]-a[1]).map(([id])=>matchAssets.get(id)).filter(Boolean);
+  const occupiedMatchIds=new Set([...(matchView?.reliable||[]),...(matchView?.uncertain||[])]
+    .filter(item=>(item.originalAssetId||item.assetId)!==pickerOriginal).map(item=>item.assetId));
+  const pickerOptions=matchPicker?(matchSearch.trim()?availableMatchAssets.filter(asset=>
+    asset.title?.toLocaleLowerCase().includes(matchSearch.trim().toLocaleLowerCase())).slice(0,24):
+    pickerSuggestions.length?pickerSuggestions.slice(0,8):availableMatchAssets.slice(0,12))
+    .filter(asset=>!occupiedMatchIds.has(asset.id)&&!activeMatch?.matchAddedAssetIds?.has(asset.id)):[];
   const candidates=state.importCandidates||[];
   const draft=state.importRegionDraft;
   const selected=[...(state.importSamMergeSelection||[])];
@@ -2345,14 +2389,45 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>
             <button className="btn mini" onClick={()=>onAction('import-skip-match')}>跳过匹配</button></div>:null}
-          <div className="material-match-list">{[...matchView.reliable,...matchView.uncertain].map((item,index)=>{
+          <div className="material-match-list match-candidate-grid">{[...matchView.reliable,...matchView.uncertain].map((item,index)=>{
             const asset=matchAssets.get(item.assetId),selected=activeMatch.matchSelected?.has(item.assetId);
-            return <label className={`material-match-item ${index>=matchView.reliable.length?'uncertain':''}`} key={item.assetId}>
+            return <div className="match-candidate-choice" key={item.assetId}><label className={`material-match-item match-candidate-tile ${selected?'selected':''} ${index>=matchView.reliable.length?'uncertain':''}`}>
               <input type="checkbox" checked={!!selected} onChange={()=>onMatchToggle(state.importIndex,item.assetId)}/>
-              <span className="journal-match-number">{index<matchView.reliable.length?index+1:'?'}</span>
-              <RouteImage asset={asset} source={assetImage}/>
-              <span><strong>{asset?.title||'库内素材'}</strong><small>{index<matchView.reliable.length?'已定位':'待人工确认'}</small></span>
-            </label>;})}</div>
+              <span className="match-candidate-thumb"><RouteImage asset={asset} source={assetImage}/>
+                <span className="match-candidate-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
+              <strong title={asset?.title||'库内素材'}>{asset?.title||'库内素材'}</strong>
+              <small>{materialSizeLabel(asset)||'尺寸待检查'}</small>
+              <small>{index<matchView.reliable.length?'已定位':'待人工确认'}</small>
+            </label><button type="button" className="btn mini" onClick={()=>{
+              setMatchSearch('');setMatchPicker({originalId:item.originalAssetId||item.assetId});
+            }}>替换匹配</button></div>;})}
+            {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
+              const asset=matchAssets.get(id);return asset?<div className="match-candidate-choice" key={`added-${id}`}>
+                <div className="material-match-item match-candidate-tile selected">
+                  <span className="match-candidate-thumb"><RouteImage asset={asset} source={assetImage}/>
+                    <span className="match-candidate-check" aria-hidden="true">✓</span></span>
+                  <strong title={asset.title}>{asset.title}</strong>
+                  <small>{materialSizeLabel(asset)||'尺寸待检查'}</small><small>手动添加 · 位置待安排</small></div>
+                <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
+              </div>:null;})}
+            <button type="button" className="match-candidate-add" onClick={()=>{
+              setMatchSearch('');setMatchPicker({originalId:null});
+            }}><span>＋</span><strong>添加素材</strong><small>从素材库选择</small></button></div>
+          {matchPicker?<div className="match-picker" role="dialog" aria-label={pickerOriginal?'替换匹配素材':'添加匹配素材'}>
+            <div className="match-picker-head"><strong>{pickerOriginal?'替换匹配':'添加素材'}</strong>
+              <button type="button" className="btn mini" onClick={()=>setMatchPicker(null)}>关闭</button></div>
+            <input aria-label="搜索素材库" type="search" placeholder="搜索素材库名称" value={matchSearch}
+              onChange={event=>setMatchSearch(event.target.value)}/>
+            {!matchSearch&&pickerSuggestions.length?<small>优先展示同一区域的相似候选，也可以搜索整个素材库。</small>:null}
+            <div className="match-picker-grid">{pickerOptions.map(asset=><button type="button" key={asset.id}
+              onClick={()=>{if(pickerOriginal)onMatchReplace(state.importIndex,pickerOriginal,asset.id);
+                else onMatchAdd(state.importIndex,asset.id);setMatchPicker(null);}}>
+              <span><RouteImage asset={asset} source={assetImage}/></span>
+              <strong>{asset.title}</strong><small>{materialSizeLabel(asset)||'尺寸待检查'}</small>
+              {pickerScores.has(asset.id)?<small>同一区域候选</small>:null}
+            </button>)}</div>
+            {!pickerOptions.length?<p>没有找到素材，请换一个关键词。</p>:null}
+          </div>:null}
         </>:!snapshot?<><hr/><h3>候选素材 · {candidates.length}</h3>
           {button('recognition-diagnostics','导出识别诊断',false,'btn mini')}
           <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><button className={`import-candidate-tile ${(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)?'selected':''}`}

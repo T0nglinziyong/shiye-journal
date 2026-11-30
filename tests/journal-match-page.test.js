@@ -23,7 +23,8 @@ test('matching page overlays only geometric matches and shows original inventory
   {assetId:'colour-only',score:.8}],
   textBoxes:[{bbox:[140,90,175,105],confidence:.9}],
   regions:[{bbox:[185,40,195,50],regularShape:'circle'}]};
- const assets=['real','maybe','colour-only'].map(id=>({id,title:id,blobId:id,kind:'paper'}));
+ const assets=['real','maybe','colour-only'].map(id=>({id,title:id,blobId:id,kind:'paper',
+   stockCount:id==='real'?0:1}));
  const markup=renderToStaticMarkup(page({state:{importMode:'match',importStep:'match',
    importRecords:[{url:'original.jpg',correctedURL:'corrected.jpg',matchStatus:'ready',matchResult:result,
      matchSelected:new Set(['real'])}],assets},source:id=>`/original-${id}.png`,
@@ -36,6 +37,9 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/original-real.png/);
  assert.match(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);
+ assert.match(markup,/是否扣除库存/);
+ assert.match(markup,/库存不足，可取消勾选跳过扣减并保存作品/);
+ assert.match(markup,/原笔迹/);
  assert.match(markup,/class="shape"/);
  assert.match(markup,/class="text"/);
 });
@@ -57,5 +61,10 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/journal-inspection-overlay/);
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
+ assert.match(markup,/match-candidate-grid/);
+ assert.match(markup,/match-candidate-thumb/);
+ assert.match(markup,/替换匹配/);
+ assert.match(markup,/添加素材/);
+ assert.doesNotMatch(markup,/素材 1/);
  assert.match(markup,/下一步 · 核对作品/);
 });
