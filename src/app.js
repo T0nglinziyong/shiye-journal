@@ -1584,7 +1584,7 @@ async function runAppAction(action,id,value){try{
     p.activeDraftID=id;state.activeDraft=id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);
     state.zoom=state.canvasViewports?.get(p.id+':'+id)?.scale||1;
-    if(window.innerWidth<700)state.pageOverviewOpen=false;
+    if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
   case 'work-page-add':case 'work-page-duplicate':{
@@ -1594,7 +1594,7 @@ async function runAppAction(action,id,value){try{
     const page=addWorkPage(p,{afterID:id,duplicate:action==='work-page-duplicate'});
     state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
-    if(window.innerWidth<700)state.pageOverviewOpen=false;
+    if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
   case 'work-page-move':{

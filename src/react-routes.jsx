@@ -1565,7 +1565,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   if(!typing)editorFittedViewportHeight=visibleHeight;
   const viewportHeight=typing?Math.max(visibleHeight,editorFittedViewportHeight):visibleHeight;
   const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72)-
-    (state.pageOverviewOpen&&window.innerWidth>=700?264:0));
+    (state.pageOverviewOpen&&window.innerWidth>700?264:0));
   const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?200:166));
   const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
