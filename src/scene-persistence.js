@@ -32,7 +32,8 @@ export function makeAutoSceneSnapshot(project,{reason='periodic',at=new Date().t
  const prior=project.autoSceneSnapshots?.[0];
  if(prior?.hash===hash&&!force)return false;
  (project.autoSceneSnapshotStore||={})[hash]||=payload;
- (project.autoSceneSnapshots||=[]).push({id:crypto.randomUUID(),hash,at,reason,operationCount:unsnapped,activeDraftID:project.activeDraftID});
+ (project.autoSceneSnapshots||=[]).push({id:crypto.randomUUID(),hash,at,reason,operationCount:unsnapped,activeDraftID:project.activeDraftID,
+   ...(Array.isArray(project.pageDraftIDs)?{pageDraftIDs:[...project.pageDraftIDs]}:{})});
  project.sceneOperationsSinceSnapshot=0;
  project.sceneFirstUnsnapshottedAt=null;
  project.lastAutoSceneSnapshotAt=at;
@@ -63,7 +64,8 @@ export function restoreAutoSceneSnapshot(project,id){
  if(!item||!project.autoSceneSnapshotStore?.[item.hash])throw Error('自动快照不存在');
  // Caller may use readArchivePayload for explicit restore; this function
  // returns the saved archive record rather than silently mutating the scene.
- return {item,drafts:readArchivePayload(project.autoSceneSnapshotStore[item.hash],item.hash),activeDraftID:item.activeDraftID};
+ return {item,drafts:readArchivePayload(project.autoSceneSnapshotStore[item.hash],item.hash),activeDraftID:item.activeDraftID,
+   pageDraftIDs:item.pageDraftIDs};
 }
 export const currentSceneDraft=project=>project?.drafts?.find(d=>d.id===project.activeDraftID)||project?.drafts?.[0];
 export const copySceneBaseline=draft=>draft?snapshotDraft(draft):null;

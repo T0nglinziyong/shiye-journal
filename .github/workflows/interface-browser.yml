@@ -87,6 +87,7 @@ jobs:
           SHIYE_TEST_URL=http://127.0.0.1:5193 node tests/settings-offline-browser.mjs
           SHIYE_TEST_URL=http://127.0.0.1:5193 npm run test:sync-browser
           SHIYE_TEST_URL=http://127.0.0.1:5193 npm run test:responsive-browser
+          SHIYE_TEST_URL=http://127.0.0.1:5193 node tests/work-pages-visual-browser.mjs
           SHIYE_TEST_URL=http://127.0.0.1:5193 node tests/import-paper-layout-browser.mjs
           SHIYE_TEST_URL=http://127.0.0.1:5193 npm run test:selection-browser
           SHIYE_TEST_URL=http://127.0.0.1:5193 npm run test:layout-browser
@@ -104,6 +105,7 @@ jobs:
             /tmp/shiye-editor-layout/
             /tmp/shiye-cache-browser/
             /tmp/shiye-responsive-review/
+            /tmp/shiye-work-pages/
             /tmp/shiye-library-selection/
             /tmp/shiye-layout-preview/
           retention-days: 7

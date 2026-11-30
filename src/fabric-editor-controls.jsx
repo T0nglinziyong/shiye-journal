@@ -561,10 +561,11 @@ export function FabricHeaderMenu({kind,project,onAction,onAIOpen}){
     ['export-pdf','导出 PDF'],['download-project-json','导出可编辑 JSON'],
     ['export-scene-json','导出标准 Scene JSON'],['print','打印'],
     ['creative-json','导入创作指令']];
+  const pageIDs=new Set(project.pageDraftIDs||[]);
   const historyRow=(title,restore,rename,remove,key)=><div className="canvas-history-row" key={key}>
     <button type="button" className="canvas-history-restore" title={title} onClick={restore}>{title}</button><div>
       <button type="button" aria-label={`重命名 ${title}`} title="重命名" onClick={rename}>✎</button>
-      <button type="button" aria-label={`删除 ${title}`} title="删除" onClick={remove}>×</button>
+      {remove?<button type="button" aria-label={`删除 ${title}`} title="删除" onClick={remove}>×</button>:null}
     </div></div>;
   return <><button type="button" className="btn" aria-label={kind==='export'?'导出作品':'历史记录'}
     onClick={event=>{const target=event.currentTarget;setAnchor(previous=>previous?null:target);}}>{kind==='export'?'导出':'◷'}</button>
@@ -572,10 +573,10 @@ export function FabricHeaderMenu({kind,project,onAction,onAIOpen}){
       className={kind==='history'?'swift-history-popover':'swift-menu'}
       width={kind==='history'?320:220} height={kind==='history'?390:360}>
       {kind==='history'?<div className="canvas-history-list">
-        {project.drafts.map((draft,index)=>historyRow(draft.title&&!/^方案\s*\d+$/.test(draft.title)?draft.title:`历史版本 ${index+1}`,
+        {project.drafts.filter(draft=>!pageIDs.has(draft.id)||draft.id===project.activeDraftID).map((draft,index)=>historyRow(draft.title&&!/^方案\s*\d+$/.test(draft.title)?draft.title:pageIDs.has(draft.id)?'当前页初稿':`历史版本 ${index+1}`,
           ()=>run('fabric-history-restore-draft',draft.id),
           ()=>onAction('fabric-history-rename-draft',draft.id),
-          ()=>run('fabric-history-delete-draft',draft.id),draft.id))}
+          pageIDs.has(draft.id)?null:()=>run('fabric-history-delete-draft',draft.id),draft.id))}
         <hr/>
         <button type="button" data-editor-ai="true" onClick={()=>{close();onAIOpen?.();}}>AI 创作</button>
       </div>:<div className="stack">{entries.map(([action,label])=><button key={action} type="button"

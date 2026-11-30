@@ -41,7 +41,7 @@ export function importNativeProjectPackage(bytes,assets){
 export function importNativeProjectDocument(envelope,assets){
   if(envelope?.format!=='shiye-native-project'||envelope.version!==1)throw Error('工程包格式不受支持');
   const source=envelope.project,known=new Set(assets.map(a=>a.id));
-  if(!source||typeof source.title!=='string'||!Array.isArray(source.drafts)||!source.drafts.length||source.drafts.length>40)throw Error('工程包缺少可编辑页面');
+  if(!source||typeof source.title!=='string'||!Array.isArray(source.drafts)||!source.drafts.length||source.drafts.length>200)throw Error('工程包缺少可编辑页面');
   validatePackageValue(source);
   const draftIDs=new Set();
   for(const draft of source.drafts){
@@ -50,6 +50,9 @@ export function importNativeProjectDocument(envelope,assets){
     validateNativeDraft(draft,known);
   }
   if(!draftIDs.has(source.activeDraftID))throw Error('工程包当前方案引用无效');
+  if(source.pageDraftIDs!==undefined&&(!Array.isArray(source.pageDraftIDs)||
+    !source.pageDraftIDs.length||new Set(source.pageDraftIDs).size!==source.pageDraftIDs.length||
+    source.pageDraftIDs.some(id=>!draftIDs.has(id))))throw Error('工程包页面顺序无效');
   for(const draft of source.initialEditorSnapshot?.drafts||[])validateNativeDraft(draft,known);
   for(const draft of Object.values(source.draftHistorySnapshots||{}))validateNativeDraft(draft,known);
   if((source.manualArchives||[]).length>250)throw Error('手账存档数量超出限制');
@@ -74,6 +77,7 @@ export function importNativeProjectDocument(envelope,assets){
     draftNodes.set(d,new Map(original.map(([id,node])=>[id,node.id])));
   };
   project.drafts.forEach(remapDraft);
+  if(Array.isArray(project.pageDraftIDs))project.pageDraftIDs=project.pageDraftIDs.map(id=>mapped(draftMap,id));
   if(project.initialEditorSnapshot){project.initialEditorSnapshot.drafts?.forEach(remapDraft);project.initialEditorSnapshot.activeDraftID=mapped(draftMap,project.initialEditorSnapshot.activeDraftID);}
   if(project.draftHistorySnapshots){const histories={};for(const [oldID,draft] of Object.entries(project.draftHistorySnapshots)){remapDraft(draft);histories[mapped(draftMap,oldID)]=draft;}project.draftHistorySnapshots=histories;}
   const reviseReferences=d=>{

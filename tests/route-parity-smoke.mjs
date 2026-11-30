@@ -68,14 +68,11 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   $('#project-meta-used').value='used';click('#project-meta-save');
   assert.ok($('.project-preview-actions'));
   click('[data-act="preview-back"]');
-  click('#works-template-library');assert.ok($('.journal-template-grid'));
-  click('.journal-template-card');await waitFor(()=>!!win.document.querySelector('.journal-template-detail-card'));
-  click('[data-template-back]');await waitFor(()=>!!win.document.querySelector('.journal-template-card'));
-  click('.swift-tabs button:nth-child(2)');
+  assert.equal(win.document.querySelector('#works-template-library'),null);
   click('#work-import');assert.ok($('.import-nav'));
   assert.ok($('.import-source-actions'));
   click('[data-act="import-exit"]');
-  click('.swift-tabs button:nth-child(3)');
+  click('.swift-tabs button:nth-child(2)');
   click('[data-act="open-project"]');await waitFor(()=>win.document.body.classList.contains('editing'));assert.ok($('.swift-editor-workspace'));
   const canvas=$('#canvas-page');
   assert.ok(Number.isFinite(parseFloat(canvas.style.width))&&parseFloat(canvas.style.width)>0);
