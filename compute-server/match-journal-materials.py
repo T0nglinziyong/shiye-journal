@@ -13,6 +13,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+# The median source among the larger real-material sample is about 129 KiB;
+# a shared 64 KiB ceiling is roughly half of that, regardless of source codec.
+MAX_FEATURE_POINTS = 500
+MAX_INDEX_BYTES = 64 * 1024
+
 
 def grayscale(path, longest=1800):
     image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
@@ -94,45 +99,60 @@ def material_summary(path):
             "gradientStrength": round(float(cv2.Laplacian(gray, cv2.CV_32F).std()), 2)}
 
 
-def pack_sift(keys, descriptors, count):
+def pack_sift(keys, descriptors, count, version=3):
     selected = descriptors[:count]
-    quantized = np.uint8(np.clip(np.rint(selected / 16), 0, 15))
-    nibble = (quantized[:, 0::2] << 4) | quantized[:, 1::2]
+    if version == 4:
+        # Older indexed rows use this compact format; keep decoding compatible.
+        quantized = np.digitize(selected, (8, 24, 56)).astype(np.uint8)
+        packed = ((quantized[:, 0::4] << 6) | (quantized[:, 1::4] << 4) |
+                  (quantized[:, 2::4] << 2) | quantized[:, 3::4])
+    else:
+        quantized = np.uint8(np.clip(np.rint(selected / 16), 0, 15))
+        packed = (quantized[:, 0::2] << 4) | quantized[:, 1::2]
     xy = np.asarray([key.pt for key in keys[:count]], np.float32).reshape(-1, 2)
     # Coordinates retain subpixel accuracy at the 850 px index resolution.
     position = np.clip(np.rint(xy * 16), 0, 65535).astype('<u2')
     scale = np.uint8(np.clip(np.rint([key.size * 4 for key in keys[:count]]), 0, 255))
     angle = np.uint8(np.rint([key.angle * 255 / 360 for key in keys[:count]]))
-    raw = position.tobytes() + scale.tobytes() + angle.tobytes() + nibble.tobytes()
+    raw = position.tobytes() + scale.tobytes() + angle.tobytes() + packed.tobytes()
     return base64.b64encode(zlib.compress(raw, 6)).decode('ascii')
 
 
-def extract_feature(path, max_features=350):
+def extract_feature(path, max_features=None):
+    if max_features is None:
+        max_features = MAX_FEATURE_POINTS
+    if not 1 <= max_features <= MAX_FEATURE_POINTS:
+        raise ValueError('Feature point limit invalid')
     gray, _, _ = grayscale(path, 850)
     detector = cv2.SIFT_create(nfeatures=max_features, contrastThreshold=.015)
     keys, descriptors = detector.detectAndCompute(gray, None)
     if descriptors is None:
         keys, descriptors = [], np.empty((0, 128), np.float32)
     descriptors = np.uint8(np.clip(np.rint(descriptors), 0, 255))
+    order = sorted(range(len(keys)), key=lambda index: -keys[index].response)
+    keys = [keys[index] for index in order]
+    descriptors = descriptors[order]
     summary = material_summary(path)
-    budget = path.stat().st_size // 2
+    # A highly compressed small source may contain more useful detail than its
+    # byte count suggests, so every material receives the same index capacity.
     count = min(max_features, len(keys))
     while True:
-        feature = {"version": 3, "width": gray.shape[1], "height": gray.shape[0],
-                   "count": count, "sift": pack_sift(keys, descriptors, count),
+        feature = {"version": 3, "indexPolicy": "fixed64k-v1",
+                   "width": gray.shape[1], "height": gray.shape[0],
+                   "count": count, "sift": pack_sift(keys, descriptors, count, 3),
                    "summary": summary}
-        words = visual_words(descriptors[:min(count, 96)], limit=96, bands=3)
+        words = visual_words(descriptors[:min(count, 256)], limit=256, bands=3)
         encoded = json.dumps({"feature": feature, "words": words}, separators=(',', ':')).encode()
-        if len(encoded) <= budget:
+        if len(encoded) <= MAX_INDEX_BYTES:
             feature['words'] = words
             return feature
         if count == 0:
-            raise ValueError('Source image too small for the complete feature summary')
+            raise ValueError('Complete feature summary exceeds the index ceiling')
         count = max(0, count - max(1, count // 8))
 
 
 def unpack_feature(feature):
-    if feature.get('version') != 3:
+    if feature.get('version') not in (3, 4):
         raise ValueError('Unsupported feature version')
     count = feature['count']
     if not isinstance(count, int) or count < 0 or count > 500:
@@ -141,13 +161,19 @@ def unpack_feature(feature):
     raw = decoder.decompress(base64.b64decode(feature['sift']), 100000)
     if decoder.unconsumed_tail or not decoder.eof:
         raise ValueError('Feature payload too large or incomplete')
-    if len(raw) != count * 70:
+    version = feature['version']
+    if len(raw) != count * (70 if version == 3 else 38):
         raise ValueError('Feature row size mismatch')
     points = np.frombuffer(raw[:count * 4], dtype='<u2').reshape(-1, 2).astype(np.float32) / 16
-    packed = np.frombuffer(raw[count * 6:], dtype=np.uint8).reshape(-1, 64)
+    packed = np.frombuffer(raw[count * 6:], dtype=np.uint8).reshape(-1, 64 if version == 3 else 32)
     descriptors = np.empty((count, 128), np.float32)
-    descriptors[:, 0::2] = (packed >> 4) * 16
-    descriptors[:, 1::2] = (packed & 15) * 16
+    if version == 3:
+        descriptors[:, 0::2] = (packed >> 4) * 16
+        descriptors[:, 1::2] = (packed & 15) * 16
+    else:
+        levels = np.asarray((0, 16, 40, 96), np.float32)
+        for offset, shift in enumerate((6, 4, 2, 0)):
+            descriptors[:, offset::4] = levels[(packed >> shift) & 3]
     return points, descriptors
 
 
@@ -223,6 +249,39 @@ def rank_segment_candidates(regions, candidates):
         region['candidates'] = sorted(ranked, key=lambda row: -row['score'])[:5]
         region.pop('words', None)
     return regions
+
+
+def match_in_regions(feature, page, regions, asset_id, matcher, cache=None):
+    """Retry a missed material on a few segmented regions, not on erased text.
+
+    Full-page SIFT has a fixed feature budget. Handwriting and dense cards can
+    consume that budget, while a small printed label contributes too few page
+    keypoints. A region-local pass restores those points without losing the
+    printed lettering on the material itself. The same homography checks apply.
+    """
+    detector = cv2.SIFT_create(nfeatures=850, contrastThreshold=.012)
+    cache = cache if cache is not None else {}
+    trials = []
+    for region in regions:
+        if not any(row['assetId'] == asset_id and row['score'] >= .4
+                   for row in region.get('candidates', [])[:5]):
+            continue
+        x0, y0, x1, y1 = region['bbox']
+        margin = max(8, round(max(x1-x0, y1-y0) * .1))
+        left, top = max(0, x0-margin), max(0, y0-margin)
+        right, bottom = min(page.shape[1], x1+margin), min(page.shape[0], y1+margin)
+        crop = page[top:bottom, left:right]
+        if crop.shape[0] < 35 or crop.shape[1] < 35:
+            continue
+        key = (left, top, right, bottom)
+        if key not in cache:
+            cache[key] = detector.detectAndCompute(crop, None)
+        result = match_one(feature, crop, cache[key], matcher)
+        if not result:
+            continue
+        result['polygon'] = [[x+left, y+top] for x, y in result['polygon']]
+        trials.append(result)
+    return max(trials, key=lambda item: item['score']) if trials else None
 
 
 def match_one(feature, page, target_features, matcher):
@@ -338,12 +397,17 @@ def main():
     matcher = cv2.BFMatcher(cv2.NORM_L2)
     candidates = json.loads(args.candidates.read_text())
     matches = []
+    local_cache = {}
+    ranked_regions = rank_segment_candidates(regions, candidates)
     for item in candidates:
-        if item['feature'].get('version') != 3:
+        if item['feature'].get('version') not in (3, 4):
             # During the database reindex, old rows may still rank. They are
             # never interpreted with the new compact SIFT decoder.
             continue
         result = match_one(item['feature'], page, target_features, matcher)
+        if not result and ranked_regions:
+            result = match_in_regions(item['feature'], page, ranked_regions,
+                                      item['assetId'], matcher, local_cache)
         if result:
             result['assetId'] = item['assetId']
             result['polygon'] = [[round(x / scale, 1), round(y / scale, 1)]
@@ -353,7 +417,7 @@ def main():
     args.output.write_text(json.dumps({"version": 1, "width": original_size[0],
                                        "height": original_size[1], "matches": matches,
                                        "pageColor": page_color,
-                                       "regions": rank_segment_candidates(regions,candidates)},
+                                       "regions": ranked_regions},
                                       ensure_ascii=False))
 
 

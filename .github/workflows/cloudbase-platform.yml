@@ -69,3 +69,5 @@ jobs:
         run: node scripts/test-cloudbase-platform-db.mjs
       - name: Creative task leases, isolation and retention in an isolated database
         run: node scripts/test-creative-jobs-db.mjs
+      - name: Journal material feature migration and retrieval in an isolated database
+        run: node scripts/test-material-features-db.mjs

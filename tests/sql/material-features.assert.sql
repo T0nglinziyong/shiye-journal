@@ -3,7 +3,10 @@ set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>1 then
-    raise exception 'New asset should need indexing';
+    raise exception 'Small source must be reindexed for the fixed capacity';
+  end if;
+  if (select count(*) from public.shiye_material_feature_missing_v1('10000000002'))<>1 then
+    raise exception 'Large source must be reindexed for the same capacity';
   end if;
 end $$;
 select public.shiye_upsert_material_features_v1('10000000001',
@@ -25,6 +28,14 @@ do $$ begin
   if (select count(*) from public.shiye_material_region_candidates_v1('10000000002',
       '[{"labMedian":[211,129,130],"ratio":1}]',3))<>0 then
     raise exception 'Segment colour lookup leaked across accounts';
+  end if;
+end $$;
+select public.shiye_upsert_material_features_v1('10000000001',
+  '[{"assetId":"a1","blobId":"b1","imageHash":"h1","words":[2,4],"feature":{"version":4,"width":10,"height":10,"count":0,"sift":"eJwDAAAAAAE=","summary":{"labMedian":[210,130,130]}}}]');
+do $$ begin
+  if (select count(*) from public.shiye_material_region_candidates_v1('10000000001',
+      '[{"labMedian":[211,129,130],"ratio":1}]',3))<>1 then
+    raise exception 'Compact v4 region lookup failed';
   end if;
 end $$;
 reset role;

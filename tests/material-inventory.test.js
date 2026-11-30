@@ -18,3 +18,8 @@ test('one confirmed journal consumes each selected material once, even on retry'
   assert.deepEqual(assets.map(item=>item.stockCount),[2,1]);
   assert.throws(()=>consumeMatchedAssets(updated,['b'],'2f12a225-2af9-4ac1-aab4-820475863d61'),/库存不足/);
 });
+
+test('hidden work-internal material cannot be consumed as available inventory',()=>{
+  assert.throws(()=>consumeMatchedAssets([{id:'a',title:'内部素材',hidden:true,
+    isProjectInternal:true,stockCount:1}],['a'],matchId),/可用素材库/);
+});
