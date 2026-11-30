@@ -42,11 +42,10 @@ try{
   await click('.candidate-choice:nth-child(1) .import-candidate-tile');
   await click('.candidate-choice:nth-child(2) .import-candidate-tile');
   assert.ok(await evaluate(`document.querySelector('.import-region-tools button:nth-child(2)')?.classList.contains('primary')`));
-  assert.equal(await evaluate(`document.querySelectorAll('.import-region-tools button').length`),3);
+  assert.equal(await evaluate(`document.querySelectorAll('.import-region-tools button').length`),4);
   assert.ok(await evaluate(`!document.body.textContent.includes('新增分割')`));
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.import-region-tools button:nth-child(1)')).backgroundColor`),'rgb(82, 99, 75)');
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.import-region-tools button:nth-child(1)')).backgroundColor`),
-    await evaluate(`getComputedStyle(document.querySelector('.import-region-tools button:nth-child(2)')).backgroundColor`));
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.import-region-tools button')].map(button=>button.textContent.trim())`),
+    ['退出','合并','拆分','完成框选']);
   await click('.import-region-tools button:nth-child(2)','button');
   assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile').length`),3);
   assert.ok(await evaluate(`document.querySelector('.import-action-hint')?.textContent.includes('预览')`));
@@ -70,7 +69,7 @@ try{
   assert.ok(await evaluate(`(()=>{const tools=document.querySelector('.import-region-tools');
     const bounds=tools.getBoundingClientRect();return [...tools.children].every(button=>{
       const rect=button.getBoundingClientRect();return rect.left>=bounds.left&&rect.right<=bounds.right+1;
-    })&&getComputedStyle(tools).gridTemplateColumns.split(' ').length===3;})()`));
+    })&&getComputedStyle(tools).gridTemplateColumns.split(' ').length===4;})()`));
   await command('Emulation.clearDeviceMetricsOverride');
   await click('.import-region-tools button:nth-child(1)');
   await click('[data-act="preview-crop"]','.paper-handle');
