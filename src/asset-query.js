@@ -2,6 +2,7 @@
 // always precedes pagination; missing dates and duplicate titles have a stable
 // ID tie-break so a card cannot jump between pages on repeated renders.
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
+import {materialUsageCount} from './material-inventory.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
 export function searchableAssetText(asset){
@@ -14,7 +15,7 @@ export function searchableAssetText(asset){
     asset.isCreativePreset?'预设':null].filter(Boolean).join(' '));
 }
 export function queryAssets(assets,{query='',kind='all',status='all',seriesID='all',
-  sort='newest',recent=false,now=Date.now()}={}){
+  sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[]}={}){
   const needle=normalized(query).trim();
   const matches=assets.filter(asset=>{
     if(asset.isProjectInternal)return false;
@@ -25,8 +26,8 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
     switch(status){
       case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
-      case 'used':return asset.usageStatus==='used';
-      case 'unused':return asset.usageStatus!=='used'&&!asset.isCreativePreset;
+      case 'used':return usageByCount?materialUsageCount(asset,projects)>0:asset.usageStatus==='used';
+      case 'unused':return (usageByCount?materialUsageCount(asset,projects)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
       case 'preset':return !!asset.isCreativePreset;
       case 'favorite':return !!asset.isFavorite;
       case 'inside':return !!asset.seriesID;

@@ -33,10 +33,10 @@ export function markProjectAssetsUsed(project, assets, at = new Date().toISOStri
   return assets.filter(asset => ids.has(asset.id) && asset.kind!=='tape' && !asset.isCreativePreset &&
     asset.usageStatus !== 'used').map(asset => withUsageStatus(asset, true, at));
 }
-export function seriesMembers(seriesID, assets, filters = {}) {
+export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
   const sort=filters.sort==='name'?(filters.ascending?'name':'name-desc'):
     filters.ascending?'oldest':'newest';
   return queryAssets(assets,{query:filters.query,kind:filters.kind,status:filters.status,
-    seriesID,sort});
+    seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects});
 }
 import {queryAssets} from './asset-query.js';

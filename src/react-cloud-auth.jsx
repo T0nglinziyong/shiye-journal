@@ -3,15 +3,18 @@ import {createRoot} from 'react-dom/client';
 import {createPortal,flushSync} from 'react-dom';
 import {StorageUsageDialog,PlatformHealthDialog} from './react-admin-dialog.jsx';
 import {requestIdentityBinding,confirmIdentityBinding} from './cloud-auth-methods.js';
+const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 let loginRoot;
 function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
-  onConfirmReset,onOAuth,onSwitchAccount,oauthProviders=[],onRetry,retryReady=false}){
+  onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onSwitchAccount,
+  oauthProviders=[],onRetry,retryReady=false}){
   const [busy,setBusy]=useState(false);
   const [mode,setMode]=useState('password');
   const [codeSent,setCodeSent]=useState(false);
   const [resetSent,setResetSent]=useState(false);
-  const selectMode=next=>{setMode(next);setCodeSent(false);setResetSent(false);};
+  const [signupSent,setSignupSent]=useState(false);
+  const selectMode=next=>{setMode(next);setCodeSent(false);setResetSent(false);setSignupSent(false);};
   const submit=async event=>{
     event.preventDefault();
     const form=event.currentTarget;
@@ -20,6 +23,10 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
       if(mode==='password'){
         await onLogin(form.elements.identifier.value,form.elements.password.value);
         form.elements.password.value='';
+      }else if(mode==='signup'){
+        if(signupSent)await onConfirmSignup(form.elements.identifier.value,form.elements.code.value);
+        else setSignupSent(await onSignup(form.elements.identifier.value,form.elements.password.value));
+        if(form.elements.password)form.elements.password.value='';
       }else if(mode==='reset'){
         if(resetSent)await onConfirmReset(form.elements.identifier.value,
           form.elements.code.value,form.elements.password.value);
@@ -30,20 +37,20 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
     }finally{setBusy(false);}
   };
   return <main className="cloud-login">
-    <section className="panel"><h1>登录拾页</h1>
-      <p>账号采用邀请制。请使用已授权的用户名、邮箱或手机号登录。</p>
+    <section className="panel"><h1>{mode==='signup'?'注册拾页':testSite?'登录拾页测试站':'登录拾页'}</h1>
+      <p>{testSite?'测试站仅供已授权用户使用。':'注册后即可使用自己的素材库与服务器分割功能。'}</p>
       {retryReady&&<button className="btn primary" type="button" disabled={busy}
         onClick={async()=>{setBusy(true);try{await onRetry();}finally{setBusy(false);}}}>重试连接</button>}
       <form data-login hidden={!visible} onSubmit={submit}>
-        <div className="cloud-login-modes" role="tablist" aria-label="登录方式">
+        {mode!=='signup'&&<div className="cloud-login-modes" role="tablist" aria-label="登录方式">
           {[['password','密码'],['email','邮箱验证码'],['phone','短信验证码']].map(([id,label])=><button
             key={id} type="button" role="tab" aria-selected={mode===id} disabled={busy}
             onClick={()=>selectMode(id)}>{label}</button>)}
-        </div>
-        <label>{mode==='email'||mode==='reset'?'邮箱':mode==='phone'?'手机号':'用户名 / 邮箱 / 手机号'}
-          <input name="identifier" type={mode==='email'||mode==='reset'?'email':mode==='phone'?'tel':'text'}
-            autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'?'email':'username'} required
-            onChange={()=>{setCodeSent(false);setResetSent(false);}}/></label>
+        </div>}
+        <label>{mode==='email'||mode==='reset'||mode==='signup'?'邮箱':mode==='phone'?'手机号':'用户名 / 邮箱 / 手机号'}
+          <input name="identifier" type={mode==='email'||mode==='reset'||mode==='signup'?'email':mode==='phone'?'tel':'text'}
+            autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'||mode==='signup'?'email':'username'} required
+            onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/></label>
         {mode==='password'?<label>密码<input name="password" type="password"
           autoComplete="current-password" required/></label>:null}
         {(mode==='email'||mode==='phone')&&codeSent?<label>验证码<input name="code"
@@ -51,13 +58,21 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         {mode==='reset'&&resetSent?<><label>邮件验证码<input name="code" inputMode="numeric"
           autoComplete="one-time-code" required/></label><label>新密码（至少 12 位）
           <input name="password" type="password" minLength="12" autoComplete="new-password" required/></label></>:null}
+        {mode==='signup'&&!signupSent?<label>密码（至少 12 位）<input name="password" type="password"
+          minLength="12" autoComplete="new-password" required/></label>:null}
+        {mode==='signup'&&signupSent?<label>邮件验证码<input name="code" inputMode="numeric"
+          autoComplete="one-time-code" required/></label>:null}
         <button className="btn primary" type="submit" disabled={busy}>
-          {busy?'请稍候…':mode==='reset'?(resetSent?'重置密码':'发送重置验证码'):
+          {busy?'请稍候…':mode==='signup'?(signupSent?'验证并注册':'发送注册验证码'):
+            mode==='reset'?(resetSent?'重置密码':'发送重置验证码'):
             mode==='password'?'登录':codeSent?'验证并登录':'发送验证码'}</button>
         {(mode==='email'||mode==='phone')&&codeSent?<button className="btn" type="button"
           disabled={busy} onClick={()=>setCodeSent(false)}>重新发送</button>:null}
         {mode==='password'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('reset')}>忘记密码？</button>:null}
         {mode==='reset'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('password')}>返回登录</button>:null}
+        {mode==='signup'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('password')}>返回登录</button>:null}
+        {!testSite&&mode==='password'?<button className="cloud-login-link" type="button"
+          onClick={()=>selectMode('signup')}>注册新账号</button>:null}
       </form><p role="status">{status}</p>
       {visible&&retryReady?<button className="cloud-login-link" type="button"
         onClick={onSwitchAccount}>切换账号</button>:null}
@@ -162,17 +177,18 @@ function AccountIdentityDialog({account,onClose}){
     finally{setBusy(false);}
   };
   return <AuthDialog title="账号与登录方式" onClose={onClose}>
-    <p>受邀账号：{account.username}</p>
+    <div className="cloud-identity-intro"><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span>
+      <div><strong>{account.username}</strong><small>管理可以登录此账号的方式</small></div></div>
     {user?<>
-      <div className="cloud-identity-row"><span>邮箱：{user.email||'未绑定'}</span>
+      <div className="cloud-identity-row"><span><small>电子邮箱</small><strong>{user.email||'未绑定'}</strong></span>
         <button className="btn" type="button" disabled={busy} onClick={()=>chooseMode('email')}>{user.email?'更换':'绑定'}</button></div>
-      <div className="cloud-identity-row"><span>手机号：{user.phone||'未绑定'}</span>
+      <div className="cloud-identity-row"><span><small>手机号</small><strong>{user.phone||'未绑定'}</strong></span>
         <button className="btn" type="button" disabled={busy} onClick={()=>chooseMode('phone')}>{user.phone?'更换':'绑定'}</button></div>
-      <p>第三方身份：{providers.length?providers.join('、'):'未绑定'}</p>
+      {providers.length||account.oauthProviders?.length?<p>其他登录方式：{providers.length?providers.join('、'):'尚未绑定'}</p>:null}
       {account.oauthProviders?.filter(provider=>!providers.includes(provider.id)).map(provider=><button
         key={provider.id} className="btn" type="button" disabled={busy}
         onClick={()=>void link(provider.id)}>绑定{provider.label}</button>)}
-      <p>验证码和第三方登录只有与当前受邀身份绑定时，才能打开这个账号的资料。</p>
+      <p className="cloud-identity-hint">绑定邮箱或手机号后，也可以使用验证码登录此账号。</p>
     </>:null}
     {mode?<form className="cloud-identity-form" onSubmit={bind}>
       <label>{mode==='email'?'新邮箱':'新手机号'}<input name="identifier"
@@ -200,6 +216,23 @@ export function CloudAccountMenu({account}){
       document.removeEventListener('keydown',escape);};
   },[open]);
   const choose=callback=>{setOpen(false);callback();};
+  if(publicSite)return <div className="cloud-account cloud-account-public" ref={host}>
+    <button type="button" className="cloud-account-trigger" aria-label={`账号：${account.username}`}
+      onClick={()=>setDialog('overview')}><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span><span className="cloud-account-trigger-name">{account.username}</span></button>
+    {dialog==='overview'?<AuthDialog title="我的账号" onClose={()=>setDialog(null)}>
+      <div className="cloud-identity-intro"><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span>
+        <div><strong>{account.username}</strong><small>你的素材和设置会随账号同步</small></div></div>
+      <div className="cloud-account-options">
+        <button type="button" onClick={()=>setDialog('identity')}><span><strong>登录与绑定</strong><small>邮箱、手机号和其他登录方式</small></span><b aria-hidden="true">›</b></button>
+        <button type="button" onClick={()=>setDialog('storage')}><span><strong>资料概览</strong><small>查看当前账号的素材和资料数量</small></span><b aria-hidden="true">›</b></button>
+        <button type="button" onClick={()=>setDialog('password')}><span><strong>修改密码</strong><small>更新当前账号的登录密码</small></span><b aria-hidden="true">›</b></button>
+      </div><div className="cloud-account-footer"><button type="button" className="btn" onClick={()=>setDialog(null)}>关闭</button>
+        <button type="button" className="btn" data-logout onClick={()=>{setDialog(null);account.onLogout();}}>退出登录</button></div>
+    </AuthDialog>:null}
+    {dialog==='password'?<PasswordDialog client={account.client} onClose={()=>setDialog('overview')}/>:null}
+    {dialog==='identity'?<AccountIdentityDialog account={account} onClose={()=>setDialog('overview')}/>:null}
+    {dialog==='storage'?<StorageUsageDialog onClose={()=>setDialog('overview')}/>:null}
+  </div>;
   return <div className="cloud-account" ref={host}>
     <button type="button" className="btn mini" aria-expanded={open}
       aria-controls="cloud-account-menu" onClick={()=>setOpen(value=>!value)}>账号</button>

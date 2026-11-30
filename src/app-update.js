@@ -2,7 +2,8 @@
 // currently waiting worker is known. Activation never interrupts local edits.
 export async function registerSafeUpdate({flushLocal,isBusy=()=>false,onError=console.warn,onReady=()=>{},onStatus=()=>{}}={}){
   if(!('serviceWorker' in navigator)||location.protocol!=='https:')return {activate:async()=>{}};
-  const registration=await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register(new URL('sw.js',document.baseURI).pathname,
+    {updateViaCache:'none'});
   let requested=false,busy=false,watchdog=null;
   let lastUpdateCheck=Date.now();
   const checkOnReturn=()=>{

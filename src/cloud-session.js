@@ -66,6 +66,6 @@ export async function requireCloudUser({withAccount=false}={}){
     const failure=Error('云端账号核验暂时不可用，请重试连接；已保留登录会话');
     failure.status=allowed.status;failure.code=allowed.error.code;failure.cause=allowed.error;throw failure;
   }
-  if(!allowed.data)throw Object.assign(Error('此账号未获测试权限'),{status:403});
+  if(!allowed.data)throw Object.assign(Error('此账号尚未完成资料初始化，请重试登录'),{status:403});
   return withAccount?{user:data.user,account:allowed.data}:data.user;
 }

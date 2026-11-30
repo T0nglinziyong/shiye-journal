@@ -31,6 +31,8 @@ export async function main(event,context){
     verifyUser:token=>verifyCloudBaseUser(token,{envId}),cosReady:ready,rpc,searchService:search,
     garbageCollect,classifyAsset,realtimePublish:publishRealtimeEvent,realtimeReady:realtimeConfigured(env),
     realtimeCredentials:userID=>realtimeUserCredential(userID,env),
+    testAllowedUsers:(env.SHIYE_TEST_ALLOWED_USER_IDS||'').split(',').map(id=>id.trim())
+      .filter(id=>/^[A-Za-z0-9_-]{1,64}$/.test(id)),
     jobLookup:(id,token,userID)=>lookupComputeJob(id,token||env.SHIYE_CLOUDBASE_SERVICE_KEY,{envId,userID}),
     creativeJobLookup:(id,token,userID)=>lookupCreativeJob(id,token||env.SHIYE_CLOUDBASE_SERVICE_KEY,{envId,userID}),
     workerToken:env.SHIYE_GPU_WORKER_TOKEN,
@@ -76,6 +78,11 @@ export function realtimeConfigured(env=process.env){
 }
 export function realtimeUserCredential(userID,env=process.env){
   if(!/^[A-Za-z0-9_-]{1,64}$/.test(userID||''))return null;
+  // Optional shared subscriber removes the need to provision an EMQX identity
+  // for every new signup. The broker account must be subscribe-only.
+  if(typeof env.SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD==='string'&&
+    env.SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD.length>=20)
+    return {username:'shiye-web-subscriber',password:env.SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD};
   let accounts;
   try{accounts=JSON.parse(env.SHIYE_EMQX_USER_CREDENTIALS_B64
     ?Buffer.from(env.SHIYE_EMQX_USER_CREDENTIALS_B64,'base64').toString('utf8')

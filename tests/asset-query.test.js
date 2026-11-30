@@ -24,6 +24,13 @@ test('same name, missing dates and page boundaries have deterministic ID order',
   assert.equal(new Set([...first.slice(0,40),...first.slice(40,80)]).size,80);
 });
 
+test('public used filter follows actual usage count instead of a manual flag',()=>{
+  const assets=[{id:'old',usageStatus:'used'},
+    {id:'matched',usageStatus:'unused',inventoryMatchIds:['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']}];
+  assert.deepEqual(queryAssets(assets,{status:'used',usageByCount:true}).map(row=>row.id),['matched']);
+  assert.deepEqual(queryAssets(assets,{status:'unused',usageByCount:true}).map(row=>row.id),['old']);
+});
+
 test('search index invalidates for an in-place edit without a timestamp change',()=>{
   const asset={id:'a',title:'蓝色',tags:['纸'],createdAt:'2026-01-02'};
   assert.equal(queryAssets([asset],{query:'蓝色'}).length,1);

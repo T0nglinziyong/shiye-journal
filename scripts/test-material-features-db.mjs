@@ -23,7 +23,9 @@ try{
     'deploy/cloudbase/015-material-feature-v3.sql',
     'tests/sql/material-feature-small-reindex.seed.sql',
     'deploy/cloudbase/016-material-feature-v4.sql',
-    'tests/sql/material-features.assert.sql']){
+    'tests/sql/material-features.assert.sql',
+    'deploy/cloudbase/017-public-signup-and-compute-limits.sql',
+    'tests/sql/public-compute-limits.assert.sql']){
     run(['exec','-i',name,'psql','-h','127.0.0.1','-U','postgres','-v','ON_ERROR_STOP=1'],
       await readFile(new URL('../'+file,import.meta.url),'utf8'));
     console.log('Passed:',file);

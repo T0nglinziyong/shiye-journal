@@ -4,6 +4,16 @@ export const TEST_ENV = 'shiye-pg-test-d1gg723f7fb356ccc';
 export const TEST_APP = 'shiye-journal-test';
 export const TEST_REPO = 'https://github.com/T0nglinziyong/shiye-journal.git';
 export const TEST_URL = 'https://shiye-journal-test-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com';
+export const PREVIEW_APP = 'shiye-journal-preview';
+export const PREVIEW_URL = 'https://shiye-journal-preview-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com';
+export const SITE_TARGETS = Object.freeze({
+  legacy:{envId:TEST_ENV,app:TEST_APP,branch:'test',url:TEST_URL,mode:null,deployPath:'/'},
+  main:{envId:TEST_ENV,app:TEST_APP,branch:'main',url:'https://shiyejournal.vip',
+    mode:'public',previousBranch:'test',deployPath:'/'},
+  preview:{envId:TEST_ENV,app:PREVIEW_APP,branch:'test',url:PREVIEW_URL,
+    mode:'test',deployPath:'/test',
+    previousBranch:'feat/public-signup-site-split'},
+});
 const HOST = 'tcb.tencentcloudapi.com';
 const VERSION = '2018-06-08';
 const RELEASE_KEYS = new Set(['Framework', 'NodeJsVersion', 'AppPath', 'BuildPath', 'StaticCmd', 'StaticEnv']);
@@ -30,19 +40,20 @@ export function signCloudbaseRequest(action, body, secretId, secretKey, timestam
   }};
 }
 
-export function makeReleaseRequest(version, sha) {
-  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Expected the full test branch SHA.');
+export function makeReleaseRequest(version, sha, target=SITE_TARGETS.legacy) {
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Expected a full branch SHA.');
   if (version.Status !== 'SUCCESS' || !version.StaticConfig) throw new Error('Latest CloudBase version is not a successful static app.');
   const current = version.StaticConfig;
-  if (current.AppPath !== '/' || current.CodeSource !== 'github' || current.CodeBranch !== 'test') {
-    throw new Error('Existing app path or GitHub source differs from the reviewed test deployment.');
+  if (current.AppPath !== '/' || current.CodeSource !== 'github' ||
+      ![target.branch,target.previousBranch].includes(current.CodeBranch)) {
+    throw new Error('Existing app path or GitHub source differs from the reviewed deployment.');
   }
   const repo = String(current.CodeRepo || '').replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/i, '');
   if (repo !== 'T0nglinziyong/shiye-journal') throw new Error('Unexpected source repository.');
   const config = Object.fromEntries(Object.entries(current).filter(([key]) => RELEASE_KEYS.has(key)));
   if (!['', '.', './', './dist', 'dist', undefined, null].includes(config.BuildPath)) throw new Error('Unexpected build path.');
   if (config.StaticCmd?.InstallCmd !== 'npm ci' || config.StaticCmd?.BuildCmd !== 'npm run build' ||
-      config.StaticCmd?.DeployCmd !== 'tcb hosting deploy ./dist /') {
+      config.StaticCmd?.DeployCmd !== `tcb hosting deploy ./dist ${target.deployPath}`) {
     throw new Error('Existing build commands differ from the reviewed deployment.');
   }
   const variables = config.StaticEnv?.Variables;
@@ -51,22 +62,24 @@ export function makeReleaseRequest(version, sha) {
   for (const key of ['VITE_SHIYE_CLOUDBASE_ENV_ID', 'VITE_SHIYE_CLOUDBASE_PUBLISHABLE_KEY']) {
     if (!env.get(key)) throw new Error(`Required build variable ${key} is missing.`);
   }
-  if (env.get('VITE_SHIYE_CLOUDBASE_ENV_ID') !== TEST_ENV) throw new Error('Build points at another CloudBase environment.');
+  if (env.get('VITE_SHIYE_CLOUDBASE_ENV_ID') !== target.envId) throw new Error('Build points at another CloudBase environment.');
+  if (target.mode) env.set('VITE_SHIYE_SITE_MODE',target.mode);
   env.set('SHIYE_BUILD_SHA', sha);
-  env.set('SHIYE_BUILD_BRANCH', 'test');
+  env.set('SHIYE_BUILD_BRANCH', target.branch);
   config.StaticEnv = {Variables: [...env].map(([Key, Value]) => ({Key, Value}))};
   config.CodeSource = 'github';
   config.CodeRepo = current.CodeRepo;
-  config.CodeBranch = 'test';
+  config.CodeBranch = target.branch;
   return {
-    EnvId: TEST_ENV, ServiceName: TEST_APP, DeployType: 'static-hosting', BuildType: 'GIT',
+    EnvId: target.envId, ServiceName: target.app, DeployType: 'static-hosting', BuildType: 'GIT',
     StaticConfig: config,
     Source: {Type: 'git', Repo: TEST_REPO, Ref: sha, Channel: 'github', IsPrivate: true},
-    ClientToken: `shiye-test-${sha}`,
+    ClientToken: `shiye-${target.branch}-${target.app}-${sha}`,
   };
 }
 
-export async function releaseTest({sha, secretId, secretKey, fetchImpl = fetch, wait = sleep}) {
+export async function releaseTest({sha, secretId, secretKey, target=SITE_TARGETS.legacy,
+  fetchImpl = fetch, wait = sleep}) {
   secretId = secretId?.trim();
   secretKey = secretKey?.trim();
   if (!secretId || !secretKey) throw new Error('Missing scoped Tencent CAM deployment credentials.');
@@ -83,9 +96,9 @@ export async function releaseTest({sha, secretId, secretKey, fetchImpl = fetch, 
     }
     return data.Response;
   }
-  const lookup = {EnvId: TEST_ENV, ServiceName: TEST_APP, DeployType: 'static-hosting'};
+  const lookup = {EnvId: target.envId, ServiceName: target.app, DeployType: 'static-hosting'};
   const previous = await api('DescribeCloudAppVersion', lookup);
-  const request = makeReleaseRequest(previous, sha);
+  const request = makeReleaseRequest(previous, sha, target);
   const created = await api('CreateCloudApp', request);
   if (!created.VersionName || !created.BuildId) throw new Error('CloudBase did not return a build identity.');
   console.log(`CloudBase build ${created.VersionName} started for ${sha}.`);
@@ -94,25 +107,29 @@ export async function releaseTest({sha, secretId, secretKey, fetchImpl = fetch, 
     const build = await api('DescribeCloudAppVersion', {...lookup, VersionName: created.VersionName});
     if (build.Status === 'FAILED' || build.Status === 'CANCELLED') throw new Error(`CloudBase build ${created.VersionName}: ${build.Status}`);
     if (build.Status !== 'SUCCESS') continue;
-    for (let visible = 0; visible < 36; visible++) {
-      const response = await fetchImpl(`${TEST_URL}/version.json?release=${sha}&attempt=${visible}`, {headers: {'Cache-Control': 'no-cache'}});
-      if (response.ok) {
-        const identity = await response.json();
-        if (identity.commit === sha && identity.branch === 'test') {
-          console.log(`CloudBase test site verified at ${sha}.`);
-          return {versionName: created.VersionName, sha};
+    for (const siteUrl of [target.originUrl,target.url].filter(Boolean)) {
+      let visible=false;
+      for (let check = 0; check < 36; check++) {
+        const response = await fetchImpl(`${siteUrl}/version.json?release=${sha}&attempt=${check}`, {headers: {'Cache-Control': 'no-cache'}});
+        if (response.ok) {
+          const identity = await response.json();
+          if (identity.commit === sha && identity.branch === target.branch) {visible=true;break;}
         }
+        await wait(5000);
       }
-      await wait(5000);
+      if(!visible)throw new Error(`CloudBase build succeeded but ${siteUrl} did not serve ${sha}.`);
     }
-    throw new Error(`CloudBase build succeeded but the public test site did not serve ${sha}.`);
+    console.log(`CloudBase ${target.branch} site verified at ${sha}.`);
+    return {versionName: created.VersionName, sha};
   }
   throw new Error(`CloudBase build ${created.VersionName} timed out.`);
 }
 
 if (process.argv[1] && new URL(`file://${process.argv[1]}`).href === import.meta.url) {
+  const target=SITE_TARGETS[process.env.SHIYE_RELEASE_SITE||'legacy'];
+  if(!target)throw Error('Unknown release site');
   releaseTest({sha: process.env.GITHUB_SHA, secretId: process.env.TCB_DEPLOY_SECRET_ID,
-    secretKey: process.env.TCB_DEPLOY_SECRET_KEY}).catch(error => {
+    secretKey: process.env.TCB_DEPLOY_SECRET_KEY,target}).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });

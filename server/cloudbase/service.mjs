@@ -3,6 +3,7 @@ import {createTicketHandler} from '../cos-tickets.mjs';
 import {ServiceError,object} from './errors.mjs';
 
 const routes=new Map([['/api/cos','POST'],['/api/platform-health','GET'],
+  ['/api/test-access','GET'],
   ['/api/storage-usage','GET'],['/api/search','POST'],['/api/search-index','POST'],
   ['/api/realtime-notify','POST'],['/api/realtime-session','GET'],
   ['/api/job-submit','POST'],['/api/worker-notify','POST'],
@@ -27,12 +28,14 @@ export function sanitizeTelemetry(input){
 }
 export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searchService,
   inventory,garbageCollect,classifyAsset,realtimePublish,realtimeCredentials,jobLookup,creativeJobLookup,workerToken,
-  realtimeReady=false,build=null,logger=console.log,clock=Date.now,windows=new Map()}={}){
+  testAllowedUsers=[],realtimeReady=false,build=null,logger=console.log,clock=Date.now,windows=new Map()}={}){
   if(typeof verifyUser!=='function')throw TypeError('CloudBase 身份验证器未配置');
   // Instance-local limits absorb bursts. Paid embedding limits are additionally
   // enforced in PostgreSQL by createSearchService; these are not a global quota.
   function accept(identity,route){
-    const now=clock(),key=identity.userID+':'+route,limit=route==='/api/telemetry'?4:route==='/api/realtime-notify'?10:['/api/classify-asset','/api/classify-project'].includes(route)?30:120;
+    const now=clock(),key=identity.userID+':'+route,limit=route==='/api/telemetry'?4:
+      route==='/api/realtime-notify'?10:route==='/api/job-submit'?15:
+      ['/api/classify-asset','/api/classify-project'].includes(route)?30:120;
     let window=windows.get(key);
     if(!window||window.until<=now){window={until:now+60000,count:0};windows.set(key,window);}
     if(++window.count>limit)throw new ServiceError(429,'RATE_LIMITED','请求过于频繁，请稍后重试');
@@ -71,7 +74,11 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
       if(!identity?.userID)throw new ServiceError(401,'AUTH_REQUIRED','登录失效或账号未获授权');
       accept(identity,route);
       let body;
-      if(route==='/api/cos'){
+      if(route==='/api/test-access'){
+        if(!testAllowedUsers.includes(identity.userID))
+          throw new ServiceError(403,'TEST_ACCESS_DENIED','此账号未获测试站访问权限');
+        status=200;code='OK';body={allowed:true};
+      }else if(route==='/api/cos'){
         const tickets=createTicketHandler({ready:cosReady,origins:[],authenticate:async()=>identity,sign});
         const outcome=await tickets({method:'POST',authorization:event.authorization,body:event.body});
         status=outcome.status;body=outcome.body;code=status===200?'OK':'COS_TICKET_REJECTED';
@@ -106,9 +113,8 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
       }else if(route==='/api/realtime-session'){
         if(typeof realtimeCredentials!=='function')
           throw new ServiceError(503,'REALTIME_UNAVAILABLE','实时订阅尚未配置');
-        // The CloudBase identity, never a caller-supplied user ID, selects the
-        // broker account. ACLs must allow that account to subscribe to this
-        // exact topic and deny all other publish/subscribe operations.
+        // CloudBase identity selects the topic. With a shared broker subscriber
+        // the broker cannot enforce per-user reads; notifications carry no data.
         const credential=realtimeCredentials(identity.userID);
         if(!credential)throw new ServiceError(503,'REALTIME_ACCOUNT_UNAVAILABLE','此账号的实时订阅尚未开通');
         status=200;code='OK';body={

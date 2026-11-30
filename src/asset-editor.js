@@ -46,8 +46,10 @@ export function assetEditorValue(old,values) {
   const requestedStock=values.stockCount===undefined?stockCount(old):values.stockCount;
   const validatedStock=setStockCount(next,requestedStock,next.updatedAt);
   if(validatedStock.stockCount!==stockCount(old))Object.assign(next,validatedStock);
-  if(values.usageStatus!=='used'&&values.usageStatus!=='unused')throw Error('使用状态无效');
-  Object.assign(next,withUsageStatus(next,values.usageStatus==='used',next.updatedAt));
+  if(values.usageStatus!==undefined){
+    if(values.usageStatus!=='used'&&values.usageStatus!=='unused')throw Error('使用状态无效');
+    Object.assign(next,withUsageStatus(next,values.usageStatus==='used',next.updatedAt));
+  }
   if(width!==old.physicalWidthMM||height!==old.physicalHeightMM)next.dimensionSource=width&&height?'manual':null;
   if(values.kind==='tape') {
     next.tapeAxis=values.tapeAxis==='y'?'y':'x';
