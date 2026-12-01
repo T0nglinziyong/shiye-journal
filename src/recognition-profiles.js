@@ -56,9 +56,9 @@ const pixelValues=new Set(recognitionPixelOptions.map(([value])=>value));
 export const recognitionOptions=recognitionStrategies.map(({id,label})=>[id,label]);
 export const computeRecognitionOptions=Object.freeze([
   ['fastsam-sam2-small','整页快速分割 · 推荐'],
-  ['sam2-tiny','SAM 2.1 Tiny · 速度优先'],
-  ['sam2-small','SAM 2.1 Small · 均衡'],
-  ['sam2-large','SAM 2.1 Large · 精度优先']
+  ['sam2-tiny','分割模型 · 速度优先'],
+  ['sam2-small','分割模型 · 均衡'],
+  ['sam2-large','分割模型 · 精度优先']
 ]);
 recognitionOptions.push(...computeRecognitionOptions);
 export const isComputeRecognition=value=>computeRecognitionOptions.some(([id])=>id===value);
@@ -66,13 +66,13 @@ export const candidateDiscoveryOptions=Object.freeze([['legacy','原版 · 前�
 export const candidateDiscoveryAllowed=value=>candidateDiscoveryOptions.some(([id])=>id===value);
 export const recognitionMethodDetails=[...recognitionStrategies.map(({id,label,description})=>({id,label,description})),
   ...computeRecognitionOptions.map(([id,label])=>({id,label,description:id==='fastsam-sam2-small'
-    ?'整页矫正后用 FastSAM 寻找独立素材和复合载体内的素材，再用 SAM 2.1 Small 精修与平滑边缘。候选框和彩色区域均可检查。'
-    :'整页上传至拾页计算服务器，先矫正和预处理，再用 SAM 生成透明 Mask；不运行传统候选或边缘分割。'}))];
+    ?'整页识别独立素材和复合载体中的素材，再细化边缘。候选位置与结果均可检查。'
+    :'整页交由分割模型识别素材并生成透明边缘。'}))];
 export const recognitionModeAllowed=value=>strategiesByID.has(value)||isComputeRecognition(value);
 export const recognitionPixelsAllowed=value=>pixelValues.has(Number(value));
 
 export function recognitionProfile(value='auto',analysisMaxDimension=900){
-  if(isComputeRecognition(value))throw Error('SAM 模型须经云端任务流程运行，不能回退到传统 CV');
+  if(isComputeRecognition(value))throw Error('分割模型须经云端任务流程运行，不能回退到本地识别');
   const mode=strategiesByID.has(value)?value:'auto';
   const pixels=recognitionPixelsAllowed(analysisMaxDimension)?Number(analysisMaxDimension):900;
   const {refineCandidates}=strategiesByID.get(mode);

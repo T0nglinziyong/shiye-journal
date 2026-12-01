@@ -79,6 +79,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {consumeMatchedAssets} from './material-inventory.js';
+import {selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
@@ -404,7 +405,7 @@ function captureSettings(){
   if(state.route!=='settings')return;
   if(view.querySelector('#setting-ai-provider'))state.aiSettings=readAIForm();
   if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:view.querySelector('#setting-postprocess-shapes')?.checked??state.preferences.recognitionShapeRegularization,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:view.querySelector('#setting-merge-carrier')?.checked??state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:view.querySelector('#setting-whole-paper').checked,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
-  if(view.querySelector('#setting-display'))state.preferences={...state.preferences,display:view.querySelector('#setting-display').value,backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:Number(view.querySelector('#setting-page-items').value),seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
+  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:Number(view.querySelector('#setting-page-items').value),seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
 }
 const routeScroll=new Map();
 const mainNavigation=createMainNavigation();
@@ -871,6 +872,11 @@ function render(){
       ?createElement(ImportMatchPage,{state,onAction:handle,source:image,
         onMatchToggle:(recordIndex,assetId,kind)=>{
           const record=state.importRecords[recordIndex];
+          if(kind==='batch'){
+            state.preferences=savePreferences({...state.preferences,
+              matchDeductStockDefault:state.importBatchDeductStock!==false});
+            render();return;
+          }
           if(!record?.matchResult)return;
           if(kind==='inventory'||kind==='refresh'){render();return;}
           const shown=journalMatchPresentation(journalMatchResultWithOverrides(record.matchResult,record.matchOverrides),state.assets.filter(asset=>
@@ -1486,7 +1492,6 @@ async function runAppAction(action,id,value){try{
     finally{highRes.dispose();}
     break;}
   case 'import-confirm-match':{
-    if(publicSite){route(state.importReturnRoute||'series',{back:true,replaceHistory:true});break;}
     if(state.importRecords.some(record=>!['ready','empty','skipped'].includes(record.matchStatus))){
       toast('请等待匹配完成，或重试后选择跳过');break;
     }
@@ -1494,25 +1499,25 @@ async function runAppAction(action,id,value){try{
     let confirmedCount=0;
     for(const [index,record] of state.importRecords.entries()){
       if(!record.matchResult)continue;
-      const ids=record.matchDeductStock===false?[]:
-        [...(record.matchInventorySelected||record.matchSelected||new Set())];
-      projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
+      const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
+      const deductStock=state.importBatchDeductStock!==false;
+      if(!publicSite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
         importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;
-      for(const change of consumeMatchedAssets(source,ids,record.matchJobId)){
+      for(const change of consumeMatchedAssets(source,ids,record.matchJobId,undefined,{deductStock})){
         updates.set(change.id,change);
         Object.assign(source.find(asset=>asset.id===change.id),change);
-        confirmedCount++;
+        if(deductStock)confirmedCount+=change.inventoryMatchUses.at(-1).quantity;
       }
     }
-    if(!projects.length){toast('请先完成匹配，再保存作品');break;}
-    await db.transaction(['assets','projects'],tx=>{
+    if(!publicSite&&!projects.length){toast('请先完成匹配，再保存作品');break;}
+    await db.transaction(publicSite?['assets']:['assets','projects'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
         for(const project of projects)tx.objectStore('projects').put(project);
     });
     for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
     state.projects.push(...projects);
-    state.importSavedCount=projects.length;state.importMatchedStockCount=confirmedCount;
+    state.importSavedCount=publicSite?updates.size:projects.length;state.importMatchedStockCount=confirmedCount;
     state.importStep='done';render();break;
   }
   case 'import-retry-match':void startImportJournalMatch(state.importRecords[state.importIndex],{retry:true});break;
@@ -3236,7 +3241,7 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     const source=correctedBitmap||bitmap,box=correctedBitmap?{x:0,y:0,w:1,h:1}:rec.box||{x:0,y:0,w:1,h:1};
     let candidates;
     if(isComputeRecognition(settings.recognition)){
-      if(!correctedBitmap)throw Error('SAM 预识别需要先完成 A4 透视矫正');
+      if(!correctedBitmap)throw Error('分割模型识别需要先完成页面矫正');
       const paperRatio=pw/ph,imageRatio=source.width/source.height;
       if(Math.abs(imageRatio-paperRatio)/paperRatio>.03)throw Error('预识别的纸张长短边方向不一致');
       const inputSize=samInputSize(source.width,source.height);
@@ -3353,7 +3358,7 @@ function resetImportBatch(){
   const bitmaps=new Set(),objectURLs=new Set();
   for(const r of state.importRecords){for(const b of [r.bitmap,r.correctedBitmap])if(b)bitmaps.add(b);for(const u of [r.url,r.correctedURL,...(r.candidateURLs||[])])if(u)objectURLs.add(u);}
   for(const b of bitmaps)b.close?.();for(const u of objectURLs)URL.revokeObjectURL(u);
-  Object.assign(state,{importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
+  Object.assign(state,{importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
 }
 function openImportGallery(mode){
   const returnRoute=state.route;
@@ -3579,7 +3584,7 @@ async function refreshImportCandidates(regions,{manual=false}={}){
     toast('正在按候选框分割 '+(index+1)+' / '+regions.length);
     const chosen=state.importRecognition||state.preferences.recognition;
     if(isComputeRecognition(chosen)){
-      if(!state.correctedBitmap)throw Error('SAM 手动画框需要先完成整页透视矫正');
+      if(!state.correctedBitmap)throw Error('手动画框需要先完成整页矫正');
       const polygon=[[box.x,box.y],[box.x+box.w,box.y],[box.x+box.w,box.y+box.h],[box.x,box.y+box.h]];
       const promptBox=[Math.max(0,Math.floor(box.x*source.width)),
         Math.max(0,Math.floor(box.y*source.height)),
@@ -3597,7 +3602,7 @@ async function refreshImportCandidates(regions,{manual=false}={}){
         box:samInputBox(promptBox,{width:source.width,height:source.height},inputSize),
         preprocessing:recognitionPreprocessOptions()});
       const [candidate]=await waitForSegmentationJob(jobId);
-      if(!candidate?.mask?.alpha?.length)throw Error('SAM 未在手动画框内找到素材，请调整框选位置');
+      if(!candidate?.mask?.alpha?.length)throw Error('分割模型未在手动画框内找到素材，请调整框选位置');
       return {...candidate,manualGeometry:true,manualSearchBoundary:polygon,orientedBox:null};
     }
     const limit=state.preferences.recognitionPixels||900,
@@ -3658,7 +3663,7 @@ async function previewCrop(){
   const selectedRecognition=state.importRecognition||state.preferences.recognition;
   let regions;
   if(isComputeRecognition(selectedRecognition)){
-    if(!state.correctedBitmap)throw Error('SAM 识别需要先完成 A4 透视矫正，请检查纸张四角');
+    if(!state.correctedBitmap)throw Error('分割模型识别需要先完成页面矫正，请检查纸张四角');
     const paperRatio=pw/ph,imageRatio=source.width/source.height;
     if(Math.abs(imageRatio-paperRatio)/paperRatio>.03)throw Error('矫正图方向与纸张长短边不一致，请重新检查校正方向');
     state.importProcessing='正在上传矫正后的整页图像…';render();

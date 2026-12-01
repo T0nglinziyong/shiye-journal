@@ -60,3 +60,13 @@ test('one imported batch preserves physical sheet order despite UUID sort',()=>{
  for(const sort of ['newest','oldest'])
    assert.deepEqual(queryAssets([...rows].reverse(),{sort}).map(r=>r.id),['z1','a1','c2','b2']);
 });
+
+test('recently updated and recently added are distinct in library and series',()=>{
+ const assets=[
+  {id:'older',seriesID:'s',createdAt:'2026-01-01',updatedAt:'2026-03-01'},
+  {id:'newer',seriesID:'s',createdAt:'2026-02-01',updatedAt:'2026-02-02'}];
+ assert.deepEqual(queryAssets(assets,{sort:'updated'}).map(item=>item.id),['older','newer']);
+ assert.deepEqual(queryAssets(assets,{sort:'newest'}).map(item=>item.id),['newer','older']);
+ assert.deepEqual(seriesMembers('s',assets,{sort:'updated'}).map(item=>item.id),['older','newer']);
+ assert.deepEqual(seriesMembers('s',assets,{sort:'recent'}).map(item=>item.id),['newer','older']);
+});

@@ -119,7 +119,8 @@ try {
   }
   // Settings draft crosses subsections, returns to its caller, and persists.
   await click('#top-settings','.settings-list');await click('[data-val="AI 与创作"]','#setting-ai-temperature');await evaluate('document.querySelector("#ai-model-group").open=true');await fill('#setting-ai-temperature','1.15');
-  await click('[data-act="settings-back"]','.settings-list');await click('[data-val="界面与素材库"]','#setting-display');await fill('#setting-display','list');
+  await click('[data-act="settings-back"]','.settings-list');await click('[data-val="界面与素材库"]','#setting-backdrop');
+  assert.equal(await evaluate('document.querySelector("#setting-display")'),null);
   await click('[data-act="settings-back"]','.settings-list');await click('[data-val="AI 与创作"]','#setting-ai-temperature');
   assert.equal(await evaluate('document.querySelector("#setting-ai-temperature").value'),'1.15');
   await click('[data-act="settings-back"]','.settings-list');await click('[data-act="settings-save"]','.works-grid');
