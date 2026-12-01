@@ -77,8 +77,10 @@ import {startCloudSession} from './entry.js';
 import {cloudClient,cloudEnabled,cloudRealtime,cloudRealtimeEnabled,requireCloudUser} from './cloud-session.js';
 import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
-  prepareMaterialFeatureIndex,submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
+  prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
+  submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {consumeMatchedAssets} from './material-inventory.js';
+import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
@@ -204,6 +206,9 @@ const fileInput=document.querySelector('#file-input'),workFileInput=document.que
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
 const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+state.similarReturnStack=[];
+state.similarReturnToken=0;
+let similarIndexSignature=null,similarIndexPromise=null;
 state.pageOverviewOpen=false;
 // Action changes are published independently of their DOM representation.
 const actionStore=createActionStore(state);
@@ -244,7 +249,27 @@ function refreshRotatedMaterial(id,blob){
   urls.set(id,URL.createObjectURL(blob));
   void privateImages.primeLocal(id,blob).catch(console.warn);
 }
-function openLibraryAsset(id){state.detailAssetID=id;const selected=asset(id);if(selected?.blobId)privateImages.focus(selected.blobId);route('assetDetail');}
+function openLibraryAsset(id){state.similarReturnStack.length=0;state.similarReturnToken=0;
+  state.detailAssetID=id;const selected=asset(id);if(selected?.blobId)privateImages.focus(selected.blobId);route('assetDetail');}
+async function findImageSimilar(id,onProgress){
+  const account=state.accountId;
+  const signature=JSON.stringify([account,state.assets.filter(item=>!item.hidden&&!item.isProjectInternal&&!item.isCreativePreset)
+    .map(item=>[item.id,item.blobId,item.imageHash])]);
+  if(similarIndexSignature!==signature){
+    similarIndexPromise=prepareMaterialImageEmbeddings({onProgress}).then(()=>
+      syncImageVectors(account,async(after,limit)=>{
+        const {data,error}=await cloudClient().rpc('shiye_material_image_vectors_delta_v1',
+          {p_after_revision:after,p_limit:limit});
+        if(error)throw Error(error.message||'图像索引同步失败');
+        return (data||[]).map(row=>({...row,embedding:JSON.parse(row.embedding)}));
+      }));
+    similarIndexSignature=signature;
+    similarIndexPromise.catch(()=>{if(similarIndexSignature===signature)similarIndexSignature=null;});
+  }
+  await similarIndexPromise;
+  if(account!==state.accountId)throw Error('账号已切换，请重试');
+  return rankImageSimilarity(id,await cachedImageVectors(account,state.assets));
+}
 function libraryBack(){navigateBack('library');}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=s=>{const el=document.querySelector('#toast');el.textContent=/can't find variable|is not defined|undefined is not an object|blob:|expected magic word/i.test(String(s))?explainUserError(s):s;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3500);};
@@ -850,7 +875,10 @@ function render(){
     :state.route==='assetDetail'&&asset(state.detailAssetID)
       ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),seriesTitle:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID)?.title,
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
-        onSelectSimilar:id=>{state.detailAssetID=id;render();},
+        onSelectSimilar:id=>{state.similarReturnStack.push(state.detailAssetID);state.detailAssetID=id;
+          privateImages.focus(asset(id)?.blobId||null);render();},
+        onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
+        reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
       ?ProjectPreviewPage({project:state.projects.find(p=>p.id===state.previewProjectID),source:image,
@@ -1537,7 +1565,10 @@ async function runAppAction(action,id,value){try{
     break;
   }
   case 'choose-candidate':await chooseCandidate(Number(id));break;
-  case 'detail':openLibraryAsset(id);break;case 'detail-back':libraryBack();break;case 'detail-add':
+  case 'detail':openLibraryAsset(id);break;case 'detail-back':if(state.similarReturnStack.length){
+    state.detailAssetID=state.similarReturnStack.pop();state.similarReturnToken++;
+    privateImages.focus(asset(state.detailAssetID)?.blobId||null);render();
+  }else libraryBack();break;case 'detail-add':
     addMatchingFromLibrary(state,[state.detailAssetID]);
     void matchingSession.persist().catch(console.warn);
     updateShell({basketCount:state.basket.length});
@@ -3137,6 +3168,7 @@ function saveActiveImportRecord(){
 }
 const importPrefetchJobs=new WeakMap();
 const importMatchJobs=new WeakMap();
+let importMatchIndexReady=null;
 const importPrefetchControllers=new Set();
 const importPrefetchWaiters=new WeakSet();
 let importPrefetchRunning=0;
@@ -3307,7 +3339,7 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     const calibrated=settings.paperSize!=='none'&&(correctedBitmap||settings.wholePaper);
     const lighting=settings.materialColorMode!=='original'&&correctedBitmap
       ?await estimatePageLighting(source,candidates):null;
-    const candidateData=await boundedMap(candidates,2,async(region,index)=>{
+    const candidateData=await boundedMap(candidates,3,async(region,index)=>{
       if(!valid())return null;
       const candidate=await extractImportCandidate(source,box,region,{mode:settings.mode,widthMM:pw,heightMM:ph,calibrated,index,sourceName:rec.file.name,sourceIndex:state.importRecords.indexOf(rec),lighting});
       if(sam)candidate.previewOnly=true;
@@ -3353,6 +3385,7 @@ function resetImportBatch(){
   // library images have independent object URLs maintained by the store.
   state.importLoadGeneration=(state.importLoadGeneration||0)+1;
   importBatchRevision++;
+  importMatchIndexReady=null;
   for(const controller of importPrefetchControllers)controller.abort();
   discardPaperPreview();
   const bitmaps=new Set(),objectURLs=new Set();
@@ -3363,8 +3396,6 @@ function resetImportBatch(){
 function openImportGallery(mode){
   const returnRoute=state.route;
   resetImportBatch();state.importMode=mode;state.importReturnRoute=returnRoute;route('import');
-  // Keep this in the original click activation; Safari blocks delayed file pickers.
-  fileInput.removeAttribute('capture');fileInput.click();
 }
 async function switchImportRecord(index,skipSave=false){
   if(!skipSave)saveActiveImportRecord();const rec=state.importRecords[index];if(!rec)return;
@@ -3869,10 +3900,14 @@ async function startImportJournalMatch(record,{retry=false}={}){
     const account=state.accountId;
     try{
       record.matchStatus='indexing';render();
-      if(state.assets.some(asset=>!asset.isProjectInternal&&!asset.isCreativePreset))
-        await prepareMaterialFeatureIndex({onProgress:message=>{
-          if(state.accountId===account){record.matchStatus=message;render();}
-        }});
+      if(state.assets.some(asset=>!asset.isProjectInternal&&!asset.isCreativePreset)){
+        // Every photo in a batch uses the same library revision. A single
+        // preparation avoids concurrent missing-index scans and duplicate waits.
+        importMatchIndexReady??=prepareMaterialFeatureIndex({onProgress:message=>{
+          if(state.accountId===account){record.matchStatus=message;refreshImportJournalMatch();}
+        }}).catch(error=>{importMatchIndexReady=null;throw error;});
+        await importMatchIndexReady;
+      }
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='matching';refreshImportJournalMatch();
       const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
@@ -4414,6 +4449,8 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     clearCatalogPages();clearSeriesContentFilters();routeScroll.clear();
     state.route='series';state.query='';state.kind='all';state.status='all';state.sort='newest';
     state.seriesID='all';state.detailAssetID=null;state.previewProjectID=null;
+    state.similarReturnStack=[];state.similarReturnToken=0;
+    similarIndexSignature=null;similarIndexPromise=null;
     state.activeProject=null;state.activeDraft=null;
     state.assets=[];state.series=[];state.projects=[];state.books=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();

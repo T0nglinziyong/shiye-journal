@@ -70,7 +70,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   click('[data-act="preview-back"]');
   assert.equal(win.document.querySelector('#works-template-library'),null);
   click('#work-import');assert.ok($('.import-nav'));
-  assert.ok($('.import-source-actions'));
+  assert.ok($('.import-empty-inspect .import-photo-tools'));
   click('[data-act="import-exit"]');
   click('.swift-tabs button:nth-child(2)');
   click('[data-act="open-project"]');await waitFor(()=>win.document.body.classList.contains('editing'));assert.ok($('.swift-editor-workspace'));

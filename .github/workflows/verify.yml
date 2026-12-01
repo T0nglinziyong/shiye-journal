@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       creative_only: ${{ steps.changed.outputs.creative_only }}
+      docs_only: ${{ steps.changed.outputs.docs_only }}
+      image_vectors_changed: ${{ steps.changed.outputs.image_vectors_changed }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,21 +34,35 @@ jobs:
         run: |
           set -euo pipefail
           creative_only=false
+          docs_only=false
+          image_vectors_changed=false
           if [[ "${{ github.event_name }}" == push ]]; then BASE_SHA=$(git rev-parse "$GITHUB_SHA^"); fi
           if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             creative_only=true
+            if [[ "${{ github.event_name }}" == pull_request ]]; then docs_only=true; fi
             while IFS= read -r path; do
               case "$path" in
                 creative-agent/runtime/*|creative-agent/skills/*|src/background-creation-session.js|src/matching-session.js|src/matching-view.css|tests/creative*.test.js|tests/background-creation-session.test.js|tests/matching-session.test.js|tests/creation-skill-illustrations.test.js|tests/journal-writing-topics.test.js|.github/workflows/verify.yml) ;;
                 *) creative_only=false; break ;;
               esac
             done < <(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")
+            while IFS= read -r path; do
+              case "$path" in
+                *.md|docs/*) ;;
+                *) docs_only=false; break ;;
+              esac
+            done < <(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")
+            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -qx 'deploy/cloudbase/018-material-image-vectors.sql'; then
+              image_vectors_changed=true
+            fi
           fi
           echo "creative_only=$creative_only" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "image_vectors_changed=$image_vectors_changed" >> "$GITHUB_OUTPUT"
 
   creative_only:
     needs: scope
-    if: needs.scope.outputs.creative_only == 'true'
+    if: needs.scope.outputs.creative_only == 'true' && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -64,14 +80,14 @@ jobs:
 
   unit-and-ui:
     needs: scope
-    if: needs.scope.outputs.creative_only != 'true'
+    if: needs.scope.outputs.creative_only != 'true' && needs.scope.outputs.docs_only != 'true'
     name: checks / ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [unit-a-m, unit-n-z, unit-presentation, ui]
+        shard: [unit-0, unit-1, unit-2, unit-3, unit-presentation, ui]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -84,18 +100,18 @@ jobs:
       - name: Prepare unit runtime
         if: matrix.shard != 'ui'
         run: npm run pretest
-      - name: First half of unit tests
-        if: matrix.shard == 'unit-a-m'
-        run: node --test --test-force-exit --test-concurrency=2 tests/[a-m]*.test.js
-      - name: Second half of unit tests
-        if: matrix.shard == 'unit-n-z'
+      - name: Balanced unit tests
+        if: startsWith(matrix.shard, 'unit-') && matrix.shard != 'unit-presentation'
         shell: bash
         run: |
+          shard="${{ matrix.shard }}"
+          target="${shard#unit-}"
           files=()
-          for file in tests/[n-z]*.test.js; do
-            if [[ "$file" != tests/presentation-cache*.test.js ]]; then
-              files+=("$file")
-            fi
+          index=0
+          for file in tests/*.test.js; do
+            if [[ "$file" == tests/presentation-cache*.test.js ]]; then continue; fi
+            if (( index % 4 == target )); then files+=("$file"); fi
+            index=$((index+1))
           done
           node --test --test-force-exit --test-concurrency=2 "${files[@]}"
       - name: Isolated presentation resource and browser-cache contracts
@@ -104,6 +120,9 @@ jobs:
       - name: Built UI and deployment smoke
         if: matrix.shard == 'ui'
         run: npm run test:ui
+      - name: Isolated image-vector database contract
+        if: matrix.shard == 'ui' && needs.scope.outputs.image_vectors_changed == 'true'
+        run: node scripts/test-material-image-vectors-db.mjs
       - name: Public materials site smoke
         if: matrix.shard == 'ui'
         run: VITE_SHIYE_SITE_MODE=public npm run build:ui && node tests/public-site-ui.mjs
@@ -133,12 +152,15 @@ jobs:
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           CREATIVE_ONLY: ${{ needs.scope.outputs.creative_only }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
           CREATIVE_RESULT: ${{ needs.creative_only.result }}
           FULL_RESULT: ${{ needs.unit-and-ui.result }}
         shell: bash
         run: |
           test "$SCOPE_RESULT" = success
-          if [[ "$CREATIVE_ONLY" == true ]]; then
+          if [[ "$DOCS_ONLY" == true ]]; then
+            exit 0
+          elif [[ "$CREATIVE_ONLY" == true ]]; then
             test "$CREATIVE_RESULT" = success
           else
             test "$FULL_RESULT" = success

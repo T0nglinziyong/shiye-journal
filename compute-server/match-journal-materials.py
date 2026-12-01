@@ -7,6 +7,7 @@ image is downloaded during ordinary matching.
 import argparse
 import base64
 import json
+import os
 import zlib
 from pathlib import Path
 
@@ -17,6 +18,75 @@ import numpy as np
 # a shared 64 KiB ceiling is roughly half of that, regardless of source codec.
 MAX_FEATURE_POINTS = 500
 MAX_INDEX_BYTES = 64 * 1024
+IMAGE_EMBEDDING_MODEL_KEY = 'dinov2-vits14-384-v1'
+
+
+def image_appearance(rgb):
+    """Compact Lab color distribution and four coarse texture measurements."""
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+    histogram = []
+    for channel in cv2.split(lab):
+        counts = cv2.calcHist([channel], [0], None, [8], [0, 256]).flatten()
+        histogram.extend(np.round(counts / max(1, counts.sum()), 6).tolist())
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    edges = cv2.Canny(gray, 80, 160)
+    texture = [float(np.std(gray) / 128), float(np.mean(edges > 0)),
+               float(np.mean(np.abs(cv2.Laplacian(gray, cv2.CV_32F))) / 128),
+               float(np.std(cv2.GaussianBlur(gray, (9, 9), 0)) / 128)]
+    return {"labHistogram": histogram,
+            "texture": [round(min(1, max(0, value)), 6) for value in texture]}
+
+
+def image_embeddings(entries):
+    """Encode a material batch on the GPU without downloading model code or weights."""
+    root = os.environ.get('SHIYE_DINOV2_ROOT')
+    weights = os.environ.get('SHIYE_DINOV2_WEIGHTS')
+    if not root or not weights:
+        return None
+    import torch
+    if not torch.cuda.is_available():
+        raise RuntimeError('DINOv2 image indexing requires the configured CUDA GPU')
+    model = torch.hub.load(root, 'dinov2_vits14', source='local', pretrained=False)
+    state = torch.load(weights, map_location='cpu', weights_only=True)
+    model.load_state_dict(state.get('state_dict', state), strict=True)
+    model = model.cuda().eval()
+    means = torch.tensor([.485, .456, .406], device='cuda').view(1, 3, 1, 1)
+    stds = torch.tensor([.229, .224, .225], device='cuda').view(1, 3, 1, 1)
+    vectors = []
+    appearances = []
+    for offset in range(0, len(entries), 16):
+        batch = []
+        for item in entries[offset:offset + 16]:
+            image = cv2.imread(str(item['file']), cv2.IMREAD_UNCHANGED)
+            if image is None:
+                raise ValueError('Image could not be decoded for embedding')
+            if image.ndim == 2:
+                rgb = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+            elif image.shape[2] == 4:
+                alpha = image[:, :, 3:4].astype(np.float32) / 255
+                bgr = np.uint8(np.clip(image[:, :, :3] * alpha + 255 * (1 - alpha), 0, 255))
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            else:
+                rgb = cv2.cvtColor(image[:, :, :3], cv2.COLOR_BGR2RGB)
+            height, width = rgb.shape[:2]
+            scale = 224 / max(height, width)
+            resized = cv2.resize(rgb, (max(1, round(width * scale)),
+                                       max(1, round(height * scale))), interpolation=cv2.INTER_AREA)
+            canvas = np.full((224, 224, 3), 255, dtype=np.uint8)
+            top = (224 - resized.shape[0]) // 2
+            left = (224 - resized.shape[1]) // 2
+            canvas[top:top + resized.shape[0], left:left + resized.shape[1]] = resized
+            appearances.append(image_appearance(resized))
+            batch.append(torch.from_numpy(canvas).permute(2, 0, 1))
+        tensor = torch.stack(batch).to('cuda', non_blocking=True).float().div_(255)
+        tensor = (tensor - means) / stds
+        with torch.inference_mode(), torch.autocast(device_type='cuda', dtype=torch.float16):
+            output = model(tensor)
+            output = torch.nn.functional.normalize(output.float(), dim=-1)
+        if output.ndim != 2 or output.shape[1] != 384:
+            raise RuntimeError('DINOv2 output dimension is not 384')
+        vectors.extend([[round(float(value), 7) for value in row] for row in output.cpu()])
+    return list(zip(vectors, appearances))
 
 
 def grayscale(path, longest=1800):
@@ -373,6 +443,7 @@ def main():
     parser.add_argument('--page', type=Path)
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--index-manifest', type=Path)
+    parser.add_argument('--skip-image-embedding', action='store_true')
     parser.add_argument('--segments', type=Path)
     parser.add_argument('--page-cache', type=Path)
     parser.add_argument('--page-words', action='store_true')
@@ -381,6 +452,7 @@ def main():
     if args.index_manifest:
         entries = json.loads(args.index_manifest.read_text())
         result = []
+        valid_entries = []
         for item in entries:
             try:
                 feature = extract_feature(Path(item['file']))
@@ -388,8 +460,14 @@ def main():
                 # One damaged source must not prevent the rest of the library
                 # from being indexed. A later replacement can be retried.
                 continue
+            valid_entries.append(item)
             result.append({"assetId": item['assetId'], "blobId": item['blobId'],
                            "imageHash": item['imageHash'], "feature": feature})
+        embeddings = None if args.skip_image_embedding or not valid_entries else image_embeddings(valid_entries)
+        if embeddings is not None:
+            for item, (vector, appearance) in zip(result, embeddings):
+                item.update(imageEmbedding=vector, imageAppearance=appearance,
+                            imageEmbeddingModelKey=IMAGE_EMBEDDING_MODEL_KEY)
         for item in result:
             item['words'] = item['feature'].pop('words')
         args.output.write_text(json.dumps(result, separators=(',', ':')))

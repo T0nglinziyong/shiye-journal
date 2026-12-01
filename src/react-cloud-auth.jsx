@@ -53,7 +53,7 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
           <input name="identifier" type={mode==='email'||mode==='reset'||mode==='signup'?'email':mode==='phone'?'tel':'text'}
             autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'||mode==='signup'?'email':'username'} required
             onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/></label>
-        {mode==='signup'?<label>用户名<input name="username" type="text" autoComplete="username"
+        {mode==='signup'?<label>用户名（5–24 位，以字母开头，注册后不可更改）<input name="username" type="text" autoComplete="username"
           minLength="5" maxLength="24" pattern="[A-Za-z][A-Za-z0-9_-]{4,23}" required
           readOnly={signupSent} title="5–24 位，以字母开头，只含字母、数字、- 或 _"/></label>:null}
         {mode==='password'?<label>密码<input name="password" type="password"
@@ -63,7 +63,7 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         {mode==='reset'&&resetSent?<><label>邮件验证码<input name="code" inputMode="numeric"
           autoComplete="one-time-code" required/></label><label>新密码（至少 12 位）
           <input name="password" type="password" minLength="12" autoComplete="new-password" required/></label></>:null}
-        {mode==='signup'&&!signupSent?<label>密码（至少 12 位）<input name="password" type="password"
+        {mode==='signup'&&!signupSent?<label>密码（至少 12 位，包含大写字母、小写字母、数字和符号）<input name="password" type="password"
           minLength="12" autoComplete="new-password" required/></label>:null}
         {mode==='signup'&&signupSent?<label>邮件验证码<input name="code" inputMode="numeric"
           autoComplete="one-time-code" required/></label>:null}

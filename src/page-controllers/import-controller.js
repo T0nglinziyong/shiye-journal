@@ -7,7 +7,8 @@ export function createImportController({
          view.dataset.renderedImportStep!==state.importStep||
          view.dataset.renderedManualBox!==String(!!state.showManualBox)||
          view.dataset.renderedImportMode!==state.importMode||
-         state.importStep!=='inspect'||!view.querySelector('.import-inspect'))return false;
+         state.importStep!=='inspect'||!state.importRecords[state.importIndex]||
+         !view.querySelector('.import-inspect:not(.import-empty-inspect)'))return false;
       refreshReact();
       return true;
     },
