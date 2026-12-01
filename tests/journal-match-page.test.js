@@ -60,7 +60,10 @@ test('empty import opens inside the same three-step layout with mode-specific ex
     assert.match(markup,/class="import-inspect import-empty-inspect"/);
     assert.match(markup,importMode==='material'?/import-paper-demo.webp/:/import-journal-demo.webp/);
     assert.match(markup,importMode==='material'?/白纸/:/手账/);
-    assert.match(markup,importMode==='material'?/拍下纸张的四个角/:/双页手账请同时拍下两页/);
+    assert.match(markup,importMode==='material'?/将素材平铺在白纸上，留出空隙，拍下纸张四角/:/拍摄完成的手账，让整页入镜；双页请同时拍下/);
+    assert.match(markup,/选择画面内容<\/h3><p class="import-demo-note">/);
+    assert.deepEqual([...new Set([...markup.matchAll(/data-act="([^"]+)"/g)].map(match=>match[1]))].sort(),
+      ['import-back','import-exit','select-file']);
     assert.match(markup,/从图库中选择/);
   }
 });

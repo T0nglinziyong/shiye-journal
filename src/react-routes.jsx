@@ -2170,12 +2170,12 @@ export function ImportSimplePage({state,onAction}){
       {button('select-file','＋ 添加照片','gallery')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><h2>照片 1</h2>
       <div className="photo-preparation-content"><h3>选择画面内容</h3>
+        <p className="import-demo-note">{state.importMode==='material'
+          ?'将素材平铺在白纸上，留出空隙，拍下纸张四角。'
+          :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
         <div className="photo-preview import-demo-preview"><img
           src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
-          alt={state.importMode==='material'?'演示：桌面上的白纸，纸上平放几件素材':'演示：一张已经完成的双页手账'}/></div>
-        <p className="import-demo-note">{state.importMode==='material'
-          ?'拍摄方法：把素材分开放在白纸上，留出间距，并拍下纸张的四个角。'
-          :'拍摄方法：打开已完成的手账，让整页完整入镜；双页手账请同时拍下两页。'}</p>
+          alt={state.importMode==='material'?'白纸上平铺的素材示意图':'完成的双页手账示意图'}/></div>
         <div className="import-photo-tools import-primary-tools">
           {button('select-file','从图库中选择','gallery','btn primary')}
           {button('select-file','拍摄图片','camera')}
