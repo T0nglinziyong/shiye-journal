@@ -33,6 +33,6 @@ test('public match review uses import card layout and only confirmed library ass
   assert.match(html,/不扣除库存但增加使用计数/);
   assert.match(html,/review-candidates/);
   assert.match(html,/蓝纸/);
-  assert.match(html,/库存 0，本次使用 1 · 库存不足/);
+  assert.match(html,/aria-label="库存 0，本次使用 1，库存不足"/);
   assert.doesNotMatch(html,/未勾选纸|private-corrected.jpg|待确认素材|替换匹配/);
 });

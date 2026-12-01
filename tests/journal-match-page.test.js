@@ -7,12 +7,12 @@ import {unlink} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const outfile=new URL(`./.journal-match-preview-${process.pid}.mjs`,import.meta.url);
-let page,inspection;
+let page,inspection,review;
 try{
  await build({entryPoints:[fileURLToPath(new URL('../src/react-routes.jsx',import.meta.url))],bundle:true,
    platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},outfile:fileURLToPath(outfile),
    logLevel:'silent'});
- ({ImportMatchPage:page,ImportInspectionPage:inspection}=await import(outfile.href));
+ ({ImportMatchPage:page,ImportInspectionPage:inspection,ImportReviewPage:review}=await import(outfile.href));
 }finally{await unlink(outfile).catch(()=>{});}
 
 test('matching page overlays only geometric matches and shows original inventory previews',()=>{
@@ -36,7 +36,8 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/original-real.png/);
  assert.doesNotMatch(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);
- assert.match(markup,/库存 0，本次使用 1 · 库存不足/);
+ assert.match(markup,/aria-label="库存 0，本次使用 1，库存不足"/);
+ assert.match(markup,/class="match-stock-line match-stock-shortage"/);
  assert.match(markup,/作品页面与笔迹/);
 });
 
@@ -58,9 +59,43 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
- assert.match(markup,/match-candidate-thumb/);
+ assert.match(markup,/class="candidate-thumb"/);
+ assert.match(markup,/class="import-candidate-tile selected"/);
  assert.doesNotMatch(markup,/替换匹配/);
  assert.match(markup,/添加素材/);
  assert.doesNotMatch(markup,/素材 1/);
  assert.match(markup,/下一步 · 核对作品/);
+});
+
+test('material import and matching use the same selection and review card structure',()=>{
+ const assets=Array.from({length:3},(_,i)=>({id:`asset-${i}`,blobId:`asset-${i}`,
+  title:`素材 ${i+1}`,kind:'paper',physicalWidthMM:50,physicalHeightMM:80}));
+ const result={width:300,height:100,matches:assets.map((asset,i)=>({assetId:asset.id,
+  geometryScore:20,inliers:22,inlierRatio:.7,sourceCoverage:.3,
+  polygon:[[i*90,0],[i*90+70,0],[i*90+70,70],[i*90,70]]}))};
+ const record={url:'photo.jpg',correctedURL:'corrected.jpg',matchStatus:'ready',matchResult:result,
+  matchSelected:new Set(assets.map(asset=>asset.id)),candidates:[{},{},{}],
+  selectedCandidates:assets.map(asset=>({title:asset.title,url:'photo.jpg',selected:true,width:50,height:80}))};
+ const base={importStep:'inspect',importRecords:[record],importIndex:0,assets,
+  correctedURL:'corrected.jpg',importURL:'photo.jpg',importCandidateURLs:['a.jpg','b.jpg','c.jpg'],
+  importCandidates:[{},{},{}],importCandidateData:assets.map(()=>({width:50,height:80})),
+  importCandidateSelection:new Set([0,1,2]),paperSize:'a4',preferences:{recognition:'fastsam-sam2-small'},
+  importSamMergeSelection:new Set(),series:[]};
+ const props={format:String,onAction:()=>{},onSettingChange:()=>{},onRecognitionSettingChange:()=>{},
+  assetImage:id=>`/asset-${id}.png`,onMatchToggle:()=>{}};
+ const match=renderToStaticMarkup(createElement(inspection,{state:{...base,importMode:'match'},...props}));
+ const imported=renderToStaticMarkup(createElement(inspection,{state:{...base,importMode:'material'},...props}));
+ for(const html of [match,imported]){
+  assert.match(html,/class="import-candidate-grid/);
+  assert.equal((html.match(/class="candidate-choice/g)||[]).length,3);
+  assert.equal((html.match(/class="candidate-thumb"/g)||[]).length,3);
+ }
+ const matchedReview=renderToStaticMarkup(createElement(page,{state:{...base,importMode:'match',importStep:'match'},
+  source:id=>`/asset-${id}.png`,onAction:()=>{},onMatchToggle:()=>{}}));
+ const importedReview=renderToStaticMarkup(createElement(review,{state:{...base,importMode:'material',importStep:'review'},
+  format:String,onAction:()=>{},onSeriesChange:()=>{},onWorkTitleChange:()=>{}}));
+ for(const html of [matchedReview,importedReview]){
+  assert.equal((html.match(/class="review-candidate selected"/g)||[]).length,3);
+  assert.equal((html.match(/class="review-thumbnail"/g)||[]).length,3);
+ }
 });

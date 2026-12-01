@@ -2183,6 +2183,24 @@ function ImportNavigation({state,onAction}){
   </div>;
 }
 
+function ImportMaterialChoice({image,title,size,selected,uncertain=false,status='',onClick,disabled=false,
+  action,id}){
+  return <button type="button" className={`import-candidate-tile${selected?' selected':''}${uncertain?' uncertain':''}`}
+    data-act={action} data-id={id} data-react-action={action?'true':undefined}
+    aria-pressed={!!selected} disabled={disabled} onClick={onClick} title={title}>
+    <span className="candidate-thumb">{image}<span className="candidate-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
+    <strong className="candidate-title">{title}</strong>
+    <small className="candidate-size">{size}</small>
+    {status?<small className="candidate-status">{status}</small>:null}
+  </button>;
+}
+
+function ReviewMaterialContent({image,title,detail,selected}){
+  return <><div className="review-thumbnail">{image}
+    <span className="check" aria-hidden="true">{selected?'✓':''}</span></div>
+    <strong title={title}>{title}</strong>{detail}</>;
+}
+
 export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetry,onMatchSkip}){
   const records=state.importRecords||[];
   const waiting=records.some(record=>!['ready','empty','skipped'].includes(record.matchStatus));
@@ -2212,10 +2230,11 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
           <div className="review-candidates">{chosen.map(({assetId,uses})=>{
             const asset=byId.get(assetId),stock=stockCount(asset),shortage=deduct&&stock<uses;
             return <div className="review-candidate selected" key={assetId}>
-              <div className="review-thumbnail"><RouteImage asset={asset} source={source}/>
-                <span className="check" aria-hidden="true">✓</span></div>
-              <strong title={asset.title}>{asset.title}</strong>
-              <small className={shortage?'match-stock-shortage':undefined}>库存 {stock}，本次使用 {uses}{shortage?' · 库存不足':''}</small>
+              <ReviewMaterialContent image={<RouteImage asset={asset} source={source}/>} title={asset.title}
+                selected detail={<small className={`match-stock-line${shortage?' match-stock-shortage':''}`}
+                aria-label={`库存 ${stock}，本次使用 ${uses}${shortage?'，库存不足':''}`}>
+                库存{stock}<span aria-hidden="true"> · </span>本次{uses}{shortage?<><span aria-hidden="true"> · </span>不足</>:null}
+              </small>}/>
             </div>;
           })}</div>
           {!publicSite&&result?<details className="journal-match-work-settings"><summary>作品页面与笔迹</summary>
@@ -2383,23 +2402,20 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>
             <button className="btn mini" onClick={()=>onAction('import-skip-match')}>跳过匹配</button></div>:null}
-          <div className="material-match-list match-candidate-grid">{matchCandidates.map((item,index)=>{
+          <div className="import-candidate-grid match-candidate-grid">{matchCandidates.map((item,index)=>{
             const asset=matchAssets.get(item.assetId),selected=activeMatch.matchSelected?.has(item.assetId);
-            return <div className="match-candidate-choice" key={item.assetId}><label className={`material-match-item match-candidate-tile ${selected?'selected':''} ${index>=matchView.reliable.length?'uncertain':''}`}>
-              <input type="checkbox" checked={!!selected} onChange={()=>onMatchToggle(state.importIndex,item.assetId)}/>
-              <span className="match-candidate-thumb"><RouteImage asset={asset} source={assetImage}/>
-                <span className="match-candidate-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
-              <strong title={asset?.title||'库内素材'}>{asset?.title||'库内素材'}</strong>
-              <small>{materialSizeLabel(asset)||'尺寸待检查'}</small>
-              <small>{index<matchView.reliable.length?'已定位':'待人工确认'}</small>
-            </label></div>;})}
+            return <div className="candidate-choice match-candidate-choice" key={item.assetId}>
+              <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
+                title={asset?.title||'库内素材'} size={materialSizeLabel(asset)||'尺寸待检查'}
+                selected={selected} uncertain={index>=matchView.reliable.length}
+                status={index<matchView.reliable.length?'已定位':'待人工确认'}
+                onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
+            </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
-              const asset=matchAssets.get(id);return asset?<div className="match-candidate-choice" key={`added-${id}`}>
-                <div className="material-match-item match-candidate-tile selected">
-                  <span className="match-candidate-thumb"><RouteImage asset={asset} source={assetImage}/>
-                    <span className="match-candidate-check" aria-hidden="true">✓</span></span>
-                  <strong title={asset.title}>{asset.title}</strong>
-                  <small>{materialSizeLabel(asset)||'尺寸待检查'}</small><small>手动添加 · 位置待安排</small></div>
+              const asset=matchAssets.get(id);return asset?<div className="candidate-choice match-candidate-choice" key={`added-${id}`}>
+                <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
+                  title={asset.title} size={materialSizeLabel(asset)||'尺寸待检查'} selected
+                  status="手动添加" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}/>
                 <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
               </div>:null;})}
             <button type="button" className="match-candidate-add" onClick={()=>{
@@ -2422,11 +2438,12 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div>:null}
         </>:!snapshot?<><hr/><h3>候选素材 · {candidates.length}</h3>
           {!publicSite?button('recognition-diagnostics','导出识别诊断',false,'btn mini'):null}
-          <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><button className={`import-candidate-tile ${(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)?'selected':''}`}
-            data-act="import-toggle-candidate" data-id={index} data-react-action="true"
-            aria-pressed={!!(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)} disabled={!!draft}
-            onClick={()=>state.importSamMerging?onSamRegionClick(index):onAction('import-toggle-candidate',String(index))}><span className="candidate-thumb"><img src={state.importCandidateURLs?.[index]||''} alt=""/></span>
-            <span>素材 {index+1} {(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)?'✓':'○'}</span><small>{state.importCandidateData?.[index]?.width?`${format(state.importCandidateData[index].width)} × ${format(state.importCandidateData[index].height)} mm`:'尺寸待检查'}</small></button>
+          <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><ImportMaterialChoice
+            image={<img src={state.importCandidateURLs?.[index]||''} alt=""/>} title={`素材 ${index+1}`}
+            size={state.importCandidateData?.[index]?.width?`${format(state.importCandidateData[index].width)} × ${format(state.importCandidateData[index].height)} mm`:'尺寸待检查'}
+            selected={!!(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)}
+            action="import-toggle-candidate" id={index} disabled={!!draft}
+            onClick={()=>state.importSamMerging?onSamRegionClick(index):onAction('import-toggle-candidate',String(index))}/>
             {!publicSite?<button className="btn mini" data-import-check={index} disabled={busy||!!draft} onClick={()=>onCheckCandidate(index)}>检查边缘</button>:null}</div>)}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
@@ -2540,11 +2557,10 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
                   aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}
                   onClick={action('review-toggle',String(ri),String(ci))}>
-                  <div className="review-thumbnail"><img src={candidate.url} alt=""/>
-                    <span className="check" aria-hidden="true">{candidate.selected?'✓':''}</span></div>
-                  <strong>{candidate.title||`素材 ${ci+1}`}</strong>
-                  <small>{candidate.width&&candidate.height?`${format(candidate.width)} × ${format(candidate.height)} mm`:
-                    candidate.selected?'将保存':'不保存'}</small>
+                  <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
+                    title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
+                    detail={<small>{candidate.width&&candidate.height?`${format(candidate.width)} × ${format(candidate.height)} mm`:
+                      candidate.selected?'将保存':'不保存'}</small>}/>
                 </button>
               </div>)}
             </>}
