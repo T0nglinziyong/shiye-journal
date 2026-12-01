@@ -62,7 +62,8 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(dev.ServiceName,'shiye-journal-dev');
   assert.equal(dev.StaticConfig.CodeBranch,'dev');
   assert.equal(dev.StaticConfig.AppPath,'/dev');
-  assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'test');
+  assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
+  assert.equal(SITE_TARGETS.dev.mode,SITE_TARGETS.main.mode);
   assert.equal(SITE_TARGETS.dev.url.endsWith('.webapps.tcloudbase.com'),true);
   assert.throws(()=>makeReleaseRequest(previewConfig,sha,SITE_TARGETS.dev));
 });

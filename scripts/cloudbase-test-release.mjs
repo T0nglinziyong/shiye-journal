@@ -16,7 +16,7 @@ export const SITE_TARGETS = Object.freeze({
     mode:'test',deployPath:'/test',
     previousBranch:'feat/public-signup-site-split'},
   dev:{envId:TEST_ENV,app:DEV_APP,branch:'dev',url:DEV_URL,
-    mode:'test',deployPath:'/dev'},
+    mode:'public',deployPath:'/dev'},
 });
 const HOST = 'tcb.tencentcloudapi.com';
 const VERSION = '2018-06-08';
