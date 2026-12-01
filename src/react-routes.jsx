@@ -886,7 +886,7 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
       sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
       (sort==='added'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
         sort==='added'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
-    return (sort==='relevance'&&terms.length?-value:ascending?value:-value)||a.id.localeCompare(b.id);
+    return (ascending?value:-value)||a.id.localeCompare(b.id);
   });
   const limit=pageSize(configuredPageSize);
   const range=catalogDataPage('series',filtered.length,limit);

@@ -55,6 +55,7 @@ $('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!$('.asset-grid'));
 assert.equal($('[data-act="match-materials"]'),null);
 assert.match($('[data-id="public-asset"] .asset-card-meta').textContent,/50 × 70 mm.*余量 3/);
+assert.match($('#sort-basis').textContent,/相关度/);
 assert.doesNotMatch($('.four-filter-controls').textContent,/预设/);
 assert.equal($('[data-card-revision*="shiye-creative-preset"]'),null);
 $('[data-id="public-asset"]').click();

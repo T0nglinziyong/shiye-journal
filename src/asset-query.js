@@ -49,8 +49,10 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   const byName=sort==='name'||sort==='name-desc';
   const relevance=sort==='relevance'||sort==='relevance-asc';
   const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||sort==='relevance-asc';
+  const relevanceScores=relevance&&terms.length?
+    new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
   matches.sort((a,b)=>{
-    const first=relevance&&terms.length?assetRelevanceScore(a,terms)-assetRelevanceScore(b,terms):
+    const first=relevanceScores?relevanceScores.get(a)-relevanceScores.get(b):
       byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
       sort.startsWith('updated')?date(a.updatedAt||a.createdAt)-date(b.updatedAt||b.createdAt):
       date(a.createdAt)-date(b.createdAt);
