@@ -652,7 +652,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series'){state.seriesID='all';state.addingToSeries=null;}if(name!=='library')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
 if(priorRoute!=='editor'&&name==='editor')
   editorSessionBaseline=newEditorSession(state.activeProject,saveVersions);
 render();
@@ -825,7 +825,7 @@ function render(){
       selection:parity,onSelectionToggle:selectionToggle,
       onBatchAction,onBatchError,onEditAsset:openDetail,
       onEditSeries:()=>openSeriesEditor(state.seriesID),
-      onAddSeries:()=>{state.addingToSeries=state.seriesID;state.seriesID='all';state.query='';
+      onAddSeries:()=>{state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
         state.kind='all';state.status='all';state.libraryRecent=false;
         beginSelection(parity,'asset');route('library');}})
     :state.route==='library'
@@ -851,6 +851,7 @@ function render(){
       defaultCoverLayout:state.preferences.seriesCoverLayout,
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
+      addingSeries:state.series.find(entry=>entry.id===state.addingToSeries)||null,
       pageSize:state.preferences.maxPageItems,
       onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
       onEditSeries:openSeriesEditor,onTabChange:id=>{
@@ -1677,7 +1678,8 @@ async function runAppAction(action,id,value){try{
     toast('已加入本次创作');break;case 'detail-match':addMatchingFromLibrary(state,[state.detailAssetID]);route('matching');break;case 'detail-series':state.seriesID=asset(state.detailAssetID)?.seriesID||'all';route('library');break;case 'detail-edit':if(!isCreativePreset(asset(state.detailAssetID)))openDetail(state.detailAssetID);break;case 'detail-check':if(!isCreativePreset(asset(state.detailAssetID)))await openCutoutCheck(state.detailAssetID);break;case 'detail-favorite':if(!isCreativePreset(asset(state.detailAssetID)))await actionStore.dispatch({type:'library/favorite',payload:{id:state.detailAssetID}});break;
   case 'series-add-cancel':{
     const seriesID=state.addingToSeries;
-    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;route('library');break;
+    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
+    route('library');break;
   }
   case 'series-add-confirm':{
     const seriesID=state.addingToSeries;
@@ -1689,10 +1691,11 @@ async function runAppAction(action,id,value){try{
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
     state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    render();toast('素材已加入系列');break;
+    render();window.dispatchEvent(new Event('shiye-selection-refresh'));
+    toast('素材已加入系列');break;
   }
   case 'new-series':openSeriesEditor();break;case 'series-detail':state.seriesID=id;route('library');break;
-  case 'series-return':libraryBack();break;
+  case 'series-return':if(state.addingToSeries)route('series');else libraryBack();break;
   case 'match-library':route('library');break;case 'match-context':{const scope=matchingScope();toast(`必须 ${scope.required.length} · 优先 ${scope.preferred.length} · 可用 ${scope.available.length} · 不使用 ${scope.excluded.length}`);break;}
   case 'match-filter':await actionStore.dispatch({type:'matching/filter',payload:{value}});break;
   case 'match-skip':await actionStore.dispatch({type:'matching/exclude',payload:{id}});break;

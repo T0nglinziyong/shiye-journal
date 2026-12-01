@@ -103,6 +103,9 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
+ assert.match(markup,/使用素材 · 1 件已定位/);
+ assert.doesNotMatch(markup,/class="candidate-size"|尺寸待检查/);
+ assert.doesNotMatch(markup,/纸张尺寸|id="paper-size"|id="import-merge-carrier"|id="save-import-defaults"/);
  assert.doesNotMatch(markup,/库存1 使用|使用加一/);
  assert.match(markup,/class="candidate-thumb"/);
  assert.match(markup,/class="import-candidate-tile selected"/);
@@ -152,10 +155,14 @@ test('material import and matching use the same selection and review card struct
   assert.equal((html.match(/class="candidate-choice/g)||[]).length,3);
   assert.equal((html.match(/class="candidate-thumb"/g)||[]).length,3);
  }
+ assert.doesNotMatch(match,/class="candidate-size"/);
+ assert.match(imported,/class="candidate-size"/);
+ assert.doesNotMatch(match,/纸张尺寸|id="paper-size"|id="import-fill-mask-holes"/);
+ assert.match(imported,/id="paper-size"/);
  assert.doesNotMatch(imported,/import-quantity-stepper|导入加一/);
  assert.doesNotMatch(match,/import-quantity-stepper|使用加一/);
  assert.match(imported,/50 × 80 mm/);
- assert.match(match,/50 × 80 mm/);
+ assert.doesNotMatch(match,/>50 × 80 mm</);
  const matchedReview=renderToStaticMarkup(createElement(page,{state:{...base,importMode:'match',importStep:'match'},
   source:id=>`/asset-${id}.png`,onAction:()=>{},onMatchToggle:()=>{}}));
  const importedReview=renderToStaticMarkup(createElement(review,{state:{...base,importMode:'material',importStep:'review'},
