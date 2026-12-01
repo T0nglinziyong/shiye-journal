@@ -79,7 +79,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {consumeMatchedAssets} from './material-inventory.js';
-import {selectedMatchUses} from './journal-match-uses.js';
+import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
@@ -878,7 +878,7 @@ function render(){
             render();return;
           }
           if(!record?.matchResult)return;
-          if(kind==='inventory'||kind==='refresh'){render();return;}
+          if(kind==='inventory'||kind==='refresh'||kind==='record'){render();return;}
           const shown=journalMatchPresentation(journalMatchResultWithOverrides(record.matchResult,record.matchOverrides),state.assets.filter(asset=>
             !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id));
           if(![...shown.reliable,...shown.uncertain].some(item=>item.assetId===assetId))return;
@@ -1500,7 +1500,7 @@ async function runAppAction(action,id,value){try{
     for(const [index,record] of state.importRecords.entries()){
       if(!record.matchResult)continue;
       const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
-      const deductStock=state.importBatchDeductStock!==false;
+      const deductStock=matchRecordDeductsStock(record,state.importBatchDeductStock);
       if(!publicSite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
         importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;

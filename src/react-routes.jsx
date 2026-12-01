@@ -70,7 +70,7 @@ import {loadSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snaps
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount} from './material-inventory.js';
-import {selectedMatchUses} from './journal-match-uses.js';
+import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
@@ -2222,18 +2222,25 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
         const chosen=selectedMatchUses(record).filter(item=>byId.has(item.assetId));
         const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
         const {textBoxes,circles}=journalMatchPresentation(result,byId.keys());
-        const deduct=defaultDeduct;
+        const deduct=matchRecordDeductsStock(record,state.importBatchDeductStock);
         return <div className="review-record" key={ri}>
-          <div className="review-record-head"><div><h2>照片 {ri+1}</h2>
+          <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
             <span>✓ 已确认</span></div>
+          <label className="record-series-label">素材处理
+            <select aria-label={`照片 ${ri+1} 素材处理`} value={record.matchDeductStock===undefined?'default':record.matchDeductStock?'deduct':'count'}
+              onChange={event=>{record.matchDeductStock=event.target.value==='default'?undefined:event.target.value==='deduct';onMatchToggle(ri,null,'record');}}>
+              <option value="default">沿用本批默认</option><option value="deduct">扣除库存</option>
+              <option value="count">不扣除库存但增加使用计数</option>
+            </select>
+          </label>
           <div className="review-candidates">{chosen.map(({assetId,uses})=>{
             const asset=byId.get(assetId),stock=stockCount(asset),shortage=deduct&&stock<uses;
             return <div className="review-candidate selected" key={assetId}>
               <ReviewMaterialContent image={<RouteImage asset={asset} source={source}/>} title={asset.title}
                 selected detail={<small className={`match-stock-line${shortage?' match-stock-shortage':''}`}
                 aria-label={`库存 ${stock}，本次使用 ${uses}${shortage?'，库存不足':''}`}>
-                库存{stock}<span aria-hidden="true"> · </span>本次{uses}{shortage?<><span aria-hidden="true"> · </span>不足</>:null}
+                库存{stock}<span aria-hidden="true"> · </span>本次{uses}{shortage?<><span aria-hidden="true"> · </span>库存不足</>:null}
               </small>}/>
             </div>;
           })}</div>

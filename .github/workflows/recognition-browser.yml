@@ -4,7 +4,7 @@ on:
   push:
     branches: [recognition-official-engines]
   pull_request:
-    branches: [main, test]
+    branches: [main, test, dev]
     paths:
       - 'src/browser-active-contours.js'
       - 'src/material-boundary-refiners.js'
