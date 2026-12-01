@@ -116,7 +116,7 @@ body { background:#f7f7f2; }
 .asset-grid .card{padding:9px}.asset-grid .card-image{height:auto;aspect-ratio:1.22;border-radius:10px;background:#f6f3e7;font-size:52px;font-weight:200;color:#52634b}
 .asset-grid .card-body{padding:6px 0 0}.asset-grid .card-body h3{font-size:16px;margin-bottom:3px}.asset-grid .card-body p{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.asset-grid .chip{display:none}
 .action-card .card-image{background:#e9eee3}.action-card .card-body p{color:#899184}
-.series-grid .card{background:transparent;border:0;overflow:visible}
+.series-grid .card{background:transparent;border:0;padding:0;overflow:visible}
 .series-cover{height:auto;aspect-ratio:1.45;background:#fffefa;border:5px solid #f2ede1;border-radius:14px;overflow:hidden;gap:0}
 .series-cover img{width:31%;height:70%;object-fit:contain}.series-grid .card-body{padding:8px 0}
 .series-grid .card-body h3{display:flex;justify-content:space-between;font-size:18px}.series-grid .card-body p{font-size:13px}

@@ -7,12 +7,13 @@ import {unlink} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const outfile=new URL(`./.journal-match-preview-${process.pid}.mjs`,import.meta.url);
-let page,inspection,review;
+let page,inspection,review,empty,assetDetail;
 try{
  await build({entryPoints:[fileURLToPath(new URL('../src/react-routes.jsx',import.meta.url))],bundle:true,
    platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},outfile:fileURLToPath(outfile),
    logLevel:'silent'});
- ({ImportMatchPage:page,ImportInspectionPage:inspection,ImportReviewPage:review}=await import(outfile.href));
+ ({ImportMatchPage:page,ImportInspectionPage:inspection,ImportReviewPage:review,
+   ImportSimplePage:empty,AssetDetailPage:assetDetail}=await import(outfile.href));
 }finally{await unlink(outfile).catch(()=>{});}
 
 test('matching page overlays only geometric matches and shows original inventory previews',()=>{
@@ -40,6 +41,27 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/aria-label="库存 0，本次使用 1，库存不足"/);
  assert.match(markup,/class="match-stock-line match-stock-shortage"/);
  assert.match(markup,/作品页面与笔迹/);
+});
+
+test('material detail back label follows the similar-search entry path',()=>{
+ const props={asset:{id:'a',title:'蓝色卡片',blobId:'b',kind:'paper'},
+   source:()=>'/asset.png',kindName:()=> '纸张',format:value=>String(value),onAction:()=>{}};
+ const fromLibrary=renderToStaticMarkup(createElement(assetDetail,props));
+ const fromSimilar=renderToStaticMarkup(createElement(assetDetail,{...props,fromSimilar:true}));
+ assert.match(fromLibrary,/返回素材库/);
+ assert.match(fromSimilar,/返回找相似/);
+});
+
+test('empty import opens inside the same three-step layout with mode-specific examples',()=>{
+  for(const importMode of ['material','match']){
+    const markup=renderToStaticMarkup(createElement(empty,{state:{importMode,
+      importStep:'inspect',importRecords:[],preferences:{}},onAction:()=>{}}));
+    assert.match(markup,/检查照片.*完成/);
+    assert.match(markup,/class="import-inspect import-empty-inspect"/);
+    assert.match(markup,importMode==='material'?/import-paper-demo.webp/:/import-journal-demo.webp/);
+    assert.match(markup,importMode==='material'?/白纸/:/手账/);
+    assert.match(markup,/从图库中选择/);
+  }
 });
 
 test('first correction page already shows located library material and text overlay',()=>{

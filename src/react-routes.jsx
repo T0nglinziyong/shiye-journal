@@ -1707,21 +1707,33 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onExportPrint}){
+export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
   const [similarOpen,setSimilarOpen]=useState(false);
+  const [similarResults,setSimilarResults]=useState([]);
+  const [similarStatus,setSimilarStatus]=useState('');
   const [,refresh]=useState(0);
   useEffect(()=>{const update=()=>refresh(value=>value+1);window.addEventListener('shiye-asset-refresh',update);return ()=>window.removeEventListener('shiye-asset-refresh',update);},[]);
-  const similarTags=new Set(tagGroups.flatMap(([key])=>asset[key]||[]));
-  const similar=assets.filter(entry=>entry.id!==asset.id&&!entry.isProjectInternal)
-    .map(entry=>({asset:entry,score:(entry.kind===asset.kind?2:0)+
-      (entry.seriesID&&entry.seriesID===asset.seriesID?2:0)+(entry.role===asset.role?1:0)+
-      tagGroups.flatMap(([key])=>entry[key]||[]).filter(tag=>similarTags.has(tag)).length}))
-    .filter(entry=>entry.score>0).sort((left,right)=>right.score-left.score).slice(0,24);
+  useEffect(()=>{if(reopenSimilarToken)setSimilarOpen(true);},[reopenSimilarToken]);
+  useEffect(()=>{
+    if(!similarOpen)return;
+    let active=true;
+    setSimilarResults([]);setSimilarStatus('正在查找图像相近的素材…');
+    void (onFindSimilar?onFindSimilar(asset.id,message=>{if(active)setSimilarStatus(message)}):
+      Promise.reject(Error('图像相似服务尚未配置')))
+      .then(rows=>{
+        if(!active)return;
+        setSimilarResults(Array.isArray(rows)?rows:[]);
+        setSimilarStatus(rows?.length?'':'暂无已建立图像索引的相似素材');
+      }).catch(error=>{if(active)setSimilarStatus(error.message||'图像相似查询失败')});
+    return ()=>{active=false;};
+  },[similarOpen,asset.id]);
+  const similar=similarResults.map(row=>assets.find(entry=>entry.id===row.assetId))
+    .filter(entry=>entry&&!entry.hidden&&!entry.isProjectInternal);
   const tags=tagGroups.flatMap(([key])=>asset[key]||[])
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const act=name=>()=>onAction(name);
   return <div className="detail-page" data-react-page="assetDetail">
-    <div className="detail-topline"><DetailBackButton data-act="detail-back" data-react-action="true" onClick={act('detail-back')}>返回素材库</DetailBackButton>
+    <div className="detail-topline"><DetailBackButton data-act="detail-back" data-react-action="true" onClick={act('detail-back')}>{fromSimilar?'返回找相似':'返回素材库'}</DetailBackButton>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':seriesTitle||'系列外'}</span></div>
     <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
       <RouteImage asset={asset} source={source} priority/>
@@ -1758,8 +1770,8 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
       <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label="相似素材">
         <div className="dialog-head"><h2>相似素材</h2><button type="button" className="btn"
           onClick={()=>setSimilarOpen(false)}>关闭</button></div>
-        <p>按类型、画面作用、标签和系列检索。像素视觉相似度仍待移植。</p>
-        <div className="mini-assets">{similar.map(({asset:entry})=><button type="button"
+        <p role="status">{similarStatus||'按图像内容查找相似素材'}</p>
+        <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{
             setSimilarOpen(false);onSelectSimilar(entry.id);}}>
           <RouteImage asset={entry} source={source}/><span>{entry.title}</span>
@@ -2150,18 +2162,27 @@ export function ImportSimplePage({state,onAction}){
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
       {state.importMode==='match'&&!publicSite?button('import-open-works','查看作品',null,'btn primary'):null}
       {button('import-continue','继续导入',null,state.importMode==='match'?'btn':'btn primary')}</div>
-  </div></section>:<section className="import-intro"><div className="eyebrow">FROM YOUR DESK TO YOUR PAGES</div>
-    <h1>{state.importMode==='work'?'导入手账':state.importMode==='match'?'匹配素材':'先认出纸，再留住喜欢的'}</h1>
-    <p>{state.importMode==='match'?'从相册选择完成的手账，校正页面后核对用过的库内素材。':`从相册多选，逐张确认纸张和${state.importMode==='work'?'页面':'素材'}。`}</p>
-    <div className="import-empty"><div className="photo-symbol">▧</div><h2>添加照片</h2>
-      <p>从相册多选，或拍摄一张白纸上的素材。</p>
-      <div className="import-source-actions">
-        {button('select-file','▣　从图库中选择','gallery','btn primary')}
-        {button('select-file','▣　拍摄图片','camera')}
-        {button('select-file','▱　从文件中导入','files')}
-        {state.importMode==='work'?<small>选择可编辑 JSON 作品文件会直接导入，不经过照片识别。</small>:null}
-      </div><small>{state.importMode==='match'?'每批最多 12 张；确认后按所选方式记录素材使用':'每批最多 12 张；使用较小图像识别，从原始工作图提取素材'}</small>
-    </div>
+  </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
+    <div className="eyebrow">FROM YOUR DESK TO YOUR PAGES</div>
+    <h1>{state.importMode==='work'?'检查手账照片':state.importMode==='match'?'校正手账照片':'检查这一批'}</h1>
+    <p>0 张照片　·　等待添加照片</p>
+    <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
+      {button('select-file','＋ 添加照片','gallery')}</div>
+    <div className="inspect-columns"><section className="panel import-preparation"><h2>照片 1</h2>
+      <div className="photo-preparation-content"><h3>选择画面内容</h3>
+        <p>{state.importMode==='match'?'拍摄完成的手账，尽量让整页入镜。':'把素材平铺在白纸上，让纸张四角完整入镜。'}</p>
+        <div className="photo-preview import-demo-preview"><img
+          src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
+          alt={state.importMode==='material'?'演示：桌面上的白纸，纸上平放几件素材':'演示：一张已经完成的双页手账'}/></div>
+        <div className="import-photo-tools import-primary-tools">
+          {button('select-file','从图库中选择','gallery','btn primary')}
+          {button('select-file','拍摄图片','camera')}
+          {button('select-file','从文件中导入','files')}
+        </div></div></section>
+      <section className="panel import-inspector"><h2>检查识别结果</h2>
+        <p>添加照片后，可在这里检查校正结果与识别出的素材。</p><hr/>
+        <div className="inspector-scroll"><p>纸张尺寸与识别选项会在照片载入后显示。</p></div>
+      </section></div>
   </section>}</>;
 }
 

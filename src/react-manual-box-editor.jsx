@@ -141,7 +141,7 @@ export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,on
             event.stopPropagation();removeSelected();}}>×</button>
       </>:null}
     </div>)}
-  </div>,previewRef.current):null}<div className="import-photo-tools">
+  </div>,previewRef.current):null}<div className="import-photo-tools import-primary-tools import-mode-tools import-region-tools">
     <button type="button" className="btn" onClick={onCancel}>退出</button>
     <button type="button" className="btn" onClick={removeSelected}>移除</button>
     <button type="button" className="btn" onClick={()=>{update([]);select(null);drag.current=null;}}>清空</button>

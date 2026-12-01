@@ -35,6 +35,13 @@ try {
   await click('[data-act="preview-crop"]','.paper-handle');await click('[data-act="preview-crop"]','[data-act="apply-paper-preview"]');
   await click('[data-act="apply-paper-preview"]','[data-act="manual-import-box"]');
   await click('[data-act="manual-import-box"]','.multi-box-editor');
+  const manualButtons=await evaluate(`(()=>{const tools=document.querySelector('.multi-box-editor + .import-photo-tools')||
+    document.querySelector('.photo-preparation-content > .import-photo-tools');
+    return {count:tools?.querySelectorAll('button').length,display:tools&&getComputedStyle(tools).display,
+      widths:[...(tools?.querySelectorAll('button')||[])].map(button=>Math.round(button.getBoundingClientRect().width))};})()`);
+  assert.equal(manualButtons.count,4);
+  assert.equal(manualButtons.display,'grid');
+  assert.ok(Math.max(...manualButtons.widths)-Math.min(...manualButtons.widths)<=2);
   for(const [w,h] of [[390,844],[1024,768],[390,844]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await sleep(100);
     const position=await evaluate('(()=>{const base=document.querySelector("#crop-preview"),image=base.querySelector("img"),overlay=base.querySelector(".multi-box-editor"),a=base.getBoundingClientRect(),b=overlay.getBoundingClientRect(),scale=Math.min(base.clientWidth/image.naturalWidth,base.clientHeight/image.naturalHeight);return {x:b.left-a.left,y:b.top-a.top,w:b.width,h:b.height,expectedX:(base.clientWidth-image.naturalWidth*scale)/2,expectedY:(base.clientHeight-image.naturalHeight*scale)/2,expectedW:image.naturalWidth*scale,expectedH:image.naturalHeight*scale,regions:overlay.querySelectorAll(".import-region").length};})()');
