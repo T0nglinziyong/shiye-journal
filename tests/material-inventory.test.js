@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stockCount,setStockCount,consumeMatchedAssets,materialUsageCount} from '../src/material-inventory.js';
+import {stockCount,setStockCount,consumeMatchedAssets,materialUsageCount,setMaterialUsageCount} from '../src/material-inventory.js';
 
 const matchId='16c82090-08f3-4765-8ea8-7ee6576df07d';
 test('legacy materials have one copy; the editor accepts only whole nonnegative stock',()=>{
@@ -41,4 +41,14 @@ test('usage count includes finished works and avoids counting their inventory de
   const draft={isDraft:true,drafts:[{layers:[{type:'material',assetID:'a'}]}]};
   assert.equal(materialUsageCount(asset,[imported,created,draft]),2);
   assert.equal(materialUsageCount(asset,[]),1);
+});
+
+test('manual usage count correction keeps future recorded uses additive',()=>{
+  const original={id:'a',inventoryMatchUses:[{matchId,quantity:2,deductStock:false}]};
+  const corrected=setMaterialUsageCount(original,5,materialUsageCount(original,[]));
+  assert.equal(materialUsageCount(corrected,[]),5);
+  const later={...corrected,inventoryMatchUses:[...corrected.inventoryMatchUses,
+    {matchId:'2f12a225-2af9-4ac1-aab4-820475863d61',quantity:1,deductStock:false}]};
+  assert.equal(materialUsageCount(later,[]),6);
+  assert.throws(()=>setMaterialUsageCount(original,-1,2),/使用次数/);
 });

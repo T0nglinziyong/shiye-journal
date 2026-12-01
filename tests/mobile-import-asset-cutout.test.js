@@ -29,6 +29,13 @@ test('old quantity input is ignored when importing current material metadata',()
    width:40,height:80}, {},null);
  assert.equal(a.supply,undefined);
 });
+test('import quantity sets physical stock independently of legacy tape quantity',()=>{
+ const one=candidateMetadata({kind:'sticker',width:40,height:80}, {},null);
+ const four=candidateMetadata({kind:'sticker',width:40,height:80,importQuantity:4}, {},null);
+ assert.equal(one.stockCount,1);
+ assert.equal(four.stockCount,4);
+ assert.throws(()=>candidateMetadata({kind:'sticker',importQuantity:0},{},null),/导入数量/);
+});
 test('material editor removes stock metadata and no-op stays stable',()=>{
  const old={id:'a',title:'胶带',...initialMaterialClassification({kind:'tape'}),supply:{kind:'single',quantity:1}};
  const values={title:'胶带',kind:'tape',role:'support',texture:'',

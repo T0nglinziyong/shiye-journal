@@ -17,5 +17,9 @@ export function selectedMatchUses(record){
     if(!locations.has(match.assetId))locations.set(match.assetId,new Set());
     locations.get(match.assetId).add(key);
   }
-  return [...selected].map(assetId=>({assetId,uses:Math.max(1,locations.get(assetId)?.size||0)}));
+  return [...selected].map(assetId=>{
+    const detected=Math.max(1,locations.get(assetId)?.size||0);
+    const override=record.matchUseOverrides?.[assetId];
+    return {assetId,uses:Number.isSafeInteger(override)&&override>=1&&override<=99999?override:detected};
+  });
 }

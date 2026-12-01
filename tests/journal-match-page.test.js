@@ -91,6 +91,8 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
+ assert.match(markup,/库存1 使用/);
+ assert.match(markup,/aria-label="库存1 使用加一"/);
  assert.match(markup,/class="candidate-thumb"/);
  assert.match(markup,/class="import-candidate-tile selected"/);
  assert.doesNotMatch(markup,/替换匹配/);
@@ -122,6 +124,9 @@ test('material import and matching use the same selection and review card struct
   assert.equal((html.match(/class="candidate-choice/g)||[]).length,3);
   assert.equal((html.match(/class="candidate-thumb"/g)||[]).length,3);
  }
+ assert.match(imported,/class="import-quantity-stepper" aria-label="导入"/);
+ assert.match(imported,/aria-label="导入加一"/);
+ assert.match(match,/class="import-quantity-stepper" aria-label="库存1 使用"/);
  const matchedReview=renderToStaticMarkup(createElement(page,{state:{...base,importMode:'match',importStep:'match'},
   source:id=>`/asset-${id}.png`,onAction:()=>{},onMatchToggle:()=>{}}));
  const importedReview=renderToStaticMarkup(createElement(review,{state:{...base,importMode:'material',importStep:'review'},

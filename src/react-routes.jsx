@@ -47,6 +47,7 @@ import {workPages} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {catalogDataPage,catalogVisibleItems,pageSize,pageSlice,setCatalogDataPage} from './catalog-pagination.js';
 import {searchableSeries} from './library-model.js';
+import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
 import {presetJournalTemplates,templateIndexText} from './journal-template-catalog.js';
@@ -215,8 +216,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
       {choosing?'完成':'选择'}
     </button>;
   return <><div className="catalog-toolbar"><PageHeading title={title}/>
-    <CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}
-      actions={kind==='asset'?selectAction:null}/>
+    <CatalogTabs tabs={tabs} active="trash" onChange={onTabChange} actions={selectAction}/>
     <div className="filters deleted-toolbar"><div className="four-filter-controls">
       <div className="catalog-page-summary">{limit?<div className="catalog-page-controls" data-page-key={`trash:${kind}`}>
         <input type="number" min="1" max={range.count} aria-label="输入页码"
@@ -618,11 +618,14 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
     ['unused','未使用'],['inside','系列中'],['outside','系列外'],['favorite','已收藏']];
   const sorts=[['updated','更新时间 · 降序'],['updated-oldest','更新时间 · 升序'],
     ['newest','添加时间 · 降序'],['oldest','添加时间 · 升序'],
-    ['name','名称 · 升序'],['name-desc','名称 · 降序']];
-  const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':'time';
-  const sortOrder=['name','oldest','updated-oldest'].includes(state.sort)?'asc':'desc';
+    ['name','名称 · 升序'],['name-desc','名称 · 降序'],
+    ['relevance','相关度 · 降序'],['relevance-asc','相关度 · 升序']];
+  const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
+    state.sort.startsWith('relevance')?'relevance':'time';
+  const sortOrder=['name','oldest','updated-oldest','relevance-asc'].includes(state.sort)?'asc':'desc';
   const change=(key,value)=>{setCatalogDataPage('library',1);void onFilter(key,value);};
-  const changeSort=(basis,order)=>change('sort',basis==='name'?
+  const changeSort=(basis,order)=>change('sort',basis==='relevance'?
+    order==='asc'?'relevance-asc':'relevance':basis==='name'?
     order==='asc'?'name':'name-desc':basis==='updated'?
     order==='asc'?'updated-oldest':'updated':order==='asc'?'oldest':'newest');
   const selectAction=addingSeries?<button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消</button>:
@@ -641,14 +644,14 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
       <select id="series-filter" hidden value={state.seriesID} onChange={event=>change('seriesID',event.target.value)}><option value="all">全部系列</option><option value="none">系列外</option>
         {state.series.map(entry=><option key={entry.id} value={entry.id}>{entry.title}</option>)}</select>
       <select id="sort-filter" hidden value={state.sort} onChange={event=>change('sort',event.target.value)}>{sorts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
-      <select id="sort-basis" hidden value={sortBasis} onChange={event=>changeSort(event.target.value,sortOrder)}><option value="updated">最近更新</option><option value="time">最近添加</option><option value="name">名称</option></select>
+      <select id="sort-basis" hidden value={sortBasis} onChange={event=>changeSort(event.target.value,sortOrder)}><option value="updated">最近更新</option><option value="time">最近添加</option><option value="name">名称</option><option value="relevance">相关度</option></select>
       <select id="sort-order" hidden value={sortOrder} onChange={event=>changeSort(sortBasis,event.target.value)}><option value="desc">降序</option><option value="asc">升序</option></select>
       <div className="four-filter-controls">
         <ReactFilterMenu heading="类型" glyph="▦" options={[["all","全部类型"],...kinds.map(kind=>[kind,kindName(kind)])]}
           value={state.kind} onChange={value=>change('kind',value)}/>
         <ReactFilterMenu heading="状态" glyph="☷" options={status} value={state.status}
           onChange={value=>change('status',value)}/>
-        <ReactFilterMenu heading="排序依据" glyph="≡" options={[["updated","最近更新"],["time","最近添加"],["name","名称"]]}
+        <ReactFilterMenu heading="排序依据" glyph="≡" options={[["updated","最近更新"],["time","最近添加"],["name","名称"],["relevance","相关度"]]}
           value={sortBasis} onChange={value=>changeSort(value,sortOrder)}/>
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           options={[["desc","降序"],["asc","升序"]]} value={sortOrder}
@@ -861,14 +864,29 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
     return ()=>window.removeEventListener('shiye-selection-refresh',refresh);
   },[]);
   const active=selectionActive(selection,'series');
-  const needle=query.trim().toLocaleLowerCase();
-  const filtered=series.filter(entry=>active&&selection.showOnlySelected?
-    selection.selected.has(entry.id):!needle||searchableSeries(entry,assets).includes(needle));
+  const terms=assetSearchTerms(query);
+  const filtered=series.filter(entry=>{
+    if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
+    if(!terms.length)return true;
+    const text=searchableSeries(entry,assets);
+    return terms.every(term=>text.includes(term));
+  });
+  const relevanceCache=new Map();
+  const relevanceScore=entry=>{
+    if(relevanceCache.has(entry.id))return relevanceCache.get(entry.id);
+    const title=entry.title.normalize('NFKC').toLocaleLowerCase();
+    const text=searchableSeries(entry,assets);
+    const score=terms.reduce((total,term)=>total+(title.includes(term)?100:text.includes(term)?10:0),0)+
+      Math.max(0,...assets.filter(asset=>asset.seriesID===entry.id&&!asset.isProjectInternal)
+        .map(asset=>assetRelevanceScore(asset,terms)));
+    relevanceCache.set(entry.id,score);return score;
+  };
   filtered.sort((a,b)=>{
-    const value=sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
-      (sort==='added'?a.createdAt||'':a.updatedAt||'').localeCompare(
-        sort==='added'?b.createdAt||'':b.updatedAt||'');
-    return (ascending?value:-value)||a.id.localeCompare(b.id);
+    const value=sort==='relevance'&&terms.length?relevanceScore(a)-relevanceScore(b):
+      sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
+      (sort==='added'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
+        sort==='added'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
+    return (sort==='relevance'&&terms.length?-value:ascending?value:-value)||a.id.localeCompare(b.id);
   });
   const limit=pageSize(configuredPageSize);
   const range=catalogDataPage('series',filtered.length,limit);
@@ -889,7 +907,7 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
       placeholder="搜索系列、素材或标签" aria-label="搜索系列" value={query}
       onChange={event=>changeFilter('seriesQuery',setQuery)(event.target.value)}/></label>
       <div className="four-filter-controls"><ReactFilterMenu heading="排序依据" glyph="≡"
-        options={[["recent","最近更新"],["added","最近添加"],["name","名称"]]} value={sort}
+        options={[["recent","最近更新"],["added","最近添加"],["name","名称"],["relevance","相关度"]]} value={sort}
         onChange={changeFilter('seriesSort',setSort)}/>
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           options={[["desc","降序"],["asc","升序"]]} value={ascending?'asc':'desc'}
@@ -986,7 +1004,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
       <select id="series-status" hidden aria-label="系列素材状态" value={filter.status}
         onChange={event=>change('status',event.target.value)}>{options(statuses)}</select>
       <select id="series-sort" hidden aria-label="系列素材排序" value={filter.sort}
-        onChange={event=>change('sort',event.target.value)}>{options([['updated','最近更新'],['recent','最近添加'],['name','名称']])}</select>
+        onChange={event=>change('sort',event.target.value)}>{options([['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度']])}</select>
       <button className="btn" id="series-order" hidden onClick={()=>change('ascending',!filter.ascending)}>
         {filter.ascending?'升序 ↑':'降序 ↓'}</button>
       <div className="four-filter-controls">
@@ -995,7 +1013,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
         <ReactFilterMenu heading="状态" glyph="☷" value={filter.status}
           options={statuses} onChange={value=>change('status',value)}/>
         <ReactFilterMenu heading="排序依据" glyph="≡" value={filter.sort}
-          options={[['updated','最近更新'],['recent','最近添加'],['name','名称']]} onChange={value=>change('sort',value)}/>
+          options={[['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度']]} onChange={value=>change('sort',value)}/>
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           value={filter.ascending?'asc':'desc'} options={[['desc','降序'],['asc','升序']]}
           onChange={value=>change('ascending',value==='asc')}/>
@@ -1058,9 +1076,11 @@ function MatchingVariantCover({variant,session,source}){
   const host=React.useRef(null),[raster,setRaster]=useState(null);
   useEffect(()=>{
     if(variant.status==='running'||variant.project?.isSnapshot)return;
-    let canceled=false,observer;
+    let canceled=false,observer,retryTimer,attempt=0;
     const load=()=>{void session.coverURL(variant).then(url=>{
-      if(!canceled&&url)setRaster(url);
+      if(canceled)return;
+      if(url)setRaster(url);
+      else if(attempt++<3)retryTimer=setTimeout(load,300*(attempt+1));
     });};
     if(typeof IntersectionObserver==='function'){
       observer=new IntersectionObserver(entries=>{
@@ -1068,7 +1088,7 @@ function MatchingVariantCover({variant,session,source}){
       },{rootMargin:'240px'});
       if(host.current)observer.observe(host.current);
     }else load();
-    return ()=>{canceled=true;observer?.disconnect();};
+    return ()=>{canceled=true;observer?.disconnect();clearTimeout(retryTimer);};
   },[variant.project,variant.status,session]);
   const snapshot=variant.project?.isSnapshot?source(variant.project.snapshotBlobId):null;
   const livePreview=variant.status==='running'||!raster?session.previewURL?.(variant):null;
@@ -2223,9 +2243,18 @@ function ImportMaterialChoice({image,title,size,selected,uncertain=false,status=
     aria-pressed={!!selected} disabled={disabled} onClick={onClick} title={title}>
     <span className="candidate-thumb">{image}<span className="candidate-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
     <strong className="candidate-title">{title}</strong>
-    <small className="candidate-size">{size}</small>
+    {size?<small className="candidate-size">{size}</small>:null}
     {status?<small className="candidate-status">{status}</small>:null}
   </button>;
+}
+
+function ImportQuantityStepper({label,value,onChange,disabled=false}){
+  return <div className="import-quantity-stepper" aria-label={label}>
+    <span>{label}</span><button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
+      onClick={()=>onChange(value-1)}>−</button><output>{value}</output>
+    <button type="button" aria-label={`${label}加一`} disabled={disabled||value>=99999}
+      onClick={()=>onChange(value+1)}>＋</button>
+  </div>;
 }
 
 function ReviewMaterialContent({image,title,detail,selected}){
@@ -2250,7 +2279,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
       <div className="review-default"><strong>本批默认处理</strong>
         <select aria-label="本批默认处理" value={defaultDeduct?'deduct':'count'} onChange={event=>{
           state.importBatchDeductStock=event.target.value==='deduct';onMatchToggle(0,null,'batch');
-        }}><option value="deduct">扣除库存</option><option value="count">不扣除库存但增加使用计数</option></select></div>
+        }}><option value="deduct">扣除库存</option><option value="count">只增加使用次数</option></select></div>
       {records.map((record,ri)=>{
         const chosen=selectedMatchUses(record).filter(item=>byId.has(item.assetId));
         const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
@@ -2264,7 +2293,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
             <select aria-label={`照片 ${ri+1} 素材处理`} value={record.matchDeductStock===undefined?'default':record.matchDeductStock?'deduct':'count'}
               onChange={event=>{record.matchDeductStock=event.target.value==='default'?undefined:event.target.value==='deduct';onMatchToggle(ri,null,'record');}}>
               <option value="default">沿用本批默认</option><option value="deduct">扣除库存</option>
-              <option value="count">不扣除库存但增加使用计数</option>
+              <option value="count">只增加使用次数</option>
             </select>
           </label>
           <div className="review-candidates">{chosen.map(({assetId,uses})=>{
@@ -2304,6 +2333,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
 }
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
+  onImportQuantityChange,onMatchQuantityChange,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
   onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
@@ -2327,6 +2357,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const matchCandidates=matching?(()=>{const seen=new Set();return [...matchView.reliable,...matchView.uncertain]
     .filter(item=>{if(seen.has(item.assetId))return false;seen.add(item.assetId);return true;});})():[];
   const matchAssets=new Map(availableMatchAssets.map(asset=>[asset.id,asset]));
+  const matchUses=new Map(matching&&activeMatch?selectedMatchUses(activeMatch)
+    .map(item=>[item.assetId,item.uses]):[]);
   const pickerOriginal=matchPicker?.originalId;
   const pickerScores=new Map();
   if(matchPicker&&pickerOriginal){
@@ -2444,16 +2476,22 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             const asset=matchAssets.get(item.assetId),selected=activeMatch.matchSelected?.has(item.assetId);
             return <div className="candidate-choice match-candidate-choice" key={item.assetId}>
               <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                title={asset?.title||'库内素材'} size={materialSizeLabel(asset)||'尺寸待检查'}
+                title={asset?.title||'库内素材'} size={null}
                 selected={selected} uncertain={index>=matchView.reliable.length}
                 status={index<matchView.reliable.length?'已定位':'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
+              <ImportQuantityStepper label={`库存${stockCount(asset)} 使用`}
+                value={matchUses.get(item.assetId)||1} disabled={!selected}
+                onChange={quantity=>onMatchQuantityChange(state.importIndex,item.assetId,quantity)}/>
             </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
               const asset=matchAssets.get(id);return asset?<div className="candidate-choice match-candidate-choice" key={`added-${id}`}>
                 <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                  title={asset.title} size={materialSizeLabel(asset)||'尺寸待检查'} selected
+                  title={asset.title} size={null} selected
                   status="手动添加" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}/>
+                <ImportQuantityStepper label={`库存${stockCount(asset)} 使用`}
+                  value={matchUses.get(id)||1}
+                  onChange={quantity=>onMatchQuantityChange(state.importIndex,id,quantity)}/>
                 <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
               </div>:null;})}
             <button type="button" className="match-candidate-add" onClick={()=>{
@@ -2478,10 +2516,13 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!publicSite?button('recognition-diagnostics','导出识别诊断',false,'btn mini'):null}
           <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><ImportMaterialChoice
             image={<img src={state.importCandidateURLs?.[index]||''} alt=""/>} title={`素材 ${index+1}`}
-            size={state.importCandidateData?.[index]?.width?`${format(state.importCandidateData[index].width)} × ${format(state.importCandidateData[index].height)} mm`:'尺寸待检查'}
+            size={null}
             selected={!!(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)}
             action="import-toggle-candidate" id={index} disabled={!!draft}
             onClick={()=>state.importSamMerging?onSamRegionClick(index):onAction('import-toggle-candidate',String(index))}/>
+            <ImportQuantityStepper label="导入" value={state.importCandidateData?.[index]?.importQuantity||1}
+              disabled={busy||!!draft||!state.importCandidateSelection?.has(index)}
+              onChange={quantity=>onImportQuantityChange(index,quantity)}/>
             {!publicSite?<button className="btn mini" data-import-check={index} disabled={busy||!!draft} onClick={()=>onCheckCandidate(index)}>检查边缘</button>:null}</div>)}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
@@ -2524,7 +2565,8 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       event.clientY-press.current.y)>8)clearPress();
   };
   const mode=state.importMode,work=mode==='work',snapshot=mode==='snapshot',records=state.importRecords||[];
-  const count=records.reduce((total,record)=>total+(record.selectedCandidates||[]).filter(c=>c.selected).length,0);
+  const count=records.reduce((total,record)=>total+(record.selectedCandidates||[])
+    .filter(c=>c.selected).reduce((sum,c)=>sum+(c.importQuantity||1),0),0);
   const seriesOptions=(record=false)=><>
     <option value="__new__">＋ 新建系列…</option>
     <option value="">{record?'沿用本批默认':'不归入系列'}</option>
@@ -2559,7 +2601,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const candidates=record.selectedCandidates||[];
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt=""/>
-            <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 个已选素材`}</small>}</div>
+            <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 种已选素材`}</small>}</div>
             <span>✓ 已确认</span>
           </div>
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
@@ -2597,8 +2639,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   onClick={action('review-toggle',String(ri),String(ci))}>
                   <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
                     title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
-                    detail={<small>{candidate.width&&candidate.height?`${format(candidate.width)} × ${format(candidate.height)} mm`:
-                      candidate.selected?'将保存':'不保存'}</small>}/>
+                    detail={<small>{candidate.selected?`导入 ${candidate.importQuantity||1}`:'不保存'}</small>}/>
                 </button>
               </div>)}
             </>}

@@ -80,7 +80,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets} from './material-inventory.js';
+import {consumeMatchedAssets,materialUsageCount} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
@@ -926,6 +926,19 @@ function render(){
         onCheckCandidate:candidate=>openCutoutCheck(null,candidate),onError:toast})
     :state.route==='import'&&state.importStep==='inspect'&&state.importRecords[state.importIndex]
       ?createElement(ImportInspectionPage,{state,format:fmt,onAction:handle,
+        onImportQuantityChange:(index,quantity)=>{
+          const candidate=state.importCandidateData?.[index];
+          if(!candidate||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999)return;
+          candidate.importQuantity=quantity;saveActiveImportRecord();
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
+        onMatchQuantityChange:(recordIndex,assetId,quantity)=>{
+          const record=state.importRecords[recordIndex];
+          if(!record?.matchSelected?.has(assetId)||!Number.isSafeInteger(quantity)||
+            quantity<1||quantity>99999)return;
+          record.matchUseOverrides={...record.matchUseOverrides,[assetId]:quantity};
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
         assetImage:image,onMatchToggle:(recordIndex,assetId)=>{
           const record=state.importRecords[recordIndex];
           if(!record?.matchResult)return;
@@ -949,6 +962,11 @@ function render(){
           else record.matchOverrides[originalId]=replacementId;
           record.matchSelected||=new Set();record.matchSelected.delete(current);
           record.matchSelected.add(replacementId);
+          if(record.matchUseOverrides?.[current]){
+            record.matchUseOverrides={...record.matchUseOverrides,
+              [replacementId]:record.matchUseOverrides[current]};
+            delete record.matchUseOverrides[current];
+          }
           record.matchInventorySelected||=new Set();
           const deduct=record.matchInventorySelected.delete(current);
           if(deduct)record.matchInventorySelected.add(replacementId);
@@ -970,6 +988,7 @@ function render(){
           const record=state.importRecords[recordIndex];if(!record)return;
           record.matchAddedAssetIds?.delete(assetId);record.matchSelected?.delete(assetId);
           record.matchInventorySelected?.delete(assetId);
+          if(record.matchUseOverrides)delete record.matchUseOverrides[assetId];
           window.dispatchEvent(new Event('shiye-import-refresh'));
         },
         onSettingChange:changeImportCalibration,onRecognitionSettingChange:changeImportRecognitionSetting,
@@ -3100,9 +3119,10 @@ function openDetail(id){
   const record=state.assets.find(item=>item.id===id);if(!record)return;
   if(isCreativePreset(record)){toast('预设素材为公共图库，加入创作后可在画布中编辑');return;}
   openOverlay(createElement(AssetEditorDialog,{asset:record,series:state.series,
-    used:usedAssetIDs(state.assets).has(id),src:image(record.blobId)||record.staticPath,
+    used:usedAssetIDs(state.assets).has(id),usageCount:materialUsageCount(record,state.projects),
+    src:image(record.blobId)||record.staticPath,
     onClose:closeOverlay,onSave:async values=>{
-      const next=assetEditorValue(record,values);
+      const next=assetEditorValue(record,values,{currentUsageCount:materialUsageCount(record,state.projects)});
       if(next===record){toast('素材信息未变化');return;}
       const rotated=await applyMaterialDisplayRotation(db,record,next);
       if(!rotated.blob)await db.put('assets',next);
@@ -3512,6 +3532,7 @@ async function rotateImportPhoto(){
   state.importFile=rec.file;state.importURL=rec.url;state.importCandidates=[];state.importCandidateData=[];state.importCandidateURLs=[];state.importCandidateSelection=new Set();rec.confirmed=false;rec.manualEdits=false;
   rec.recognitionAnalysis=null;rec.computeRawCandidates=null;rec.computeHiddenCandidates=null;rec.computeBackgrounds=[];
   rec.matchResult=null;rec.matchSelected=null;rec.matchInventorySelected=null;rec.matchSignature=null;
+  rec.matchUseOverrides={};
   saveActiveImportRecord();
   bitmap.close?.();
   if(bitmap instanceof HTMLCanvasElement){bitmap.width=0;bitmap.height=0;}
@@ -3677,7 +3698,7 @@ async function refreshImportCandidates(regions,{manual=false}={}){
       if(isComputeRecognition(state.importRecognition||state.preferences.recognition))regenerated.previewOnly=true;
       // Changing only colour must not reset manual names, tags, dimensions or
       // choices, and must never cause the segmentation algorithm to rerun.
-      if(old)for(const key of ['title','selected','tags','seriesID','kind','role','reviewStatus','reviewStatusSource','dimensionSource','width','height']){
+      if(old)for(const key of ['title','selected','tags','seriesID','kind','role','reviewStatus','reviewStatusSource','dimensionSource','width','height','importQuantity']){
         if(old[key]!==undefined)regenerated[key]=structuredClone(old[key]);
       }
       created.push(regenerated);
@@ -3892,6 +3913,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
   if(importMatchJobs.has(record))return;
   if(record.matchResult&&record.matchSignature===signature&&!retry)return;
   if(retry||record.matchSignature!==signature){record.matchResult=null;record.matchSelected=null;
+    record.matchUseOverrides={};
     record.matchOverrides={};record.matchAddedAssetIds=new Set();
     record.matchInventorySelected=null;record.matchStatus='matching';}
   if(!state.accountId){

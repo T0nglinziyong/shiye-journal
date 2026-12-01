@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {queryAssets} from '../src/asset-query.js';
-import {seriesMembers} from '../src/library-model.js';
+import {seriesMembers,searchableSeries} from '../src/library-model.js';
 import {seriesContentsModel,clearSeriesContentFilters,snapshotSeriesContentFilters,
   restoreSeriesContentFilters} from '../src/series-contents.js';
 
@@ -37,6 +37,35 @@ test('search index invalidates for an in-place edit without a timestamp change',
   asset.title='绿色';asset.tags.push('春天');
   assert.equal(queryAssets([asset],{query:'蓝色'}).length,0);
   assert.equal(queryAssets([asset],{query:'春天'}).length,1);
+});
+
+test('space and plus separated words match across description, type and tags in any order',()=>{
+  const assets=[{id:'a',title:'纸片',kind:'sticker',description:'一张泛着蓝色光泽的纸片',
+    styleTags:['复古'],colorTags:['湖蓝'],contentCategories:['plants']},
+  {id:'b',title:'蓝色复古卡片',kind:'card',description:'有花草装饰'},
+  {id:'c',title:'蓝色贴纸',kind:'sticker',styleTags:['现代']}];
+  for(const query of ['蓝色 复古 贴纸','贴纸+蓝色+复古','复古＋贴纸   蓝色'])
+    assert.deepEqual(queryAssets(assets,{query}).map(item=>item.id),['a']);
+  assert.deepEqual(queryAssets(assets,{query:'植物 蓝色'}).map(item=>item.id),['a']);
+  assert.deepEqual(queryAssets(assets,{query:'蓝色 复古 胶带'}),[]);
+  const series={id:'s',title:'收藏'};
+  const text=searchableSeries(series,[{...assets[0],seriesID:'s'}]);
+  assert.ok(['蓝色','复古','贴纸'].every(term=>text.includes(term)));
+});
+
+test('relevance prioritizes title, then tags and colour, then description',()=>{
+  const assets=[
+    {id:'description',title:'碎纸',description:'蓝色花纹',createdAt:'2026-03-03'},
+    {id:'tag',title:'碎纸',colorTags:['蓝色'],createdAt:'2026-03-02'},
+    {id:'title',title:'蓝色碎纸',createdAt:'2026-03-01'}];
+  assert.deepEqual(queryAssets(assets,{query:'蓝色',sort:'relevance'}).map(item=>item.id),
+    ['title','tag','description']);
+  assert.deepEqual(queryAssets(assets,{query:'蓝色',sort:'relevance-asc'}).map(item=>item.id),
+    ['description','tag','title']);
+  assert.deepEqual(queryAssets(assets,{sort:'relevance'}).map(item=>item.id),
+    ['description','tag','title']);
+  assert.deepEqual(queryAssets(assets,{sort:'relevance-asc'}).map(item=>item.id),
+    ['title','tag','description']);
 });
 
 test('series query state can restore a visit but is cleared for a different account',()=>{

@@ -33,6 +33,16 @@
 .import-inspect .import-photo-title small{font-size:13px;color:#728070;text-align:right;min-width:0}
 .import-inspect .import-photo-title .import-processing{margin:0;min-height:0;line-height:1.5}
 .import-inspect>.import-queue{margin-top:0}
+.import-inspect .candidate-choice{gap:0;border:1px solid #bfcdbf;border-radius:10px;overflow:hidden;background:#f6f7f3}
+.import-inspect .candidate-choice:has(.import-candidate-tile.selected){border-color:#52634b;box-shadow:inset 0 0 0 1px #52634b}
+.import-inspect .candidate-choice>.import-candidate-tile,
+.import-inspect .candidate-choice>.import-candidate-tile.selected{border:0;box-shadow:none;border-radius:0}
+.import-inspect .import-quantity-stepper{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:30px;padding:2px 3px;border-top:1px solid #d9e1d6;color:#435743;white-space:nowrap;font-size:10px;line-height:1}
+.import-inspect .import-quantity-stepper>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.import-inspect .import-quantity-stepper button{display:grid;place-items:center;flex:none;width:22px;height:22px;padding:0;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#405842;font-size:16px;cursor:pointer}
+.import-inspect .import-quantity-stepper button:disabled{opacity:.4;cursor:default}
+.import-inspect .import-quantity-stepper output{min-width:14px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.import-inspect .match-candidate-choice>.btn{align-self:stretch;margin:0;border-top:1px solid #d9e1d6;border-radius:0}
 @media(min-width:700px) and (max-width:1180px){
   .topbar{padding-inline:14px}
   .topbar .brand{min-width:100px}
@@ -58,4 +68,8 @@
   .import-empty-inspect .import-demo-preview{height:min(48dvh,430px);min-height:235px}
   .import-inspect .import-photo-title{align-items:center}
   .import-inspect .import-photo-title small{font-size:11px;line-height:1.35}
+}
+@media(max-width:359px){
+  .import-inspect .import-quantity-stepper{flex-wrap:wrap;row-gap:1px}
+  .import-inspect .import-quantity-stepper>span{flex:0 0 100%;text-align:center}
 }
