@@ -217,6 +217,9 @@ window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').
 await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
 window.document.querySelector('#series-add-assets').click();
 await waitFor(()=>!!window.document.querySelector('[data-selection-mode="series-add"]'));
+assert.ok(window.document.querySelector('.library-management-tray[data-selection-mode="series-add"]'));
+assert.deepEqual([...window.document.querySelectorAll('[data-selection-mode="series-add"]>button')].map(button=>button.textContent),
+  ['全选页面','清空选择','查看所选','加入系列']);
 assert.equal(window.document.querySelector('.swift-tabs .selected').textContent,'全部素材');
 window.document.querySelector('.swift-tabs button:first-child').click();
 await waitFor(()=>!!window.document.querySelector('.series-grid'));
@@ -227,10 +230,10 @@ window.document.querySelector('.series-contents [data-act="detail"]').click();
 await waitFor(()=>window.document.querySelector('[data-selection-mode="series-add"]')?.textContent.includes('本次选中 1 件'));
 window.document.querySelector('#series-return').click();
 await waitFor(()=>!!window.document.querySelector('.series-grid'));
-assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'取消添加');
+assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'完成');
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!window.document.querySelector('.asset-grid'));
-assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'取消添加');
+assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'完成');
 assert.match(window.document.querySelector('[data-selection-mode="series-add"]').textContent,/本次选中 1 件/);
 window.document.querySelector('.catalog-tab-actions .series-add-cancel').click();
 await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
@@ -251,7 +254,7 @@ for(const location of ['series','detail']){
   }
   const cancel=window.document.querySelector(location==='series'?'.catalog-tab-actions .series-add-cancel':
     '#series-actions .series-add-cancel');
-  assert.equal(cancel?.textContent,'取消添加');
+  assert.equal(cancel?.textContent,'完成');
   cancel.click();
   await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]')&&
     !window.document.querySelector('[data-selection-mode="series-add"]'));

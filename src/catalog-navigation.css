@@ -27,6 +27,10 @@
 .catalog-toolbar .swift-tabs{display:flex;align-items:center;overflow:visible;min-width:0}
 .catalog-toolbar .catalog-tab-actions{margin-left:auto;flex:none;display:flex;align-items:center}
 .catalog-toolbar .catalog-tab-actions .library-select-toggle{margin:0;min-height:34px;padding:7px 13px}
+#view .catalog-toolbar .shiye-search>input{
+  box-sizing:border-box;width:100%;height:40px;min-height:40px;padding:9px 13px 9px 36px;
+  border:1px solid #e3e5dc;border-radius:10px;background:#fff;color:#303b32;font-size:14px
+}
 .series-contents .series-heading{margin:0 0 8px;padding:0}.series-contents .series-copy h1{margin:0}
 .import-match-inspect .inspect-columns>.import-inspector{height:auto;min-height:0;max-height:none}.import-match-inspect .inspector-scroll{flex:none;overflow:visible;min-height:0}
 .asset-grid .card-body p.asset-card-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;overflow:visible}
@@ -48,6 +52,20 @@
 .import-review .review-candidate .import-quantity-stepper output{min-width:18px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .import-review .review-candidate .import-quantity-stepper input{width:40px;min-width:0;height:28px;padding:2px 3px;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#334b39;text-align:center;font-family:inherit;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .import-review .review-candidate .import-quantity-stepper input::-webkit-inner-spin-button,.import-review .review-candidate .import-quantity-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+/* Both review steps use one cover box and one metadata row. Keep the image
+   independent of badges so a second grid item cannot push it down. */
+#view .import-review .review-candidate{display:flex;flex-direction:column}
+#view .import-review .review-candidate .review-thumbnail{display:block;position:relative;flex:0 0 130px;width:100%;height:130px;min-height:130px;overflow:hidden}
+#view .import-review .review-candidate .review-thumbnail>img:not([aria-hidden="true"]),
+#view .import-review .review-candidate .review-thumbnail>.tape-flat-preview{
+  position:absolute;inset:8px;display:block;width:calc(100% - 16px);height:calc(100% - 16px);
+  max-width:none;max-height:none;margin:0;object-fit:contain;object-position:center
+}
+#view .import-review .review-candidate .review-thumbnail>.asset-organization-badge{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px)}
+#view .import-review .review-candidate>button:is(.review-choice,[data-act="review-toggle"]){display:flex;flex:1;flex-direction:column;gap:4px;height:auto;padding:0;text-align:left;background:transparent}
+#view .import-review .review-candidate>button:is(.review-choice,[data-act="review-toggle"]) strong{margin-top:4px}
+#view .import-review .review-candidate .review-material-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+#view .import-review .review-candidate .import-quantity-stepper{margin-top:auto}
 @media(min-width:700px) and (max-width:1180px){
   .topbar{padding-inline:14px}
   .topbar .brand{min-width:100px}
@@ -73,4 +91,10 @@
   .import-empty-inspect .import-demo-preview{height:min(48dvh,430px);min-height:235px}
   .import-inspect .import-photo-title{align-items:center}
   .import-inspect .import-photo-title small{font-size:11px;line-height:1.35}
+  /* Series and All Materials reserve the same search, filter and pager rows. */
+  #view .catalog-toolbar .four-filter-controls>.catalog-page-summary{
+    display:flex;flex:1 0 100%;width:100%;margin-top:2px
+  }
 }
+/* A route change must not replay a cover fade on images already in memory. */
+#view .series-grid .series-cover img,#view .asset-grid .card-image img{animation:none}

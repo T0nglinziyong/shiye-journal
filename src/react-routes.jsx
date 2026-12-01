@@ -14,7 +14,7 @@ import {PaintEffectsPanel} from './react-text-effects.jsx';
 import {EditorShapeOptions} from './react-editor-shape-options.jsx';
 import {EditorVectorPanel} from './react-editor-vector.jsx';
 import {canStartCreation} from './creation-methods.js';
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {cloudbaseEnabled} from './cloud-session.js';
 import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
@@ -46,7 +46,7 @@ import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {catalogDataPage,catalogVisibleItems,pageSize,pageSlice,setCatalogDataPage} from './catalog-pagination.js';
-import {searchableSeries} from './library-model.js';
+import {searchableSeries,seriesInventoryTotals} from './library-model.js';
 import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
@@ -67,7 +67,7 @@ import {materialKinds,materialRoleName,materialKindDetails,tagGroups} from './ma
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {matchingStageItems,matchingPageSize,keepCornerVisible} from './matching-stage.js';
-import {loadSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
+import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount} from './material-inventory.js';
@@ -103,9 +103,10 @@ function SeriesCover({series,assets,seriesCovers,source,priority,account,default
     }
     return ()=>{cancelled=true;};
   },[key]);
+  const visibleSnapshot=snapshot?.key===key?snapshot.url:peekSeriesCoverSnapshot({series:effectiveSeries,assets,account});
   return <div className="series-cover" ref={coverRef}>
     <SeriesArtwork members={members} mode={effectiveSeries.coverLayout} source={source} priority={priority}/>
-    {snapshot?.key===key?<img className="series-cover-snapshot" alt="" src={snapshot.url}
+    {visibleSnapshot?<img className="series-cover-snapshot" alt="" src={visibleSnapshot}
       loading={priority?'eager':'lazy'} decoding="async"/>:null}
   </div>;
 }
@@ -175,6 +176,14 @@ function CatalogTabs({tabs,active,onChange,actions=null}){
   return <div className="swift-tabs">{tabs.map(([id,label])=><button type="button" key={id}
     className={id===active?'selected':''} onClick={()=>onChange(id)}>{label}</button>)}
     {actions?<div className="catalog-tab-actions">{actions}</div>:null}</div>;
+}
+function CatalogSearchInput({id,placeholder,value,onChange,ariaLabel}){
+  return <span className="shiye-search"><svg className="shiye-icon" viewBox="0 0 24 24"
+    width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>
+  </svg><input id={id} type="search" placeholder={placeholder} value={value}
+    onChange={onChange} aria-label={ariaLabel}/></span>;
 }
 
 const materialTabs=[['series','系列'],['all','全部素材'],['trash','最近删除']];
@@ -618,15 +627,19 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
   const sorts=[['updated','更新时间 · 降序'],['updated-oldest','更新时间 · 升序'],
     ['newest','添加时间 · 降序'],['oldest','添加时间 · 升序'],
     ['name','名称 · 升序'],['name-desc','名称 · 降序'],
-    ['relevance','相关度 · 降序'],['relevance-asc','相关度 · 升序']];
+    ['relevance','相关度 · 降序'],['relevance-asc','相关度 · 升序'],
+    ['usage','使用次数 · 降序'],['usage-asc','使用次数 · 升序'],
+    ['stock','剩余库存 · 降序'],['stock-asc','剩余库存 · 升序']];
   const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
-    state.sort.startsWith('relevance')?'relevance':'time';
-  const sortOrder=['name','oldest','updated-oldest','relevance-asc'].includes(state.sort)?'asc':'desc';
+    state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
+    state.sort.startsWith('stock')?'stock':'time';
+  const sortOrder=['name','oldest','updated-oldest','relevance-asc','usage-asc','stock-asc'].includes(state.sort)?'asc':'desc';
   const change=(key,value)=>{setCatalogDataPage('library',1);void onFilter(key,value);};
   const changeSort=(basis,order)=>change('sort',basis==='relevance'?
     order==='asc'?'relevance-asc':'relevance':basis==='name'?
     order==='asc'?'name':'name-desc':basis==='updated'?
-    order==='asc'?'updated-oldest':'updated':order==='asc'?'oldest':'newest');
+    order==='asc'?'updated-oldest':'updated':basis==='usage'||basis==='stock'?
+    order==='asc'?`${basis}-asc`:basis:order==='asc'?'oldest':'newest');
   const selectAction=addingSeries?<CancelSeriesAddButton onAction={onAction}/>:
     <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>;
   return <><div className="catalog-toolbar">{state.seriesID==='all'?null:<div className="view-head">
@@ -635,23 +648,23 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
   </div>}
     {state.seriesID==='all'?<CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active={tab} onChange={onTabChange} actions={selectAction}/>:null}
     <div className="filters">
-      <input id="search" type="search" placeholder="搜索名称、标签、颜色或主题"
-        value={query} onChange={event=>{setQuery(event.target.value);change('query',event.target.value);}}
-        aria-label="搜索素材"/>
+      <CatalogSearchInput id="search" placeholder="搜索名称、标签、颜色或主题" value={query}
+        onChange={event=>{setQuery(event.target.value);change('query',event.target.value);}}
+        ariaLabel="搜索素材"/>
       <select id="kind-filter" hidden value={state.kind} onChange={event=>change('kind',event.target.value)}><option value="all">全部类型</option>
         {kinds.map(kind=><option key={kind} value={kind}>{kindName(kind)}</option>)}</select>
       <select id="status-filter" hidden value={state.status} onChange={event=>change('status',event.target.value)}>{status.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
       <select id="series-filter" hidden value={state.seriesID} onChange={event=>change('seriesID',event.target.value)}><option value="all">全部系列</option><option value="none">系列外</option>
         {state.series.map(entry=><option key={entry.id} value={entry.id}>{entry.title}</option>)}</select>
       <select id="sort-filter" hidden value={state.sort} onChange={event=>change('sort',event.target.value)}>{sorts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
-      <select id="sort-basis" hidden value={sortBasis} onChange={event=>changeSort(event.target.value,sortOrder)}><option value="updated">最近更新</option><option value="time">最近添加</option><option value="name">名称</option><option value="relevance">相关度</option></select>
+      <select id="sort-basis" hidden value={sortBasis} onChange={event=>changeSort(event.target.value,sortOrder)}><option value="updated">最近更新</option><option value="time">最近添加</option><option value="name">名称</option><option value="relevance">相关度</option><option value="usage">使用次数</option><option value="stock">剩余库存</option></select>
       <select id="sort-order" hidden value={sortOrder} onChange={event=>changeSort(sortBasis,event.target.value)}><option value="desc">降序</option><option value="asc">升序</option></select>
       <div className="four-filter-controls">
         <ReactFilterMenu heading="类型" glyph="▦" options={[["all","全部类型"],...kinds.map(kind=>[kind,kindName(kind)])]}
           value={state.kind} onChange={value=>change('kind',value)}/>
         <ReactFilterMenu heading="状态" glyph="☷" options={status} value={state.status}
           onChange={value=>change('status',value)}/>
-        <ReactFilterMenu heading="排序依据" glyph="≡" options={[["updated","最近更新"],["time","最近添加"],["name","名称"],["relevance","相关度"]]}
+        <ReactFilterMenu heading="排序依据" glyph="≡" options={[["updated","最近更新"],["time","最近添加"],["name","名称"],["relevance","相关度"],["usage","使用次数"],["stock","剩余库存"]]}
           value={sortBasis} onChange={value=>changeSort(value,sortOrder)}/>
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           options={[["desc","降序"],["asc","升序"]]} value={sortOrder}
@@ -705,22 +718,25 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
 }
 
 function CancelSeriesAddButton({onAction}){
-  return <button type="button" className="btn series-add-cancel"
-    onClick={()=>onAction('series-add-cancel')}>取消添加</button>;
+  return <button type="button" className="btn library-select-toggle series-add-cancel"
+    data-react-action="true" onClick={()=>onAction('series-add-cancel')}>完成</button>;
 }
 
 function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
   const refresh=()=>window.dispatchEvent(new Event('shiye-selection-refresh'));
-  return <div className="swift-tray manage" data-selection-mode="series-add">
+  return <div className="swift-tray manage library-management-tray" data-selection-mode="series-add">
       <strong>本次选中 {selection.selected.size} 件</strong>
-      {visibleIDs.length?<button type="button" className="btn" onClick={()=>{
+      <button type="button" className="btn" disabled={!visibleIDs.length} onClick={()=>{
         for(const id of visibleIDs)selection.selected.add(id);refresh();
-      }}>全选当前结果</button>:null}
-      <button type="button" className="btn" onClick={()=>{
-        selection.selected.clear();refresh();
-      }}>清空选择</button>
+      }}><span className="selection-action-label">全选页面</span></button>
+      <button type="button" className="btn" disabled={!selection.selected.size} onClick={()=>{
+        selection.selected.clear();selection.showOnlySelected=false;refresh();
+      }}><span className="selection-action-label">清空选择</span></button>
+      <button type="button" className="btn" disabled={!selection.selected.size&&!selection.showOnlySelected}
+        onClick={()=>onAction('series-add-view-selected')}>
+        <span className="selection-action-label">{selection.showOnlySelected?'返回筛选':'查看所选'}</span></button>
       <button type="button" className="btn primary" disabled={!selection.selected.size}
-        onClick={()=>onAction('series-add-confirm')}>加入系列并返回</button>
+        onClick={()=>onAction('series-add-confirm')}><span className="selection-action-label">加入系列</span></button>
     </div>;
 }
 
@@ -861,7 +877,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   </div>;
 }
 
-export function SeriesPage({series,assets,display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
+export function SeriesPage({series,assets,projects=[],display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
@@ -874,6 +890,7 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
     return ()=>window.removeEventListener('shiye-selection-refresh',refresh);
   },[]);
   const active=selectionActive(selection,'series');
+  const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects),[assets,projects]);
   const terms=assetSearchTerms(query);
   const filtered=series.filter(entry=>{
     if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
@@ -892,7 +909,9 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
     relevanceCache.set(entry.id,score);return score;
   };
   filtered.sort((a,b)=>{
-    const value=sort==='relevance'&&terms.length?relevanceScore(a)-relevanceScore(b):
+    const value=sort==='usage'||sort==='stock'?
+      (inventoryTotals.get(a.id)?.[sort]||0)-(inventoryTotals.get(b.id)?.[sort]||0):
+      sort==='relevance'&&terms.length?relevanceScore(a)-relevanceScore(b):
       sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
       (sort==='added'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
         sort==='added'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
@@ -914,11 +933,11 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
     <CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active="series" onChange={onTabChange}
       actions={addingSeries?<CancelSeriesAddButton onAction={onAction}/>:
         <SelectionToggle mode="series" selection={selection} onToggle={onSelectionToggle}/>}/>
-    <div className="swift-series-controls"><label className="shiye-search"><input type="search"
-      placeholder="搜索系列、素材或标签" aria-label="搜索系列" value={query}
-      onChange={event=>changeFilter('seriesQuery',setQuery)(event.target.value)}/></label>
+    <div className="swift-series-controls"><CatalogSearchInput
+      placeholder="搜索系列、素材或标签" ariaLabel="搜索系列" value={query}
+      onChange={event=>changeFilter('seriesQuery',setQuery)(event.target.value)}/>
       <div className="four-filter-controls"><ReactFilterMenu heading="排序依据" glyph="≡"
-        options={[["recent","最近更新"],["added","最近添加"],["name","名称"],["relevance","相关度"]]} value={sort}
+        options={[["recent","最近更新"],["added","最近添加"],["name","名称"],["relevance","相关度"],["usage","使用次数"],["stock","剩余库存"]]} value={sort}
         onChange={changeFilter('seriesSort',setSort)}/>
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           options={[["desc","降序"],["asc","升序"]]} value={ascending?'asc':'desc'}
@@ -1015,7 +1034,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
       <select id="series-status" hidden aria-label="系列素材状态" value={filter.status}
         onChange={event=>change('status',event.target.value)}>{options(statuses)}</select>
       <select id="series-sort" hidden aria-label="系列素材排序" value={filter.sort}
-        onChange={event=>change('sort',event.target.value)}>{options([['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度']])}</select>
+        onChange={event=>change('sort',event.target.value)}>{options([['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']])}</select>
       <button className="btn" id="series-order" hidden onClick={()=>change('ascending',!filter.ascending)}>
         {filter.ascending?'升序 ↑':'降序 ↓'}</button>
       <div className="four-filter-controls">
@@ -1024,7 +1043,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
         <ReactFilterMenu heading="状态" glyph="☷" value={filter.status}
           options={statuses} onChange={value=>change('status',value)}/>
         <ReactFilterMenu heading="排序依据" glyph="≡" value={filter.sort}
-          options={[['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度']]} onChange={value=>change('sort',value)}/>
+          options={[['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']]} onChange={value=>change('sort',value)}/>
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           value={filter.ascending?'asc':'desc'} options={[['desc','降序'],['asc','升序']]}
           onChange={value=>change('ascending',value==='asc')}/>
@@ -2714,7 +2733,9 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   onClick={action('review-toggle',String(ri),String(ci))}>
                   <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
                     title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
-                    detail={candidate.selected?null:<small>不保存</small>}/>
+                    detail={<small className="review-material-meta">{candidate.width&&candidate.height?
+                      `${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待确认'}
+                      {!candidate.selected?' · 不保存':''}</small>}/>
                 </button>
                 {candidate.selected?<ImportQuantityStepper label="导入"
                   value={candidate.importQuantity||1}

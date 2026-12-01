@@ -91,13 +91,16 @@ async function verifyImportGeometry(width){
       '</div></div><button class="btn primary confirm-photo">→ 确认</button></section>'+
       '</div></section>'
     )+
-    ';document.body.append(host);const background=host.querySelector(".review-background-card .review-thumbnail").getBoundingClientRect(),'+
+    ';document.querySelector("#view").append(host);const background=host.querySelector(".review-background-card .review-thumbnail").getBoundingClientRect(),'+
     'material=host.querySelector("[data-candidate] .review-thumbnail").getBoundingClientRect(),'+
+    'imageStyle=getComputedStyle(host.querySelector("[data-candidate] .review-thumbnail img")),'+
     'controls=host.querySelector(".review-paper-controls").getBoundingClientRect(),'+
     'inspector=host.querySelector(".import-snapshot-inspect .import-inspector").getBoundingClientRect();'+
-    'host.remove();return {backgroundH:background.height,materialH:material.height,controlsBelow:controls.top>=background.bottom-1&&controls.left>=background.left-1&&controls.right<=background.right+1,inspectorH:inspector.height};})()');
+    'const imageFit=imageStyle.objectFit,imagePosition=imageStyle.objectPosition;host.remove();return {backgroundH:background.height,materialH:material.height,imageFit,imagePosition,controlsBelow:controls.top>=background.bottom-1&&controls.left>=background.left-1&&controls.right<=background.right+1,inspectorH:inspector.height};})()');
   assert.ok(Math.abs(metrics.backgroundH-metrics.materialH)<=1.1,JSON.stringify(metrics));
   assert.ok(metrics.backgroundH<=132,JSON.stringify(metrics));
+  assert.equal(metrics.imageFit,'contain',JSON.stringify(metrics));
+  assert.equal(metrics.imagePosition,'50% 50%',JSON.stringify(metrics));
   assert.equal(metrics.controlsBelow,true,JSON.stringify(metrics));
   assert.ok(metrics.inspectorH<400,'Snapshot inspector must not reserve 580/610px: '+JSON.stringify(metrics));
 }

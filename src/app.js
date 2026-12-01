@@ -847,7 +847,7 @@ function render(){
           view.localWorkCoverDispose=localWorkCovers.observe(view);
         }})
     :state.route==='series'
-    ?createElement(SeriesPage,{series:state.series,assets:state.assets,display:state.preferences.display,
+    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,display:state.preferences.display,
       defaultCoverLayout:state.preferences.seriesCoverLayout,
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
@@ -1686,6 +1686,14 @@ async function runAppAction(action,id,value){try{
     route('library',{replaceHistory:true});
     toast('已取消添加素材');break;
   }
+  case 'series-add-view-selected':{
+    if(!state.addingToSeries)break;
+    parity.showOnlySelected=!parity.showOnlySelected;
+    if(state.route==='series'){
+      state.seriesID='all';parity.libraryTab='all';route('library');
+    }else window.dispatchEvent(new Event('shiye-selection-refresh'));
+    break;
+  }
   case 'series-add-confirm':{
     const seriesID=state.addingToSeries;
     if(!seriesID||!parity.selected.size)break;
@@ -1696,7 +1704,7 @@ async function runAppAction(action,id,value){try{
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
     state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    render();window.dispatchEvent(new Event('shiye-selection-refresh'));
+    route('library',{replaceHistory:true});
     toast('素材已加入系列');break;
   }
   case 'new-series':openSeriesEditor();break;case 'series-detail':state.seriesID=id;route('library');break;
@@ -4059,6 +4067,7 @@ async function confirmImportPhoto(){
   }
   const next=state.importRecords.findIndex(r=>!r.confirmed);if(next>=0)await switchImportRecord(next,true);else{
     state.importStep=state.importMode==='match'?'match':'review';render();
+    window.scrollTo(0,0);
     if(state.importMode==='material')void prepareImportCandidatesInBackground();
   }
 }
