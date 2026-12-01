@@ -24,6 +24,7 @@ win.URL.createObjectURL=()=>`blob:test-${Math.random()}`;win.URL.revokeObjectURL
 win.eval(await builtApp(root,html,win));
 await waitFor(()=>!!win.document.querySelector('.series-grid'));
 const $=selector=>win.document.querySelector(selector);
+assert.equal($('.catalog-toolbar .unified-page-heading'),null);
 assert.ok($('.main-nav'));
 for(const route of ['works','matching','data']){
   $(`[data-route="${route}"]`).click();
@@ -53,6 +54,7 @@ await waitFor(()=>!!win.document.querySelector('[role="dialog"][aria-label="我�
 win.document.querySelector('[aria-label="我的账号"] .cloud-account-footer button').click();
 $('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!$('.asset-grid'));
+assert.equal($('.catalog-toolbar .unified-page-heading'),null);
 assert.equal($('[data-act="match-materials"]'),null);
 assert.match($('[data-id="public-asset"] .asset-card-meta').textContent,/50 × 70 mm.*余量 3/);
 assert.match($('#sort-basis').textContent,/相关度/);
@@ -96,9 +98,18 @@ await waitFor(()=>!!$('.shell-add-sheet'));
 await waitFor(()=>!!$('.import-nav'));
 assert.equal($('.import-inspect h1'),null);
 assert.equal($('.import-empty-inspect .import-photo-tools'),null);
+assert.ok($('.import-empty-inspect [data-act="select-file"]').classList.contains('primary'));
+assert.ok($('.import-empty-inspect .import-demo-preview img').getAttribute('src').includes('journal-demo'));
 assert.match($('.import-progress').textContent,/检查照片.*确认处理.*完成/);
 assert.doesNotMatch($('.import-progress').textContent,/作品/);
-$('[data-act="import-exit"]').click();
+$('[data-act="import-back"]').click();
+await waitFor(()=>!!$('.asset-grid'));
+$('.main-nav-add').click();
+await waitFor(()=>!!$('.shell-add-sheet'));
+[...win.document.querySelectorAll('.shell-add-option')].find(button=>button.textContent.includes('导入素材')).click();
+await waitFor(()=>!!$('.import-nav'));
+assert.ok($('.import-empty-inspect .import-demo-preview img').getAttribute('src').includes('paper-demo'));
+$('[data-act="import-back"]').click();
 await waitFor(()=>!!$('.asset-grid'));
 $('#top-settings').click();
 await waitFor(()=>!!$('.settings-list'));

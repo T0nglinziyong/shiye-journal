@@ -899,6 +899,13 @@ function render(){
       ?ImportSimplePage({state,onAction:handle})
     :state.route==='import'&&state.importStep==='match'
       ?createElement(ImportMatchPage,{state,onAction:handle,source:image,
+        onMatchQuantityChange:(recordIndex,assetId,quantity)=>{
+          const record=state.importRecords[recordIndex];
+          if(!record?.matchSelected?.has(assetId)||!Number.isSafeInteger(quantity)||
+            quantity<1||quantity>99999)return;
+          record.matchUseOverrides={...record.matchUseOverrides,[assetId]:quantity};
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
         onMatchToggle:(recordIndex,assetId,kind)=>{
           const record=state.importRecords[recordIndex];
           if(kind==='batch'){
@@ -920,25 +927,20 @@ function render(){
           if(record){skipImportJournalMatch(record);render();}}})
     :state.route==='import'&&state.importStep==='review'
       ?createElement(ImportReviewPage,{state,format:fmt,onAction:handle,
+        onImportQuantityChange:(recordIndex,candidateIndex,quantity)=>{
+          const record=state.importRecords[recordIndex];
+          const candidate=record?.selectedCandidates?.[candidateIndex];
+          if(!candidate?.selected||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999)return;
+          candidate.importQuantity=quantity;
+          if(record.candidateData?.[candidateIndex])record.candidateData[candidateIndex].importQuantity=quantity;
+          window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
         onSeriesChange:updateImportReviewSeries,
         onWorkTitleChange:(index,title)=>{state.importRecords[index].workTitle=title;},
         onEditCandidate:editImportReviewCandidate,
         onCheckCandidate:candidate=>openCutoutCheck(null,candidate),onError:toast})
     :state.route==='import'&&state.importStep==='inspect'&&state.importRecords[state.importIndex]
       ?createElement(ImportInspectionPage,{state,format:fmt,onAction:handle,
-        onImportQuantityChange:(index,quantity)=>{
-          const candidate=state.importCandidateData?.[index];
-          if(!candidate||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999)return;
-          candidate.importQuantity=quantity;saveActiveImportRecord();
-          window.dispatchEvent(new Event('shiye-import-refresh'));
-        },
-        onMatchQuantityChange:(recordIndex,assetId,quantity)=>{
-          const record=state.importRecords[recordIndex];
-          if(!record?.matchSelected?.has(assetId)||!Number.isSafeInteger(quantity)||
-            quantity<1||quantity>99999)return;
-          record.matchUseOverrides={...record.matchUseOverrides,[assetId]:quantity};
-          window.dispatchEvent(new Event('shiye-import-refresh'));
-        },
         assetImage:image,onMatchToggle:(recordIndex,assetId)=>{
           const record=state.importRecords[recordIndex];
           if(!record?.matchResult)return;
@@ -1570,8 +1572,8 @@ async function runAppAction(action,id,value){try{
   }
   case 'import-retry-match':void startImportJournalMatch(state.importRecords[state.importIndex],{retry:true});break;
   case 'import-skip-match':skipImportJournalMatch(state.importRecords[state.importIndex]);refreshImportJournalMatch();break;
-  case 'import-switch':await switchImportRecord(Number(id));break;case 'import-back':if(state.importStep==='review'||state.importStep==='match'){state.importStep='inspect';await switchImportRecord(state.importIndex,true);}else if(state.importStep==='done'){route(state.importReturnRoute||'works',{back:true,replaceHistory:true});}else if(!state.importRecords.length||confirm('放弃未保存的照片？'))route(state.importReturnRoute||'works',{back:true,replaceHistory:true});break;
-  case 'import-exit':if(publicSite&&state.importMode==='match'||state.importStep==='done'||!state.importRecords.length||confirm('放弃未保存的照片？'))route(state.importReturnRoute||'works',{back:true,replaceHistory:true});break;
+  case 'import-switch':await switchImportRecord(Number(id));break;case 'import-back':if(state.importStep==='review'||state.importStep==='match'){state.importStep='inspect';await switchImportRecord(state.importIndex,true);}else route(state.importReturnRoute||'library',{back:true,replaceHistory:true});break;
+  case 'import-exit':if(publicSite&&state.importMode==='match'||state.importStep==='done'||!state.importRecords.length||confirm('放弃未保存的照片？')){const destination=state.importReturnRoute||'works';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
   case 'import-open-works':if(state.importStep==='done')route('works',{replaceHistory:true});break;
   case 'import-continue':if(state.importStep==='done'){resetImportBatch();render();}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
@@ -3416,6 +3418,11 @@ function resetImportBatch(){
 }
 function openImportGallery(mode){
   const returnRoute=state.route;
+  if(state.importMode===mode&&state.importStep==='inspect'&&state.importRecords.length){
+    state.importReturnRoute=returnRoute;route('import');return;
+  }
+  if(state.importMode!==mode&&state.importStep==='inspect'&&state.importRecords.length&&
+    !confirm('上一批照片尚未保存。开始另一种导入会放弃上一批，继续吗？'))return;
   resetImportBatch();state.importMode=mode;state.importReturnRoute=returnRoute;route('import');
 }
 async function switchImportRecord(index,skipSave=false){

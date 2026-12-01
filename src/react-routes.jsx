@@ -208,14 +208,13 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
     }catch(error){onError?.(error);
     }finally{setBusy(false);}
   };
-  const title=kind==='asset'?'我的素材':'我的作品';
   const tabs=kind==='asset'?materialTabs:WORK_TABS;
   const selectAction=
     <button type="button" className="btn library-select-toggle" data-trash-select=""
       onClick={()=>{setChoosing(value=>!value);setSelected(new Set());}}>
       {choosing?'完成':'选择'}
     </button>;
-  return <><div className="catalog-toolbar"><PageHeading title={title}/>
+  return <><div className="catalog-toolbar">{kind==='asset'?null:<PageHeading title="我的作品"/>}
     <CatalogTabs tabs={tabs} active="trash" onChange={onTabChange} actions={selectAction}/>
     <div className="filters deleted-toolbar"><div className="four-filter-controls">
       <div className="catalog-page-summary">{limit?<div className="catalog-page-controls" data-page-key={`trash:${kind}`}>
@@ -630,9 +629,10 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
     order==='asc'?'updated-oldest':'updated':order==='asc'?'oldest':'newest');
   const selectAction=addingSeries?<button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消</button>:
     <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>;
-  return <><div className="catalog-toolbar"><PageHeading
-    title={addingSeries?`为「${addingSeries.title}」添加素材`:'我的素材'}
-    actions={state.seriesID==='all'?null:selectAction}/>
+  return <><div className="catalog-toolbar">{state.seriesID==='all'?null:<div className="view-head">
+    {addingSeries?<h1>为「{addingSeries.title}」添加素材</h1>:null}
+    <div className="actions">{selectAction}</div>
+  </div>}
     {state.seriesID==='all'?<CatalogTabs tabs={materialTabs} active={tab} onChange={onTabChange} actions={selectAction}/>:null}
     <div className="filters">
       <input id="search" type="search" placeholder="搜索名称、标签、颜色或主题"
@@ -900,7 +900,7 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
     event.preventDefault();toggleSelected(selection,entry.id);
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
-  return <><div className="catalog-toolbar"><PageHeading title="我的素材"/>
+  return <><div className="catalog-toolbar">
     <CatalogTabs tabs={materialTabs} active="series" onChange={onTabChange}
       actions={<SelectionToggle mode="series" selection={selection} onToggle={onSelectionToggle}/>}/>
     <div className="swift-series-controls"><label className="shiye-search"><input type="search"
@@ -2201,7 +2201,7 @@ export function ImportSimplePage({state,onAction}){
       {button('import-continue','继续导入',null,state.importMode==='match'?'btn':'btn primary')}</div>
   </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
-      {button('select-file','＋ 添加照片','gallery')}</div>
+      {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>选择画面内容</h3>
         <p className="import-demo-note">{state.importMode==='material'
@@ -2209,6 +2209,7 @@ export function ImportSimplePage({state,onAction}){
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
         <div className="photo-preview import-demo-preview"><img
           src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
+          decoding="sync" fetchPriority="high"
           alt={state.importMode==='material'?'白纸上平铺的素材示意图':'完成的双页手账示意图'}/></div>
         </div></section>
       <section className="panel import-inspector"><h2>检查识别结果</h2>
@@ -2249,7 +2250,8 @@ function ImportMaterialChoice({image,title,size,selected,uncertain=false,status=
 }
 
 function ImportQuantityStepper({label,value,onChange,disabled=false}){
-  return <div className="import-quantity-stepper" aria-label={label}>
+  return <div className="import-quantity-stepper" aria-label={label}
+    onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
     <span>{label}</span><button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
       onClick={()=>onChange(value-1)}>−</button><output>{value}</output>
     <button type="button" aria-label={`${label}加一`} disabled={disabled||value>=99999}
@@ -2263,7 +2265,13 @@ function ReviewMaterialContent({image,title,detail,selected}){
     <strong title={title}>{title}</strong>{detail}</>;
 }
 
-export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetry,onMatchSkip}){
+export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuantityChange,onMatchRetry,onMatchSkip}){
+  const [,setRevision]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>setRevision(value=>value+1);
+    window.addEventListener('shiye-import-refresh',refresh);
+    return ()=>window.removeEventListener('shiye-import-refresh',refresh);
+  },[]);
   const records=state.importRecords||[];
   const waiting=records.some(record=>!['ready','empty','skipped'].includes(record.matchStatus));
   const byId=new Map(state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
@@ -2304,6 +2312,8 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
                 aria-label={`库存 ${stock}，本次使用 ${uses}${shortage?'，库存不足':''}`}>
                 库存{stock}<span aria-hidden="true"> · </span>本次{uses}{shortage?<><span aria-hidden="true"> · </span>库存不足</>:null}
               </small>}/>
+              <ImportQuantityStepper label="使用" value={uses}
+                onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>
             </div>;
           })}</div>
           {!publicSite&&result?<details className="journal-match-work-settings"><summary>作品页面与笔迹</summary>
@@ -2333,7 +2343,6 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchRetr
 }
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
-  onImportQuantityChange,onMatchQuantityChange,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
   onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
@@ -2357,8 +2366,6 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const matchCandidates=matching?(()=>{const seen=new Set();return [...matchView.reliable,...matchView.uncertain]
     .filter(item=>{if(seen.has(item.assetId))return false;seen.add(item.assetId);return true;});})():[];
   const matchAssets=new Map(availableMatchAssets.map(asset=>[asset.id,asset]));
-  const matchUses=new Map(matching&&activeMatch?selectedMatchUses(activeMatch)
-    .map(item=>[item.assetId,item.uses]):[]);
   const pickerOriginal=matchPicker?.originalId;
   const pickerScores=new Map();
   if(matchPicker&&pickerOriginal){
@@ -2408,7 +2415,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
-        <button className="btn" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
+        <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
@@ -2476,22 +2483,16 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             const asset=matchAssets.get(item.assetId),selected=activeMatch.matchSelected?.has(item.assetId);
             return <div className="candidate-choice match-candidate-choice" key={item.assetId}>
               <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                title={asset?.title||'库内素材'} size={null}
+                title={asset?.title||'库内素材'} size={materialSizeLabel(asset)||'尺寸待检查'}
                 selected={selected} uncertain={index>=matchView.reliable.length}
                 status={index<matchView.reliable.length?'已定位':'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
-              <ImportQuantityStepper label={`库存${stockCount(asset)} 使用`}
-                value={matchUses.get(item.assetId)||1} disabled={!selected}
-                onChange={quantity=>onMatchQuantityChange(state.importIndex,item.assetId,quantity)}/>
             </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
               const asset=matchAssets.get(id);return asset?<div className="candidate-choice match-candidate-choice" key={`added-${id}`}>
                 <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                  title={asset.title} size={null} selected
+                  title={asset.title} size={materialSizeLabel(asset)||'尺寸待检查'} selected
                   status="手动添加" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}/>
-                <ImportQuantityStepper label={`库存${stockCount(asset)} 使用`}
-                  value={matchUses.get(id)||1}
-                  onChange={quantity=>onMatchQuantityChange(state.importIndex,id,quantity)}/>
                 <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
               </div>:null;})}
             <button type="button" className="match-candidate-add" onClick={()=>{
@@ -2516,13 +2517,11 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!publicSite?button('recognition-diagnostics','导出识别诊断',false,'btn mini'):null}
           <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><ImportMaterialChoice
             image={<img src={state.importCandidateURLs?.[index]||''} alt=""/>} title={`素材 ${index+1}`}
-            size={null}
+            size={state.importCandidateData?.[index]?.width&&state.importCandidateData?.[index]?.height?
+              `${format(state.importCandidateData[index].width)} × ${format(state.importCandidateData[index].height)} mm`:'尺寸待检查'}
             selected={!!(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)}
             action="import-toggle-candidate" id={index} disabled={!!draft}
             onClick={()=>state.importSamMerging?onSamRegionClick(index):onAction('import-toggle-candidate',String(index))}/>
-            <ImportQuantityStepper label="导入" value={state.importCandidateData?.[index]?.importQuantity||1}
-              disabled={busy||!!draft||!state.importCandidateSelection?.has(index)}
-              onChange={quantity=>onImportQuantityChange(index,quantity)}/>
             {!publicSite?<button className="btn mini" data-import-check={index} disabled={busy||!!draft} onClick={()=>onCheckCandidate(index)}>检查边缘</button>:null}</div>)}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
@@ -2545,9 +2544,14 @@ function ReviewSeriesSelect({value='',recordIndex=null,seriesOptions,onSeriesCha
 }
 
 export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTitleChange,
-  onEditCandidate,onCheckCandidate,onError}){
+  onEditCandidate,onImportQuantityChange,onCheckCandidate,onError}){
   const [dialog,setDialog]=useState(null);
   const [,setRevision]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>setRevision(value=>value+1);
+    window.addEventListener('shiye-import-refresh',refresh);
+    return ()=>window.removeEventListener('shiye-import-refresh',refresh);
+  },[]);
   const press=useRef(null);
   const suppressClick=useRef(false);
   const clearPress=()=>{if(press.current?.timer)clearTimeout(press.current.timer);press.current=null;};
@@ -2639,8 +2643,11 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   onClick={action('review-toggle',String(ri),String(ci))}>
                   <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
                     title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
-                    detail={<small>{candidate.selected?`导入 ${candidate.importQuantity||1}`:'不保存'}</small>}/>
+                    detail={candidate.selected?null:<small>不保存</small>}/>
                 </button>
+                {candidate.selected?<ImportQuantityStepper label="导入"
+                  value={candidate.importQuantity||1}
+                  onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
               </div>)}
             </>}
           </div>
