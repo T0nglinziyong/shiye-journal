@@ -80,7 +80,7 @@ def main():
                                   device=device, apply_postprocessing=False)
     print(json.dumps({"ready": True}), flush=True)
 
-    def execute(job):
+    def execute(job, precomputed=None):
         started = time.perf_counter()
         model_size = job["model"]
         hybrid = model_size == "fastsam-sam2-small"
@@ -157,8 +157,8 @@ def main():
                 nonlocal fast_hybrid
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
-                items, background_masks, subregion_masks = fast_hybrid.segment(
-                    image, model, device, refinement_image=model_image)
+                items, background_masks, subregion_masks = (precomputed if precomputed is not None
+                    else fast_hybrid.segment(image, model, device, refinement_image=model_image))
                 groups = [[item] for item in items]
             else:
                 points = int(job["pointsPerSide"])
@@ -285,11 +285,49 @@ def main():
         (materials / "result.json").write_text(json.dumps(manifest))
         return {"objects": len(objects), "milliseconds": round((time.perf_counter() - started) * 1000)}
 
+    def execute_batch(jobs):
+        nonlocal fast_hybrid
+        if not isinstance(jobs, list) or not 1 <= len(jobs) <= 16:
+            raise ValueError("Invalid SAM batch size")
+        # Auto SAM and prompt edits keep their original semantics and run alone.
+        if len(jobs) == 1:
+            return [execute(jobs[0])]
+        if any(job.get("model") != "fastsam-sam2-small" or job.get("box") is not None
+               or job.get("scope") is not None for job in jobs):
+            raise ValueError("Only corrected full-page FastSAM jobs can share a batch")
+        if fast_hybrid is None:
+            fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
+        original_images, enhanced_images = [], []
+        for job in jobs:
+            image = np.array(Image.open(job["input"]).convert("RGB"), copy=True)
+            height, width = image.shape[:2]
+            if min(width, height) < 600 or width * height > 20_000_000 or min(
+                abs(width / height - 297 / 210), abs(width / height - 210 / 297)) > .05:
+                raise ValueError("Input is not a corrected A4 page")
+            preprocessing = job.get("preprocessing")
+            enhanced = preprocess_image(image, preprocessing)
+            original_images.append(image)
+            enhanced_images.append(enhanced)
+        context = torch.autocast(device_type="cuda", dtype=torch.bfloat16) if device == "cuda" else torch.no_grad()
+        with torch.inference_mode(), context:
+            masks = fast_hybrid.segment_batch(original_images, cache["small"], device, enhanced_images)
+        results = []
+        for job, mask in zip(jobs, masks):
+            try:
+                results.append({"id": job["id"], "ok": True, **execute(job, precomputed=mask)})
+            except Exception as error:
+                traceback.print_exc(file=sys.stderr)
+                results.append({"id": job.get("id"), "ok": False, "error": str(error)[:300]})
+        return results
+
     for line in sys.stdin:
         request = None
         try:
             request = json.loads(line)
-            response = {"id": request["id"], "ok": True, **execute(request)}
+            if "jobs" in request:
+                response = {"id": request["id"], "ok": True, "results": execute_batch(request["jobs"])}
+            else:
+                response = {"id": request["id"], "ok": True, **execute(request)}
         except Exception as error:
             traceback.print_exc(file=sys.stderr)
             response = {"id": request.get("id") if isinstance(request, dict) else None,

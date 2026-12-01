@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {boundedMap} from '../src/bounded-map.js';
 import {SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
-import {createJobLanePool} from './job-lane-pool.mjs';
+import {createJobBatchPool} from './job-batch-pool.mjs';
 import {createCreativeWorker} from '../creative-agent/runtime/worker.mjs';
 
 const env=process.env;
@@ -21,8 +21,12 @@ const workerID='shiye-compute-01',topic='shiye-job';
 const gateway=`https://${env.SHIYE_CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com`;
 const root=path.dirname(fileURLToPath(import.meta.url));
 const samRoot=env.SHIYE_SAM_ROOT||path.resolve(root,'../../sam2.1-local');
-const samDaemons=[new SamDaemonClient(samRoot),new SamDaemonClient(samRoot)];
-for(const daemon of samDaemons)void daemon.start().catch(error=>console.warn('SAM warmup unavailable:',error.message));
+const samDaemon=new SamDaemonClient(samRoot);
+void samDaemon.start().catch(error=>console.warn('SAM warmup unavailable:',error.message));
+const configuredBatch=env.SHIYE_SAM_BATCH_SIZE===undefined?4:Number(env.SHIYE_SAM_BATCH_SIZE);
+if(!Number.isInteger(configuredBatch)||configuredBatch<1||configuredBatch>8)
+  throw Error('SHIYE_SAM_BATCH_SIZE must be an integer from 1 to 8');
+const maxBatch=configuredBatch;
 const orientationDaemon=env.SHIYE_ORIENTATION_PYTHON
   ?new OrientationDaemonClient(env.SHIYE_ORIENTATION_PYTHON):null;
 if(orientationDaemon)void orientationDaemon.start().catch(error=>console.warn('Direction warmup unavailable:',error.message));
@@ -116,6 +120,11 @@ async function runFastOrLegacy(input,output,job,samDaemon){
     return runPipeline(input,output,job);
   }
 }
+const canBatch=job=>job.kind==='material-recognition'&&job.model==='sam2-small'&&
+  job.parameters?.algorithm==='fastsam-sam2';
+const batchPayload=(job,input,output)=>({id:job.id,input,output,model:'fastsam-sam2-small',
+  pointsPerSide:job.parameters.pointsPerSide,cropNLayers:job.parameters.cropNLayers,
+  granularity:job.parameters.granularity,preprocessing:job.parameters.preprocessing});
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
   const segmentationJobId=job.parameters?.segmentationJobId;
@@ -240,14 +249,16 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null){
   }
   return indexed;
 }
-async function processJob(job,samDaemon){
+async function processJob(job,samDaemon,prepared=null){
   const prefix=`${job.user_id}/compute/${job.id}/`;
-  if(!uuid.test(job.id)||!/^\d{10,22}$/.test(job.user_id)||
-    job.input_path!==prefix+(job.kind==='material-feature-index'?'index':'input.png')||
-    !Number.isInteger(job.attempts)||job.attempts<1||job.attempts>3)throw Error('Claimed job invalid');
-  const temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
-  const started=performance.now(),stages={};
+  let temp=prepared?.temp;
+  const started=prepared?.started??performance.now(),stages={};
   try{
+    if(!uuid.test(job.id)||!/^\d{10,22}$/.test(job.user_id)||
+      job.input_path!==prefix+(job.kind==='material-feature-index'?'index':'input.png')||
+      !Number.isInteger(job.attempts)||job.attempts<1||job.attempts>3)
+      throw Error('Claimed job invalid');
+    if(!temp)temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
     if(job.kind==='material-feature-index'){
       if(job.model!=='sift-v2'||!Array.isArray(job.parameters?.assetIds)||
         job.parameters.assetIds.length<1||job.parameters.assetIds.length>20)throw Error('Invalid feature-index job');
@@ -261,8 +272,9 @@ async function processJob(job,samDaemon){
       return;
     }
     const input=path.join(temp,'input.png'),output=path.join(temp,'output');
-    await writeFile(input,await download(job.input_path));
-    stages.downloadMs=Math.round(performance.now()-started);
+    if(prepared?.error)throw prepared.error;
+    if(!prepared)await writeFile(input,await download(job.input_path));
+    stages.downloadMs=prepared?.downloadMs??Math.round(performance.now()-started);
     if(job.kind==='journal-material-match'){
       const manifestPath=path.join(temp,'match-result.json');
       await matchFinishedJournal(job,input,manifestPath,temp);
@@ -281,8 +293,8 @@ async function processJob(job,samDaemon){
       ?orientationDaemon.prepare(input).catch(error=>{
           console.warn('Direction prepass unavailable:',error.message);return null;
         }):null;
-    await runFastOrLegacy(input,output,job,samDaemon);
-    stages.modelMs=Math.round(performance.now()-started-stages.downloadMs);
+    if(!prepared)await runFastOrLegacy(input,output,job,samDaemon);
+    stages.modelMs=prepared?.modelMs??Math.round(performance.now()-started-stages.downloadMs);
     const materials=path.join(output,'materials');
     const manifestPath=path.join(materials,'result.json');
     if(orientationDaemon&&job.kind==='material-recognition'){
@@ -315,11 +327,87 @@ async function processJob(job,samDaemon){
       if(state?.status==='failed')await notify(job.id);
       else if(state?.status==='queued')setTimeout(()=>lanes.hint(job.id),job.attempts===1?31_000:91_000);
     }catch(finishError){console.error('Failed to update job',job.id,finishError.message);}
-  }finally{await rm(temp,{recursive:true,force:true});}
+  }finally{if(temp)await rm(temp,{recursive:true,force:true}).catch(error=>
+    console.warn('Compute scratch cleanup failed:',error.message));}
 }
-const lanes=createJobLanePool({slots:samDaemons,
+let effectiveBatch=maxBatch,successfulBatches=0;
+async function inferBatch(entries){
+  if(entries.length===1){
+    const entry=entries[0];
+    try{
+      const start=performance.now();
+      await runFastOrLegacy(path.join(entry.prepared.temp,'input.png'),
+        path.join(entry.prepared.temp,'output'),entry.job,samDaemon);
+      entry.prepared.modelMs=Math.round(performance.now()-start);
+    }catch(error){entry.prepared.error=error;}
+    return;
+  }
+  try{
+    const start=performance.now();
+    const results=await samDaemon.runBatch(entries.map(({job,prepared})=>
+      batchPayload(job,path.join(prepared.temp,'input.png'),path.join(prepared.temp,'output'))));
+    const modelMs=Math.round(performance.now()-start);
+    console.log('SAM batch finished',entries.length,'modelMs',modelMs);
+    for(let index=0;index<entries.length;index++){
+      entries[index].prepared.modelMs=modelMs;
+      if(!results[index].ok)
+        entries[index].prepared.error=Error(results[index].error||'Batch inference failed');
+    }
+    if(++successfulBatches>=12&&effectiveBatch<maxBatch){effectiveBatch++;successfulBatches=0;}
+  }catch(error){
+    successfulBatches=0;
+    effectiveBatch=Math.min(effectiveBatch,Math.max(2,Math.ceil(entries.length/2)));
+    console.warn('SAM batch failed; splitting:',error.message,'nextLimit',effectiveBatch);
+    const middle=Math.ceil(entries.length/2);
+    await inferBatch(entries.slice(0,middle));
+    await inferBatch(entries.slice(middle));
+  }
+}
+async function processBatch(jobs){
+  for(let offset=0;offset<jobs.length;){
+    if(!canBatch(jobs[offset])){
+      await processJob(jobs[offset++],samDaemon);
+      continue;
+    }
+    const group=[];
+    while(offset<jobs.length&&group.length<effectiveBatch&&canBatch(jobs[offset]))
+      group.push(jobs[offset++]);
+    if(group.length===1){await processJob(group[0],samDaemon);continue;}
+    const prepared=await Promise.all(group.map(async job=>{
+      let temp;
+      const started=performance.now();
+      try{
+        temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
+        await writeFile(path.join(temp,'input.png'),await download(job.input_path));
+        return {temp,started,downloadMs:Math.round(performance.now()-started)};
+      }catch(error){return {temp,started,error};}
+    }));
+    const ready=group.map((job,index)=>({job,prepared:prepared[index]}))
+      .filter(entry=>!entry.prepared.error);
+    if(ready.length)await inferBatch(ready);
+    await Promise.all(group.map((job,index)=>processJob(job,samDaemon,prepared[index])));
+  }
+}
+async function lookupBatchOwners(ids){
+  const owners=new Map();
+  for(let offset=0;offset<ids.length;offset+=40){
+    const batch=ids.slice(offset,offset+40).filter(id=>uuid.test(id));
+    if(!batch.length)continue;
+    const url=new URL(gateway+'/v1/rdb/rest/shiye_compute_jobs');
+    url.searchParams.set('select','id,user_id');
+    url.searchParams.set('id','in.('+batch.join(',')+')');
+    url.searchParams.set('limit',String(batch.length));
+    const response=await fetch(url,{headers:{...auth,accept:'application/json'},
+      signal:AbortSignal.timeout(15000),cache:'no-store'});
+    if(!response.ok)throw Error('Compute queue owner lookup failed: HTTP '+response.status);
+    for(const row of await response.json())
+      if(batch.includes(row.id)&&typeof row.user_id==='string')owners.set(row.id,row.user_id);
+  }
+  return owners;
+}
+const lanes=createJobBatchPool({maxBatch,
   claim:requested=>rpc('shiye_claim_compute_job_v1',{p_worker_id:workerID,p_id:requested}),
-  process:(job,daemon)=>processJob(job,daemon),
+  lookupOwners:lookupBatchOwners,processBatch,
   notifyFailed:id=>uuid.test(id)?notify(id):Promise.resolve(),
   onError:error=>console.error('Compute lane stopped:',error.message)});
 const query=async(table,params)=>{
@@ -327,6 +415,24 @@ const query=async(table,params)=>{
   const response=await fetch(url,{headers:{...auth,accept:'application/json'},signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw Error('CloudBase creative query failed: HTTP '+response.status);return response.json();
 };
+async function recoverComputeJobs(){
+  // One recovery scan on MQTT connection, never an idle polling loop. The
+  // cursor remains stable while earlier rows are completed by this worker.
+  let after='';
+  for(;;){
+    const rows=await query('shiye_compute_jobs',{select:'id,status,lease_until',
+      status:'in.(queued,running)',...(after?{id:'gt.'+after}:{}),
+      order:'id.asc',limit:'100'});
+    for(const row of rows){
+      if(!uuid.test(row.id))continue;
+      const delay=Math.max(0,(Date.parse(row.lease_until)||0)-Date.now());
+      if(delay) setTimeout(()=>lanes.hint(row.id),delay+500);
+      else lanes.hint(row.id);
+    }
+    if(rows.length<100)return;
+    after=rows.at(-1).id;
+  }
+}
 const creative=env.SHIYE_CREATIVE_API_KEY?createCreativeWorker({key:env.SHIYE_CREATIVE_API_KEY,dns:env.SHIYE_CREATIVE_DNS||'system',samRoot,rpc,
   store:{download,upload},notify:id=>notify(id,'/api/creative-worker-notify'),
   lookupRecords:async(userID,store,ids)=>query('shiye_records',{select:'id,record',user_id:'eq.'+userID,store:'eq.'+store,id:'in.('+ids.join(',')+')',limit:String(ids.length)}),
@@ -345,6 +451,7 @@ const client=mqtt.connect('mqtts://g9eb1e1c.ala.cn-hangzhou.emqxsl.cn:8883',{
 client.on('connect',()=>client.subscribe(topic,{qos:1},error=>{
   if(error)console.error('MQTT subscribe failed:',error.message);
   else{console.log('拾页计算服务器 connected; waiting for MQTT jobs');
+    void recoverComputeJobs().catch(error=>console.warn('Compute recovery unavailable:',error.message));
     void creative?.recover().catch(error=>console.warn('Creative recovery unavailable:',error.message));}
 }));
 client.on('message',(incoming,bytes)=>{
@@ -378,7 +485,7 @@ async function shutdown(){
   const timeout=setTimeout(()=>process.exit(0),20000);timeout.unref();
   await new Promise(resolve=>client.end(false,{},resolve));
   await creative?.close();
-  for(const daemon of samDaemons)daemon.stop();orientationDaemon?.stop();
+  samDaemon.stop();orientationDaemon?.stop();
   process.exit(0);
 }
 process.once('SIGTERM',()=>void shutdown());process.once('SIGINT',()=>void shutdown());

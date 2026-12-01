@@ -40,11 +40,23 @@ export class SamDaemonClient{
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{this.child?.kill('SIGKILL');reject(Error('SAM 服务超时'));},12*60_000);
       this.pending.set(id,{resolve,reject,timer});
-      this.child.stdin.write(JSON.stringify({id,...job})+'\n',error=>{
+      this.child.stdin.write(JSON.stringify({...job,id})+'\n',error=>{
         if(!error)return;
         clearTimeout(timer);this.pending.delete(id);reject(error);
       });
     });
+  }
+  async runBatch(jobs){
+    if(!Array.isArray(jobs)||!jobs.length||jobs.length>16)throw Error('Invalid SAM batch');
+    if(jobs.length===1){
+      const {id,...job}=jobs[0];
+      return [{...await this.run(job),id}];
+    }
+    const response=await this.run({jobs});
+    if(!Array.isArray(response.results)||response.results.length!==jobs.length||
+      response.results.some((item,index)=>item.id!==jobs[index].id))
+      throw Error('SAM batch result does not match its jobs');
+    return response.results;
   }
   stop(){this.child?.kill('SIGTERM');}
 }
