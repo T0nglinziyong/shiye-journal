@@ -2385,6 +2385,18 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
     </section></>;
 }
 
+function matchInspectionProgress(record,candidateCount){
+  const status=record?.matchStatus;
+  if(status==='ready')return `匹配完成 · 已核对素材库${candidateCount?` · ${candidateCount} 件候选素材`:''}`;
+  if(status==='empty')return '素材库查询完成 · 暂无可匹配素材';
+  if(status==='failed')return '匹配失败 · 请重试或跳过';
+  if(status==='skipped')return '已跳过素材匹配';
+  if(status==='indexing')return '分割完成 · 正在检查素材索引…';
+  if(status==='matching')return '分割完成 · 正在查询并核对素材库…';
+  if(typeof status==='string'&&status)return `分割完成 · ${status}`;
+  return candidateCount?'分割完成 · 正在准备匹配素材…':'等待素材识别';
+}
+
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
   onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
@@ -2463,7 +2475,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
-      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?(work||matching)?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
+      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
         <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'选择画面内容'}</h3>
           <div className="import-view-actions">
             {!snapshot?<div className="import-view-switch" aria-label="切换分割视图">
@@ -2517,7 +2529,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         </div>{matching?<><hr/><h3>匹配素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
-            activeMatch?.matchStatus==='empty'?'素材库暂无可匹配素材':'正在对照素材库…'}</p>
+            matchInspectionProgress(activeMatch,candidates.length)}</p>
           <small>从素材库寻找相似内容，选中的素材将在下一步确认库存处理。</small>
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>

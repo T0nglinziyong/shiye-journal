@@ -47,6 +47,20 @@ try{
       viewport:innerHeight,cards:document.querySelectorAll('.asset-grid .card').length,
       route:history.state?.shiyeNavigation?.snapshot?.route})`))+` immediate ${immediate} later ${assetPosition}`);
   await browser.click('[data-id="navigation-asset-0"][data-act="detail"]','.detail-columns');
+  assert.ok(await browser.evaluate('scrollY')<12,
+    'Opening a material detail starts at its own top');
+  await browser.evaluate('scrollTo(0,360)');await browser.sleep(80);
+  const detailPosition=await browser.evaluate('scrollY');
+  assert.ok(detailPosition>50,'A material detail has its own scroll position');
+  await browser.click('[data-act="detail-similar"]','.mini-assets');
+  await browser.wait('.mini-asset');
+  await browser.click('.mini-asset','.detail-columns');await browser.sleep(80);
+  assert.ok(await browser.evaluate('scrollY')<12,
+    'A similar material opens at the top');
+  await browser.click('[data-act="detail-back"]','.detail-columns');await browser.sleep(250);
+  assert.ok(Math.abs(await browser.evaluate('scrollY')-detailPosition)<12,
+    'Returning from a similar material restores the original detail position');
+  await browser.click('.cloud-admin-panel .dialog-head button','.detail-columns');
   await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.ok(await browser.evaluate('document.querySelector(".detail-back span").getBoundingClientRect().height<30'),
     'Material detail back label stays on one line');
@@ -56,9 +70,17 @@ try{
   assert.ok(Math.abs(await browser.evaluate('scrollY')-assetPosition)<12,
     'Returning from material detail restores the previous catalogue position');
   await browser.click('.swift-tabs button:nth-child(1)','.series-grid');
+  assert.ok(await browser.evaluate('scrollY')<12,
+    'Switching to the series page does not inherit the material catalogue position');
+  await browser.click('.swift-tabs button:nth-child(2)','.asset-grid');await browser.sleep(100);
+  assert.ok(Math.abs(await browser.evaluate('scrollY')-assetPosition)<12,
+    'Returning to all materials restores its independent position');
+  await browser.click('.swift-tabs button:nth-child(1)','.series-grid');
   await browser.evaluate('scrollTo(0,450)');await browser.sleep(80);
   const seriesPosition=await browser.evaluate('scrollY');assert.ok(seriesPosition>250);
   await browser.click('[data-id="navigation-series-0"][data-act="series-detail"]','.series-contents');
+  assert.ok(await browser.evaluate('scrollY')<12,
+    'Opening a series detail starts at its own top');
   await browser.click('#series-return','.series-grid');await browser.sleep(250);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-seriesPosition)<12,
     'Returning from series detail restores the previous series list position');

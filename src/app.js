@@ -615,7 +615,7 @@ function navigateBack(fallback='series'){
   route(fallback,{back:true,replaceHistory:true});
 }
 let editorOpenSequence=0,editorSessionBaseline=null;
-function route(name,{back=false,restoreSnapshot=null,replaceHistory=false}={}){
+function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
   if(publicSite&&previewOnlyRoutes.has(name))return;
   if(publicSite&&name==='settings'&&state.settingsSection==='AI 与创作')state.settingsSection=null;
   if(state.route==='editor'&&name!=='editor'&&state.cutSession){
@@ -659,11 +659,14 @@ render();
   // A return from Works/Settings must honor the last matching viewport even
   // if the currently selected series ID has since changed. Nested panes are
   // already restored inside render() from the same snapshot.
-  const matchingViewport=name==='matching'&&
+  const matchingViewport=(back||restoreSnapshot)&&name==='matching'&&
     matchingScrollMemory?.account===(state.accountId||'browser')
     ?matchingScrollMemory.scroll.viewport:null;
+  // Forward navigation starts at the destination's top. A return or an
+  // explicit tab/history snapshot restores that page's previous viewport.
   const targetScroll=name==='works'&&parity.workTab==='templates'&&parity.templateID?0:
-    (restoreSnapshot?.scrollY??matchingViewport?.top??(routeScroll.get(routeScrollKey(name))||0));
+    (scrollY??restoreSnapshot?.scrollY??matchingViewport?.top??
+      (back?routeScroll.get(routeScrollKey(name))||0:0));
   cancelRouteScroll=restoreRouteScroll(view,{left:matchingViewport?.left??0,top:targetScroll});
   if(navigationScope){
     const depth=history.state?.shiyeNavigation?.scope===navigationScope
@@ -764,17 +767,25 @@ function render(){
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
   const materialTab=id=>{
-    parity.libraryTab=id;
-    if(id==='series'){route('series');return;}
+    if(id==='series'){
+      const top=routeScroll.get(routeScrollKey('series'))||0;
+      route('series',{scrollY:top});parity.libraryTab=id;return;
+    }
+    routeScroll.set(routeScrollKey(state.route),window.scrollY);
+    cancelRouteScroll();parity.libraryTab=id;
     state.seriesID='all';state.status=id==='pending'?'pendingReview':'all';
     state.libraryRecent=false;state.sort='newest';
     if(id==='trash')finishSelection(parity);
     render();
+    cancelRouteScroll=restoreRouteScroll(view,{top:routeScroll.get(routeScrollKey('library'))||0});
   };
   const workTab=id=>{
+    routeScroll.set(routeScrollKey('works'),window.scrollY);
+    cancelRouteScroll();
     parity.workTab=['all','draft','trash'].includes(id)?id:'all';parity.templateID=null;resetCatalogPage('works');
     if(id==='trash')finishSelection(parity);
     render();
+    cancelRouteScroll=restoreRouteScroll(view,{top:routeScroll.get(routeScrollKey('works'))||0});
   };
   const selectionToggle=mode=>{
     toggleSelection(parity,mode);
@@ -845,7 +856,8 @@ function render(){
       onEditSeries:openSeriesEditor,onTabChange:id=>{
         if(id==='series')return;
         parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
-        state.libraryRecent=false;route('library');
+        state.libraryRecent=false;
+        route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
       }})
     :state.route==='matching'
     ?createElement(MatchingPage,{state,source:image,kindName,session:matchingSession,
@@ -904,8 +916,12 @@ function render(){
     :state.route==='assetDetail'&&asset(state.detailAssetID)
       ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),seriesTitle:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID)?.title,
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
-        onSelectSimilar:id=>{state.similarReturnStack.push(state.detailAssetID);state.detailAssetID=id;
-          privateImages.focus(asset(id)?.blobId||null);render();},
+        onSelectSimilar:id=>{
+          state.similarReturnStack.push({id:state.detailAssetID,scrollY:window.scrollY});
+          state.detailAssetID=id;privateImages.focus(asset(id)?.blobId||null);
+          cancelRouteScroll();render();
+          cancelRouteScroll=restoreRouteScroll(view,{top:0});
+        },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
         reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
@@ -1522,7 +1538,7 @@ async function runAppAction(action,id,value){try{
       if(!confirm('这份作品已在其他设备删除。当前页面的修改不会自动恢复已删除作品。若要保留当前编辑，请先取消并导出可编辑 JSON。确定退出到作品库吗？'))break;
       state.activeProject=null;state.activeDraft=null;
       parity.workTab='all';parity.selectionMode=null;parity.selected.clear();parity.showOnlySelected=false;
-      route('works',{replaceHistory:true});
+      route('works',{back:true,replaceHistory:true});
       break;
     }
     const decision=editorExitDecision(p,action),publish=decision.publish;
@@ -1541,7 +1557,7 @@ async function runAppAction(action,id,value){try{
     if(decision.discard){
       // A storage update can render while deletion is in flight. Leave the
       // editor before clearing its active project, including on slow devices.
-      route(returnToMatching?'matching':'works',{replaceHistory:true});
+      route(returnToMatching?'matching':'works',{back:true,replaceHistory:true});
       await moveProjectsToTrash([p.id],{silent:true});
     }
     if(publish)saveAISnapshotInBackground(p);
@@ -1553,7 +1569,7 @@ async function runAppAction(action,id,value){try{
     parity.selectionMode=null;parity.selected.clear();parity.showOnlySelected=false;
     resetCatalogPage('works');
     state.activeProject=null;state.activeDraft=null;
-    if(!decision.discard)route(returnToMatching?'matching':'works',{replaceHistory:true});
+    if(!decision.discard)route(returnToMatching?'matching':'works',{back:true,replaceHistory:true});
     break;
   }
   case 'select-file':if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}if(value==='camera')fileInput.setAttribute('capture','environment');else fileInput.removeAttribute('capture');fileInput.click();break;case 'preview-crop':if(state.editingPaperCorners)await previewCorrection();else{state.paperAdjustmentOriginalCorners=state.paperCorners?structuredClone(state.paperCorners):null;state.editingPaperCorners=true;render();}break;case 'confirm-import':{
@@ -1649,8 +1665,11 @@ async function runAppAction(action,id,value){try{
   }
   case 'choose-candidate':await chooseCandidate(Number(id));break;
   case 'detail':openLibraryAsset(id);break;case 'detail-back':if(state.similarReturnStack.length){
-    state.detailAssetID=state.similarReturnStack.pop();state.similarReturnToken++;
-    privateImages.focus(asset(state.detailAssetID)?.blobId||null);render();
+    const previous=state.similarReturnStack.pop();
+    state.detailAssetID=previous.id;state.similarReturnToken++;
+    privateImages.focus(asset(state.detailAssetID)?.blobId||null);
+    cancelRouteScroll();render();
+    cancelRouteScroll=restoreRouteScroll(view,{top:previous.scrollY});
   }else libraryBack();break;case 'detail-add':
     addMatchingFromLibrary(state,[state.detailAssetID]);
     void matchingSession.persist().catch(console.warn);
@@ -3846,6 +3865,9 @@ async function previewCrop(){
     Object.assign(record,{computeJobId:jobId,computeJobSignature:signature,computeJobBitmap:source});
     record.computeSourceJobId=jobId;record.computeSourceBitmap=source;record.computeInputSize=inputSize;
     record.computeSourceSignature=JSON.stringify(state.paperCorners)+'|'+source.width+'x'+source.height;
+    // Indexing only depends on the existing library. Begin it while the
+    // compute host segments this page, and reuse the promise for this batch.
+    if(state.importMode==='match')void prepareImportMatchIndex(record).catch(()=>{});
     queueMicrotask(scheduleImportPrefetch);
     state.importProcessing='拾页计算服务器正在分割整页素材…';render();
     regions=await waitForSegmentationJob(jobId,{onStatus:status=>{
@@ -3862,6 +3884,9 @@ async function previewCrop(){
     record.computeBackgrounds=regions.backgrounds||[];
     record.computeJobId=null;
     record.computeRawCandidates=[...regions];record.computeHiddenCandidates=[...regions];
+    // The corrected page is already on the compute host. Let index lookup
+    // and matching overlap with local material-preview preparation.
+    if(state.importMode==='match')void startImportJournalMatch(record);
     regions=await postprocessSamCandidates(record.computeRawCandidates,source,{
       mergeSharedCarrier:state.importMergeSharedCarrier!==false,
       ...recognitionPostprocessOptions(),backgrounds:record.computeBackgrounds,
@@ -4028,6 +4053,17 @@ async function confirmImportPhoto(){
     if(state.importMode==='material')void prepareImportCandidatesInBackground();
   }
 }
+function prepareImportMatchIndex(record){
+  if(!state.accountId||!state.assets.some(asset=>!asset.isProjectInternal&&!asset.isCreativePreset))
+    return Promise.resolve();
+  const account=state.accountId;
+  importMatchIndexReady??=prepareMaterialFeatureIndex({onProgress:message=>{
+    if(state.accountId===account&&state.importRecords.includes(record)&&record.matchStatus!=='skipped'){
+      record.matchStatus=message;refreshImportJournalMatch();
+    }
+  }}).catch(error=>{importMatchIndexReady=null;throw error;});
+  return importMatchIndexReady;
+}
 async function startImportJournalMatch(record,{retry=false}={}){
   if(state.importMode!=='match'||!record?.correctedURL)return;
   if(record.matchStatus==='skipped'&&!retry)return;
@@ -4044,15 +4080,10 @@ async function startImportJournalMatch(record,{retry=false}={}){
   const run=(async()=>{
     const account=state.accountId;
     try{
-      record.matchStatus='indexing';render();
-      if(state.assets.some(asset=>!asset.isProjectInternal&&!asset.isCreativePreset)){
-        // Every photo in a batch uses the same library revision. A single
-        // preparation avoids concurrent missing-index scans and duplicate waits.
-        importMatchIndexReady??=prepareMaterialFeatureIndex({onProgress:message=>{
-          if(state.accountId===account){record.matchStatus=message;refreshImportJournalMatch();}
-        }}).catch(error=>{importMatchIndexReady=null;throw error;});
-        await importMatchIndexReady;
-      }
+      record.matchStatus='indexing';refreshImportJournalMatch();
+      // A single index check serves the whole batch. On the active photo it
+      // was started before segmentation, so this wait is often already done.
+      await prepareImportMatchIndex(record);
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='matching';refreshImportJournalMatch();
       const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;

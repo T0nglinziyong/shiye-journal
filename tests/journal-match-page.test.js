@@ -98,7 +98,7 @@ test('first correction page already shows located library material and text over
   onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:id=>`/library-${id}.png`,onMatchToggle:()=>{}}));
  assert.match(markup,/corrected.jpg/);
  assert.match(markup,/journal-inspection-overlay/);
- assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small class="import-processing" role="status">等待素材识别/);
+ assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small class="import-processing" role="status">匹配完成 · 已核对素材库/);
  assert.doesNotMatch(markup,/<h1>校正手账照片<\/h1>/);
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
@@ -110,6 +110,23 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/添加素材/);
  assert.doesNotMatch(markup,/素材 1/);
  assert.match(markup,/下一步 · 核对作品/);
+});
+
+test('matching remains in progress while the material index and database lookup run',()=>{
+ const record={url:'original.jpg',correctedURL:'corrected.jpg',candidates:[]};
+ const state={importMode:'match',importStep:'inspect',importRecords:[record],importIndex:0,
+   assets:[],correctedURL:'corrected.jpg',importURL:'original.jpg',importCandidates:[],
+   paperSize:'a4',paperOrientation:'landscape',preferences:{recognition:'fastsam-sam2-small'},
+   importSamMergeSelection:new Set()};
+ const render=()=>renderToStaticMarkup(createElement(inspection,{state,format:String,
+   onAction:()=>{},onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:()=>'',
+   onMatchToggle:()=>{}}));
+ record.matchStatus='indexing';
+ assert.match(render(),/正在检查素材索引/);
+ record.matchStatus='matching';
+ assert.match(render(),/正在查询并核对素材库/);
+ record.matchStatus='ready';
+ assert.match(render(),/匹配完成 · 已核对素材库/);
 });
 
 test('material import and matching use the same selection and review card structure',()=>{
