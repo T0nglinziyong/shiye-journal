@@ -55,6 +55,16 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(production.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
   assert.throws(()=>makeReleaseRequest({...current,StaticConfig:{...current.StaticConfig,
     CodeBranch:'unreviewed'}},sha,SITE_TARGETS.main));
+  const devConfig={...current,StaticConfig:{...current.StaticConfig,
+    AppPath:'/dev', CodeBranch:'dev',
+    StaticCmd:{...current.StaticConfig.StaticCmd,DeployCmd:'tcb hosting deploy ./dist /dev'}}};
+  const dev=makeReleaseRequest(devConfig,sha,SITE_TARGETS.dev);
+  assert.equal(dev.ServiceName,'shiye-journal-dev');
+  assert.equal(dev.StaticConfig.CodeBranch,'dev');
+  assert.equal(dev.StaticConfig.AppPath,'/dev');
+  assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'test');
+  assert.equal(SITE_TARGETS.dev.url.endsWith('.webapps.tcloudbase.com'),true);
+  assert.throws(()=>makeReleaseRequest(previewConfig,sha,SITE_TARGETS.dev));
 });
 
 test('release verifies live identity before reporting success', async () => {

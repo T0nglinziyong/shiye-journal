@@ -1,5 +1,9 @@
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 
+export function matchRecordDeductsStock(record,batchDeductStock=true){
+  return record.matchDeductStock===undefined?batchDeductStock!==false:record.matchDeductStock!==false;
+}
+
 // A library asset can appear more than once on a page. Count distinct located
 // placements, but keep one review card for each asset.
 export function selectedMatchUses(record){

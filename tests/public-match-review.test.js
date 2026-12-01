@@ -31,8 +31,12 @@ test('public match review uses import card layout and only confirmed library ass
   assert.match(html,/检查照片.*确认处理.*完成/);
   assert.match(html,/本批默认处理/);
   assert.match(html,/不扣除库存但增加使用计数/);
+  assert.match(html,/照片 1 的校正结果/);
+  assert.match(html,/照片 1 素材处理/);
   assert.match(html,/review-candidates/);
   assert.match(html,/蓝纸/);
   assert.match(html,/aria-label="库存 0，本次使用 1，库存不足"/);
-  assert.doesNotMatch(html,/未勾选纸|private-corrected.jpg|待确认素材|替换匹配/);
+  assert.match(html,/private-corrected.jpg/);
+  assert.match(html,/库存不足/);
+  assert.doesNotMatch(html,/未勾选纸|待确认素材|替换匹配/);
 });
