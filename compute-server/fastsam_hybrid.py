@@ -312,25 +312,24 @@ class FastSamHybrid:
         if len(images) == 1:
             return [self.segment(images[0], sam_model, device, refinement_images[0])]
 
-        def predict_batch(sources):
+        def predict_one(source):
             with torch.autocast("cuda", enabled=False) if device == "cuda" else torch.no_grad():
                 return self.fast.predict(
-                    [cv2.cvtColor(source, cv2.COLOR_RGB2BGR) for source in sources],
-                    batch=len(sources), device=0 if device == "cuda" else "cpu",
+                    cv2.cvtColor(source, cv2.COLOR_RGB2BGR),
+                    device=0 if device == "cuda" else "cpu",
                     imgsz=1024, conf=.25, iou=.9, max_det=500,
-                    retina_masks=True, verbose=False)
+                    retina_masks=True, verbose=False)[0]
 
-        first = predict_batch(images)
-        if len(first) != len(images):
-            raise ValueError("FastSAM batch returned the wrong number of pages")
+        # FastSAM's NMS can choose different proposals when inference shares a
+        # batch. Preserve the single-page candidate set; batch only SAM's image
+        # encoding and box refinement, where small mask differences are okay.
+        first = [predict_one(image) for image in images]
         proposals = [_proposals(result, image) for result, image in zip(first, images)]
         enhanced_indices = [index for index, (_, backgrounds, _) in enumerate(proposals)
-                            if backgrounds and refinement_images[index] is not images[index]]
+            if backgrounds and refinement_images[index] is not images[index]]
         if enhanced_indices:
-            enhanced = predict_batch([refinement_images[index] for index in enhanced_indices])
-            if len(enhanced) != len(enhanced_indices):
-                raise ValueError("Enhanced FastSAM batch returned the wrong number of pages")
-            for index, result in zip(enhanced_indices, enhanced):
+            for index in enhanced_indices:
+                result = predict_one(refinement_images[index])
                 proposals[index] = _proposals(first[index], images[index], result)
 
         active = [index for index, (items, _, _) in enumerate(proposals) if items]
