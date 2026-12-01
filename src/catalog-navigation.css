@@ -1,0 +1,74 @@
+/* One shell for public and internal catalogs. The route decides what is available. */
+.main-nav{display:flex;align-items:center;justify-content:center;gap:3px}
+.main-nav button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.main-nav .shiye-icon{width:18px;height:18px;flex:none}
+.main-nav .main-nav-add{background:#52634b;color:#fff;border-radius:10px;margin-left:5px}
+.main-nav .main-nav-add:hover,.main-nav .main-nav-add.active{background:#3e513f;color:#fff}
+.main-nav .main-nav-add .shiye-icon{width:20px;height:20px}
+.shell-add-backdrop{position:fixed;inset:0;z-index:90;background:transparent;display:flex;align-items:center;justify-content:center;padding:20px}
+.shell-add-sheet{width:min(440px,100%);padding:22px;background:#fffefa;border:1px solid #dde3d7;border-radius:20px;box-shadow:0 18px 56px #18241d33}
+.shell-add-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;color:#304636;font-size:20px}
+.shell-add-heading button{display:grid;place-items:center;border:0;background:transparent;color:#52634b;min-width:38px;min-height:38px;cursor:pointer}
+.import-leave-backdrop{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:20px;background:#1e2a2166}
+.import-leave-dialog{width:min(420px,100%);padding:24px;background:#fffefa;border:1px solid #dde3d7;border-radius:20px;box-shadow:0 18px 56px #18241d33}
+.import-leave-dialog h2{margin:0 0 8px;font-size:22px;color:#304636}
+.import-leave-dialog p{margin:0 0 20px;color:#657467}
+.import-leave-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.shell-add-heading .shiye-icon{width:20px;height:20px}
+.shell-add-option{width:100%;display:flex;align-items:center;gap:15px;text-align:left;padding:17px 14px;margin-top:9px;border:1px solid #dce3d8;border-radius:13px;background:#f8f9f5;color:#304636;cursor:pointer}
+.shell-add-option:hover{background:#eef2e9;border-color:#becfbb}
+.shell-add-option>span:first-child{display:grid;place-items:center;width:28px;flex:none}
+.shell-add-option>span:first-child .shiye-icon{width:28px;height:28px}
+.shell-add-option>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0}
+.shell-add-option strong{font-size:16px}
+.shell-add-option small{color:#748071;font-size:12px}
+.shell-add-option>span:last-child{display:grid;place-items:center;width:18px;flex:none}
+.shell-add-option>span:last-child .shiye-icon{width:18px;height:18px}
+.catalog-toolbar .swift-tabs{display:flex;align-items:center;overflow:visible;min-width:0}
+.catalog-toolbar .catalog-tab-actions{margin-left:auto;flex:none;display:flex;align-items:center}
+.catalog-toolbar .catalog-tab-actions .library-select-toggle{margin:0;min-height:34px;padding:7px 13px}
+.asset-grid .card-body p.asset-card-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;overflow:visible}
+.asset-card-meta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset-card-meta .asset-card-stock{flex:none;color:#52634b;white-space:nowrap}
+.series-entry-cover{border:5px solid transparent;box-sizing:border-box}
+.import-empty-inspect .import-preparation,.import-empty-inspect .import-inspector{height:auto;min-height:0}
+.import-empty-inspect .import-demo-preview{height:clamp(280px,45dvh,540px)}
+.import-inspect .import-photo-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0;margin-bottom:10px}
+.import-inspect .import-photo-title h2{margin:0;flex:none}
+.import-inspect .import-photo-title small{font-size:13px;color:#728070;text-align:right;min-width:0}
+.import-inspect .import-photo-title .import-processing{margin:0;min-height:0;line-height:1.5;color:#28523b;font-weight:700;background:#e4eee3;border-radius:999px;padding:3px 9px}
+.import-review .import-save-progress{margin:0 0 14px;padding:9px 12px;border-radius:10px;background:#e4eee3;color:#28523b;font-size:14px;font-weight:700}
+.import-inspect>.import-queue{margin-top:0}
+.import-review .review-candidate .import-quantity-stepper{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;margin-top:7px;padding-top:7px;border-top:1px solid #d9e1d6;color:#435743;white-space:nowrap;font-size:12px;line-height:1.2}
+.import-review .review-candidate .import-quantity-stepper>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#view .import-review .review-candidate .import-quantity-stepper button{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#405842;font-size:17px;cursor:pointer}
+.import-review .review-candidate .import-quantity-stepper button:disabled{opacity:.4;cursor:default}
+.import-review .review-candidate .import-quantity-stepper output{min-width:18px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.import-review .review-candidate .import-quantity-stepper input{width:40px;min-width:0;height:28px;padding:2px 3px;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#334b39;text-align:center;font-family:inherit;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.import-review .review-candidate .import-quantity-stepper input::-webkit-inner-spin-button,.import-review .review-candidate .import-quantity-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(min-width:700px) and (max-width:1180px){
+  .topbar{padding-inline:14px}
+  .topbar .brand{min-width:100px}
+  .topbar .brand small{display:none}
+  .main-nav{position:static;transform:none;margin-inline:auto}
+  .main-nav button{min-width:0;padding-inline:9px;font-size:13px}
+  .top-actions{margin-left:0}
+}
+@media(max-width:699px){
+  body>.main-nav{height:calc(63px + env(safe-area-inset-bottom));padding:5px 6px calc(6px + env(safe-area-inset-bottom));gap:0;align-items:stretch}
+  body>.main-nav button{flex:1;min-height:0;display:flex;flex-direction:column;gap:1px;padding:4px 0;font-size:11px;line-height:1.1;border-radius:9px}
+  body>.main-nav button .shiye-icon{width:21px;height:21px}
+  body>.main-nav .main-nav-add{flex:0 0 52px;align-self:center;width:52px;height:48px;margin:0 4px;border-radius:13px;box-shadow:0 2px 8px #34463833}
+  body>.main-nav .main-nav-add .shiye-icon{width:27px;height:27px}
+  body>.main-nav .mobile-add-label{display:none}
+  .shell-add-backdrop{align-items:flex-end;padding:0 0 calc(63px + env(safe-area-inset-bottom));z-index:39}
+  .shell-add-sheet{width:100%;border-radius:20px 20px 0 0;padding:18px 17px 20px;box-shadow:0 -8px 30px #18241d20}
+  #view .catalog-toolbar .swift-tabs{overflow:visible;gap:0}
+  #view .catalog-toolbar .swift-tabs>button{padding-inline:8px;font-size:15px}
+  #view .catalog-toolbar .catalog-tab-actions .library-select-toggle{padding:6px 10px;font-size:14px}
+  #view .asset-grid .asset-card-meta{font-size:10px}
+  #view .asset-grid .asset-card-stock{font-size:10px}
+  .import-empty-inspect .import-demo-preview{height:min(48dvh,430px);min-height:235px}
+  .import-inspect .import-photo-title{align-items:center}
+  .import-inspect .import-photo-title small{font-size:11px;line-height:1.35}
+}

@@ -46,9 +46,17 @@ export function signupUsername(value){
 
 export async function requestEmailSignup(auth,email,password,username){
   const identifier=otpIdentifier('email',email);
-  if(String(password||'').length<12)throw Error('密码至少需要 12 位');
+  if(String(password||'').length<12||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||
+    !/\d/.test(password)||!/[^A-Za-z\d]/.test(password))
+    throw Error('密码至少 12 位，并包含大写字母、小写字母、数字和符号');
   const {data,error}=await auth.signUp({...identifier,password,username:signupUsername(username)});
-  if(error)throw Error(error.message||'注册验证码发送失败');
+  if(error){
+    const details=String(error.message||''),code=String(error.code||'');
+    if(/username|user_name|用户名/i.test(details+' '+code)&&
+      /already|exists|duplicate|taken|unique|已存在|重复|占用/i.test(details+' '+code))
+      throw Error('用户名已被使用，请换一个用户名');
+    throw Error(details||'注册验证码发送失败');
+  }
   if(typeof data?.verifyOtp!=='function')throw Error('注册服务未返回验证码校验方法');
   return data.verifyOtp;
 }

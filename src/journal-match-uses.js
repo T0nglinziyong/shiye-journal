@@ -1,5 +1,9 @@
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 
+export function matchRecordDeductsStock(record,batchDeductStock=true){
+  return record.matchDeductStock===undefined?batchDeductStock!==false:record.matchDeductStock!==false;
+}
+
 // A library asset can appear more than once on a page. Count distinct located
 // placements, but keep one review card for each asset.
 export function selectedMatchUses(record){
@@ -13,5 +17,9 @@ export function selectedMatchUses(record){
     if(!locations.has(match.assetId))locations.set(match.assetId,new Set());
     locations.get(match.assetId).add(key);
   }
-  return [...selected].map(assetId=>({assetId,uses:Math.max(1,locations.get(assetId)?.size||0)}));
+  return [...selected].map(assetId=>{
+    const detected=Math.max(1,locations.get(assetId)?.size||0);
+    const override=record.matchUseOverrides?.[assetId];
+    return {assetId,uses:Number.isSafeInteger(override)&&override>=1&&override<=99999?override:detected};
+  });
 }

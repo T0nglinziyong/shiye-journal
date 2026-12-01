@@ -31,12 +31,19 @@ test('email registration verifies a new account with a password',async()=>{
     return {data:{verifyOtp:async code=>{confirmed=code;return {data:{user:{id:'new'}}};}}};
   }};
   await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','short'),/12 位/);
-  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','twelve-characters','bad name'),/用户名/);
-  const verify=await requestEmailSignup(auth,' new@example.com ','twelve-characters',' Journal_01 ');
-  assert.deepEqual(request,{email:'new@example.com',password:'twelve-characters',username:'Journal_01'});
+  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','Strong-password12!','bad name'),/用户名/);
+  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','twelve-characters','Journal_01'),/大写字母/);
+  const verify=await requestEmailSignup(auth,' new@example.com ','Strong-password12!',' Journal_01 ');
+  assert.deepEqual(request,{email:'new@example.com',password:'Strong-password12!',username:'Journal_01'});
   await confirmEmailSignup(verify,'123456');
   assert.deepEqual(confirmed,{token:'123456'});
   assert.equal(signupUsername(' Reader-2 '),'Reader-2');
+});
+
+test('duplicate usernames have a specific registration error',async()=>{
+  const auth={signUp:async()=>({error:{code:'user_already_exists',message:'username already exists'}})};
+  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','Strong-password12!','Journal_01'),
+    /用户名已被使用/);
 });
 
 test('only configured OAuth providers are displayed',()=>{

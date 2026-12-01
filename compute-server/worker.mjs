@@ -206,11 +206,17 @@ function runJournalPython(args){
     child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Journal matcher failed: '+stderr.slice(-300)));});
   });
 }
-async function indexMissingMaterialFeatures(userId,temp,assetIds=null){
-  let after='',indexed=0;
+async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmbedding=true){
+  let after='',indexed=0,embedded=0;
   for(;;){
-    const missing=await rpc('shiye_material_feature_missing_v1',{
-      p_user_id:userId,p_after:after,p_limit:60,p_asset_ids:assetIds});
+    const args={p_user_id:userId,p_after:after,p_limit:60,p_asset_ids:assetIds};
+    const [siftMissing,embeddingMissing]=await Promise.all([
+      rpc('shiye_material_feature_missing_v1',args),
+      includeEmbedding&&env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS
+        ?rpc('shiye_material_image_embedding_missing_v1',args):Promise.resolve([])]);
+    const missing=[...new Map([...siftMissing,...embeddingMissing]
+      .map(row=>[row.asset_id,row])).values()]
+      .sort((left,right)=>left.asset_id.localeCompare(right.asset_id)).slice(0,60);
     if(!missing.length)break;
     after=missing.at(-1).asset_id;
     const entries=await boundedMap(missing,4,async(row,index)=>{
@@ -228,17 +234,25 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null){
       const manifest=path.join(temp,'index-input-'+indexed+'.json');
       const output=path.join(temp,'index-output-'+indexed+'.json');
       await writeFile(manifest,JSON.stringify(valid));
-      await runJournalPython(['--index-manifest',manifest,'--output',output]);
+      await runJournalPython(['--index-manifest',manifest,'--output',output,
+        ...(!includeEmbedding||!env.SHIYE_DINOV2_ROOT||!env.SHIYE_DINOV2_WEIGHTS
+          ?['--skip-image-embedding']:[])]);
       const features=JSON.parse(await readFile(output,'utf8'));
       for(let offset=0;offset<features.length;offset+=8){
+        const batch=features.slice(offset,offset+8);
         indexed+=await rpc('shiye_upsert_material_features_v1',{
-          p_user_id:userId,p_items:features.slice(offset,offset+8)});
+          p_user_id:userId,p_items:batch.map(({imageEmbedding,imageEmbeddingModelKey,imageAppearance,...feature})=>feature)});
+        const imageBatch=batch.filter(item=>Array.isArray(item.imageEmbedding));
+        if(imageBatch.length)embedded+=await rpc('shiye_upsert_material_image_vectors_v1',{
+          p_user_id:userId,p_items:imageBatch.map(item=>({assetId:item.assetId,
+            blobId:item.blobId,imageHash:item.imageHash,modelKey:item.imageEmbeddingModelKey,
+            embedding:item.imageEmbedding,appearance:item.imageAppearance}))});
       }
       await boundedMap(valid,8,entry=>rm(entry.file,{force:true}));
     }
     if(missing.length<60)break;
   }
-  return indexed;
+  return {indexed,embedded};
 }
 async function processJob(job,samDaemon){
   const prefix=`${job.user_id}/compute/${job.id}/`;
@@ -251,13 +265,15 @@ async function processJob(job,samDaemon){
     if(job.kind==='material-feature-index'){
       if(job.model!=='sift-v2'||!Array.isArray(job.parameters?.assetIds)||
         job.parameters.assetIds.length<1||job.parameters.assetIds.length>20)throw Error('Invalid feature-index job');
-      const indexed=await indexMissingMaterialFeatures(job.user_id,temp,job.parameters.assetIds);
-      await upload(prefix+'result.json',Buffer.from(JSON.stringify({version:1,indexed})),'application/json');
+      const {indexed,embedded}=await indexMissingMaterialFeatures(job.user_id,temp,
+        job.parameters.assetIds,job.parameters.includeEmbedding!==false);
+      await upload(prefix+'result.json',Buffer.from(JSON.stringify({version:1,indexed,embedded,
+        imageEmbeddingEnabled:Boolean(env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS)})),'application/json');
       const finished=await rpc('shiye_finish_compute_job_v1',{
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Index completion not committed');
       await notify(job.id);
-      console.log('Indexed material features',job.id,indexed);
+      console.log('Indexed material features',job.id,indexed,'image embeddings',embedded);
       return;
     }
     const input=path.join(temp,'input.png'),output=path.join(temp,'output');

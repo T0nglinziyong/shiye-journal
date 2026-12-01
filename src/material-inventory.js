@@ -38,11 +38,23 @@ export function materialUsageCount(asset,projects=[]){
     if(work.sourceMatchJobId)unmatched.delete(work.sourceMatchJobId);
     else if(work.source==='imported')legacyImports++;
   }
-  return works+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
+  const recorded=works+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
     Math.max(0,[...unmatched].filter(id=>!quantities.has(id)).length-legacyImports);
+  return Math.max(0,recorded+(Number.isSafeInteger(asset?.usageCountAdjustment)?asset.usageCountAdjustment:0));
 }
 
-export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),{deductStock=true}={}){
+export function setMaterialUsageCount(asset,value,currentCount){
+  const count=Number(value);
+  if(value===''||value===null||typeof value==='boolean'||
+    !Number.isSafeInteger(count)||count<0||count>99999)
+    throw Error('使用次数须为 0 到 99999 的整数');
+  if(!Number.isSafeInteger(currentCount)||currentCount<0)
+    throw Error('当前使用次数无效');
+  return {...asset,usageCountAdjustment:(asset.usageCountAdjustment||0)+count-currentCount};
+}
+
+export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),
+  {deductStock=true,correctedPhotoBlobId=null}={}){
   if(!/^[a-f0-9-]{36}$/i.test(matchId||''))throw Error('匹配任务编号无效');
   const quantities=new Map();
   for(const id of ids)quantities.set(id,(quantities.get(id)||0)+1);
@@ -57,7 +69,9 @@ export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOStrin
     const count=stockCount(asset);
     if(deductStock&&count<quantity)throw Error(`${asset.title||'素材'}库存不足；可选择不扣库存后继续`);
     changed.push({...(deductStock?setStockCount(asset,count-quantity,at):{...asset,updatedAt:at}),
-      inventoryMatchUses:[...(asset.inventoryMatchUses||[]),{matchId,quantity,deductStock}]});
+      inventoryMatchUses:[...(asset.inventoryMatchUses||[]),{matchId,quantity,deductStock,
+        at,stockBefore:count,stockAfter:deductStock?count-quantity:count,
+        ...(correctedPhotoBlobId?{correctedPhotoBlobId}:{})}]});
   }
   return changed;
 }

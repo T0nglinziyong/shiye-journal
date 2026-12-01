@@ -29,6 +29,23 @@ test('old quantity input is ignored when importing current material metadata',()
    width:40,height:80}, {},null);
  assert.equal(a.supply,undefined);
 });
+test('import quantity sets physical stock independently of legacy tape quantity',()=>{
+ const one=candidateMetadata({kind:'sticker',width:40,height:80}, {},null);
+ const four=candidateMetadata({kind:'sticker',width:40,height:80,importQuantity:4}, {},null);
+ assert.equal(one.stockCount,1);
+ assert.equal(four.stockCount,4);
+ assert.throws(()=>candidateMetadata({kind:'sticker',importQuantity:0},{},null),/导入数量/);
+});
+test('editing stock and usage retains each manual count transition',()=>{
+ const old={id:'audit',title:'贴纸',stockCount:3,...initialMaterialClassification({kind:'sticker'})};
+ const values={title:'贴纸',kind:'sticker',role:old.role,width:'',height:'',tags:'',
+   contentTags:'',styleTags:'',materialTags:'',seriesID:'',reviewStatus:'ready',
+   stockCount:5,usageCount:7};
+ const edited=assetEditorValue(old,values,{currentUsageCount:2});
+ assert.deepEqual(edited.inventoryAdjustments.map(({kind,before,after})=>({kind,before,after})),[
+   {kind:'stock',before:3,after:5},{kind:'usage',before:2,after:7}]);
+ assert.ok(edited.inventoryAdjustments.every(event=>event.id&&event.at));
+});
 test('material editor removes stock metadata and no-op stays stable',()=>{
  const old={id:'a',title:'胶带',...initialMaterialClassification({kind:'tape'}),supply:{kind:'single',quantity:1}};
  const values={title:'胶带',kind:'tape',role:'support',texture:'',

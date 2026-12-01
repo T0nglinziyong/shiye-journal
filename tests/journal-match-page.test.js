@@ -7,12 +7,13 @@ import {unlink} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const outfile=new URL(`./.journal-match-preview-${process.pid}.mjs`,import.meta.url);
-let page,inspection,review;
+let page,inspection,review,empty,assetDetail;
 try{
  await build({entryPoints:[fileURLToPath(new URL('../src/react-routes.jsx',import.meta.url))],bundle:true,
    platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},outfile:fileURLToPath(outfile),
    logLevel:'silent'});
- ({ImportMatchPage:page,ImportInspectionPage:inspection,ImportReviewPage:review}=await import(outfile.href));
+ ({ImportMatchPage:page,ImportInspectionPage:inspection,ImportReviewPage:review,
+   ImportSimplePage:empty,AssetDetailPage:assetDetail}=await import(outfile.href));
 }finally{await unlink(outfile).catch(()=>{});}
 
 test('matching page overlays only geometric matches and shows original inventory previews',()=>{
@@ -30,15 +31,56 @@ test('matching page overlays only geometric matches and shows original inventory
      matchSelected:new Set(['real'])}],assets},source:id=>`/original-${id}.png`,
    onAction:()=>{},onMatchToggle:()=>{},onMatchRetry:()=>{},onMatchSkip:()=>{}}));
  assert.match(markup,/检查照片.*确认处理.*完成/);
- assert.doesNotMatch(markup,/corrected.jpg/);
+ assert.match(markup,/corrected.jpg/);
  assert.doesNotMatch(markup,/<polygon/);
  assert.match(markup,/本批默认处理/);
+ assert.match(markup,/素材处理/);
  assert.match(markup,/original-real.png/);
- assert.doesNotMatch(markup,/original-maybe.png/);
+ assert.match(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);
+ assert.match(markup,/aria-label="maybe，未选择，点击选择"/);
  assert.match(markup,/aria-label="库存 0，本次使用 1，库存不足"/);
+ assert.match(markup,/aria-label="使用加一"/);
  assert.match(markup,/class="match-stock-line match-stock-shortage"/);
  assert.match(markup,/作品页面与笔迹/);
+});
+
+test('leaving an unfinished import shows an in-app confirmation with clear actions',()=>{
+ const markup=renderToStaticMarkup(createElement(empty,{state:{importStep:'inspect',
+   importMode:'material',importExitPending:true,importRecords:[{url:'photo.jpg'}],
+   preferences:{}},onAction:()=>{}}));
+ assert.match(markup,/role="alertdialog"/);
+ assert.match(markup,/放弃这批照片/);
+ assert.match(markup,/继续编辑/);
+ assert.match(markup,/放弃并退出/);
+});
+
+test('material detail back label follows the similar-search entry path',()=>{
+ const props={asset:{id:'a',title:'蓝色卡片',blobId:'b',kind:'paper'},
+   source:()=>'/asset.png',kindName:()=> '纸张',format:value=>String(value),onAction:()=>{}};
+ const fromLibrary=renderToStaticMarkup(createElement(assetDetail,props));
+ const fromSimilar=renderToStaticMarkup(createElement(assetDetail,{...props,fromSimilar:true}));
+ assert.match(fromLibrary,/返回素材库/);
+ assert.match(fromSimilar,/返回找相似/);
+});
+
+test('empty import opens inside the same three-step layout with mode-specific examples',()=>{
+  for(const importMode of ['material','match']){
+    const markup=renderToStaticMarkup(createElement(empty,{state:{importMode,
+      importStep:'inspect',importRecords:[],preferences:{}},onAction:()=>{}}));
+    assert.match(markup,/检查照片.*完成/);
+    assert.match(markup,/class="import-inspect import-empty-inspect"/);
+    assert.doesNotMatch(markup,/FROM YOUR DESK TO YOUR PAGES|检查这一批|校正手账照片/);
+    assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small>等待添加照片/);
+    assert.match(markup,importMode==='material'?/import-paper-demo.webp/:/import-journal-demo.webp/);
+    assert.match(markup,importMode==='material'?/白纸/:/手账/);
+    assert.match(markup,importMode==='material'?/将素材平铺在白纸上，留出空隙，拍下纸张四角/:/拍摄完成的手账，让整页入镜；双页请同时拍下/);
+    assert.match(markup,/选择画面内容<\/h3><p class="import-demo-note">/);
+    assert.deepEqual([...new Set([...markup.matchAll(/data-act="([^"]+)"/g)].map(match=>match[1]))].sort(),
+      ['import-back','import-exit','select-file']);
+    assert.match(markup,/添加照片/);
+    assert.doesNotMatch(markup,/从图库中选择|拍摄图片|从文件中导入/);
+  }
 });
 
 test('first correction page already shows located library material and text overlay',()=>{
@@ -56,15 +98,35 @@ test('first correction page already shows located library material and text over
   onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:id=>`/library-${id}.png`,onMatchToggle:()=>{}}));
  assert.match(markup,/corrected.jpg/);
  assert.match(markup,/journal-inspection-overlay/);
+ assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small class="import-processing" role="status">匹配完成 · 已核对素材库/);
+ assert.doesNotMatch(markup,/<h1>校正手账照片<\/h1>/);
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
+ assert.doesNotMatch(markup,/库存1 使用|使用加一/);
  assert.match(markup,/class="candidate-thumb"/);
  assert.match(markup,/class="import-candidate-tile selected"/);
  assert.doesNotMatch(markup,/替换匹配/);
  assert.match(markup,/添加素材/);
  assert.doesNotMatch(markup,/素材 1/);
  assert.match(markup,/下一步 · 核对作品/);
+});
+
+test('matching remains in progress while the material index and database lookup run',()=>{
+ const record={url:'original.jpg',correctedURL:'corrected.jpg',candidates:[]};
+ const state={importMode:'match',importStep:'inspect',importRecords:[record],importIndex:0,
+   assets:[],correctedURL:'corrected.jpg',importURL:'original.jpg',importCandidates:[],
+   paperSize:'a4',paperOrientation:'landscape',preferences:{recognition:'fastsam-sam2-small'},
+   importSamMergeSelection:new Set()};
+ const render=()=>renderToStaticMarkup(createElement(inspection,{state,format:String,
+   onAction:()=>{},onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:()=>'',
+   onMatchToggle:()=>{}}));
+ record.matchStatus='indexing';
+ assert.match(render(),/正在检查素材索引/);
+ record.matchStatus='matching';
+ assert.match(render(),/正在查询并核对素材库/);
+ record.matchStatus='ready';
+ assert.match(render(),/匹配完成 · 已核对素材库/);
 });
 
 test('material import and matching use the same selection and review card structure',()=>{
@@ -90,6 +152,10 @@ test('material import and matching use the same selection and review card struct
   assert.equal((html.match(/class="candidate-choice/g)||[]).length,3);
   assert.equal((html.match(/class="candidate-thumb"/g)||[]).length,3);
  }
+ assert.doesNotMatch(imported,/import-quantity-stepper|导入加一/);
+ assert.doesNotMatch(match,/import-quantity-stepper|使用加一/);
+ assert.match(imported,/50 × 80 mm/);
+ assert.match(match,/50 × 80 mm/);
  const matchedReview=renderToStaticMarkup(createElement(page,{state:{...base,importMode:'match',importStep:'match'},
   source:id=>`/asset-${id}.png`,onAction:()=>{},onMatchToggle:()=>{}}));
  const importedReview=renderToStaticMarkup(createElement(review,{state:{...base,importMode:'material',importStep:'review'},
@@ -98,4 +164,6 @@ test('material import and matching use the same selection and review card struct
   assert.equal((html.match(/class="review-candidate selected"/g)||[]).length,3);
   assert.equal((html.match(/class="review-thumbnail"/g)||[]).length,3);
  }
+ assert.equal((matchedReview.match(/aria-label="使用加一"/g)||[]).length,3);
+ assert.equal((importedReview.match(/aria-label="导入加一"/g)||[]).length,3);
 });

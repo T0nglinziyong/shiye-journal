@@ -157,7 +157,7 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,mate
 // Import/edit commits the actual image first. Index jobs contain only IDs;
 // CloudBase resolves current Blob metadata, so no material bytes cross the
 // browser a second time.
-export async function enqueueMaterialFeatureIndex(assetIds){
+export async function enqueueMaterialFeatureIndex(assetIds,{includeEmbedding=true}={}){
   const ids=[...new Set(assetIds)].filter(id=>/^[A-Za-z0-9_-]{1,100}$/.test(id));
   if(!ids.length)return [];
   const user=await requireCloudUser(),jobs=[];
@@ -165,7 +165,7 @@ export async function enqueueMaterialFeatureIndex(assetIds){
     const id=crypto.randomUUID(),batch=ids.slice(offset,offset+20);
     unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
       p_id:id,p_request_id:id,p_kind:'material-feature-index',p_model:'sift-v2',
-      p_parameters:{assetIds:batch},p_input_path:`${user.id}/compute/${id}/index`
+      p_parameters:{assetIds:batch,includeEmbedding},p_input_path:`${user.id}/compute/${id}/index`
     }),'素材特征任务提交');
     jobs.push(id);
     try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
@@ -186,7 +186,7 @@ export async function prepareMaterialFeatureIndex({onProgress=()=>{}}={}){
   // CloudBase; the phone only waits for indexed asset IDs.
   const total=Math.ceil(ids.length/20);
   for(let offset=0;offset<ids.length;offset+=80){
-    const jobs=await enqueueMaterialFeatureIndex(ids.slice(offset,offset+80));
+    const jobs=await enqueueMaterialFeatureIndex(ids.slice(offset,offset+80),{includeEmbedding:false});
     await Promise.all(jobs.map(async jobId=>{
       await waitForComputeResult(jobId,{decode:async job=>{
         const user=await requireCloudUser(),expected=`${user.id}/compute/${job.id}/result.json`;
@@ -195,6 +195,42 @@ export async function prepareMaterialFeatureIndex({onProgress=()=>{}}={}){
       }});
       finished++;
       onProgress(`素材特征索引 ${finished}/${total} 批已完成`);
+    }));
+  }
+  return ids.length;
+}
+
+export async function prepareMaterialImageEmbeddings({onProgress=()=>{}}={}){
+  const owner=(await requireCloudUser()).id;
+  const missing=[];
+  let after='';
+  for(;;){
+    if((await requireCloudUser()).id!==owner)throw Error('账号已切换，请重试');
+    const batch=unwrap(await cloudClient().rpc('shiye_material_image_embedding_missing_ids_v1',
+      {p_after:after,p_limit:500}),'图像相似索引状态查询')||[];
+    missing.push(...batch);
+    if(batch.length<500)break;
+    after=batch.at(-1).asset_id;
+  }
+  const ids=missing.map(row=>row.asset_id).filter(id=>/^[A-Za-z0-9_-]{1,100}$/.test(id));
+  if(!ids.length)return 0;
+  const total=Math.ceil(ids.length/20);
+  onProgress(`正在为素材库建立图像相似索引（0/${total} 批）…`);
+  let finished=0;
+  for(let offset=0;offset<ids.length;offset+=80){
+    const jobs=await enqueueMaterialFeatureIndex(ids.slice(offset,offset+80));
+    await Promise.all(jobs.map(async jobId=>{
+      await waitForComputeResult(jobId,{decode:async job=>{
+        const user=await requireCloudUser();
+        if(job.result_path!==`${user.id}/compute/${job.id}/result.json`)
+          throw Error('图像索引结果路径无效');
+        const result=JSON.parse(await unwrap(await bucket().download(job.result_path),
+          '图像索引结果下载').text());
+        if(result.version!==1||result.imageEmbeddingEnabled!==true)
+          throw Error('计算服务器尚未配置图像向量模型');
+        return result;
+      }});
+      onProgress(`正在为素材库建立图像相似索引（${++finished}/${total} 批）…`);
     }));
   }
   return ids.length;

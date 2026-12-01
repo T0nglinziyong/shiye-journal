@@ -4,7 +4,7 @@ import {seriesCovers,parseTags,searchableSeries,seriesMembers,usedAssetIDs,withU
 import {queryAssets} from '../src/asset-query.js';
 import {canvasObjects,objectCorners,selectPolygon,moveSelection,clampCanvasPosition} from '../src/canvas-selection.js';
 import {materialPrintPlacements,pagePDF} from '../src/pdf-export.js';
-import {candidateMetadata,importPaperDimensions,saveImportBatch} from '../src/import-save.js';
+import {candidateMetadata,importPaperDimensions,saveImportBatch,primeImportCandidateStorage} from '../src/import-save.js';
 import {classificationResult,classifyRecord} from '../src/classification.js';
 import {createAIRecorder,redact} from '../src/ai-diagnostics.js';
 import {assetEditorValue} from '../src/asset-editor.js';
@@ -125,6 +125,18 @@ test('import saves once under double-click and permits retry after transaction f
   state.importStep='review';state.assets=[];
   db.transaction=async()=>{throw Error('offline');};
   await assert.rejects(saveImportBatch(options),/offline/);assert.equal(state.assets.length,0);assert.equal(state.importSaving,false);
+  });
+});
+test('background import preparation is reused until the image or physical size changes',async()=>{
+  await withCutoutPixels(async()=>{
+    const blob=new Blob(['synthetic-image-bytes']),candidate={blob,candidateFrameBlob:blob,width:20,height:30};
+    const first=primeImportCandidateStorage(candidate,900);
+    assert.strictEqual(primeImportCandidateStorage(candidate,900),first);
+    const prepared=await first;
+    assert.ok(prepared.stored.cutout instanceof Blob);
+    assert.match(prepared.imageHash,/^sha256:[a-f0-9]{64}$/);
+    candidate.width=40;
+    assert.notStrictEqual(primeImportCandidateStorage(candidate,900),first);
   });
 });
 test('automatic organization starts after commit and does not delay continuing import',async()=>{

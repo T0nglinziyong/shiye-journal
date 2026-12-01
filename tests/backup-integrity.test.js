@@ -33,6 +33,14 @@ test('trash and snapshots require the backed-up bytes',()=>{
   data.projects.pop();data.trash.push({id:'deleted',kind:'asset',item:{id:'hidden',blobId:'missing'}});
   assert.throws(()=>validateRestoredRecords(data),/缺少必要图片/);
 });
+test('matched journal history requires its corrected photo in a backup',()=>{
+  const data=fixture();
+  data.assets[0].inventoryMatchUses=[{matchId:'match',quantity:1,deductStock:true,
+    correctedPhotoBlobId:'journal-photo'}];
+  assert.throws(()=>validateRestoredRecords(data),/匹配时的校正照片/);
+  data.blobs.push({id:'journal-photo',data:new Blob(['corrected page'])});
+  assert.equal(validateRestoredRecords(data),true);
+});
 test('private derived covers are repaired in current draft and compressed archive',()=>{
   const data=fixture(),project=data.projects[0];
   project.drafts[0].coverImageID='project-cover:cos:another-account/private.webp';

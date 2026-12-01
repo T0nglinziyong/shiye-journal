@@ -17,11 +17,10 @@ try {
   await wait('.series-grid');await click('.swift-tabs button:nth-child(2)','.asset-grid');await click('[data-act="import"]','.import-nav');
   let photo;if(process.env.SHIYE_IMPORT_PHOTO){const file=await readFile(process.env.SHIYE_IMPORT_PHOTO);photo=file.toString('base64');}
   await evaluate('(async()=>{'+(photo?'const blob=new Blob([Uint8Array.from(atob('+JSON.stringify(photo)+'),c=>c.charCodeAt(0))],{type:"image/jpeg"});':'const c=document.createElement("canvas");c.width=900;c.height=1200;const x=c.getContext("2d");x.fillStyle="#343b41";x.fillRect(0,0,900,1200);x.fillStyle="#dedddf";x.fillRect(80,70,740,1050);for(const [px,py,color] of [[170,220,"#567bbc"],[450,530,"#84a782"],[170,810,"#a95542"]]){x.fillStyle=color;x.fillRect(px,py,180,190);}const blob=await new Promise(r=>c.toBlob(r,"image/png"));')+'const input=document.querySelector("#file-input"),dt=new DataTransfer();dt.items.add(new File([blob],"导入验收照片",{type:blob.type}));input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
-  await wait('.import-inspect[aria-busy="true"]');assert.ok(await evaluate('!!document.querySelector("#crop-preview img[src]")'));
-  // Cold OpenCV worker startup can exceed 30 s in CI even though the warm path
-  // finishes quickly. Keep a finite bound without conflating it with UI delay.
-  await wait('.import-inspect[aria-busy="false"]',90000);
-  await wait('.import-candidate-tile');await sleep(100);
+  // The busy state can finish before the browser harness starts polling. Wait
+  // for the stable photo and candidate result instead of a transient phase.
+  await wait('.import-inspect #crop-preview img[src]',90000);
+  await wait('.import-inspect[aria-busy="false"] .import-candidate-tile',90000);await sleep(100);
   const analysis=await evaluate('({candidates:document.querySelectorAll(".import-candidate-tile").length,corners:[...document.querySelectorAll(".paper-handle")].map(b=>({x:b.style.left,y:b.style.top}))})');console.log('Import photo analysis:',JSON.stringify(analysis));
   if(photo){const thumbnails=await evaluate('Promise.all([...document.querySelectorAll(".candidate-thumb img")].map(async im=>{await im.decode();const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);return c.toDataURL("image/png").split(",")[1];}))');for(let i=0;i<thumbnails.length;i++)await writeFile(directory+'/candidate-'+i+'.png',Buffer.from(thumbnails[i],'base64'));}
   for(const [w,h] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768],[1440,900],[2560,1440]]) {
@@ -35,6 +34,13 @@ try {
   await click('[data-act="preview-crop"]','.paper-handle');await click('[data-act="preview-crop"]','[data-act="apply-paper-preview"]');
   await click('[data-act="apply-paper-preview"]','[data-act="manual-import-box"]');
   await click('[data-act="manual-import-box"]','.multi-box-editor');
+  const manualButtons=await evaluate(`(()=>{const tools=document.querySelector('.multi-box-editor + .import-photo-tools')||
+    document.querySelector('.photo-preparation-content > .import-photo-tools');
+    return {count:tools?.querySelectorAll('button').length,display:tools&&getComputedStyle(tools).display,
+      widths:[...(tools?.querySelectorAll('button')||[])].map(button=>Math.round(button.getBoundingClientRect().width))};})()`);
+  assert.equal(manualButtons.count,4);
+  assert.equal(manualButtons.display,'grid');
+  assert.ok(Math.max(...manualButtons.widths)-Math.min(...manualButtons.widths)<=2);
   for(const [w,h] of [[390,844],[1024,768],[390,844]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await sleep(100);
     const position=await evaluate('(()=>{const base=document.querySelector("#crop-preview"),image=base.querySelector("img"),overlay=base.querySelector(".multi-box-editor"),a=base.getBoundingClientRect(),b=overlay.getBoundingClientRect(),scale=Math.min(base.clientWidth/image.naturalWidth,base.clientHeight/image.naturalHeight);return {x:b.left-a.left,y:b.top-a.top,w:b.width,h:b.height,expectedX:(base.clientWidth-image.naturalWidth*scale)/2,expectedY:(base.clientHeight-image.naturalHeight*scale)/2,expectedW:image.naturalWidth*scale,expectedH:image.naturalHeight*scale,regions:overlay.querySelectorAll(".import-region").length};})()');
@@ -60,7 +66,12 @@ try {
   await click('#cutout-reset');
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('cutout',w,h);const scrolling=await evaluate('(()=>{const m=document.querySelector("#modal");m.scrollTop=m.scrollHeight;return {top:m.scrollTop,height:m.clientHeight,total:m.scrollHeight};})()');assert.ok(scrolling.total<=scrolling.height+1||scrolling.top>0,'Material editor must be scrollable');}
   await click('#cutout-cancel');await click('[data-act="import-confirm-photo"]','.review-candidates');
-  assert.equal(await evaluate('document.querySelectorAll(".review-candidate input,.review-candidate select").length'),0);
+  const reviewControls=await evaluate(`(()=>({candidates:document.querySelectorAll('.review-candidate').length,
+    inputs:[...document.querySelectorAll('.review-candidate input')].map(input=>({type:input.type,min:input.min,max:input.max,value:input.value})),
+    selects:document.querySelectorAll('.review-candidate select').length}))()`);
+  assert.equal(reviewControls.selects,0);
+  assert.equal(reviewControls.inputs.length,reviewControls.candidates);
+  assert.ok(reviewControls.inputs.every(input=>input.type==='number'&&input.min==='1'&&input.max==='99999'&&input.value==='1'));
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);}
   assert.deepEqual(b.errors,[]);await writeFile(directory+'/report.json',JSON.stringify({privateFixture:!!photo,analysis,report,errors:b.errors},null,2));console.log('Import browser verification passed:',report.length,'screens',directory);
-}catch(e){console.error('Import diagnostic',await evaluate('({phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent})'),b.errors);throw e;}finally{await b.close();}
+}catch(e){console.error('Import diagnostic',await evaluate('({url:location.href,phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent,inspection:!!document.querySelector(".import-inspect"),preview:document.querySelector("#crop-preview")?.innerHTML?.slice(0,500),body:document.body.textContent?.slice(0,700)})'),b.errors);throw e;}finally{await b.close();}

@@ -94,10 +94,18 @@ async function exportImages(c,selection,format){
       'image/svg+xml':'svg','image/avif':'avif','image/heic':'heic'})[blob.type]||'bin';
     files.push(new File([blob],asset.title.replace(/[\\/:*?"<>|]/g,'_')+'.'+ext,{type:blob.type}));
   }
+  let shared=false;
   if(navigator.canShare?.({files})){
-    try{await navigator.share({files,title:'拾页素材图像'});return;}
+    try{await navigator.share({files,title:'拾页素材图像'});shared=true;}
     catch(error){if(error.name==='AbortError')return;}
   }
-  for(const file of files)c.download(file,file.name);
+  if(!shared)for(const file of files)c.download(file,file.name);
+  const at=new Date().toISOString();
+  const revised=records.map((asset,index)=>({...asset,exportEvents:[...(asset.exportEvents||[]),
+    {id:crypto.randomUUID(),at,format,filename:files[index].name}]}));
+  await c.db.transaction(['assets'],tx=>{
+    for(const asset of revised)tx.objectStore('assets').put(asset);
+  });
+  for(const asset of revised)Object.assign(c.state.assets.find(item=>item.id===asset.id),asset);
   c.toast('已导出 '+files.length+' 张图像');
 }

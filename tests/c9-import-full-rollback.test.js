@@ -26,7 +26,13 @@ const expected={
   // Reviewed rollback: work import again stores only the cutouts explicitly
   // selected for the work. Library matching and inventory updates are a
   // separate flow, so unverified OCR and geometric marks cannot alter it.
-  'import-save.js':'bfdbb7041b1d7d879976796c1f3216acc68d56ad',
+  // Reviewed change: an explicit per-material import quantity becomes its
+  // initial stock count. Segmentation, masks and atomic writes are unchanged.
+  // Reviewed change: prepare final storage bytes in the background and reuse
+  // them at commit. The mask format and atomic local batch remain unchanged.
+  // Reviewed change: archive the corrected sheet and immutable first stock quantity
+  // with each imported material; recognition and segmentation remain unchanged.
+  'import-save.js':'eab33db6418cee9d41afb7e0dca0bac6655fe8bf',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){
