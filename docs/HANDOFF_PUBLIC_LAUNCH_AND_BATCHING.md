@@ -16,6 +16,13 @@
 
 2026-12-01 远端核对：GitHub 上的 `test` 引用一度不存在，已按本地最近跟踪的 `40d410477b20583413666e8db3e5535107dcc746` 恢复；批处理分支已发布并建立[草稿 PR #338](https://github.com/T0nglinziyong/shiye-journal/pull/338)。远端 `main` 当前仍指向较早的 `ee793912acb56e98839f47aa2c1c87d93f9d16ce`。无法从 Git 提交或现有接口判断 `test` 引用消失的原因；正式发布前须核对 `main` 历史和实站版本，切勿直接将未验收的 `test` 全量合入。
 
+## 2026-12-01 后续验收记录
+
+- `PR #338` 的 `Verify Shiye` 与 `CloudBase platform contracts` 均已成功。隔离、无网络的 PostgreSQL 16 容器执行 `node scripts/test-material-features-db.mjs` 通过：迁移 `009/013/014/015/016/017`、素材特征断言、200 次滚动限额、完成任务清理后的账本、近期旧任务回填与过期任务排除。同一用户在 199/200 边界同时提交两个识别任务时，仅一件获准，另一件被限额拒绝；这个并发回归现已写入测试脚本。**这不等于线上数据库已迁移**。
+- 正式站 `https://shiyejournal.vip/version.json` 返回 `main` 的 `ee793912acb56e98839f47aa2c1c87d93f9d16ce`，线上 JS 确认编译为 `public` 模式（`public-topbar`）；测试站 CloudBase 临时域名根路径的 `/version.json` 返回 `test` 的 `40d410477b20583413666e8db3e5535107dcc746`，两站构建资源不同。针对 `test` 的 `Deploy CloudBase test` 作业成功，本地公开模式构建及 `tests/public-site-ui.mjs` 通过。
+- `main` 同 SHA 的 GitHub `Verify Shiye` 测试作业成功，但 `Deploy CloudBase main` **失败**：`cloudbase-production` 环境未向作业提供 `TCB_DEPLOY_SECRET_ID`、`TCB_DEPLOY_SECRET_KEY`。因此现有正式站虽显示相同 SHA，不能称为本次 GitHub 流水线部署成功；下一次自动发布前必须配置限权 CAM 环境凭据并重跑发布作业。
+- 可连到 `bigai_lambda` 的 `HPC-headnode`，但该节点 `nvidia-smi` 无法访问 NVIDIA 驱动、没有可见 GPU，不能代替 RTX 4090 完成批次 1/2/4/8 的真实吞吐与结果一致性验收。生产数据库可恢复备份及真实账号端到端测试仍未完成；PR 继续保持草稿，不执行线上 `017`，不将批处理合入 `main`。
+
 ## 本分支已实现
 
 - 本功能分支：`compute-server/job-batch-pool.mjs` 收到第一个 MQTT 通知即认领；正在推理时到达的任务进入下一批，每批最多 `SHIYE_SAM_BATCH_SIZE`，默认 4，可设为 1–8；先为每位用户前两个任务争取位置，随后轮流填批，不等待凑满。只在批次开始时查待处理任务归属。
