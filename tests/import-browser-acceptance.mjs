@@ -66,7 +66,12 @@ try {
   await click('#cutout-reset');
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('cutout',w,h);const scrolling=await evaluate('(()=>{const m=document.querySelector("#modal");m.scrollTop=m.scrollHeight;return {top:m.scrollTop,height:m.clientHeight,total:m.scrollHeight};})()');assert.ok(scrolling.total<=scrolling.height+1||scrolling.top>0,'Material editor must be scrollable');}
   await click('#cutout-cancel');await click('[data-act="import-confirm-photo"]','.review-candidates');
-  assert.equal(await evaluate('document.querySelectorAll(".review-candidate input,.review-candidate select").length'),0);
+  const reviewControls=await evaluate(`(()=>({candidates:document.querySelectorAll('.review-candidate').length,
+    inputs:[...document.querySelectorAll('.review-candidate input')].map(input=>({type:input.type,min:input.min,max:input.max,value:input.value})),
+    selects:document.querySelectorAll('.review-candidate select').length}))()`);
+  assert.equal(reviewControls.selects,0);
+  assert.equal(reviewControls.inputs.length,reviewControls.candidates);
+  assert.ok(reviewControls.inputs.every(input=>input.type==='number'&&input.min==='1'&&input.max==='99999'&&input.value==='1'));
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);}
   assert.deepEqual(b.errors,[]);await writeFile(directory+'/report.json',JSON.stringify({privateFixture:!!photo,analysis,report,errors:b.errors},null,2));console.log('Import browser verification passed:',report.length,'screens',directory);
 }catch(e){console.error('Import diagnostic',await evaluate('({url:location.href,phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent,inspection:!!document.querySelector(".import-inspect"),preview:document.querySelector("#crop-preview")?.innerHTML?.slice(0,500),body:document.body.textContent?.slice(0,700)})'),b.errors);throw e;}finally{await b.close();}
