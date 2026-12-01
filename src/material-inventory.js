@@ -53,7 +53,8 @@ export function setMaterialUsageCount(asset,value,currentCount){
   return {...asset,usageCountAdjustment:(asset.usageCountAdjustment||0)+count-currentCount};
 }
 
-export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),{deductStock=true}={}){
+export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),
+  {deductStock=true,correctedPhotoBlobId=null}={}){
   if(!/^[a-f0-9-]{36}$/i.test(matchId||''))throw Error('匹配任务编号无效');
   const quantities=new Map();
   for(const id of ids)quantities.set(id,(quantities.get(id)||0)+1);
@@ -68,7 +69,9 @@ export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOStrin
     const count=stockCount(asset);
     if(deductStock&&count<quantity)throw Error(`${asset.title||'素材'}库存不足；可选择不扣库存后继续`);
     changed.push({...(deductStock?setStockCount(asset,count-quantity,at):{...asset,updatedAt:at}),
-      inventoryMatchUses:[...(asset.inventoryMatchUses||[]),{matchId,quantity,deductStock}]});
+      inventoryMatchUses:[...(asset.inventoryMatchUses||[]),{matchId,quantity,deductStock,
+        at,stockBefore:count,stockAfter:deductStock?count-quantity:count,
+        ...(correctedPhotoBlobId?{correctedPhotoBlobId}:{})}]});
   }
   return changed;
 }

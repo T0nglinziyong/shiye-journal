@@ -16,7 +16,7 @@ try{
   ({ImportMatchPage:matchPage}=await import(outfile.href));
 }finally{await unlink(outfile).catch(()=>{});}
 
-test('public match review uses import card layout and only confirmed library assets',()=>{
+test('public match review keeps candidates visible so a second tap can deselect them',()=>{
   const polygon=[[0,0],[20,0],[20,20],[0,20]];
   const state={importMode:'match',importStep:'match',importBatchDeductStock:true,
     assets:[{id:'used',title:'蓝纸',blobId:'used',stockCount:0},
@@ -38,5 +38,9 @@ test('public match review uses import card layout and only confirmed library ass
   assert.match(html,/aria-label="库存 0，本次使用 1，库存不足"/);
   assert.match(html,/private-corrected.jpg/);
   assert.match(html,/库存不足/);
-  assert.doesNotMatch(html,/未勾选纸|待确认素材|替换匹配/);
+  assert.match(html,/未勾选纸，未选择，点击选择/);
+  assert.match(html,/蓝纸，已选择，点击取消/);
+  assert.match(html,/aria-pressed="false"/);
+  assert.doesNotMatch(html,/待确认素材|替换匹配/);
+  assert.match(html,/class="review-thumbnail"><img[^>]+alt="蓝纸"[^>]*><\/span><span class="match-review-title"/);
 });

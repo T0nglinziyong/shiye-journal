@@ -55,6 +55,12 @@ export function assetEditorValue(old,values,{currentUsageCount}={}) {
     if(values.usageStatus!=='used'&&values.usageStatus!=='unused')throw Error('使用状态无效');
     Object.assign(next,withUsageStatus(next,values.usageStatus==='used',next.updatedAt));
   }
+  const countChanges=[];
+  if(stockCount(next)!==stockCount(old))countChanges.push({kind:'stock',before:stockCount(old),after:stockCount(next)});
+  if(values.usageCount!==undefined&&Number(values.usageCount)!==currentUsageCount)
+    countChanges.push({kind:'usage',before:currentUsageCount,after:Number(values.usageCount)});
+  if(countChanges.length)next.inventoryAdjustments=[...(old.inventoryAdjustments||[]),
+    ...countChanges.map(change=>({id:crypto.randomUUID(),at:next.updatedAt,...change}))];
   if(width!==old.physicalWidthMM||height!==old.physicalHeightMM)next.dimensionSource=width&&height?'manual':null;
   if(values.kind==='tape') {
     next.tapeAxis=values.tapeAxis==='y'?'y':'x';

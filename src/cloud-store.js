@@ -1067,6 +1067,7 @@ function auxiliaryBlobIDs(operations){
     const item=op.item;
     if(op.store==='assets'){
       for(const key of ['candidateFrameBlobId','initialMaskBlobId','finalMaskBlobId','photoBlobId'])add(auxiliary,item[key]);
+      for(const use of item.inventoryMatchUses||[])add(auxiliary,use.correctedPhotoBlobId);
       for(const key of ['blobId','originalBlobId','originalCutoutBlobId'])add(display,item[key]);
     }else if(op.store==='projects'){
       add(auxiliary,item.originalImportPhotoBlobID);

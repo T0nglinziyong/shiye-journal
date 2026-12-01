@@ -11,6 +11,30 @@ import {initialMaterialClassification,defaultKindDetail} from './material-classi
 import {materialImageAttributes} from './material-image-attributes.js';
 import {boundedMap} from './bounded-map.js';
 
+const preparedStorage=new WeakMap();
+export function primeImportCandidateStorage(candidate,recognitionPixels=900){
+  const maxEdge=[900,1200,1600].includes(Number(recognitionPixels))?Number(recognitionPixels):900;
+  const frame=candidate.candidateFrameBlob||candidate.originalBlob||candidate.blob;
+  const prior=preparedStorage.get(candidate);
+  if(prior&&prior.blob===candidate.blob&&prior.frame===frame&&
+    prior.width===candidate.width&&prior.height===candidate.height&&prior.maxEdge===maxEdge)
+    return prior.promise;
+  const promise=(async()=>{
+    const stored=await materialStorageBlobs(candidate.blob,frame,candidate.width,candidate.height);
+    const [systemAttributes,imageHash,encodedMask]=await Promise.all([
+      materialImageAttributes(stored.cutout).catch(()=>({fileSizeBytes:stored.cutout.size,
+        cutoutState:'mask_applied',imageState:'derived'})),
+      stored.cutout.arrayBuffer().then(bytes=>sha256Hex(bytes)).then(hash=>'sha256:'+hash),
+      extractAlphaMask(stored.cutout,{maxEdge})
+    ]);
+    return {stored,systemAttributes,imageHash,encodedMask};
+  })();
+  preparedStorage.set(candidate,{blob:candidate.blob,frame,width:candidate.width,
+    height:candidate.height,maxEdge,promise});
+  promise.catch(()=>{if(preparedStorage.get(candidate)?.promise===promise)preparedStorage.delete(candidate);});
+  return promise;
+}
+
 export function importPaperDimensions(record) {
   const size=record.paperSize==='custom'?{width:record.customImportWidth,height:record.customImportHeight}:paperDimensions(record.paperSize)||paperDimensions('a4');
   let [w,h]=[size.width,size.height];
@@ -44,16 +68,36 @@ export function reviewedImportCandidates(candidates,selection){
   return candidates.map((candidate,index)=>({...candidate,selected:selection.has(index),
     reviewStatus:candidate.reviewStatusSource==='user'?candidate.reviewStatus:'ready'}));
 }
-export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandidate=async(_record,c)=>c}) {
+export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandidate=async(_record,c)=>c,
+  resolveCorrectedPhoto=async record=>record.correctedPhotoBlobPromise?await record.correctedPhotoBlobPromise:null}) {
   if(state.importSaving||state.importStep==='done')return;
   state.importSaving=true;
+  state.importSaveProgress='正在准备素材…';render();
   try {
+  // Let the progress state paint before high-resolution cutout work begins.
+  await new Promise(resolve=>setTimeout(resolve,0));
   const assets=[],blobs=[],projects=[],now=new Date().toISOString(),importBatchID=uid();let savedCount=0;
+  const totalCandidates=state.importRecords.reduce((count,record)=>count+
+    (record.selectedCandidates||[]).filter(candidate=>candidate.selected).length,0);
+  let preparedCandidates=0;
+  const prepared=()=>{preparedCandidates++;
+    if(preparedCandidates===1||preparedCandidates===totalCandidates||preparedCandidates%3===0){
+      state.importSaveProgress=`正在准备素材 ${preparedCandidates}/${totalCandidates}…`;
+      if(typeof document!=='undefined'&&typeof document.querySelector==='function'){
+        const status=document.querySelector('.import-review .import-save-progress');
+        if(status)status.textContent=state.importSaveProgress;
+      }
+    }
+  };
   for(const [sourcePageIndex,record] of state.importRecords.entries()) {
     const sourcePageID=uid();
     if(!record.confirmed)throw Error('请先检查所有照片');
     const chosen=await boundedMap((record.selectedCandidates||[]).filter(c=>c.selected),2,
       candidate=>candidate.previewOnly?resolveCandidate(record,candidate):candidate);
+    const correctedPhoto=state.importMode==='material'&&chosen.length
+      ?await resolveCorrectedPhoto(record):null;
+    const photoBlobId=correctedPhoto instanceof Blob&&correctedPhoto.size?uid():null;
+    if(photoBlobId)blobs.push({id:photoBlobId,data:correctedPhoto});
     if(state.importMode==='snapshot') {
       // Snapshots are single full pages, not segmented or library-classified.
       // Render exactly the corrected page; never reuse the original perspective
@@ -99,26 +143,22 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
       p.seriesID=choice==='__none__'||choice==='__no_library__'?null:choice||null;
       for(const [sourceCandidateIndex,c] of elements.entries()) {
         const id=uid(),blobId=uid(),maskId=uid(),candidateFrameBlobId=uid(),region=c.region;
-        const stored=await materialStorageBlobs(c.blob,c.candidateFrameBlob||c.originalBlob||c.blob,c.width,c.height);
-        const systemAttributes=await materialImageAttributes(stored.cutout).catch(()=>({fileSizeBytes:stored.cutout.size,
-          cutoutState:'mask_applied',imageState:'derived'}));
-        const imageHash='sha256:'+await sha256Hex(await stored.cutout.arrayBuffer());
-        const encodedMask=await extractAlphaMask(stored.cutout,{
-          maxEdge:[900,1200,1600].includes(Number(state.preferences?.recognitionPixels))
-            ?Number(state.preferences.recognitionPixels):900
-        });
+        const {stored,systemAttributes,imageHash,encodedMask}=await primeImportCandidateStorage(
+          c,state.preferences?.recognitionPixels);
         assets.push({...candidateMetadata(c,record,state.importBatchSeriesID),id,blobId,imageHash,systemAttributes,
           initialMaskBlobId:maskId,finalMaskBlobId:maskId,candidateFrameBlobId,
           isProjectInternal:!copyToLibrary,
           usageStatus:copyToLibrary?'used':'unused',usageUpdatedAt:copyToLibrary?now:null,
           seriesID:copyToLibrary?(choice==='__none__'?null:choice||null):null,
           createdAt:now,importBatchID,sourcePageID,sourcePageIndex,sourceCandidateIndex,
+          initialImportQuantity:Number(c.importQuantity??1),
           sourceIdentifier:'imported-work-element'});
         blobs.push({id:maskId,data:encodedMask},
           {id:candidateFrameBlobId,data:stored.frame},
           {id:blobId,data:stored.cutout});p.candidateAssetIDs.push(id);
         d.items.push({id:uid(),assetID:id,x:(region.x+region.w/2)*d.canvas.width,y:(region.y+region.h/2)*1000,
           width:region.w*d.canvas.width,height:region.h*1000,rotation:region.rotation||0,zIndex:d.items.length,isLocked:false,isParked:false,opacity:1});
+        prepared();
       }
       // Import establishes the first editable baseline, including paper,
       // detected cutouts and their physical placements.
@@ -130,23 +170,21 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
       // Material editing/re-recognition needs only the candidate frame, not the
       // whole imported photograph. Keep the aligned source pixels plus the full
       // candidate-box frame so storage stays local and compact.
-      for(const [sourceCandidateIndex,c] of chosen.entries()) {
+      const preparedAssets=await boundedMap(chosen,2,async(c,sourceCandidateIndex)=>{
         const id=uid(),blobId=uid(),maskId=uid(),candidateFrameBlobId=uid();
-        const stored=await materialStorageBlobs(c.blob,c.candidateFrameBlob||c.originalBlob||c.blob,c.width,c.height);
-        const systemAttributes=await materialImageAttributes(stored.cutout).catch(()=>({fileSizeBytes:stored.cutout.size,
-          cutoutState:'mask_applied',imageState:'derived'}));
-        const imageHash='sha256:'+await sha256Hex(await stored.cutout.arrayBuffer());
-        const encodedMask=await extractAlphaMask(stored.cutout,{
-          maxEdge:[900,1200,1600].includes(Number(state.preferences?.recognitionPixels))
-            ?Number(state.preferences.recognitionPixels):900
-        });
-        assets.push({...candidateMetadata(c,record,state.importBatchSeriesID),id,blobId,imageHash,systemAttributes,
+        const {stored,systemAttributes,imageHash,encodedMask}=await primeImportCandidateStorage(
+          c,state.preferences?.recognitionPixels);
+        const asset={...candidateMetadata(c,record,state.importBatchSeriesID),id,blobId,imageHash,systemAttributes,
           candidateFrameBlobId,initialMaskBlobId:maskId,finalMaskBlobId:maskId,
-          createdAt:now,importBatchID,sourcePageID,sourcePageIndex,sourceCandidateIndex});
-        blobs.push({id:maskId,data:encodedMask},
+          createdAt:now,importBatchID,sourcePageID,sourcePageIndex,sourceCandidateIndex,
+          ...(photoBlobId?{photoBlobId}:{}),photoCorrectionApplied:!!(record.corners||record.autoPaperCorners),
+          initialImportQuantity:Number(c.importQuantity??1)};
+        prepared();
+        return {asset,blobs:[{id:maskId,data:encodedMask},
           {id:candidateFrameBlobId,data:stored.frame},
-          {id:blobId,data:stored.cutout});savedCount++;
-      }
+          {id:blobId,data:stored.cutout}]};
+      });
+      for(const item of preparedAssets){assets.push(item.asset);blobs.push(...item.blobs);savedCount++;}
     }
   }
   if(!savedCount)throw Error('请选择至少一件素材或一个页面');
@@ -157,9 +195,10 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
   // reliable editing after a later reload on iOS.
   const invalid=blobs.find(row=>!(row.data instanceof Blob)||row.data.size<8);
   if(invalid)throw Error('素材原图或抠图字节尚未准备完整，未保存当前批次；请重新识别后再试');
+  state.importSaveProgress='正在保存到本机…';render();
   const result=db.stageImport?await db.stageImport({assets,blobs,projects}):await db.transaction(['assets','blobs','projects'],tx=>{for(const a of assets)tx.objectStore('assets').put(a);for(const b of blobs)tx.objectStore('blobs').put(b);for(const p of projects)tx.objectStore('projects').put(p);});
   state.assets.push(...assets);state.projects.push(...projects);for(const b of blobs)urls.set(b.id,URL.createObjectURL(b.data));
-  state.importSavedCount=savedCount;state.importPending=!!result?.pending;state.importStep='done';render();
+  state.importSavedCount=savedCount;state.importPending=!!result?.pending;state.importStep='done';state.importSaveProgress='';render();
   // The import is already durable on this device. Let the completed screen
   // paint before starting its larger cloud batch, bypassing the edit delay.
   if(result?.pending&&db.flushProjects)setTimeout(()=>{
@@ -171,5 +210,5 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
     assets.filter(a=>!a.isProjectInternal).map(a=>structuredClone(a)),
     {projects:projects.map(p=>structuredClone(p)),waitForSave:()=>db.flushProjects?db.flushProjects():Promise.resolve()}
   )).catch(error=>console.warn('导入后的自动整理待重试',error));
-  } finally {state.importSaving=false;}
+  } finally {state.importSaving=false;if(state.importSaveProgress){state.importSaveProgress='';render();}}
 }

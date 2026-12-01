@@ -36,13 +36,16 @@
 .import-inspect .import-photo-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0;margin-bottom:10px}
 .import-inspect .import-photo-title h2{margin:0;flex:none}
 .import-inspect .import-photo-title small{font-size:13px;color:#728070;text-align:right;min-width:0}
-.import-inspect .import-photo-title .import-processing{margin:0;min-height:0;line-height:1.5}
+.import-inspect .import-photo-title .import-processing{margin:0;min-height:0;line-height:1.5;color:#28523b;font-weight:700;background:#e4eee3;border-radius:999px;padding:3px 9px}
+.import-review .import-save-progress{margin:0 0 14px;padding:9px 12px;border-radius:10px;background:#e4eee3;color:#28523b;font-size:14px;font-weight:700}
 .import-inspect>.import-queue{margin-top:0}
 .import-review .review-candidate .import-quantity-stepper{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;margin-top:7px;padding-top:7px;border-top:1px solid #d9e1d6;color:#435743;white-space:nowrap;font-size:12px;line-height:1.2}
 .import-review .review-candidate .import-quantity-stepper>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #view .import-review .review-candidate .import-quantity-stepper button{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#405842;font-size:17px;cursor:pointer}
 .import-review .review-candidate .import-quantity-stepper button:disabled{opacity:.4;cursor:default}
 .import-review .review-candidate .import-quantity-stepper output{min-width:18px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.import-review .review-candidate .import-quantity-stepper input{width:40px;min-width:0;height:28px;padding:2px 3px;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#334b39;text-align:center;font-family:inherit;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.import-review .review-candidate .import-quantity-stepper input::-webkit-inner-spin-button,.import-review .review-candidate .import-quantity-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 @media(min-width:700px) and (max-width:1180px){
   .topbar{padding-inline:14px}
   .topbar .brand{min-width:100px}

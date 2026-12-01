@@ -1,5 +1,6 @@
 export const assetBlobIDs=asset=>[asset?.blobId,asset?.originalCutoutBlobId,asset?.originalBlobId,
-  asset?.candidateFrameBlobId,asset?.initialMaskBlobId,asset?.finalMaskBlobId,asset?.photoBlobId]
+  asset?.candidateFrameBlobId,asset?.initialMaskBlobId,asset?.finalMaskBlobId,asset?.photoBlobId,
+  ...(asset?.inventoryMatchUses||[]).map(use=>use.correctedPhotoBlobId)]
   .filter(Boolean);
 
 // Bulk tag/usage changes do not require one giant JSON/RPC body. Each record
