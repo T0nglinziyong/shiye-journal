@@ -35,6 +35,7 @@ export function markProjectAssetsUsed(project, assets, at = new Date().toISOStri
 }
 export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
   const sort=filters.sort==='name'?(filters.ascending?'name':'name-desc'):
+    filters.sort==='updated'?(filters.ascending?'updated-oldest':'updated'):
     filters.ascending?'oldest':'newest';
   return queryAssets(assets,{query:filters.query,kind:filters.kind,status:filters.status,
     seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects});

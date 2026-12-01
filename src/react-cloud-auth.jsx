@@ -24,8 +24,10 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         await onLogin(form.elements.identifier.value,form.elements.password.value);
         form.elements.password.value='';
       }else if(mode==='signup'){
-        if(signupSent)await onConfirmSignup(form.elements.identifier.value,form.elements.code.value);
-        else setSignupSent(await onSignup(form.elements.identifier.value,form.elements.password.value));
+        if(signupSent)await onConfirmSignup(form.elements.identifier.value,form.elements.code.value,
+          form.elements.username.value);
+        else setSignupSent(await onSignup(form.elements.identifier.value,form.elements.password.value,
+          form.elements.username.value));
         if(form.elements.password)form.elements.password.value='';
       }else if(mode==='reset'){
         if(resetSent)await onConfirmReset(form.elements.identifier.value,
@@ -51,6 +53,9 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
           <input name="identifier" type={mode==='email'||mode==='reset'||mode==='signup'?'email':mode==='phone'?'tel':'text'}
             autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'||mode==='signup'?'email':'username'} required
             onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/></label>
+        {mode==='signup'?<label>用户名<input name="username" type="text" autoComplete="username"
+          minLength="5" maxLength="24" pattern="[A-Za-z][A-Za-z0-9_-]{4,23}" required
+          readOnly={signupSent} title="5–24 位，以字母开头，只含字母、数字、- 或 _"/></label>:null}
         {mode==='password'?<label>密码<input name="password" type="password"
           autoComplete="current-password" required/></label>:null}
         {(mode==='email'||mode==='phone')&&codeSent?<label>验证码<input name="code"
@@ -90,7 +95,7 @@ export function renderLoginGate(props){
 }
 export function clearLoginGate(){if(loginRoot)flushSync(()=>loginRoot.render(null));}
 
-function AuthDialog({title,onClose,children}){
+function AuthDialog({title,onClose,children,footer}){
   useEffect(()=>{
     const escape=event=>{if(event.key==='Escape')onClose();};
     document.addEventListener('keydown',escape);
@@ -98,12 +103,12 @@ function AuthDialog({title,onClose,children}){
   },[onClose]);
   return createPortal(<div className="cloud-admin-backdrop"
     onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <section className="cloud-password-panel" role="dialog" aria-modal="true" aria-label={title}>
-      <h2>{title}</h2>{children}
+    <section className={`cloud-password-panel ${publicSite?'cloud-account-panel':''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <h2>{title}</h2><div className="cloud-account-panel-body">{children}</div>{footer}
     </section>
   </div>,document.body);
 }
-function PasswordDialog({client,onClose}){
+function PasswordDialog({client,onClose,inline=false}){
   const [status,setStatus]=useState(''),[busy,setBusy]=useState(false);
   const submit=async event=>{
     event.preventDefault();const form=event.currentTarget;
@@ -119,17 +124,18 @@ function PasswordDialog({client,onClose}){
     }catch(error){setStatus(error.message||'修改失败，请稍后重试');}
     finally{setBusy(false);}
   };
-  return <AuthDialog title="修改密码" onClose={onClose}><form onSubmit={submit}>
+  const content=<form onSubmit={submit}>
     <label>当前密码<input name="old" type="password" autoComplete="current-password" required autoFocus/></label>
     <label>新密码（至少 12 位）<input name="next" type="password" autoComplete="new-password" minLength="12" required/></label>
     <label>确认新密码<input name="confirm" type="password" autoComplete="new-password" minLength="12" required/></label>
     <p role="status">{status}</p><div className="cloud-dialog-actions">
-      <button type="button" className="btn" onClick={onClose}>取消</button>
+      {!inline?<button type="button" className="btn" onClick={onClose}>取消</button>:null}
       <button type="submit" className="btn primary" disabled={busy}>更新密码</button>
     </div>
-  </form></AuthDialog>;
+  </form>;
+  return inline?content:<AuthDialog title="修改密码" onClose={onClose}>{content}</AuthDialog>;
 }
-function AccountIdentityDialog({account,onClose}){
+function AccountIdentityDialog({account,onClose,inline=false}){
   const [user,setUser]=useState(null),[status,setStatus]=useState('正在读取登录身份…');
   const [mode,setMode]=useState(null),[challenge,setChallenge]=useState(null);
   const [busy,setBusy]=useState(false);
@@ -176,7 +182,7 @@ function AccountIdentityDialog({account,onClose}){
     }catch(error){setStatus(error.message||'第三方身份绑定失败');}
     finally{setBusy(false);}
   };
-  return <AuthDialog title="账号与登录方式" onClose={onClose}>
+  const content=<>
     <div className="cloud-identity-intro"><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span>
       <div><strong>{account.username}</strong><small>管理可以登录此账号的方式</small></div></div>
     {user?<>
@@ -196,13 +202,14 @@ function AccountIdentityDialog({account,onClose}){
         disabled={busy||!!challenge} required onChange={()=>setChallenge(null)}/></label>
       {challenge?<label>验证码<input name="code" inputMode="numeric"
         autoComplete="one-time-code" disabled={busy} required/></label>:null}
-      <div className="cloud-dialog-actions"><button className="btn" type="button"
-        disabled={busy} onClick={()=>chooseMode(null)}>取消</button>
+      <div className="cloud-dialog-actions">{!inline?<button className="btn" type="button"
+        disabled={busy} onClick={()=>chooseMode(null)}>取消</button>:null}
         <button className="btn primary" type="submit" disabled={busy}>{challenge?'验证并绑定':'发送验证码'}</button></div>
     </form>:null}
     <p role="status">{status}</p>
-    <div className="cloud-dialog-actions"><button className="btn" type="button" onClick={onClose}>关闭</button></div>
-  </AuthDialog>;
+    {!inline?<div className="cloud-dialog-actions"><button className="btn" type="button" onClick={onClose}>关闭</button></div>:null}
+  </>;
+  return inline?content:<AuthDialog title="账号与登录方式" onClose={onClose}>{content}</AuthDialog>;
 }
 export function CloudAccountMenu({account}){
   const [open,setOpen]=useState(false),[dialog,setDialog]=useState(null),host=useRef(null);
@@ -219,19 +226,23 @@ export function CloudAccountMenu({account}){
   if(publicSite)return <div className="cloud-account cloud-account-public" ref={host}>
     <button type="button" className="cloud-account-trigger" aria-label={`账号：${account.username}`}
       onClick={()=>setDialog('overview')}><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span><span className="cloud-account-trigger-name">{account.username}</span></button>
-    {dialog==='overview'?<AuthDialog title="我的账号" onClose={()=>setDialog(null)}>
+    {dialog?<AuthDialog title={dialog==='overview'?'我的账号':dialog==='identity'?'登录与绑定':
+      dialog==='storage'?'资料概览':'修改密码'} onClose={()=>setDialog(null)}
+      footer={<div className="cloud-account-footer"><button type="button" className="btn"
+        onClick={()=>setDialog(dialog==='overview'?null:'overview')}>{dialog==='overview'?'关闭':'返回'}</button>
+        {dialog==='overview'?<button type="button" className="btn" data-logout
+          onClick={()=>{setDialog(null);account.onLogout();}}>退出登录</button>:null}</div>}>
+      {dialog==='overview'?<>
       <div className="cloud-identity-intro"><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span>
         <div><strong>{account.username}</strong><small>你的素材和设置会随账号同步</small></div></div>
       <div className="cloud-account-options">
         <button type="button" onClick={()=>setDialog('identity')}><span><strong>登录与绑定</strong><small>邮箱、手机号和其他登录方式</small></span><b aria-hidden="true">›</b></button>
-        <button type="button" onClick={()=>setDialog('storage')}><span><strong>资料概览</strong><small>查看当前账号的素材和资料数量</small></span><b aria-hidden="true">›</b></button>
+        <button type="button" onClick={()=>setDialog('storage')}><span><strong>资料概览</strong><small>查看素材、图片与云端文件用量</small></span><b aria-hidden="true">›</b></button>
         <button type="button" onClick={()=>setDialog('password')}><span><strong>修改密码</strong><small>更新当前账号的登录密码</small></span><b aria-hidden="true">›</b></button>
-      </div><div className="cloud-account-footer"><button type="button" className="btn" onClick={()=>setDialog(null)}>关闭</button>
-        <button type="button" className="btn" data-logout onClick={()=>{setDialog(null);account.onLogout();}}>退出登录</button></div>
+      </div></>:dialog==='password'?<PasswordDialog client={account.client} onClose={()=>setDialog('overview')} inline/>:
+        dialog==='identity'?<AccountIdentityDialog account={account} onClose={()=>setDialog('overview')} inline/>:
+        <StorageUsageDialog onClose={()=>setDialog('overview')} inline/>}
     </AuthDialog>:null}
-    {dialog==='password'?<PasswordDialog client={account.client} onClose={()=>setDialog('overview')}/>:null}
-    {dialog==='identity'?<AccountIdentityDialog account={account} onClose={()=>setDialog('overview')}/>:null}
-    {dialog==='storage'?<StorageUsageDialog onClose={()=>setDialog('overview')}/>:null}
   </div>;
   return <div className="cloud-account" ref={host}>
     <button type="button" className="btn mini" aria-expanded={open}

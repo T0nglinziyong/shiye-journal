@@ -25,23 +25,19 @@ test('matching page overlays only geometric matches and shows original inventory
   regions:[{bbox:[185,40,195,50],regularShape:'circle'}]};
  const assets=['real','maybe','colour-only'].map(id=>({id,title:id,blobId:id,kind:'paper',
    stockCount:id==='real'?0:1}));
- const markup=renderToStaticMarkup(page({state:{importMode:'match',importStep:'match',
+ const markup=renderToStaticMarkup(createElement(page,{state:{importMode:'match',importStep:'match',
    importRecords:[{url:'original.jpg',correctedURL:'corrected.jpg',matchStatus:'ready',matchResult:result,
      matchSelected:new Set(['real'])}],assets},source:id=>`/original-${id}.png`,
    onAction:()=>{},onMatchToggle:()=>{},onMatchRetry:()=>{},onMatchSkip:()=>{}}));
- assert.match(markup,/校正与匹配.*核对作品.*完成/);
- assert.match(markup,/corrected.jpg/);
- assert.equal((markup.match(/<polygon/g)||[]).length,2);
- assert.match(markup,/class="uncertain"/);
- assert.match(markup,/原始|已定位/);
+ assert.match(markup,/检查照片.*确认处理.*完成/);
+ assert.doesNotMatch(markup,/corrected.jpg/);
+ assert.doesNotMatch(markup,/<polygon/);
+ assert.match(markup,/本批默认处理/);
  assert.match(markup,/original-real.png/);
- assert.match(markup,/original-maybe.png/);
+ assert.doesNotMatch(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);
- assert.match(markup,/是否扣除库存/);
- assert.match(markup,/库存不足，可取消勾选跳过扣减并保存作品/);
- assert.match(markup,/原笔迹/);
- assert.match(markup,/class="shape"/);
- assert.match(markup,/class="text"/);
+ assert.match(markup,/库存 0，本次使用 1 · 库存不足/);
+ assert.match(markup,/作品页面与笔迹/);
 });
 
 test('first correction page already shows located library material and text overlay',()=>{
@@ -63,7 +59,7 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
  assert.match(markup,/match-candidate-thumb/);
- assert.match(markup,/替换匹配/);
+ assert.doesNotMatch(markup,/替换匹配/);
  assert.match(markup,/添加素材/);
  assert.doesNotMatch(markup,/素材 1/);
  assert.match(markup,/下一步 · 核对作品/);

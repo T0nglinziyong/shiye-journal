@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {passwordIdentifier,otpIdentifier,configuredOAuthProviders,
-  requestLoginOtp,verifyLoginOtp,requestIdentityBinding,
+  requestLoginOtp,verifyLoginOtp,requestIdentityBinding,signupUsername,
   confirmIdentityBinding,requestEmailSignup,confirmEmailSignup} from '../src/cloud-auth-methods.js';
 
 test('password login preserves username case and classifies bound identifiers',()=>{
@@ -31,10 +31,12 @@ test('email registration verifies a new account with a password',async()=>{
     return {data:{verifyOtp:async code=>{confirmed=code;return {data:{user:{id:'new'}}};}}};
   }};
   await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','short'),/12 位/);
-  const verify=await requestEmailSignup(auth,' new@example.com ','twelve-characters');
-  assert.deepEqual(request,{email:'new@example.com',password:'twelve-characters'});
+  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','twelve-characters','bad name'),/用户名/);
+  const verify=await requestEmailSignup(auth,' new@example.com ','twelve-characters',' Journal_01 ');
+  assert.deepEqual(request,{email:'new@example.com',password:'twelve-characters',username:'Journal_01'});
   await confirmEmailSignup(verify,'123456');
   assert.deepEqual(confirmed,{token:'123456'});
+  assert.equal(signupUsername(' Reader-2 '),'Reader-2');
 });
 
 test('only configured OAuth providers are displayed',()=>{

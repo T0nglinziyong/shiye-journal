@@ -18,7 +18,7 @@ const defaults={
   recognitionApertures:true,
   samPointsPerSide:24,samCropNLayers:1,samGranularity:'balanced',
   customPaperWidth:210,customPaperHeight:297,display:'grid',backdrop:'auto',maxPageItems:40,seriesCoverLayout:'auto',
-  markTapeUsedWithProject:false
+  markTapeUsedWithProject:false,matchDeductStockDefault:true
 };
 const migrateRecognition=value=>{
   if(recognitionModeAllowed(value))return value;
@@ -31,6 +31,7 @@ const migrateRecognition=value=>{
 export function normalizePreferences(value={}){
   const {recognitionEdgePolish:_oldEdgePolish,recognitionCurveSmooth:_oldCurveSmooth,...current}=value||{};
   return {...defaults,...current,
+    display:'grid',
     recognition:migrateRecognition(value?.recognition),
     candidateDiscovery:candidateDiscoveryAllowed(value?.candidateDiscovery)?value.candidateDiscovery:'unified',
     materialColorMode:value?.materialColorMode==='original'?'original':'auto',
@@ -48,7 +49,8 @@ export function normalizePreferences(value={}){
     autoOrganize:value?.autoOrganize!==false,autoOrganizeWorks:value?.autoOrganizeWorks!==false,
     maxPageItems:[20,40,80].includes(Number(value?.maxPageItems))?Number(value.maxPageItems):40,
     seriesCoverLayout:seriesCoverMode(value?.seriesCoverLayout),
-    markTapeUsedWithProject:value?.markTapeUsedWithProject===true
+    markTapeUsedWithProject:value?.markTapeUsedWithProject===true,
+    matchDeductStockDefault:value?.matchDeductStockDefault!==false
   };
 }
 export function migrateStoredPreferences(value={}){

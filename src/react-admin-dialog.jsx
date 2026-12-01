@@ -17,7 +17,7 @@ function AdminFrame({title,onClose,children}){
      {children}
    </section></div>,document.body);
 }
-export function StorageUsageDialog({onClose}){
+export function StorageUsageDialog({onClose,inline=false}){
  const controller=useRef(createStorageUsageController()).current;
  const [report,setReport]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const load=async()=>{
@@ -31,13 +31,23 @@ export function StorageUsageDialog({onClose}){
  };
  useEffect(()=>{void load();},[]);
  const db=report?.database;
- if(publicSite)return <AdminFrame title="我的资料概览" onClose={onClose}>
-  <p>查看当前账号的资料数量。图片占用的空间暂不显示在这里。</p>
+ const cos=report?.cos;
+ const filesComplete=cos?.inventoryComplete===true;
+ const imageBytes=cos?.groups&&Number(cos.groups.original?.bytes||0)+Number(cos.groups.derivative?.bytes||0);
+ const fileBytes=cos?.totalBytes!=null&&Number.isFinite(Number(cos.totalBytes))?Number(cos.totalBytes):null;
+ if(publicSite){const content=<>
+  <p className="cloud-usage-note">当前账号的素材和云端文件用量；文件总量是已用空间，不是套餐额度。</p>
   <div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load()}>{busy?'正在更新…':'刷新'}</button></div>
   {error?<p role="alert">{error}</p>:null}
-  {db?<div className="cloud-usage-cards"><div><strong>{Number(db.assetCount||0).toLocaleString()}</strong><span>件素材</span></div>
-    <div><strong>{Number(db.recordCount||0).toLocaleString()}</strong><span>条资料记录</span></div></div>:null}
- </AdminFrame>;
+  {db?<div className="cloud-usage-cards">
+    <div><strong>{Number(db.assetCount||0).toLocaleString()}</strong><span>件素材</span></div>
+    <div><strong>{imageBytes==null?'待统计':`${filesComplete?'':'≥ '}${bytes(imageBytes)}`}</strong><span>图片文件</span></div>
+    <div><strong>{fileBytes==null?'待统计':`${filesComplete?'':'≥ '}${bytes(fileBytes)}`}</strong><span>云端文件合计</span></div>
+    <div><strong>{Number(db.recordCount||0).toLocaleString()}</strong><span>条资料记录</span></div>
+  </div>:null}
+  {cos&&!filesComplete?<p className="cloud-usage-note">云端文件统计尚未完成，显示的是已查到的部分。</p>:null}
+ </>;
+ return inline?content:<AdminFrame title="我的资料概览" onClose={onClose}>{content}</AdminFrame>;}
  return <AdminFrame title="CloudBase 账号容量" onClose={onClose}>
   <p>仅统计当前登录账号的数据库元数据；JSON 逻辑字节不代表实际计费表空间。云存储用量请查看 CloudBase 套餐用量。</p>
   <div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>void load()}>{busy?'核对中…':'刷新统计'}</button></div>

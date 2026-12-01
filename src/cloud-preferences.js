@@ -7,7 +7,7 @@ const safeFields=new Set([
   'recognitionDenoise','recognitionLocalContrast','recognitionChromaEdges',
   'recognitionFillMaskHoles','recognitionShapeRegularization','recognitionApertures',
   'customPaperWidth','customPaperHeight','display','backdrop','maxPageItems','seriesCoverLayout',
-  'markTapeUsedWithProject',
+  'markTapeUsedWithProject','matchDeductStockDefault',
   'recognitionDefaultsVersion'
 ]);
 export const cloudPreferencesRecord=(preferences,updatedAt=new Date().toISOString())=>({
