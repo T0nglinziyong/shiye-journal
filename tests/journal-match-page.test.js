@@ -173,4 +173,6 @@ test('material import and matching use the same selection and review card struct
  }
  assert.equal((matchedReview.match(/aria-label="使用加一"/g)||[]).length,3);
  assert.equal((importedReview.match(/aria-label="导入加一"/g)||[]).length,3);
+ assert.equal((importedReview.match(/class="review-material-meta"/g)||[]).length,3);
+ assert.equal((importedReview.match(/50 × 80 mm/g)||[]).length,3);
 });

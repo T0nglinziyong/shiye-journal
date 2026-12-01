@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {queryAssets} from '../src/asset-query.js';
-import {seriesMembers,searchableSeries} from '../src/library-model.js';
+import {seriesMembers,searchableSeries,seriesInventoryTotals} from '../src/library-model.js';
 import {seriesContentsModel,clearSeriesContentFilters,snapshotSeriesContentFilters,
   restoreSeriesContentFilters} from '../src/series-contents.js';
 
@@ -98,4 +98,21 @@ test('recently updated and recently added are distinct in library and series',()
  assert.deepEqual(queryAssets(assets,{sort:'newest'}).map(item=>item.id),['newer','older']);
  assert.deepEqual(seriesMembers('s',assets,{sort:'updated'}).map(item=>item.id),['older','newer']);
  assert.deepEqual(seriesMembers('s',assets,{sort:'recent'}).map(item=>item.id),['newer','older']);
+});
+
+test('usage and remaining stock sorting use actual asset counts in both directions',()=>{
+  const assets=[
+    {id:'a',title:'甲',seriesID:'one',stockCount:4,inventoryMatchUses:[{matchId:'a',quantity:3}]},
+    {id:'b',title:'乙',seriesID:'one',stockCount:1,inventoryMatchUses:[{matchId:'b',quantity:1}]},
+    {id:'c',title:'丙',seriesID:'two',stockCount:2,inventoryMatchUses:[{matchId:'c',quantity:2}]}
+  ];
+  assert.deepEqual(queryAssets(assets,{sort:'usage'}).map(asset=>asset.id),['a','c','b']);
+  assert.deepEqual(queryAssets(assets,{sort:'usage-asc'}).map(asset=>asset.id),['b','c','a']);
+  assert.deepEqual(queryAssets(assets,{sort:'stock'}).map(asset=>asset.id),['a','c','b']);
+  assert.deepEqual(queryAssets(assets,{sort:'stock-asc'}).map(asset=>asset.id),['b','c','a']);
+  assert.deepEqual(seriesMembers('one',assets,{sort:'usage',ascending:true}).map(asset=>asset.id),['b','a']);
+  assert.deepEqual(seriesMembers('one',assets,{sort:'stock',ascending:false}).map(asset=>asset.id),['a','b']);
+  const totals=seriesInventoryTotals(assets);
+  assert.deepEqual(totals.get('one'),{usage:4,stock:5});
+  assert.deepEqual(totals.get('two'),{usage:2,stock:2});
 });

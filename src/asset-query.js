@@ -2,7 +2,7 @@
 // always precedes pagination; missing dates and duplicate titles have a stable
 // ID tie-break so a card cannot jump between pages on repeated renders.
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
-import {materialUsageCount} from './material-inventory.js';
+import {materialUsageCount,stockCount} from './material-inventory.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
@@ -48,11 +48,18 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   });
   const byName=sort==='name'||sort==='name-desc';
   const relevance=sort==='relevance'||sort==='relevance-asc';
-  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||sort==='relevance-asc';
+  const byUsage=sort==='usage'||sort==='usage-asc';
+  const byStock=sort==='stock'||sort==='stock-asc';
+  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||
+    sort==='relevance-asc'||sort==='usage-asc'||sort==='stock-asc';
   const relevanceScores=relevance&&terms.length?
     new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
+  const usageScores=byUsage?
+    new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects)])):null;
   matches.sort((a,b)=>{
     const first=relevanceScores?relevanceScores.get(a)-relevanceScores.get(b):
+      usageScores?usageScores.get(a)-usageScores.get(b):
+      byStock?stockCount(a)-stockCount(b):
       byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
       sort.startsWith('updated')?date(a.updatedAt||a.createdAt)-date(b.updatedAt||b.createdAt):
       date(a.createdAt)-date(b.createdAt);
