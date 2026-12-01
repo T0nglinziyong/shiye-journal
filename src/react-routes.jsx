@@ -1735,17 +1735,25 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
   const [similarOpen,setSimilarOpen]=useState(false);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
+  const recentSimilarResults=useRef(new Map());
   const [,refresh]=useState(0);
   useEffect(()=>{const update=()=>refresh(value=>value+1);window.addEventListener('shiye-asset-refresh',update);return ()=>window.removeEventListener('shiye-asset-refresh',update);},[]);
   useEffect(()=>{if(reopenSimilarToken)setSimilarOpen(true);},[reopenSimilarToken]);
   useEffect(()=>{
     if(!similarOpen)return;
     let active=true;
-    setSimilarResults([]);setSimilarStatus('正在查找图像相近的素材…');
-    void (onFindSimilar?onFindSimilar(asset.id,message=>{if(active)setSimilarStatus(message)}):
+    const cached=onFindSimilar?.cached?.(asset.id);
+    if(cached){setSimilarResults(cached);setSimilarStatus(cached.length?'':'暂无已建立图像索引的相似素材');return;}
+    const recent=recentSimilarResults.current.get(asset.id);
+    setSimilarResults(recent||[]);
+    setSimilarStatus(recent?.length?'已显示已有相似素材，正在更新图像索引…':'正在查找图像相近的素材…');
+    void (onFindSimilar?onFindSimilar(asset.id,message=>{if(active)setSimilarStatus(message)},rows=>{
+      if(active){recentSimilarResults.current.set(asset.id,rows);setSimilarResults(rows);setSimilarStatus('已显示已有相似素材，正在更新图像索引…');}
+    }):
       Promise.reject(Error('图像相似服务尚未配置')))
       .then(rows=>{
         if(!active)return;
+        recentSimilarResults.current.set(asset.id,Array.isArray(rows)?rows:[]);
         setSimilarResults(Array.isArray(rows)?rows:[]);
         setSimilarStatus(rows?.length?'':'暂无已建立图像索引的相似素材');
       }).catch(error=>{
@@ -1758,6 +1766,7 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
             (entry.seriesID&&entry.seriesID===asset.seriesID?2:0)+(entry.role===asset.role?1:0)+
             tagGroups.flatMap(([key])=>entry[key]||[]).filter(tag=>tags.has(tag)).length}))
           .filter(entry=>entry.score>0).sort((a,b)=>b.score-a.score).slice(0,24);
+        recentSimilarResults.current.set(asset.id,fallback);
         setSimilarResults(fallback);
         setSimilarStatus(`图像相似索引暂不可用；先按类型、标签和系列显示${fallback.length} 件素材。`);
         console.warn('图像相似索引暂不可用',error);

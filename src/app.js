@@ -209,7 +209,8 @@ installRuntimeDiagnostics(()=>state.route);
 const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
 state.similarReturnStack=[];
 state.similarReturnToken=0;
-let similarIndexSignature=null,similarIndexPromise=null;
+let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
+const similarResultCache=new Map();
 state.pageOverviewOpen=false;
 // Action changes are published independently of their DOM representation.
 const actionStore=createActionStore(state);
@@ -252,25 +253,39 @@ function refreshRotatedMaterial(id,blob){
 }
 function openLibraryAsset(id){state.similarReturnStack.length=0;state.similarReturnToken=0;
   state.detailAssetID=id;const selected=asset(id);if(selected?.blobId)privateImages.focus(selected.blobId);route('assetDetail');}
-async function findImageSimilar(id,onProgress){
-  const account=state.accountId;
-  const signature=JSON.stringify([account,state.assets.filter(item=>!item.hidden&&!item.isProjectInternal&&!item.isCreativePreset)
+function materialImageSignature(){
+  return JSON.stringify([state.accountId,state.assets.filter(item=>!item.hidden&&!item.isProjectInternal&&!item.isCreativePreset)
     .map(item=>[item.id,item.blobId,item.imageHash])]);
+}
+async function findImageSimilar(id,onProgress,onPartial){
+  const account=state.accountId,signature=materialImageSignature();
+  const cacheKey=JSON.stringify([signature,id]);
+  if(similarResultCache.has(cacheKey))return similarResultCache.get(cacheKey);
   if(similarIndexSignature!==signature){
-    similarIndexPromise=prepareMaterialImageEmbeddings({onProgress}).then(()=>
-      syncImageVectors(account,async(after,limit)=>{
-        const {data,error}=await cloudClient().rpc('shiye_material_image_vectors_delta_v1',
-          {p_after_revision:after,p_limit:limit});
-        if(error)throw Error(error.message||'图像索引同步失败');
-        return (data||[]).map(row=>({...row,embedding:JSON.parse(row.embedding)}));
-      }));
+    similarResultCache.clear();
+    const pull=()=>syncImageVectors(account,async(after,limit)=>{
+      const {data,error}=await cloudClient().rpc('shiye_material_image_vectors_delta_v1',
+        {p_after_revision:after,p_limit:limit});
+      if(error)throw Error(error.message||'图像索引同步失败');
+      return (data||[]).map(row=>({...row,embedding:JSON.parse(row.embedding)}));
+    });
+    // Show existing vectors before indexing legacy images on the compute server.
+    similarFirstSyncPromise=pull();
+    similarIndexPromise=similarFirstSyncPromise.then(()=>prepareMaterialImageEmbeddings({onProgress})).then(pull);
     similarIndexSignature=signature;
     similarIndexPromise.catch(()=>{if(similarIndexSignature===signature)similarIndexSignature=null;});
   }
+  await similarFirstSyncPromise;
+  if(account!==state.accountId)throw Error('账号已切换，请重试');
+  const available=rankImageSimilarity(id,await cachedImageVectors(account,state.assets));
+  if(available.length)onPartial?.(available);
   await similarIndexPromise;
   if(account!==state.accountId)throw Error('账号已切换，请重试');
-  return rankImageSimilarity(id,await cachedImageVectors(account,state.assets));
+  const rows=rankImageSimilarity(id,await cachedImageVectors(account,state.assets));
+  similarResultCache.set(cacheKey,rows);
+  return rows;
 }
+findImageSimilar.cached=id=>similarResultCache.get(JSON.stringify([materialImageSignature(),id]));
 function libraryBack(){navigateBack('library');}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=s=>{const el=document.querySelector('#toast');el.textContent=/can't find variable|is not defined|undefined is not an object|blob:|expected magic word/i.test(String(s))?explainUserError(s):s;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3500);};
@@ -4486,7 +4501,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.route='series';state.query='';state.kind='all';state.status='all';state.sort='newest';
     state.seriesID='all';state.detailAssetID=null;state.previewProjectID=null;
     state.similarReturnStack=[];state.similarReturnToken=0;
-    similarIndexSignature=null;similarIndexPromise=null;
+    similarIndexSignature=null;similarIndexPromise=null;similarFirstSyncPromise=null;similarResultCache.clear();
     state.activeProject=null;state.activeDraft=null;
     state.assets=[];state.series=[];state.projects=[];state.books=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();
