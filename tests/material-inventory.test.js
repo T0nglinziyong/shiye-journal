@@ -14,7 +14,8 @@ test('each confirmed placement consumes one copy, and retry is idempotent',()=>{
   const assets=[{id:'a',title:'卡片',stockCount:2},{id:'b',title:'贴纸',stockCount:1}];
   const updated=consumeMatchedAssets(assets,['a','a','b'],matchId);
   assert.deepEqual(updated.map(item=>item.stockCount),[0,0]);
-  assert.deepEqual(updated[0].inventoryMatchUses,[{matchId,quantity:2,deductStock:true}]);
+  assert.deepEqual(updated[0].inventoryMatchUses,[{matchId,quantity:2,deductStock:true,
+    at:updated[0].inventoryMatchUses[0].at,stockBefore:2,stockAfter:0}]);
   assert.deepEqual(consumeMatchedAssets(updated,['a','b'],matchId),[]);
   assert.deepEqual(assets.map(item=>item.stockCount),[2,1]);
   assert.throws(()=>consumeMatchedAssets(updated,['b'],'2f12a225-2af9-4ac1-aab4-820475863d61'),/库存不足/);
@@ -26,6 +27,13 @@ test('count-only match increments usage without changing stock',()=>{
   assert.equal(updated.stockCount,0);
   assert.equal(materialUsageCount(updated,[]),2);
   assert.deepEqual(consumeMatchedAssets([updated],['a'],matchId,undefined,{deductStock:false}),[]);
+});
+test('a match audit retains the corrected journal reference and stock transition',()=>{
+  const [asset]=consumeMatchedAssets([{id:'a',stockCount:3}],['a','a'],matchId,
+    '2026-12-01T00:00:00.000Z',{correctedPhotoBlobId:'corrected-photo'});
+  assert.deepEqual(asset.inventoryMatchUses[0],{matchId,quantity:2,deductStock:true,
+    at:'2026-12-01T00:00:00.000Z',stockBefore:3,stockAfter:1,
+    correctedPhotoBlobId:'corrected-photo'});
 });
 
 test('hidden work-internal material cannot be consumed as available inventory',()=>{

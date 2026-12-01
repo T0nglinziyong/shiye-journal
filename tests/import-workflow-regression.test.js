@@ -66,6 +66,20 @@ test('material import keeps the candidate frame without embedding unused source 
  assert.ok(saved.assets[0].candidateFrameBlobId);
  assert.equal(saved.blobs.length,3);
 });
+test('material import retains the corrected sheet and its initial quantity for later audits',async()=>{
+ const {state,batches,db}=fixture(true);
+ state.importMode='material';
+ state.importRecords[0].correctedPhotoBlobPromise=Promise.resolve(photo());
+ state.importRecords[0].selectedCandidates[0].importQuantity=4;
+ await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+ const saved=batches[0],asset=saved.assets[0];
+ assert.equal(asset.stockCount,4);
+ assert.equal(asset.initialImportQuantity,4);
+ assert.ok(asset.photoBlobId);
+ assert.equal(saved.blobs.find(row=>row.id===asset.photoBlobId)?.data.type,'image/jpeg');
+ assert.equal(asset.importBatchID.length,36);
+ assert.ok(asset.createdAt);
+});
 test('imported work material assigned to library is used, and internal elements remain editable',async()=>{
   const {state,db,batches}=fixture(true);
   await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));

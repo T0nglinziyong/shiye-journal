@@ -28,7 +28,11 @@ const expected={
   // separate flow, so unverified OCR and geometric marks cannot alter it.
   // Reviewed change: an explicit per-material import quantity becomes its
   // initial stock count. Segmentation, masks and atomic writes are unchanged.
-  'import-save.js':'6798b67369fc48475cbca33b5774d5ae466bb10d',
+  // Reviewed change: prepare final storage bytes in the background and reuse
+  // them at commit. The mask format and atomic local batch remain unchanged.
+  // Reviewed change: archive the corrected sheet and immutable first stock quantity
+  // with each imported material; recognition and segmentation remain unchanged.
+  'import-save.js':'eab33db6418cee9d41afb7e0dca0bac6655fe8bf',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){

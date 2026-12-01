@@ -36,8 +36,9 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/本批默认处理/);
  assert.match(markup,/素材处理/);
  assert.match(markup,/original-real.png/);
- assert.doesNotMatch(markup,/original-maybe.png/);
+ assert.match(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);
+ assert.match(markup,/aria-label="maybe，未选择，点击选择"/);
  assert.match(markup,/aria-label="库存 0，本次使用 1，库存不足"/);
  assert.match(markup,/aria-label="使用加一"/);
  assert.match(markup,/class="match-stock-line match-stock-shortage"/);

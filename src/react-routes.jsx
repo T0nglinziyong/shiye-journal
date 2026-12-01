@@ -1735,7 +1735,6 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
   const [similarOpen,setSimilarOpen]=useState(false);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
-  const recentSimilarResults=useRef(new Map());
   const [,refresh]=useState(0);
   useEffect(()=>{const update=()=>refresh(value=>value+1);window.addEventListener('shiye-asset-refresh',update);return ()=>window.removeEventListener('shiye-asset-refresh',update);},[]);
   useEffect(()=>{if(reopenSimilarToken)setSimilarOpen(true);},[reopenSimilarToken]);
@@ -1743,17 +1742,16 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
     if(!similarOpen)return;
     let active=true;
     const cached=onFindSimilar?.cached?.(asset.id);
-    if(cached){setSimilarResults(cached);setSimilarStatus(cached.length?'':'暂无已建立图像索引的相似素材');return;}
-    const recent=recentSimilarResults.current.get(asset.id);
-    setSimilarResults(recent||[]);
-    setSimilarStatus(recent?.length?'已显示已有相似素材，正在更新图像索引…':'正在查找图像相近的素材…');
+    setSimilarResults(cached?.rows||[]);
+    setSimilarStatus(cached?.complete?(cached.rows.length?'':'暂无已建立图像索引的相似素材'):
+      cached?.rows?.length?'已显示已有相似素材，正在更新图像索引…':'正在查找图像相近的素材…');
+    if(cached?.complete)return;
     void (onFindSimilar?onFindSimilar(asset.id,message=>{if(active)setSimilarStatus(message)},rows=>{
-      if(active){recentSimilarResults.current.set(asset.id,rows);setSimilarResults(rows);setSimilarStatus('已显示已有相似素材，正在更新图像索引…');}
+      if(active){setSimilarResults(rows);setSimilarStatus('已显示已有相似素材，正在更新图像索引…');}
     }):
       Promise.reject(Error('图像相似服务尚未配置')))
       .then(rows=>{
         if(!active)return;
-        recentSimilarResults.current.set(asset.id,Array.isArray(rows)?rows:[]);
         setSimilarResults(Array.isArray(rows)?rows:[]);
         setSimilarStatus(rows?.length?'':'暂无已建立图像索引的相似素材');
       }).catch(error=>{
@@ -1766,7 +1764,6 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
             (entry.seriesID&&entry.seriesID===asset.seriesID?2:0)+(entry.role===asset.role?1:0)+
             tagGroups.flatMap(([key])=>entry[key]||[]).filter(tag=>tags.has(tag)).length}))
           .filter(entry=>entry.score>0).sort((a,b)=>b.score-a.score).slice(0,24);
-        recentSimilarResults.current.set(asset.id,fallback);
         setSimilarResults(fallback);
         setSimilarStatus(`图像相似索引暂不可用；先按类型、标签和系列显示${fallback.length} 件素材。`);
         console.warn('图像相似索引暂不可用',error);
@@ -2257,22 +2254,36 @@ function ImportNavigation({state,onAction}){
 }
 
 function ImportMaterialChoice({image,title,size,selected,uncertain=false,status='',onClick,disabled=false,
-  action,id}){
+  action,id,checkInTitle=false}){
   return <button type="button" className={`import-candidate-tile${selected?' selected':''}${uncertain?' uncertain':''}`}
     data-act={action} data-id={id} data-react-action={action?'true':undefined}
     aria-pressed={!!selected} disabled={disabled} onClick={onClick} title={title}>
-    <span className="candidate-thumb">{image}<span className="candidate-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
-    <strong className="candidate-title">{title}</strong>
+    <span className="candidate-thumb">{image}{!checkInTitle?<span className="candidate-check" aria-hidden="true">{selected?'✓':'○'}</span>:null}</span>
+    <span className="candidate-title-row"><strong className="candidate-title">{title}</strong>
+      {checkInTitle?<span className="candidate-check" aria-hidden="true">{selected?'✓':'○'}</span>:null}</span>
     {size?<small className="candidate-size">{size}</small>:null}
     {status?<small className="candidate-status">{status}</small>:null}
   </button>;
 }
 
 function ImportQuantityStepper({label,value,onChange,disabled=false}){
+  const [draft,setDraft]=useState(String(value));
+  useEffect(()=>setDraft(String(value)),[value]);
+  const commit=()=>{
+    const next=Number(draft);
+    if(Number.isSafeInteger(next)&&next>=1&&next<=99999)onChange(next);
+    else setDraft(String(value));
+  };
   return <div className="import-quantity-stepper" aria-label={label}
     onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
     <span>{label}</span><button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
-      onClick={()=>onChange(value-1)}>−</button><output>{value}</output>
+      onClick={()=>onChange(value-1)}>−</button>
+    <input type="number" inputMode="numeric" min="1" max="99999" step="1"
+      aria-label={`${label}数量`} value={draft} disabled={disabled}
+      onChange={event=>setDraft(event.target.value)} onFocus={event=>event.target.select()}
+      onBlur={commit} onKeyDown={event=>{
+        if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}
+      }}/>
     <button type="button" aria-label={`${label}加一`} disabled={disabled||value>=99999}
       onClick={()=>onChange(value+1)}>＋</button>
   </div>;
@@ -2298,41 +2309,54 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
   const total=records.reduce((sum,record)=>sum+selectedMatchUses(record).reduce((count,item)=>count+item.uses,0),0);
   const defaultDeduct=state.importBatchDeductStock!==false;
   return <><ImportNavigation state={state} onAction={onAction}/>
-    <section className="import-review import-match-page" data-react-page="importMatch">
+    <section className="import-review import-match-page" data-react-page="importMatch" aria-busy={!!state.importSaving}>
       <h1>确认要处理的素材</h1>
-      <div className="review-actions"><button className="btn" onClick={()=>onAction('import-back')}>返回检查照片</button>
-        <button className="btn primary" data-act="import-confirm-match" disabled={waiting||!total}
-          onClick={()=>onAction('import-confirm-match')}>确认 {total} 次使用</button></div>
+      <div className="review-actions"><button className="btn" disabled={!!state.importSaving} onClick={()=>onAction('import-back')}>返回检查照片</button>
+        <button className="btn primary" data-act="import-confirm-match" disabled={waiting||!total||!!state.importSaving}
+          onClick={()=>onAction('import-confirm-match')}>{state.importSaving?'正在保存…':`确认 ${total} 次使用`}</button></div>
+      {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
       <div className="review-default"><strong>本批默认处理</strong>
-        <select aria-label="本批默认处理" value={defaultDeduct?'deduct':'count'} onChange={event=>{
+        <select aria-label="本批默认处理" disabled={!!state.importSaving} value={defaultDeduct?'deduct':'count'} onChange={event=>{
           state.importBatchDeductStock=event.target.value==='deduct';onMatchToggle(0,null,'batch');
         }}><option value="deduct">扣除库存</option><option value="count">只增加使用次数</option></select></div>
       {records.map((record,ri)=>{
         const chosen=selectedMatchUses(record).filter(item=>byId.has(item.assetId));
         const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
-        const {textBoxes,circles}=journalMatchPresentation(result,byId.keys());
+        const {reliable,uncertain,textBoxes,circles}=journalMatchPresentation(result,byId.keys());
+        const presented=[...new Set([...reliable,...uncertain]
+          .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
+          .filter(id=>byId.has(id));
+        const selectedUses=new Map(chosen.map(item=>[item.assetId,item.uses]));
         const deduct=matchRecordDeductsStock(record,state.importBatchDeductStock);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
             <span>✓ 已确认</span></div>
           <label className="record-series-label">素材处理
-            <select aria-label={`照片 ${ri+1} 素材处理`} value={record.matchDeductStock===undefined?'default':record.matchDeductStock?'deduct':'count'}
+            <select aria-label={`照片 ${ri+1} 素材处理`} disabled={!!state.importSaving} value={record.matchDeductStock===undefined?'default':record.matchDeductStock?'deduct':'count'}
               onChange={event=>{record.matchDeductStock=event.target.value==='default'?undefined:event.target.value==='deduct';onMatchToggle(ri,null,'record');}}>
               <option value="default">沿用本批默认</option><option value="deduct">扣除库存</option>
               <option value="count">只增加使用次数</option>
             </select>
           </label>
-          <div className="review-candidates">{chosen.map(({assetId,uses})=>{
-            const asset=byId.get(assetId),stock=stockCount(asset),shortage=deduct&&stock<uses;
-            return <div className="review-candidate selected" key={assetId}>
-              <ReviewMaterialContent image={<RouteImage asset={asset} source={source}/>} title={asset.title}
-                selected detail={<small className={`match-stock-line${shortage?' match-stock-shortage':''}`}
-                aria-label={`库存 ${stock}，本次使用 ${uses}${shortage?'，库存不足':''}`}>
-                库存{stock}<span aria-hidden="true"> · </span>本次{uses}{shortage?<><span aria-hidden="true"> · </span>库存不足</>:null}
-              </small>}/>
-              <ImportQuantityStepper label="使用" value={uses}
-                onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>
+          <div className="review-candidates">{presented.map(assetId=>{
+            const asset=byId.get(assetId),stock=stockCount(asset),selected=selectedUses.has(assetId);
+            const uses=selectedUses.get(assetId)||record.matchUseOverrides?.[assetId]||1;
+            const shortage=selected&&deduct&&stock<uses;
+            return <div className={`review-candidate${selected?' selected':''}`} key={assetId}>
+              <button type="button" className="review-choice" aria-pressed={selected} disabled={!!state.importSaving}
+                aria-label={`${asset.title}，${selected?'已选择':'未选择'}，点击${selected?'取消':'选择'}`}
+                onClick={()=>onMatchToggle(ri,assetId)}>
+                <span className="review-thumbnail"><RouteImage asset={asset} source={source}/></span>
+                <span className="match-review-title"><strong title={asset.title}>{asset.title}</strong>
+                  <span className="match-review-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
+                <small className={`match-stock-line${shortage?' match-stock-shortage':''}`}
+                  aria-label={`库存 ${stock}，本次使用 ${selected?uses:0}${shortage?'，库存不足':''}`}>
+                  库存{stock}<span aria-hidden="true"> · </span>本次{selected?uses:0}{shortage?<><span aria-hidden="true"> · </span>库存不足</>:null}
+                </small>
+              </button>
+              {selected?<ImportQuantityStepper label="使用" value={uses} disabled={!!state.importSaving}
+                onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
           })}</div>
           {!publicSite&&result?<details className="journal-match-work-settings"><summary>作品页面与笔迹</summary>
@@ -2503,15 +2527,16 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             return <div className="candidate-choice match-candidate-choice" key={item.assetId}>
               <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
                 title={asset?.title||'库内素材'} size={materialSizeLabel(asset)||'尺寸待检查'}
-                selected={selected} uncertain={index>=matchView.reliable.length}
+                selected={selected} uncertain={index>=matchView.reliable.length} checkInTitle
                 status={index<matchView.reliable.length?'已定位':'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
             </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
               const asset=matchAssets.get(id);return asset?<div className="candidate-choice match-candidate-choice" key={`added-${id}`}>
                 <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                  title={asset.title} size={materialSizeLabel(asset)||'尺寸待检查'} selected
-                  status="手动添加" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}/>
+                  title={asset.title} size={materialSizeLabel(asset)||'尺寸待检查'}
+                  selected={activeMatch.matchSelected?.has(id)} status="手动添加" checkInTitle
+                  onClick={()=>onMatchToggle(state.importIndex,id)}/>
                 <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
               </div>:null;})}
             <button type="button" className="match-candidate-add" onClick={()=>{
@@ -2604,16 +2629,17 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       recordIndex={dialog.ri} candidateIndex={dialog.ci}
       onClose={()=>setDialog(null)} onToggle={(ri,ci)=>onAction('review-toggle',String(ri),String(ci))}
       onSave={onEditCandidate} onCheck={onCheckCandidate} onError={onError}/>:null}
-    <section className="import-review" data-react-page="importReview">
+    <section className="import-review" data-react-page="importReview" aria-busy={!!state.importSaving}>
       <h1>{snapshot?'确认导入快照':work?'确认导入作品':'确认要保存的素材'}</h1>
       <div className="review-actions">
         <button className="btn" data-act="import-back" data-react-action="true"
-          onClick={action('import-back')}>‹ 返回检查照片</button>
+          disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>
         <button className="btn primary" data-act="confirm-import" data-react-action="true"
-          disabled={!snapshot&&!work&&!count} onClick={action('confirm-import')}>
-          保存 {snapshot?`${records.length} 个快照`:work?`${records.length} 个作品`:`${count} 个素材`}
+          disabled={!!state.importSaving||!snapshot&&!work&&!count} onClick={action('confirm-import')}>
+          {state.importSaving?'正在保存…':`保存 ${snapshot?`${records.length} 个快照`:work?`${records.length} 个作品`:`${count} 个素材`}`}
         </button>
       </div>
+      {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
       {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
         <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
           onSeriesChange={onSeriesChange}/></div>:null}
