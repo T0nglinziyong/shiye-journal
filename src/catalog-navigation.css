@@ -27,6 +27,8 @@
 .catalog-toolbar .swift-tabs{display:flex;align-items:center;overflow:visible;min-width:0}
 .catalog-toolbar .catalog-tab-actions{margin-left:auto;flex:none;display:flex;align-items:center}
 .catalog-toolbar .catalog-tab-actions .library-select-toggle{margin:0;min-height:34px;padding:7px 13px}
+.series-contents .series-heading{margin:0 0 8px;padding:0}.series-contents .series-copy h1{margin:0}
+.import-match-inspect .inspect-columns>.import-inspector{height:auto;min-height:0;max-height:none}.import-match-inspect .inspector-scroll{flex:none;overflow:visible;min-height:0}
 .asset-grid .card-body p.asset-card-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;overflow:visible}
 .asset-card-meta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asset-card-meta .asset-card-stock{flex:none;color:#52634b;white-space:nowrap}

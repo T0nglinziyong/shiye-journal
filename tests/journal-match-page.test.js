@@ -105,7 +105,7 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/match-candidate-grid/);
  assert.match(markup,/使用素材 · 1 件已定位/);
  assert.doesNotMatch(markup,/class="candidate-size"|尺寸待检查/);
- assert.match(markup,/纸张尺寸/);
+ assert.doesNotMatch(markup,/纸张尺寸|id="paper-size"|id="import-merge-carrier"|id="save-import-defaults"/);
  assert.doesNotMatch(markup,/库存1 使用|使用加一/);
  assert.match(markup,/class="candidate-thumb"/);
  assert.match(markup,/class="import-candidate-tile selected"/);
@@ -157,6 +157,8 @@ test('material import and matching use the same selection and review card struct
  }
  assert.doesNotMatch(match,/class="candidate-size"/);
  assert.match(imported,/class="candidate-size"/);
+ assert.doesNotMatch(match,/纸张尺寸|id="paper-size"|id="import-fill-mask-holes"/);
+ assert.match(imported,/id="paper-size"/);
  assert.doesNotMatch(imported,/import-quantity-stepper|导入加一/);
  assert.doesNotMatch(match,/import-quantity-stepper|使用加一/);
  assert.match(imported,/50 × 80 mm/);

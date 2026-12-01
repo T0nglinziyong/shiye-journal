@@ -633,7 +633,7 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
     {addingSeries?<h1>为「{addingSeries.title}」添加素材</h1>:null}
     <div className="actions">{selectAction}</div>
   </div>}
-    {state.seriesID==='all'?<CatalogTabs tabs={materialTabs} active={tab} onChange={onTabChange} actions={selectAction}/>:null}
+    {state.seriesID==='all'?<CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active={tab} onChange={onTabChange} actions={selectAction}/>:null}
     <div className="filters">
       <input id="search" type="search" placeholder="搜索名称、标签、颜色或主题"
         value={query} onChange={event=>{setQuery(event.target.value);change('query',event.target.value);}}
@@ -700,18 +700,23 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
     {!addingSeries?<ReactSelectionTray selection={selection} mode="asset"
       visibleIDs={items.map(asset=>asset.id)} series={state.series}
       onAction={onBatchAction} onError={onBatchError}/>:null}
-    {addingSeries?<div className="swift-tray manage" data-selection-mode="series-add">
+    {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={items.map(asset=>asset.id)} onAction={onAction}/>:null}
+  </>;
+}
+
+function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
+  const refresh=()=>window.dispatchEvent(new Event('shiye-selection-refresh'));
+  return <div className="swift-tray manage" data-selection-mode="series-add">
       <strong>本次选中 {selection.selected.size} 件</strong>
+      {visibleIDs.length?<button type="button" className="btn" onClick={()=>{
+        for(const id of visibleIDs)selection.selected.add(id);refresh();
+      }}>全选当前结果</button>:null}
       <button type="button" className="btn" onClick={()=>{
-        for(const item of items)selection.selected.add(item.id);setRevision(value=>value+1);
-      }}>全选当前结果</button>
-      <button type="button" className="btn" onClick={()=>{
-        selection.selected.clear();setRevision(value=>value+1);
+        selection.selected.clear();refresh();
       }}>清空选择</button>
       <button type="button" className="btn primary" disabled={!selection.selected.size}
         onClick={()=>onAction('series-add-confirm')}>加入系列并返回</button>
-    </div>:null}
-  </>;
+    </div>;
 }
 
 export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExample,assets:initialAssets,localCover,loadLocalCover,cloudEnabled,source,onAction,onCardsChanged,tab,onTabChange,
@@ -851,7 +856,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   </div>;
 }
 
-export function SeriesPage({series,assets,display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',
+export function SeriesPage({series,assets,display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
@@ -901,8 +906,9 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
   return <><div className="catalog-toolbar">
-    <CatalogTabs tabs={materialTabs} active="series" onChange={onTabChange}
-      actions={<SelectionToggle mode="series" selection={selection} onToggle={onSelectionToggle}/>}/>
+    <CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active="series" onChange={onTabChange}
+      actions={addingSeries?<button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消添加</button>:
+        <SelectionToggle mode="series" selection={selection} onToggle={onSelectionToggle}/>}/>
     <div className="swift-series-controls"><label className="shiye-search"><input type="search"
       placeholder="搜索系列、素材或标签" aria-label="搜索系列" value={query}
       onChange={event=>changeFilter('seriesQuery',setQuery)(event.target.value)}/></label>
@@ -924,7 +930,7 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
         <span className="catalog-total">{filtered.length} 项</span></div>
       </div></div></div>
     <div className={`grid series-grid ${display==='list'?'list-grid':''}`} data-react-page="series">
-      <button type="button" className="series-entry" disabled={active} onClick={()=>onAction('new-series')}>
+      <button type="button" className="series-entry" disabled={active||!!addingSeries} onClick={()=>onAction('new-series')}>
         <div className="series-entry-cover">＋</div><strong>新建系列</strong>
         <small>把喜欢的素材放在一起</small>
       </button>
@@ -953,9 +959,10 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
           }}>编辑信息与标签</button>
         </div>
       </section></div>,document.body):null}
+    {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={[]} onAction={onAction}/>:
     <ReactSelectionTray selection={selection} mode={selection.selectionMode||'series'}
       visibleIDs={selection.selectionMode==='series'?visible.map(entry=>entry.id):[]}
-      series={series} onAction={onBatchAction} onError={onBatchError}/>
+      series={series} onAction={onBatchAction} onError={onBatchError}/>}
   </>;
 }
 
@@ -970,7 +977,9 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
   },[]);
   const model=seriesContentsModel(state);
   if(!model)return <p>系列已移走</p>;
-  const {series,filter,all,members,covers}=model;
+  const {series,filter,members}=model;
+  const addingSeries=state.addingToSeries?
+    state.series.find(entry=>entry.id===state.addingToSeries):null;
   const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
   const pageKey='series:'+series.id+(selectedOnly?':selected':'');
   const sourceItems=selectedOnly?members.filter(asset=>selection.selected.has(asset.id)):members;
@@ -985,16 +994,13 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
   return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar">
     <div className="series-navigation"><button type="button" className="btn" id="series-return"
       data-react-action="true" onClick={()=>onAction('series-return')}>‹ 返回素材库</button>
-      <div className="actions" id="series-actions"><SelectionToggle mode="asset"
-        selection={selection} onToggle={onSelectionToggle}/></div></div>
+      <div className="actions" id="series-actions">{addingSeries?
+        <button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消添加</button>:
+        <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>}</div></div>
     <div className="view-head series-heading"><div className="series-identity">
-      <div className="series-detail-cover"><SeriesArtwork members={covers} mode={series.coverLayout} source={source} priority/></div>
-      <div className="series-copy"><div className="eyebrow">COLLECTION</div>
+      <div className="series-copy">
         <h1><button type="button" id="series-edit-title" aria-label="编辑系列信息与标签"
           onClick={onEditSeries}>{series.title} <span aria-hidden="true">✎</span></button></h1>
-        {series.introduction?<p>{series.introduction}</p>:null}
-        <p className="series-tags">{[...(series.styleTags||[]),...(series.semanticTags||[])].join(' · ')}</p>
-        <p>{all.length} 件素材</p>
       </div></div></div>
     <div className="series-filters filters"><label className="shiye-search">
       <input type="search" id="series-search" aria-label="在这个系列中搜索" placeholder="搜索系列内素材名称、标签或颜色"
@@ -1056,8 +1062,9 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
         </div>
       </PressCard>)}
     </div><p className="series-result-count">{range.total} 项</p>
+    {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={visible.map(asset=>asset.id)} onAction={onAction}/>:
     <ReactSelectionTray selection={selection} mode="asset" visibleIDs={visible.map(asset=>asset.id)}
-      series={state.series} onAction={onBatchAction} onError={onBatchError}/>
+      series={state.series} onAction={onBatchAction} onError={onBatchError}/>}
   </section>;
 }
 
@@ -2220,7 +2227,9 @@ export function ImportSimplePage({state,onAction}){
         </div></section>
       <section className="panel import-inspector"><h2>检查识别结果</h2>
         <p>添加照片后，可在这里检查校正结果与识别出的素材。</p><hr/>
-        <div className="inspector-scroll"><p>纸张尺寸与识别选项会在照片载入后显示。</p></div>
+        <div className="inspector-scroll"><p>{state.importMode==='match'
+          ?'添加照片后，会在这里查找并核对库内素材。'
+          :'纸张尺寸与识别选项会在照片载入后显示。'}</p></div>
       </section></div>
   </section>}</>;
 }
@@ -2388,7 +2397,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
 function matchInspectionProgress(record,candidateCount){
   const status=record?.matchStatus;
   if(status==='ready')return `匹配完成 · 已核对素材库${candidateCount?` · ${candidateCount} 件候选素材`:''}`;
-  if(status==='empty')return '素材库查询完成 · 暂无可匹配素材';
+  if(status==='empty')return '素材库查询完成 · 暂无可识别的库内素材';
   if(status==='failed')return '匹配失败 · 请重试或跳过';
   if(status==='skipped')return '已跳过素材匹配';
   if(status==='indexing')return '分割完成 · 正在检查素材索引…';
@@ -2468,7 +2477,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     state.editingPaperCorners?state.importURL:state.correctedURL||state.importURL;
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
-    <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
+    <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
         <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
@@ -2484,7 +2493,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             </div>:null}
           </div></div>
         {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
-        <div className="photo-preview" id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'匹配素材位置':'匹配素材、文字与圆形位置'}>
+        <div className="photo-preview" id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
           {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
           {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.textBoxes.map((item,index)=><rect key={`text-${index}`} className="text" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
@@ -2513,7 +2522,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
         {!snapshot?<><p>{matching?'校正后对照素材库；当前只检查页面范围。':'校正后自动识别；如有漏检，使用左侧的“调整框选”。'}</p><hr/></>:null}
-        <div className="inspector-scroll"><div className="inspector-settings">
+        <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
           {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input id="import-paper-width" type="number" min="1" max="10000" defaultValue={state.customImportWidth} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
             <label>高 mm<input id="import-paper-height" type="number" min="1" max="10000" defaultValue={state.customImportHeight} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label></div>:null}
@@ -2526,7 +2535,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             </>:null}
-        </div>{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
+        </div>:null}{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length)}</p>
@@ -2554,7 +2563,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             <button type="button" className="match-candidate-add" onClick={()=>{
               setMatchSearch('');setMatchPicker({originalId:null});
             }}><span>＋</span><strong>添加素材</strong><small>从素材库选择</small></button></div>
-          {matchPicker?<div className="match-picker" role="dialog" aria-label={pickerOriginal?'替换匹配素材':'添加匹配素材'}>
+          {matchPicker?<div className="match-picker" role="dialog" aria-label={pickerOriginal?'替换识别素材':'添加识别素材'}>
             <div className="match-picker-head"><strong>{pickerOriginal?'替换匹配':'添加素材'}</strong>
               <button type="button" className="btn mini" onClick={()=>setMatchPicker(null)}>关闭</button></div>
             <input aria-label="搜索素材库" type="search" placeholder="搜索素材库名称" value={matchSearch}
