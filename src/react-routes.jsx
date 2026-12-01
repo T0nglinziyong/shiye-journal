@@ -1724,7 +1724,20 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
         if(!active)return;
         setSimilarResults(Array.isArray(rows)?rows:[]);
         setSimilarStatus(rows?.length?'':'暂无已建立图像索引的相似素材');
-      }).catch(error=>{if(active)setSimilarStatus(error.message||'图像相似查询失败')});
+      }).catch(error=>{
+        if(!active)return;
+        // An image-index migration can lag behind a preview release. Keep the
+        // existing material-information search available until it is ready.
+        const tags=new Set(tagGroups.flatMap(([key])=>asset[key]||[]));
+        const fallback=assets.filter(entry=>entry.id!==asset.id&&!entry.hidden&&!entry.isProjectInternal)
+          .map(entry=>({assetId:entry.id,score:(entry.kind===asset.kind?2:0)+
+            (entry.seriesID&&entry.seriesID===asset.seriesID?2:0)+(entry.role===asset.role?1:0)+
+            tagGroups.flatMap(([key])=>entry[key]||[]).filter(tag=>tags.has(tag)).length}))
+          .filter(entry=>entry.score>0).sort((a,b)=>b.score-a.score).slice(0,24);
+        setSimilarResults(fallback);
+        setSimilarStatus(`图像相似索引暂不可用；先按类型、标签和系列显示${fallback.length} 件素材。`);
+        console.warn('图像相似索引暂不可用',error);
+      });
     return ()=>{active=false;};
   },[similarOpen,asset.id]);
   const similar=similarResults.map(row=>assets.find(entry=>entry.id===row.assetId))
