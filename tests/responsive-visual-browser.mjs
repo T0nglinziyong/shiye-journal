@@ -117,17 +117,17 @@ try{
     });
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
-    await choose('.view-head .actions','选择');
+    await choose('.catalog-tab-actions','选择');
     const regularTray=await verifyTray(5);
     const regularWidth=regularTray[0].width;
     await screenshot('series-selection',width,height);
-    await choose('.view-head .actions','完成');
+    await choose('.catalog-tab-actions','完成');
 
     await click('.swift-tabs button:nth-child(2)','.asset-grid');
-    await choose('.view-head .actions','选择');
+    await choose('.catalog-tab-actions','选择');
     await verifyTray(6);
     await screenshot('material-selection',width,height);
-    await choose('.view-head .actions','完成');
+    await choose('.catalog-tab-actions','完成');
 
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
     await click('.swift-tabs button:nth-child(1)','.works-grid');
@@ -138,8 +138,8 @@ try{
 
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
-    await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
-    await choose('.view-head .actions','选择');
+    await click('.swift-tabs button:nth-child(3)','.recently-deleted-grid');
+    await choose('.catalog-tab-actions','选择');
     await verifyDeletedTray(width,regularWidth);
     await screenshot('asset-trash-selection',width,height);
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
