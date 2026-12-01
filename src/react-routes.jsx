@@ -2224,7 +2224,7 @@ function ImportNavigation({state,onAction}){
     [['inspect','检查照片'],['match','确认处理'],['done','完成']]:
     [['inspect','检查照片'],['review','确认归类'],['done','完成']];
   const index=steps.findIndex(([key])=>key===state.importStep);
-  return <div className="import-nav" aria-label="导入进度">
+  return <><div className="import-nav" aria-label="导入进度">
     <button className="import-back" data-act="import-back" data-react-action="true"
       aria-label="返回上一步" title="返回" onClick={()=>onAction('import-back')}/>
     <div className="import-nav-center"><div className="import-progress" aria-label="当前步骤">
@@ -2232,9 +2232,19 @@ function ImportNavigation({state,onAction}){
         <b>{i<index?'✓':i+1}</b><span className="import-step-label">{label}</span>
       </span>)}
     </div></div>
-    <button className="import-cancel" data-act="import-exit" data-react-action="true"
+    <button type="button" className="import-cancel" data-act="import-exit" data-react-action="true"
       onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':state.importMode==='match'?'退出匹配':'取消导入'}</button>
-  </div>;
+  </div>{state.importExitPending?<div className="import-leave-backdrop">
+    <div className="import-leave-dialog" role="alertdialog" aria-modal="true"
+      aria-labelledby="import-leave-title" aria-describedby="import-leave-description">
+      <h2 id="import-leave-title">放弃这批照片？</h2>
+      <p id="import-leave-description">未保存的照片和检查结果将被清除。</p>
+      <div className="import-leave-actions">
+        <button type="button" className="btn" onClick={()=>onAction('import-exit-cancel')}>继续编辑</button>
+        <button type="button" className="btn primary" onClick={()=>onAction('import-exit-confirm')}>放弃并退出</button>
+      </div>
+    </div>
+  </div>:null}</>;
 }
 
 function ImportMaterialChoice({image,title,size,selected,uncertain=false,status='',onClick,disabled=false,

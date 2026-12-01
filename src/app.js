@@ -1573,7 +1573,11 @@ async function runAppAction(action,id,value){try{
   case 'import-retry-match':void startImportJournalMatch(state.importRecords[state.importIndex],{retry:true});break;
   case 'import-skip-match':skipImportJournalMatch(state.importRecords[state.importIndex]);refreshImportJournalMatch();break;
   case 'import-switch':await switchImportRecord(Number(id));break;case 'import-back':if(state.importStep==='review'||state.importStep==='match'){state.importStep='inspect';await switchImportRecord(state.importIndex,true);}else route(state.importReturnRoute||'library',{back:true,replaceHistory:true});break;
-  case 'import-exit':if(publicSite&&state.importMode==='match'||state.importStep==='done'||!state.importRecords.length||confirm('放弃未保存的照片？')){const destination=state.importReturnRoute||'works';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
+  case 'import-exit':if(state.importStep!=='done'&&state.importRecords.length){state.importExitPending=true;render();break;}
+    // Empty and completed batches have nothing to discard.
+    {const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
+  case 'import-exit-cancel':state.importExitPending=false;render();break;
+  case 'import-exit-confirm':{const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});break;}
   case 'import-open-works':if(state.importStep==='done')route('works',{replaceHistory:true});break;
   case 'import-continue':if(state.importStep==='done'){resetImportBatch();render();}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
@@ -3414,7 +3418,7 @@ function resetImportBatch(){
   const bitmaps=new Set(),objectURLs=new Set();
   for(const r of state.importRecords){for(const b of [r.bitmap,r.correctedBitmap])if(b)bitmaps.add(b);for(const u of [r.url,r.correctedURL,...(r.candidateURLs||[])])if(u)objectURLs.add(u);}
   for(const b of bitmaps)b.close?.();for(const u of objectURLs)URL.revokeObjectURL(u);
-  Object.assign(state,{importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
+  Object.assign(state,{importStep:'inspect',importExitPending:false,importRecords:[],importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
 }
 function openImportGallery(mode){
   const returnRoute=state.route;

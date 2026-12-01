@@ -44,6 +44,16 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/作品页面与笔迹/);
 });
 
+test('leaving an unfinished import shows an in-app confirmation with clear actions',()=>{
+ const markup=renderToStaticMarkup(createElement(empty,{state:{importStep:'inspect',
+   importMode:'material',importExitPending:true,importRecords:[{url:'photo.jpg'}],
+   preferences:{}},onAction:()=>{}}));
+ assert.match(markup,/role="alertdialog"/);
+ assert.match(markup,/放弃这批照片/);
+ assert.match(markup,/继续编辑/);
+ assert.match(markup,/放弃并退出/);
+});
+
 test('material detail back label follows the similar-search entry path',()=>{
  const props={asset:{id:'a',title:'蓝色卡片',blobId:'b',kind:'paper'},
    source:()=>'/asset.png',kindName:()=> '纸张',format:value=>String(value),onAction:()=>{}};
