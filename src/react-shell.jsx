@@ -46,6 +46,7 @@ function AppShell(){
   const [shell,setShell]=useState(currentShellState);
   const [overlay,setOverlay]=useState(currentOverlay);
   const [mobile,setMobile]=useState(false);
+  const [addOpen,setAddOpen]=useState(false);
   useLayoutEffect(()=>{
     const media=window.matchMedia('(max-width:699px)');
     const changed=()=>setMobile(media.matches);changed();
@@ -54,14 +55,27 @@ function AppShell(){
   },[]);
   useLayoutEffect(()=>{shellSetter=setShell;overlaySetter=setOverlay;
     return ()=>{shellSetter=null;overlaySetter=null;};},[]);
-  useLayoutEffect(()=>mobile&&!publicSite?keepMobileNavAtScreenBottom():undefined,[mobile]);
+  useLayoutEffect(()=>mobile?keepMobileNavAtScreenBottom():undefined,[mobile]);
+  useLayoutEffect(()=>{setAddOpen(false);},[shell.route]);
   const active=route=>shell.route===route||(route==='library'&&shell.route==='series')||
     (shell.route==='import'&&route===(shell.importMode==='work'?'works':'library'));
+  const navigate=route=>{
+    setAddOpen(false);
+    if(publicSite&&route!=='library'||route==='data')shellActions.unavailable?.();
+    else shellActions.navigate?.(route);
+  };
+  const startImport=mode=>{setAddOpen(false);shellActions.startImport?.(mode);};
   const navigation=<nav className="main-nav" aria-label="主导航">
-      <button data-route="library" className={active('library')?'active':''} onClick={()=>shellActions.navigate?.('library')}><Icon name="folder"/> 素材</button>{!publicSite&&<><button data-route="matching" className={active('matching')?'active':''} onClick={()=>shellActions.navigate?.('matching')}><Icon name="sparkles"/> 搭配</button><button data-route="works" className={active('works')?'active':''} onClick={()=>shellActions.navigate?.('works')}><Icon name="book"/> 作品</button></>}
+      <button type="button" data-route="library" className={active('library')?'active':''} onClick={()=>navigate('library')}><Icon name="folder"/><span>素材</span></button>
+      <button type="button" data-route="works" className={active('works')?'active':''} onClick={()=>navigate('works')}><Icon name="book"/><span>作品</span></button>
+      {mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-label="添加" aria-expanded={addOpen} onClick={()=>setAddOpen(value=>!value)}><Icon name={addOpen?'close':'plus'}/><span className="mobile-add-label">添加</span></button>:null}
+      <button type="button" data-route="matching" className={active('matching')?'active':''} onClick={()=>navigate('matching')}><Icon name="layers"/><span>搭配</span></button>
+      <button type="button" data-route="data" onClick={()=>navigate('data')}><Icon name="status"/><span>数据</span></button>
+      {!mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-expanded={addOpen} onClick={()=>setAddOpen(value=>!value)}><Icon name="plus"/><span>添加</span></button>:null}
     </nav>;
   return <>
-    <header className={`topbar${publicSite?' public-topbar':''}`}><div className="brand"><b dangerouslySetInnerHTML={{__html:iconMarkup('leaf')}}/><div><strong>拾页</strong><small>COLLECT. COMPOSE.</small></div></div>{!publicSite&&(mobile?createPortal(navigation,document.body):navigation)}<div className="top-actions">{!publicSite&&shell.updateReady?<button type="button" className="btn mini shiye-update-ready" onClick={()=>shellActions.update?.()}>{shell.updateStatus||"更新拾页"}</button>:null}{!publicSite&&<button type="button" id="top-basket" aria-label="本次创作" onClick={()=>shellActions.basket?.()}><span dangerouslySetInnerHTML={{__html:iconMarkup('archive')}}/>本次创作 <span id="basket-count">{shell.basketCount}</span></button>}<button type="button" id="top-settings" aria-label="设置" onClick={()=>shellActions.settings?.()} dangerouslySetInnerHTML={{__html:iconMarkup('settings')}}/><button type="button" id="sync-indicator" className="sync-indicator" hidden={!shell.sync} data-status={shell.sync?.status} title={shell.sync?.title} aria-label={shell.sync?.label} onClick={()=>shellActions.sync?.()}><span className="sync-indicator-symbol" aria-hidden="true"/><span className="sync-indicator-label" aria-live="polite">{shell.sync?.label||'正在核对'}</span></button>{!publicSite&&<span id="save-state" className="save-state" onClick={()=>shellActions.save?.()}>{shell.saveStatus}</span>}{shell.account?<CloudAccountMenu account={shell.account}/>:null}</div></header>
+    <header className={`topbar${publicSite?' public-topbar':''}`}><div className="brand"><b dangerouslySetInnerHTML={{__html:iconMarkup('leaf')}}/><div><strong>拾页</strong><small>COLLECT. COMPOSE.</small></div></div>{mobile?createPortal(navigation,document.body):navigation}<div className="top-actions">{!publicSite&&shell.updateReady?<button type="button" className="btn mini shiye-update-ready" onClick={()=>shellActions.update?.()}>{shell.updateStatus||"更新拾页"}</button>:null}{!publicSite&&<button type="button" id="top-basket" aria-label="本次创作" onClick={()=>shellActions.basket?.()}><span dangerouslySetInnerHTML={{__html:iconMarkup('archive')}}/>本次创作 <span id="basket-count">{shell.basketCount}</span></button>}<button type="button" id="top-settings" aria-label="设置" onClick={()=>shellActions.settings?.()} dangerouslySetInnerHTML={{__html:iconMarkup('settings')}}/><button type="button" id="sync-indicator" className="sync-indicator" hidden={!shell.sync} data-status={shell.sync?.status} title={shell.sync?.title} aria-label={shell.sync?.label} onClick={()=>shellActions.sync?.()}><span className="sync-indicator-symbol" aria-hidden="true"/><span className="sync-indicator-label" aria-live="polite">{shell.sync?.label||'正在核对'}</span></button>{!publicSite&&<span id="save-state" className="save-state" onClick={()=>shellActions.save?.()}>{shell.saveStatus}</span>}{shell.account?<CloudAccountMenu account={shell.account}/>:null}</div></header>
+    {addOpen?<div className="shell-add-backdrop" onClick={()=>setAddOpen(false)}><section className="shell-add-sheet" role="dialog" aria-modal="true" aria-label="添加到拾页" onClick={event=>event.stopPropagation()}><div className="shell-add-heading"><strong>添加到拾页</strong><button type="button" aria-label="关闭添加菜单" onClick={()=>setAddOpen(false)}><Icon name="close"/></button></div><button type="button" className="shell-add-option" onClick={()=>startImport('material')}><Icon name="material"/><span><strong>导入素材</strong><small>拍摄或上传照片，识别纸上的素材</small></span><Icon name="next"/></button><button type="button" className="shell-add-option" onClick={()=>startImport('match')}><Icon name="book"/><span><strong>匹配素材</strong><small>上传完成的手账，查找已有素材</small></span><Icon name="next"/></button></section></div>:null}
     {shell.resetNotice?<aside role="status" className="cloud-reset-notice" style={{position:'fixed',bottom:78,left:12,right:12,maxWidth:600,margin:'auto',background:'#284234',color:'white',zIndex:2147483500,padding:14,borderRadius:14,boxShadow:'0 6px 25px #0003',fontSize:14,display:'flex',alignItems:'center',gap:12}}>
       <span>{shell.resetNotice.message}</span><button type="button" aria-label="关闭旧图片清理提示"
         style={{flexShrink:0,border:'1px solid #ffffff88',borderRadius:8,background:'transparent',color:'white',padding:'6px 9px'}}

@@ -71,6 +71,7 @@ import {pendingReclassifications,runAssetReclassification} from './asset-reclass
 import {AssetOrganizationContext} from './react-organization.jsx';
 import './material-match.css';
 import './work-pages.css';
+import './catalog-navigation.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -4403,6 +4404,8 @@ window.visualViewport?.addEventListener('resize',refitEditor);
 // target overlays the editing canvas or iPad/Pencil UI.
 setShellActions({
   navigate:target=>navigateMain(target),
+  unavailable:()=>toast('功能开发中，敬请期待'),
+  startImport:mode=>openImportGallery(mode),
   basket:()=>route('matching'),settings:()=>route('settings'),
   sync:()=>void openSyncDetails(),save:()=>{if(cloudEnabled)void openSyncDetails();},
   diagnostics:()=>{void import('./runtime-diagnostics.js').then(({runtimeIssueReport})=>

@@ -28,14 +28,14 @@ assert.ok([...window.document.querySelectorAll('.asset-grid [data-act="detail"] 
 assert.equal(window.document.querySelector('.asset-grid > :first-child').dataset.act,'import');
 window.document.querySelector('.asset-grid > :first-child').click();
 assert.match(window.document.querySelector('.import-progress').textContent,/检查照片.*确认归类.*完成/);
-assert.equal(window.document.querySelectorAll('.import-empty-inspect .import-photo-tools button').length,3);
+assert.equal(window.document.querySelectorAll('.import-empty-inspect .import-photo-tools button').length,0);
 window.document.querySelector('[data-act="import-exit"]').click();
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
 window.document.querySelector('[data-route="works"]').click();
 assert.equal(window.document.querySelectorAll('.works-grid [data-act="open-project"]').length,0);
 window.document.querySelector('#work-import').click();
 assert.match(window.document.querySelector('.import-nav').textContent,/检查照片.*确认归类.*完成/);
-assert.equal(window.document.querySelectorAll('.import-empty-inspect .import-photo-tools button').length,3);
+assert.equal(window.document.querySelectorAll('.import-empty-inspect .import-photo-tools button').length,0);
 window.document.querySelector('[data-act="import-exit"]').click();
 window.document.querySelector('#work-create').click();
 await waitFor(()=>!!window.document.querySelector('#blank-create-confirm'));

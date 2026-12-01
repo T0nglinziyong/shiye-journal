@@ -24,7 +24,13 @@ win.URL.createObjectURL=()=>`blob:test-${Math.random()}`;win.URL.revokeObjectURL
 win.eval(await builtApp(root,html,win));
 await waitFor(()=>!!win.document.querySelector('.series-grid'));
 const $=selector=>win.document.querySelector(selector);
-assert.equal($('.main-nav'),null);
+assert.ok($('.main-nav'));
+for(const route of ['works','matching','data']){
+  $(`[data-route="${route}"]`).click();
+  assert.equal($('#toast').textContent,'功能开发中，敬请期待');
+  assert.ok($('.series-grid'));
+}
+assert.ok($('.main-nav-add'));
 assert.ok($('#top-settings'));
 assert.ok($('#sync-indicator'));
 assert.equal($('#top-basket'),null);
@@ -47,7 +53,8 @@ await waitFor(()=>!!win.document.querySelector('[role="dialog"][aria-label="我�
 win.document.querySelector('[aria-label="我的账号"] .cloud-account-footer button').click();
 $('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!$('.asset-grid'));
-assert.ok($('[data-act="match-materials"]'));
+assert.equal($('[data-act="match-materials"]'),null);
+assert.match($('[data-id="public-asset"] .asset-card-meta').textContent,/50 × 70 mm.*余量 3/);
 assert.doesNotMatch($('.four-filter-controls').textContent,/预设/);
 assert.equal($('[data-card-revision*="shiye-creative-preset"]'),null);
 $('[data-id="public-asset"]').click();
@@ -79,8 +86,12 @@ assert.equal($('#series-auto-cover'),null);
 $('#series-cancel').click();
 $('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!$('.asset-grid'));
-$('[data-act="match-materials"]').click();
+$('.main-nav-add').click();
+await waitFor(()=>!!$('.shell-add-sheet'));
+[...win.document.querySelectorAll('.shell-add-option')].find(button=>button.textContent.includes('匹配素材')).click();
 await waitFor(()=>!!$('.import-nav'));
+assert.equal($('.import-inspect h1'),null);
+assert.equal($('.import-empty-inspect .import-photo-tools'),null);
 assert.match($('.import-progress').textContent,/检查照片.*确认处理.*完成/);
 assert.doesNotMatch($('.import-progress').textContent,/作品/);
 $('[data-act="import-exit"]').click();

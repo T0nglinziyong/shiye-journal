@@ -58,13 +58,16 @@ test('empty import opens inside the same three-step layout with mode-specific ex
       importStep:'inspect',importRecords:[],preferences:{}},onAction:()=>{}}));
     assert.match(markup,/检查照片.*完成/);
     assert.match(markup,/class="import-inspect import-empty-inspect"/);
+    assert.doesNotMatch(markup,/FROM YOUR DESK TO YOUR PAGES|检查这一批|校正手账照片/);
+    assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small>等待添加照片/);
     assert.match(markup,importMode==='material'?/import-paper-demo.webp/:/import-journal-demo.webp/);
     assert.match(markup,importMode==='material'?/白纸/:/手账/);
     assert.match(markup,importMode==='material'?/将素材平铺在白纸上，留出空隙，拍下纸张四角/:/拍摄完成的手账，让整页入镜；双页请同时拍下/);
     assert.match(markup,/选择画面内容<\/h3><p class="import-demo-note">/);
     assert.deepEqual([...new Set([...markup.matchAll(/data-act="([^"]+)"/g)].map(match=>match[1]))].sort(),
       ['import-back','import-exit','select-file']);
-    assert.match(markup,/从图库中选择/);
+    assert.match(markup,/添加照片/);
+    assert.doesNotMatch(markup,/从图库中选择|拍摄图片|从文件中导入/);
   }
 });
 
@@ -83,6 +86,8 @@ test('first correction page already shows located library material and text over
   onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:id=>`/library-${id}.png`,onMatchToggle:()=>{}}));
  assert.match(markup,/corrected.jpg/);
  assert.match(markup,/journal-inspection-overlay/);
+ assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small class="import-processing" role="status">等待素材识别/);
+ assert.doesNotMatch(markup,/<h1>校正手账照片<\/h1>/);
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
