@@ -14,6 +14,8 @@
 
 用户之前在预览站核对过 `/version.json` 为 `6bc227d4b7006bf08ffa931b643dcebc9073962c`（当时来自 `feat/public-signup-site-split`），并用 `lzy` 看到三个页面。正式站此前曾通过 CloudBase 手工发布；**当前线上准确版本、站点模式、云函数配置与自动部署凭据仍须重新核实**。不可将用户先前的浏览器反馈当作本批处理分支已上线。
 
+2026-12-01 远端核对：GitHub 上的 `test` 引用一度不存在，已按本地最近跟踪的 `40d410477b20583413666e8db3e5535107dcc746` 恢复；批处理分支已发布并建立[草稿 PR #338](https://github.com/T0nglinziyong/shiye-journal/pull/338)。远端 `main` 当前仍指向较早的 `ee793912acb56e98839f47aa2c1c87d93f9d16ce`。无法从 Git 提交或现有接口判断 `test` 引用消失的原因；正式发布前须核对 `main` 历史和实站版本，切勿直接将未验收的 `test` 全量合入。
+
 ## 本分支已实现
 
 - 本功能分支：`compute-server/job-batch-pool.mjs` 收到第一个 MQTT 通知即认领；正在推理时到达的任务进入下一批，每批最多 `SHIYE_SAM_BATCH_SIZE`，默认 4，可设为 1–8；先为每位用户前两个任务争取位置，随后轮流填批，不等待凑满。只在批次开始时查待处理任务归属。
