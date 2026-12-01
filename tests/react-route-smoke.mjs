@@ -230,10 +230,33 @@ await waitFor(()=>!!window.document.querySelector('.series-grid'));
 assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'取消添加');
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!window.document.querySelector('.asset-grid'));
-assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'取消');
+assert.equal(window.document.querySelector('.catalog-tab-actions button')?.textContent,'取消添加');
 assert.match(window.document.querySelector('[data-selection-mode="series-add"]').textContent,/本次选中 1 件/);
-window.document.querySelector('.catalog-tab-actions button').click();
+window.document.querySelector('.catalog-tab-actions .series-add-cancel').click();
 await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
 await waitFor(()=>window.document.querySelector('#series-actions button')?.textContent==='选择');
+assert.equal(window.document.querySelector('[data-selection-mode="series-add"]'),null);
+assert.equal(window.document.querySelector('.series-contents [aria-pressed="true"]'),null);
+// The same cancel control must also clear the picker from the series list and
+// from the originating series detail, not merely hide one page's button.
+for(const location of ['series','detail']){
+  window.document.querySelector('#series-add-assets').click();
+  await waitFor(()=>!!window.document.querySelector('[data-selection-mode="series-add"]'));
+  assert.match(window.document.querySelector('[data-selection-mode="series-add"]').textContent,/本次选中 0 件/);
+  window.document.querySelector('.swift-tabs button:first-child').click();
+  await waitFor(()=>!!window.document.querySelector('.series-grid'));
+  if(location==='detail'){
+    window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
+    await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
+  }
+  const cancel=window.document.querySelector(location==='series'?'.catalog-tab-actions .series-add-cancel':
+    '#series-actions .series-add-cancel');
+  assert.equal(cancel?.textContent,'取消添加');
+  cancel.click();
+  await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]')&&
+    !window.document.querySelector('[data-selection-mode="series-add"]'));
+  assert.equal(window.document.querySelector('#series-actions button')?.textContent,'选择');
+  assert.equal(window.document.querySelector('.series-contents [aria-pressed="true"]'),null);
+}
 console.log('React route smoke: catalog paging, detail, favorite, settings interactions and route ownership');
 process.exit(0);
