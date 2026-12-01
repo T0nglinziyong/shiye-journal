@@ -675,7 +675,7 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
       {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
         onClick={()=>onAction('match-materials')}>
-        <div className="card-image">⌕</div><div className="card-body"><h3>匹配素材</h3><p>在完成的手账中找出库内素材</p></div>
+        <div className="card-image">⌕</div><div className="card-body"><h3>使用素材</h3><p>在完成的手账中找出库内素材</p></div>
       </button>:null}
       {items.map(asset=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
@@ -2196,7 +2196,7 @@ export function ImportSimplePage({state,onAction}){
     state.importMode==='match'&&publicSite?'素材库':'作品';
   const cloudClassificationPending=state.importMode==='material'&&state.preferences.autoOrganize;
   return <><ImportNavigation state={state} onAction={onAction}/>{isDone?<section className="import-done" aria-labelledby="import-done-title"><div className="import-done-card">
-    <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{state.importMode==='match'?'匹配完成':'导入完成'}</h1>
+    <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{state.importMode==='match'?'使用完成':'导入完成'}</h1>
     <p className="import-done-count">{state.importMode==='match'?'已核对':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
     <p className="import-done-message">{state.importMode==='match'?publicSite?
       `已记录素材使用；${state.importMatchedStockCount||0} 次库存扣减。`:
@@ -2239,7 +2239,7 @@ function ImportNavigation({state,onAction}){
       </span>)}
     </div></div>
     <button type="button" className="import-cancel" data-act="import-exit" data-react-action="true"
-      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':state.importMode==='match'?'退出匹配':'取消导入'}</button>
+      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':state.importMode==='match'?'退出使用素材':'取消导入'}</button>
   </div>{state.importExitPending?<div className="import-leave-backdrop">
     <div className="import-leave-dialog" role="alertdialog" aria-modal="true"
       aria-labelledby="import-leave-title" aria-describedby="import-leave-description">
@@ -2394,7 +2394,7 @@ function matchInspectionProgress(record,candidateCount){
   if(status==='indexing')return '分割完成 · 正在检查素材索引…';
   if(status==='matching')return '分割完成 · 正在查询并核对素材库…';
   if(typeof status==='string'&&status)return `分割完成 · ${status}`;
-  return candidateCount?'分割完成 · 正在准备匹配素材…':'等待素材识别';
+  return candidateCount?'分割完成 · 正在查找已有素材…':'等待素材识别';
 }
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
@@ -2526,7 +2526,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             </>:null}
-        </div>{matching?<><hr/><h3>匹配素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
+        </div>{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length)}</p>
@@ -2538,7 +2538,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             const asset=matchAssets.get(item.assetId),selected=activeMatch.matchSelected?.has(item.assetId);
             return <div className="candidate-choice match-candidate-choice" key={item.assetId}>
               <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                title={asset?.title||'库内素材'} size={materialSizeLabel(asset)||'尺寸待检查'}
+                title={asset?.title||'库内素材'}
                 selected={selected} uncertain={index>=matchView.reliable.length} checkInTitle
                 status={index<matchView.reliable.length?'已定位':'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
@@ -2546,7 +2546,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
               const asset=matchAssets.get(id);return asset?<div className="candidate-choice match-candidate-choice" key={`added-${id}`}>
                 <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
-                  title={asset.title} size={materialSizeLabel(asset)||'尺寸待检查'}
+                  title={asset.title}
                   selected={activeMatch.matchSelected?.has(id)} status="手动添加" checkInTitle
                   onClick={()=>onMatchToggle(state.importIndex,id)}/>
                 <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
@@ -2564,7 +2564,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
               onClick={()=>{if(pickerOriginal)onMatchReplace(state.importIndex,pickerOriginal,asset.id);
                 else onMatchAdd(state.importIndex,asset.id);setMatchPicker(null);}}>
               <span><RouteImage asset={asset} source={assetImage}/></span>
-              <strong>{asset.title}</strong><small>{materialSizeLabel(asset)||'尺寸待检查'}</small>
+              <strong>{asset.title}</strong>
               {pickerScores.has(asset.id)?<small>同一区域候选</small>:null}
             </button>)}</div>
             {!pickerOptions.length?<p>没有找到素材，请换一个关键词。</p>:null}

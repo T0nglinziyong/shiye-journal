@@ -94,7 +94,7 @@ $('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>!!$('.asset-grid'));
 $('.main-nav-add').click();
 await waitFor(()=>!!$('.shell-add-sheet'));
-[...win.document.querySelectorAll('.shell-add-option')].find(button=>button.textContent.includes('匹配素材')).click();
+[...win.document.querySelectorAll('.shell-add-option')].find(button=>button.textContent.includes('使用素材')).click();
 await waitFor(()=>!!$('.import-nav'));
 assert.equal($('.import-inspect h1'),null);
 assert.equal($('.import-empty-inspect .import-photo-tools'),null);
