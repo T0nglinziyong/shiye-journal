@@ -1,5 +1,10 @@
 # 计算服务
 
-`worker.mjs` 是计算进程入口，负责接收任务；`job-lane-pool.mjs` 控制并发。纸张方向与分割服务及其策略、守护进程留在本目录。创作任务交给 [`creative-agent/runtime/`](../creative-agent/README.md)，不在这里维护第二份 Agent 流程。
+`worker.mjs` 是计算进程入口，负责接收任务；`job-batch-pool.mjs` 按用户组织下一轮任务。首个任务立即运行；推理期间进入队列的任务每轮最多 `SHIYE_SAM_BATCH_SIZE` 个（默认 4，范围 1–8）。素材分割路径的同一常驻 Python 进程只加载一份 SAM Small 与 FastSAM；完整矫正页的 FastSAM 候选和 SAM 2.1 Small 编码按多图批次推理。手动补框、其他 SAM 模型、匹配与索引继续逐项运行，以保留原结果语义。测试站的创作任务使用其独立模型进程。GPU 批处理失败时递归拆分批次，并缩小后续批次上限；连续成功后缓慢恢复上限。任务状态和账号归属仍由 CloudBase 数据库核验。
+
+下一批优先给尚未完成首两项任务的用户各一个位置，再轮流填满批次。只在收到 MQTT 提示后查询排队任务的归属，不扫描空闲数据库。批次大小是上限，不为凑满一批而等待新任务。4090 实机恢复后需比较 1/2/4/8 的端到端延迟、吞吐、峰值显存及结果一致性，再调整默认值。
+重启或 MQTT 重连时一次性恢复数据库内仍在等待、执行或等待租约到期的任务；日常空闲时没有循环查询。
+
+纸张方向与分割服务及其策略、守护进程留在本目录。创作任务交给 [`creative-agent/runtime/`](../creative-agent/README.md)，不在这里维护第二份 Agent 流程。
 
 `shiye-compute*.service` 和 `.timer` 是服务部署单元。部署及资源版本核对以根目录 `DEPLOYMENT.md` 和 `docs/CREATION_RESOURCES.md` 为准。

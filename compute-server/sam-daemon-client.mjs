@@ -46,5 +46,14 @@ export class SamDaemonClient{
       });
     });
   }
+  async runBatch(jobs){
+    if(!Array.isArray(jobs)||!jobs.length||jobs.length>16)throw Error('Invalid SAM batch');
+    if(jobs.length===1)return [await this.run(jobs[0])];
+    const response=await this.run({jobs});
+    if(!Array.isArray(response.results)||response.results.length!==jobs.length||
+      response.results.some((item,index)=>item.id!==jobs[index].id))
+      throw Error('SAM batch result does not match its jobs');
+    return response.results;
+  }
   stop(){this.child?.kill('SIGTERM');}
 }

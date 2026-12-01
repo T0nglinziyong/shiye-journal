@@ -230,7 +230,7 @@ class FastSamHybrid:
     def __init__(self, checkpoint):
         self.fast = FastSAM(str(checkpoint))
 
-    def segment(self, image, sam_model, device, refinement_image=None):
+    def segment(self, image, sam_model, device, refinement_image=None, prepared=None):
         # FastSAM proposes physical pieces from the corrected camera image.
         # CLAHE/denoising may erase a pale card's outer edge while amplifying
         # its printed details; use it only for the SAM boundary refinement.
@@ -243,14 +243,16 @@ class FastSamHybrid:
                 return self.fast.predict(cv2.cvtColor(source,cv2.COLOR_RGB2BGR),
                     device=0 if device == "cuda" else "cpu", imgsz=1024, conf=.25,
                     iou=.9, max_det=500, retina_masks=True, verbose=False)[0]
-        result = predict(image)
-        items, backgrounds, subregions = _proposals(result, image)
-        # A structured collage can benefit from the enhanced image's extra
-        # small proposals. Keep the original pass as the anchor and combine
-        # both only when an interior multi-object carrier was observed.
-        if backgrounds and refinement_image is not image:
-            enhanced = predict(refinement_image)
-            items, backgrounds, subregions = _proposals(result, image, enhanced)
+        if prepared is None:
+            result = predict(image)
+            items, backgrounds, subregions = _proposals(result, image)
+            # Preserve the original proposals; run the enhanced pass only for
+            # pages containing a composite carrier.
+            if backgrounds and refinement_image is not image:
+                enhanced = predict(refinement_image)
+                items, backgrounds, subregions = _proposals(result, image, enhanced)
+        else:
+            items, backgrounds, subregions, batched_masks = prepared
         if not items:
             return [], backgrounds, []
         height,width = image.shape[:2]
@@ -263,10 +265,13 @@ class FastSamHybrid:
             margin_y = max(3,round((y1-y0)*.08))
             boxes.append([max(0,x0-margin_x),max(0,y0-margin_y),
                           min(width,x1+margin_x),min(height,y1+margin_y)])
-        predictor = SAM2ImagePredictor(sam_model)
-        predictor.set_image(refinement_image)
-        masks, _, _ = predictor.predict(box=np.asarray(boxes,dtype=np.float32),
-                                         multimask_output=False, return_logits=True)
+        if prepared is None:
+            predictor = SAM2ImagePredictor(sam_model)
+            predictor.set_image(refinement_image)
+            masks, _, _ = predictor.predict(box=np.asarray(boxes,dtype=np.float32),
+                                             multimask_output=False, return_logits=True)
+        else:
+            masks = batched_masks
         for index,item in enumerate(items):
             original = item["segmentation"]
             refined = masks[index,0] > 0
@@ -299,3 +304,57 @@ class FastSamHybrid:
             if item.get("tile_members") else
             [{"segmentation": mask} for mask in original_subregions.get(id(item), [])]
             for item in joined]
+
+    def segment_batch(self, images, sam_model, device, refinement_images):
+        """Run FastSAM proposals and one SAM encoder batch for several pages."""
+        if len(images) != len(refinement_images) or not 1 <= len(images) <= 16:
+            raise ValueError("Invalid FastSAM batch")
+        if len(images) == 1:
+            return [self.segment(images[0], sam_model, device, refinement_images[0])]
+
+        def predict_batch(sources):
+            with torch.autocast("cuda", enabled=False) if device == "cuda" else torch.no_grad():
+                return self.fast.predict(
+                    [cv2.cvtColor(source, cv2.COLOR_RGB2BGR) for source in sources],
+                    batch=len(sources), device=0 if device == "cuda" else "cpu",
+                    imgsz=1024, conf=.25, iou=.9, max_det=500,
+                    retina_masks=True, verbose=False)
+
+        first = predict_batch(images)
+        if len(first) != len(images):
+            raise ValueError("FastSAM batch returned the wrong number of pages")
+        proposals = [_proposals(result, image) for result, image in zip(first, images)]
+        enhanced_indices = [index for index, (_, backgrounds, _) in enumerate(proposals)
+                            if backgrounds and refinement_images[index] is not images[index]]
+        if enhanced_indices:
+            enhanced = predict_batch([refinement_images[index] for index in enhanced_indices])
+            if len(enhanced) != len(enhanced_indices):
+                raise ValueError("Enhanced FastSAM batch returned the wrong number of pages")
+            for index, result in zip(enhanced_indices, enhanced):
+                proposals[index] = _proposals(first[index], images[index], result)
+
+        active = [index for index, (items, _, _) in enumerate(proposals) if items]
+        masks_by_index = {}
+        if active:
+            boxes = []
+            for index in active:
+                height, width = images[index].shape[:2]
+                merged = merge_aligned_tiled_masks(proposals[index][0], width, height)
+                boxes.append(np.asarray([
+                    [max(0, x0-max(3, round((x1-x0)*.025))),
+                     max(0, y0-max(3, round((y1-y0)*.08))),
+                     min(width, x1+max(3, round((x1-x0)*.025))),
+                     min(height, y1+max(3, round((y1-y0)*.08)))]
+                    for item in merged
+                    for x0, y0, x1, y1 in [item["bbox_xyxy"]]], dtype=np.float32))
+            predictor = SAM2ImagePredictor(sam_model)
+            predictor.set_image_batch([refinement_images[index] for index in active])
+            mask_batches, _, _ = predictor.predict_batch(
+                box_batch=boxes, multimask_output=False, return_logits=True)
+            if len(mask_batches) != len(active):
+                raise ValueError("SAM batch returned the wrong number of pages")
+            masks_by_index = dict(zip(active, mask_batches))
+
+        return [self.segment(image, sam_model, device, refinement_images[index],
+                    prepared=(*proposals[index], masks_by_index.get(index)))
+                for index, image in enumerate(images)]

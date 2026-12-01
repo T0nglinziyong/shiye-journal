@@ -7,7 +7,7 @@
 3. 云函数先部署 `/api/test-access`，受保护环境变量 `SHIYE_TEST_ALLOWED_USER_IDS` 只列出允许测试站的现有 CloudBase user ID。公开站邮箱注册由 `signUp` 验证码完成，`008-auto-test-access.sql` 的现有触发器创建普通账号。分别验收新用户、原有账号和禁止访问测试站的用户。
 4. EMQX 已创建 `shiye-web-subscriber`，其用户名规则允许订阅 `shiye/users/#`、拒绝发布 `#`。现有 Serverless 授权是黑名单模式，`全部用户` 尚无全局拒绝规则；因此其他订阅主题并未被严格限制。云函数受保护变量 `SHIYE_EMQX_WEB_SUBSCRIBER_PASSWORD` 至少 20 位，仍待配置。共享凭据可被用户从浏览器读取，不得在消息中传图片、正文或私密信息，业务数据仍由 CloudBase 核验。
 5. GitHub 环境 `cloudbase-test` 发布预览应用，`cloudbase-production` 发布当前应用；只有准确的 `test`/`main` SHA 通过检查才发布。正式域名在测试站验证、`main` 合并及主域名实站核对后才宣布切换完成。
-6. 微型规格 PostgreSQL 的控制台目前显示不支持实例备份，也不提供外网直连。`017-public-signup-and-compute-limits.sql` 为每个账号限制 3 个排队/运行任务和过去 24 小时 100 个计算任务，已纳入匹配和素材索引种类；迁移先在隔离数据库运行 `node scripts/test-material-features-db.mjs`，并获得线上可恢复备份后执行。此限额不能控制跨账号总开销，上线前还需对注册量、存储和 GPU 用量设置总体额度保护。
+6. 微型规格 PostgreSQL 的控制台目前未找到可用的实例备份入口，也不提供外网直连。`017-public-signup-and-compute-limits.sql` 将每个账号过去 24 小时的素材分割或识别任务限制在 200 次，不限制排队/运行数量；匹配和特征索引不占这 200 次。独立用量记录在已完成任务被清理后仍保持限额。迁移先在隔离数据库运行 `node scripts/test-material-features-db.mjs`，并获得线上可恢复备份后执行。此限额不能控制跨账号总开销，上线前还需对注册量、存储和 GPU 用量设置总体额度保护。
 
 正式站由 `VITE_SHIYE_SITE_MODE=public` 控制素材专用界面：不渲染主导航、作品/搭配入口或创作设置；素材导入与“匹配素材”保留。公开站素材导入默认走服务器 FastSAM/SAM 分割，不向用户暴露算法选择。匹配结果只供临时核对，不创建作品、不扣除库存；提交 `materialsOnly:true` 给计算主机时跳过手写文字分析。部署新的 `compute-server/worker.mjs` 后该跳过参数才会在主机生效。`test` 构建保留完整界面和原匹配流程；不要通过注释删除这些功能。
 

@@ -3,9 +3,23 @@
 begin;
 create index if not exists shiye_compute_jobs_user_created_at
   on public.shiye_compute_jobs(user_id,created_at);
-create index if not exists shiye_compute_jobs_user_active
-  on public.shiye_compute_jobs(user_id,status)
-  where status in ('queued','running');
+-- Job cleanup deletes completed rows; keep a separate, owner-only usage ledger
+-- so cleaning temporary masks cannot reset the rolling quota.
+create table if not exists public.shiye_compute_daily_usage (
+  user_id text not null references public.shiye_accounts(user_id) on delete cascade,
+  request_id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key(user_id,request_id)
+);
+create index if not exists shiye_compute_daily_usage_recent
+  on public.shiye_compute_daily_usage(user_id,created_at);
+alter table public.shiye_compute_daily_usage enable row level security;
+revoke all on public.shiye_compute_daily_usage from public,anon,authenticated;
+insert into public.shiye_compute_daily_usage(user_id,request_id,created_at)
+  select user_id,request_id,created_at from public.shiye_compute_jobs
+  where kind in ('material-recognition','material-segmentation')
+    and created_at>=now()-interval '24 hours'
+  on conflict (user_id,request_id) do nothing;
 create or replace function public.shiye_enqueue_compute_job_v1(
   p_id uuid,p_request_id uuid,p_kind text,p_model text,p_parameters jsonb,p_input_path text)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -42,17 +56,25 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(who, 731));
   select * into row from public.shiye_compute_jobs where user_id=who and request_id=p_request_id;
   if not found then
-    if (select pg_catalog.count(*) from public.shiye_compute_jobs
-        where user_id=who and status in ('queued','running'))>=3 then
-      raise exception '已有 3 个等待或执行中的任务，请稍后再试' using errcode='P0001';
-    end if;
-    if (select pg_catalog.count(*) from public.shiye_compute_jobs
-        where user_id=who and created_at>=pg_catalog.now()-interval '24 hours')>=100 then
-      raise exception '过去 24 小时计算任务已达上限，请稍后再试' using errcode='P0001';
+    if p_kind in ('material-recognition','material-segmentation') then
+      if exists(select 1 from public.shiye_compute_daily_usage
+          where user_id=who and request_id=p_request_id) then
+        raise exception '该任务编号已完成，请创建新任务' using errcode='22023';
+      end if;
+      delete from public.shiye_compute_daily_usage
+        where user_id=who and created_at<pg_catalog.now()-interval '24 hours';
+      if (select pg_catalog.count(*) from public.shiye_compute_daily_usage
+          where user_id=who and created_at>=pg_catalog.now()-interval '24 hours')>=200 then
+        raise exception '过去 24 小时分割或识别任务已达 200 次，请稍后再试' using errcode='P0001';
+      end if;
     end if;
     insert into public.shiye_compute_jobs(id,user_id,request_id,kind,model,parameters,input_path)
       values(p_id,who,p_request_id,p_kind,p_model,p_parameters,p_input_path)
       on conflict (user_id,request_id) do nothing;
+    if p_kind in ('material-recognition','material-segmentation') then
+      insert into public.shiye_compute_daily_usage(user_id,request_id)
+        values(who,p_request_id) on conflict (user_id,request_id) do nothing;
+    end if;
     select * into row from public.shiye_compute_jobs where user_id=who and request_id=p_request_id;
   end if;
   if row.id<>p_id or row.kind<>p_kind or row.model<>p_model or row.parameters<>p_parameters or row.input_path<>p_input_path then
