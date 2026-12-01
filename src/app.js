@@ -1086,6 +1086,7 @@ function render(){
   view.dataset.renderedImportMode=state.route==='import'?state.importMode:'';
   view.dataset.renderedLibraryTab=state.route==='library'?parity.libraryTab:'';
   view.dataset.renderedSeriesID=state.route==='library'?state.seriesID||'all':'';
+  view.dataset.renderedAddingSeries=state.route==='library'?state.addingToSeries||'':'';
   view.dataset.renderedWorkTab=state.route==='works'?parity.workTab:'';
   view.dataset.renderedSettingsSection=state.route==='settings'?state.settingsSection||'':'';
   // React owns these descendants. Replacing its image or cover nodes behind
@@ -1678,8 +1679,12 @@ async function runAppAction(action,id,value){try{
     toast('已加入本次创作');break;case 'detail-match':addMatchingFromLibrary(state,[state.detailAssetID]);route('matching');break;case 'detail-series':state.seriesID=asset(state.detailAssetID)?.seriesID||'all';route('library');break;case 'detail-edit':if(!isCreativePreset(asset(state.detailAssetID)))openDetail(state.detailAssetID);break;case 'detail-check':if(!isCreativePreset(asset(state.detailAssetID)))await openCutoutCheck(state.detailAssetID);break;case 'detail-favorite':if(!isCreativePreset(asset(state.detailAssetID)))await actionStore.dispatch({type:'library/favorite',payload:{id:state.detailAssetID}});break;
   case 'series-add-cancel':{
     const seriesID=state.addingToSeries;
+    if(!seriesID)break;
     state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    route('library');break;
+    // Replace the temporary picker entry so browser Back cannot restore its
+    // selection after the user has explicitly cancelled the add operation.
+    route('library',{replaceHistory:true});
+    toast('已取消添加素材');break;
   }
   case 'series-add-confirm':{
     const seriesID=state.addingToSeries;
@@ -2522,6 +2527,7 @@ async function runAppAction(action,id,value){try{
       correctedPixelSize:corrected?[corrected.width,corrected.height]:null,
       paperOrientation:rec.paperOrientation||'auto',paperSize:rec.paperSize||'a4',
       processingTimings:rec.processingTimings||null,
+      matchTimings:rec.matchTimings||null,
       ...(trace||{}),visibleCount:state.importCandidates?.length||rec.candidates?.length||0,
       candidateMaskAudit:(state.importCandidateData||[]).map(item=>({
         segmentationMethod:item.region?.segmentationMethod||null,
@@ -4082,19 +4088,30 @@ async function startImportJournalMatch(record,{retry=false}={}){
   }
   const run=(async()=>{
     const account=state.accountId;
+    const started=performance.now(),timings={};
+    let phaseStarted=started;
+    const mark=phase=>{const now=performance.now();timings[phase]=Math.round(now-phaseStarted);
+      timings.totalMs=Math.round(now-started);phaseStarted=now;record.matchTimings=timings;};
     try{
       record.matchStatus='indexing';refreshImportJournalMatch();
       // A single index check serves the whole batch. On the active photo it
       // was started before segmentation, so this wait is often already done.
       await prepareImportMatchIndex(record);
+      mark('indexWaitMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='matching';refreshImportJournalMatch();
       const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
       const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
         materialsOnly:publicSite});
+      mark('submitMs');
       record.matchJobId=jobId;
-      const result=await waitForJournalMaterialMatch(jobId);
+      const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{
+        if(status==='running'&&!timings.queueMs)timings.queueMs=Math.round(performance.now()-phaseStarted);
+        if(status==='completed'&&!timings.computeMs)
+          timings.computeMs=Math.round(performance.now()-phaseStarted-(timings.queueMs||0));
+      }});
+      mark('serverAndResultMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
         signature!==`${record.computeSourceJobId||''}|${record.correctedURL}`)return;
       record.matchResult=result;
@@ -4107,6 +4124,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
       record.workPaperColor||=Array.isArray(result.pageColor)?'#'+result.pageColor.map(value=>value.toString(16).padStart(2,'0')).join(''):'#fcfaf0';
       record.matchStatus='ready';refreshImportJournalMatch();
     }catch(error){
+      timings.totalMs=Math.round(performance.now()-started);record.matchTimings=timings;
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='failed';record.matchError=error.message||'素材库匹配失败';refreshImportJournalMatch();
     }finally{importMatchJobs.delete(record);
@@ -4248,7 +4266,12 @@ async function rasterize(d,scale,{preview=false}={}){
 }
 async function receiveImportPhotos(files){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{saveActiveImportRecord();const start=state.importRecords.length;for(const file of images)state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
   // Public material import and journal matching both use the server's whole-page segmentation.
-  ...(publicSite||state.importMode==='match'?{recognition:'fastsam-sam2-small'}:{})});state.importStep='inspect';state.route='import';await switchImportRecord(start,true);}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));}}
+  ...(publicSite||state.importMode==='match'?{recognition:'fastsam-sam2-small'}:{})});state.importStep='inspect';state.route='import';
+  // Build any missing reusable feature index while the first photo is being
+  // decoded and segmented. Matching still waits for it before ranking assets.
+  if(state.importMode==='match')void prepareImportMatchIndex(state.importRecords[start])
+    .catch(error=>console.warn('素材特征预热待匹配时重试',error));
+  await switchImportRecord(start,true);}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));}}
 fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveImportPhotos(files);};
 workFileInput.onchange=async()=>{const file=workFileInput.files?.[0];workFileInput.value='';if(!file)return;if(file.type.startsWith('image/')){await receiveImportPhotos([file]);return;}
   try{await importEditableFile(file);}

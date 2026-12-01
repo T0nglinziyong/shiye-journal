@@ -17,7 +17,7 @@ async function moduleUnderTest(){
         ?`export const cloudClient=()=>globalThis.__computeMock.client;
           export const cloudStorage=()=>globalThis.__computeMock.storage;
           export const requireCloudUser=async()=>({id:${JSON.stringify(userID)}});`
-        :`export const cloudApiRequest=async()=>({ok:true});`,loader:'js'}));
+        :`export const cloudApiRequest=async()=>globalThis.__computeMock.jobHint?.()||{ok:true};`,loader:'js'}));
     }}]});
   return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 }
@@ -69,6 +69,21 @@ test('hybrid method uses the existing guarded small-model job with an explicit a
     assert.equal(calls[1][2].p_model,'sam2-small');
     assert.equal(calls[1][2].p_parameters.algorithm,'fastsam-sam2');
   }finally{delete globalThis.__computeMock;}
+});
+
+test('durable compute enqueue does not wait for the best-effort wake hint',async()=>{
+  let releaseHint,hintStarted=false;
+  const hint=new Promise(resolve=>{releaseHint=resolve;});
+  globalThis.__computeMock={storage:{from:()=>({upload:async()=>({data:{}})})},
+    client:{rpc:async()=>({data:{status:'queued'}})},
+    jobHint:()=>{hintStarted=true;return hint;}};
+  try{
+    const {submitSegmentationJob}=await moduleUnderTest();
+    const job=await submitSegmentationJob(new Blob(['page'],{type:'image/png'}),
+      {model:'fastsam-sam2-small'});
+    assert.match(job,/^[a-f0-9-]{36}$/);
+    assert.equal(hintStarted,true);
+  }finally{releaseHint({ok:true});delete globalThis.__computeMock;}
 });
 
 test('completed SAM masks download in bounded parallel order',async()=>{

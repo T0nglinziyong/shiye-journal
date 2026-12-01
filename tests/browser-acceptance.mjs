@@ -140,7 +140,7 @@ try {
   assert.equal(await evaluate('document.querySelector(".series-result-count").textContent'),'0 项');
   await fill('#series-search','');assert.equal(await evaluate('document.querySelectorAll("[data-act=detail]:not([hidden])").length'),allMembers);
   await click('#series-add-assets','.asset-grid');assert.ok(await evaluate('document.querySelector(".view-head h1").textContent.includes("添加素材")'));
-  await evaluate('[...document.querySelectorAll(".view-head .actions button")].find(b=>b.textContent==="取消").click()');await wait('.series-contents');
+  await evaluate('document.querySelector(".view-head .actions .series-add-cancel").click()');await wait('.series-contents');
   await click('#series-return','.series-grid');await click('.series-entry','#series-name');await fill('#series-name','浏览器验收临时系列');await click('#series-save');
   const temporarySeries=(await storeRecords('series')).find(s=>s.title==='浏览器验收临时系列');const beforeAssets=await storeRecords('assets');
   await click('[data-act="series-detail"][data-id="'+temporarySeries.id+'"]','.series-contents');await click('#series-add-assets','.asset-grid');

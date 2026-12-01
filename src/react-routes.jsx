@@ -627,7 +627,7 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
     order==='asc'?'relevance-asc':'relevance':basis==='name'?
     order==='asc'?'name':'name-desc':basis==='updated'?
     order==='asc'?'updated-oldest':'updated':order==='asc'?'oldest':'newest');
-  const selectAction=addingSeries?<button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消</button>:
+  const selectAction=addingSeries?<CancelSeriesAddButton onAction={onAction}/>:
     <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>;
   return <><div className="catalog-toolbar">{state.seriesID==='all'?null:<div className="view-head">
     {addingSeries?<h1>为「{addingSeries.title}」添加素材</h1>:null}
@@ -702,6 +702,11 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
       onAction={onBatchAction} onError={onBatchError}/>:null}
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={items.map(asset=>asset.id)} onAction={onAction}/>:null}
   </>;
+}
+
+function CancelSeriesAddButton({onAction}){
+  return <button type="button" className="btn series-add-cancel"
+    onClick={()=>onAction('series-add-cancel')}>取消添加</button>;
 }
 
 function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
@@ -907,7 +912,7 @@ export function SeriesPage({series,assets,display,seriesCovers,source,account,on
   };
   return <><div className="catalog-toolbar">
     <CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active="series" onChange={onTabChange}
-      actions={addingSeries?<button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消添加</button>:
+      actions={addingSeries?<CancelSeriesAddButton onAction={onAction}/>:
         <SelectionToggle mode="series" selection={selection} onToggle={onSelectionToggle}/>}/>
     <div className="swift-series-controls"><label className="shiye-search"><input type="search"
       placeholder="搜索系列、素材或标签" aria-label="搜索系列" value={query}
@@ -995,7 +1000,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
     <div className="series-navigation"><button type="button" className="btn" id="series-return"
       data-react-action="true" onClick={()=>onAction('series-return')}>‹ 返回素材库</button>
       <div className="actions" id="series-actions">{addingSeries?
-        <button type="button" className="btn" onClick={()=>onAction('series-add-cancel')}>取消添加</button>:
+        <CancelSeriesAddButton onAction={onAction}/>:
         <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>}</div></div>
     <div className="view-head series-heading"><div className="series-identity">
       <div className="series-copy">

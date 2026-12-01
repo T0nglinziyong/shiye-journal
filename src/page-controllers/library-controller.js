@@ -6,6 +6,7 @@ export function createLibraryController({
       if(view.dataset.renderedRoute!=='library'||
          view.dataset.renderedLibraryTab!==parity.libraryTab||
          view.dataset.renderedSeriesID!==(state.seriesID||'all')||
+         view.dataset.renderedAddingSeries!==(state.addingToSeries||'')||
          parity.selectionMode||state.addingToSeries)return false;
       // React owns the cards and pager. An Action asks that component to
       // reconcile its current state; no HTML is inserted behind React's back.
