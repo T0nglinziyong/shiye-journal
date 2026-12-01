@@ -38,8 +38,19 @@ export function materialUsageCount(asset,projects=[]){
     if(work.sourceMatchJobId)unmatched.delete(work.sourceMatchJobId);
     else if(work.source==='imported')legacyImports++;
   }
-  return works+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
+  const recorded=works+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
     Math.max(0,[...unmatched].filter(id=>!quantities.has(id)).length-legacyImports);
+  return Math.max(0,recorded+(Number.isSafeInteger(asset?.usageCountAdjustment)?asset.usageCountAdjustment:0));
+}
+
+export function setMaterialUsageCount(asset,value,currentCount){
+  const count=Number(value);
+  if(value===''||value===null||typeof value==='boolean'||
+    !Number.isSafeInteger(count)||count<0||count>99999)
+    throw Error('使用次数须为 0 到 99999 的整数');
+  if(!Number.isSafeInteger(currentCount)||currentCount<0)
+    throw Error('当前使用次数无效');
+  return {...asset,usageCountAdjustment:(asset.usageCountAdjustment||0)+count-currentCount};
 }
 
 export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),{deductStock=true}={}){

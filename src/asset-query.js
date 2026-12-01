@@ -4,25 +4,36 @@
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
 import {materialUsageCount} from './material-inventory.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
+export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
-export function searchableAssetText(asset){
+function assetSearchFields(asset){
   const label=(list,id)=>list.find(([value])=>value===id)?.[1]||id;
-  return normalized([asset.title,materialKindName(asset.kind),label(materialKindDetails,asset.kindDetail),
+  return {name:normalized(asset.title),tags:normalized([
+    materialKindName(asset.kind),label(materialKindDetails,asset.kindDetail),
     materialRoleName(asset.role),...(asset.secondaryRoles||[]).map(materialRoleName),
     ...(asset.contentCategories||[]).map(id=>label(contentCategories,id)),
     ...(asset.layoutFits||[]).map(id=>label(layoutFits,id)),
-    ...tagGroups.flatMap(([key])=>asset[key]||[]),...(asset.palette||[]),
-    asset.isCreativePreset?'预设':null].filter(Boolean).join(' '));
+    ...tagGroups.flatMap(([key])=>asset[key]||[]),...(asset.semanticTags||[]),
+    ...(asset.palette||[]),
+    asset.isCreativePreset?'预设':null].filter(Boolean).join(' ')),
+    description:normalized([asset.description,asset.templateUseNotes].filter(Boolean).join(' '))};
+}
+export function searchableAssetText(asset){return Object.values(assetSearchFields(asset)).join(' ');}
+export function assetRelevanceScore(asset,terms){
+  const fields=assetSearchFields(asset);
+  return terms.reduce((score,term)=>score+(fields.name.includes(term)?100:
+    fields.tags.includes(term)?10:fields.description.includes(term)?1:0),0);
 }
 export function queryAssets(assets,{query='',kind='all',status='all',seriesID='all',
   sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[]}={}){
-  const needle=normalized(query).trim();
+  const terms=assetSearchTerms(query);
   const matches=assets.filter(asset=>{
     if(asset.isProjectInternal)return false;
     if(seriesID!=='all'&&(seriesID==='none'?!!asset.seriesID:asset.seriesID!==seriesID))return false;
     if(kind!=='all'&&asset.kind!==kind)return false;
     if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
-    if(needle&&!searchableAssetText(asset).includes(needle))return false;
+    if(terms.length){const text=searchableAssetText(asset);
+      if(!terms.every(term=>text.includes(term)))return false;}
     switch(status){
       case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
@@ -36,12 +47,20 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
     }
   });
   const byName=sort==='name'||sort==='name-desc';
-  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest';
+  const relevance=sort==='relevance'||sort==='relevance-asc';
+  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||sort==='relevance-asc';
+  const relevanceScores=relevance&&terms.length?
+    new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
   matches.sort((a,b)=>{
-    const first=byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
+    const first=relevanceScores?relevanceScores.get(a)-relevanceScores.get(b):
+      byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
       sort.startsWith('updated')?date(a.updatedAt||a.createdAt)-date(b.updatedAt||b.createdAt):
       date(a.createdAt)-date(b.createdAt);
     if(first)return ascending?first:-first;
+    if(relevance&&terms.length){
+      const added=date(a.createdAt)-date(b.createdAt);
+      if(added)return -added;
+    }
     // Keep materials from one imported photo together regardless of UUID.
     if(!byName&&a.importBatchID&&a.importBatchID===b.importBatchID){
       const page=(Number(a.sourcePageIndex)||0)-(Number(b.sourcePageIndex)||0);

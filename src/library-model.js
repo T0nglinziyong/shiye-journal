@@ -1,4 +1,4 @@
-import {tagGroups} from './material-taxonomy.js';
+import {searchableAssetText} from './asset-query.js';
 // A tidy cover has nine cells; a layered cover may use every selected item.
 export function seriesCovers(series, assets) {
   const members = assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
@@ -13,8 +13,8 @@ export function parseTags(text) {
 export function searchableSeries(series, assets) {
   return [series.title, series.introduction, ...(series.styleTags || []), ...(series.semanticTags || []),
     ...assets.filter(a => a.seriesID === series.id && !a.isProjectInternal).flatMap(a =>
-      [a.title,...tagGroups.flatMap(([key])=>a[key]||[])])]
-    .join(' ').toLocaleLowerCase();
+      [searchableAssetText(a)])]
+    .join(' ').normalize('NFKC').toLocaleLowerCase();
 }
 
 export function usedAssetIDs(assets = []) {
@@ -36,6 +36,7 @@ export function markProjectAssetsUsed(project, assets, at = new Date().toISOStri
 export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
   const sort=filters.sort==='name'?(filters.ascending?'name':'name-desc'):
     filters.sort==='updated'?(filters.ascending?'updated-oldest':'updated'):
+    filters.sort==='relevance'?(filters.ascending?'relevance-asc':'relevance'):
     filters.ascending?'oldest':'newest';
   return queryAssets(assets,{query:filters.query,kind:filters.kind,status:filters.status,
     seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects});

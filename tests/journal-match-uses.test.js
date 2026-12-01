@@ -17,4 +17,6 @@ test('the same asset in separate page positions is reviewed once but used twice'
     {...located,assetId:'paper',polygon:[[1,1],[21,1],[21,21],[1,21]]},
     {...located,assetId:'unselected',polygon:[[80,0],[100,0],[100,20],[80,20]]}]}};
   assert.deepEqual(selectedMatchUses(record),[{assetId:'paper',uses:2},{assetId:'manual',uses:1}]);
+  record.matchUseOverrides={paper:4,manual:3};
+  assert.deepEqual(selectedMatchUses(record),[{assetId:'paper',uses:4},{assetId:'manual',uses:3}]);
 });
