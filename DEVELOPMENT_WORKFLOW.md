@@ -3,12 +3,12 @@
 | 分支 | 用途 | 发布 |
 | --- | --- | --- |
 | `test` | 持续开发和日常验收 | 检查通过后发布 `shiye-journal-preview`：`https://shiye-journal-preview-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com/` |
-| `dev` | 准备发布到 `main` 的候选版本，供发布前审核 | 检查通过后发布独立应用 `shiye-journal-dev`：`https://shiye-journal-dev-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com/` |
+| `dev`（临时发布分支） | 从已验收的 `test` 提交创建，供发布前审核；发布后删除，下次重新创建 | 检查通过后发布独立应用 `shiye-journal-dev`：`https://shiye-journal-dev-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com/` |
 | `main` | 已审核的正式版本 | 检查通过后发布 `shiye-journal-test`，对应 `https://shiyejournal.vip/` |
 | `feat/*`、`fix/*` | 独立开发、PR 检查 | 不自动替代以上三个站点 |
 
 ## 代码工作流
-日常修改从 `test` 建短期分支，经 PR 合回 `test`。准备发布时，从已验收的 `test` 创建短期 `release/*` 分支，以该分支为 PR 来源合入 `dev`，避免 GitHub 合并后自动删除长期保留的 `test` 分支；在独立临时网站核对公开版页面和准确 SHA。获得发布审核后，从已审核的 `dev` 创建短期发布分支，经 PR 合入 `main`。`test`、`dev` 均不自动合入 `main`，单纯 CI 通过不等于发布审核。未经完整验证不宣称上线。提交前保留用户数据与待同步队列，不自动迁移 COS 路径、账号或删除对象。
+日常修改从 `test` 建短期分支，经 PR 合回 `test`。准备发布时，从已验收的 `test` 准确提交创建临时 `dev` 分支并推送；CI 将它构建为公开版，发布到独立预览站。核对预览站 `/version.json` 的准确 SHA、公开版界面和功能，取得用户发布批准后，以该 `dev` 分支为 PR 来源合入 `main`。正式站验收完成后删除 `dev`；下一轮发布重新从待发布的 `test` 提交创建，不把旧 `dev` 当作长期开发分支。仅 `test`、`main` 长期维护；CI 通过不等于发布批准。未经完整验证不宣称上线。提交前保留用户数据与待同步队列，不自动迁移 COS 路径、账号或删除对象。
 
 三个站点都使用同一 CloudBase 环境及数据；`test` 是保留全部功能的测试模式，`dev` 则与 `main` 一样使用公开版模式，供上线前审核。预览站的访问限制不能替代数据隔离；在预览站操作正式账号时仍可能修改同一账号资料。独立 `dev` 应用已创建在 `/dev`，默认域名根网址映射到该目录，不要给网址再次加 `/dev/`。个人套餐自定义域名名额已被正式站占用，临时站只用 CloudBase 默认域名验收。
 
