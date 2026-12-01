@@ -36,9 +36,10 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
     }
   });
   const byName=sort==='name'||sort==='name-desc';
-  const ascending=sort==='name'||sort==='oldest';
+  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest';
   matches.sort((a,b)=>{
     const first=byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
+      sort.startsWith('updated')?date(a.updatedAt||a.createdAt)-date(b.updatedAt||b.createdAt):
       date(a.createdAt)-date(b.createdAt);
     if(first)return ascending?first:-first;
     // Keep materials from one imported photo together regardless of UUID.

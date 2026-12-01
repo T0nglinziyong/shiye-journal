@@ -93,21 +93,22 @@ export async function startCloudSession(onReady){
     }catch(error){showGate({visible:true,retryReady:signedIn,
       status:error.message||'验证码登录失败'});}
   }
-  async function signup(email,password){
+  async function signup(email,password,username){
     if(testSite)return false;
     signupChallenge=null;
     showGate({status:'正在发送注册验证码…'});
     try{
-      const verify=await requestEmailSignup(client.auth,email,password);
-      signupChallenge={email:email.trim(),verify};
+      const verify=await requestEmailSignup(client.auth,email,password,username);
+      signupChallenge={email:email.trim(),username:username.trim(),verify};
       showGate({status:'注册验证码已发送，请查收邮件。'});
       return true;
     }catch(error){showGate({status:error.message||'注册失败'});return false;}
   }
-  async function confirmSignup(email,code){
+  async function confirmSignup(email,code,username){
     showGate({status:'正在创建账号…'});
     try{
-      if(!signupChallenge||signupChallenge.email!==email.trim())throw Error('请重新获取注册验证码');
+      if(!signupChallenge||signupChallenge.email!==email.trim()||
+        signupChallenge.username!==username.trim())throw Error('请重新获取注册验证码');
       await confirmEmailSignup(signupChallenge.verify,code);
       signupChallenge=null;
       await enter();

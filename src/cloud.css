@@ -35,6 +35,13 @@
 .cloud-admin-metadata summary{cursor:pointer}
 .cloud-admin-metadata pre{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f3;padding:8px;border-radius:8px}
 .cloud-password-panel{width:min(420px,100%)}
+.cloud-account-panel{display:flex;flex-direction:column;min-height:min(430px,82vh);width:min(420px,100%)}
+.cloud-account-panel-body{min-height:0;overflow:auto;flex:1}
+.cloud-account-panel .cloud-account-footer{margin-top:20px;padding-top:14px;border-top:1px solid #e7ebe5}
+.cloud-usage-note{color:#718074;line-height:1.5;font-size:13px}
+.cloud-account-panel .cloud-usage-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cloud-account-panel .cloud-usage-cards>div{padding:12px}
+.cloud-account-panel .cloud-usage-cards strong{font-size:20px;overflow-wrap:anywhere}
 .cloud-password-panel form{display:grid;gap:16px;margin-top:20px}
 .cloud-password-panel label{display:grid;gap:6px}
 .cloud-password-panel input{box-sizing:border-box;width:100%;min-height:42px;font-size:16px}

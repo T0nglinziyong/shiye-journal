@@ -10,13 +10,22 @@ test('legacy materials have one copy; the editor accepts only whole nonnegative 
     assert.throws(()=>setStockCount({id:'a'},invalid));
 });
 
-test('one confirmed journal consumes each selected material once, even on retry',()=>{
+test('each confirmed placement consumes one copy, and retry is idempotent',()=>{
   const assets=[{id:'a',title:'卡片',stockCount:2},{id:'b',title:'贴纸',stockCount:1}];
   const updated=consumeMatchedAssets(assets,['a','a','b'],matchId);
-  assert.deepEqual(updated.map(item=>item.stockCount),[1,0]);
+  assert.deepEqual(updated.map(item=>item.stockCount),[0,0]);
+  assert.deepEqual(updated[0].inventoryMatchUses,[{matchId,quantity:2,deductStock:true}]);
   assert.deepEqual(consumeMatchedAssets(updated,['a','b'],matchId),[]);
   assert.deepEqual(assets.map(item=>item.stockCount),[2,1]);
   assert.throws(()=>consumeMatchedAssets(updated,['b'],'2f12a225-2af9-4ac1-aab4-820475863d61'),/库存不足/);
+});
+
+test('count-only match increments usage without changing stock',()=>{
+  const asset={id:'a',title:'卡片',stockCount:0};
+  const [updated]=consumeMatchedAssets([asset],['a','a'],matchId,undefined,{deductStock:false});
+  assert.equal(updated.stockCount,0);
+  assert.equal(materialUsageCount(updated,[]),2);
+  assert.deepEqual(consumeMatchedAssets([updated],['a'],matchId,undefined,{deductStock:false}),[]);
 });
 
 test('hidden work-internal material cannot be consumed as available inventory',()=>{

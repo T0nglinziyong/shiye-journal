@@ -15,10 +15,12 @@ export function setStockCount(asset,value,at=new Date().toISOString()){
   return {...asset,stockCount:count,stockUpdatedAt:at,updatedAt:at};
 }
 
-// A placed material counts once per finished work. Inventory deductions without
-// a surviving work still count; the match job ID prevents double counting.
+// Directly edited works count once per work. A confirmed photo match records
+// each distinct physical use, even when the work is later removed; match job
+// IDs prevent retries and generated works from double-counting those uses.
 export function materialUsageCount(asset,projects=[]){
   const unmatched=new Set(asset?.inventoryMatchIds||[]);
+  const quantities=new Map((asset?.inventoryMatchUses||[]).map(item=>[item.matchId,item.quantity]));
   let works=0,legacyImports=0;
   for(const work of projects){
     if(work?.isDraft||work?.isTemplate)continue;
@@ -31,27 +33,31 @@ export function materialUsageCount(asset,projects=[]){
       for(const node of draft.layers?.length?draft.layers:(draft.items||[]))visit(node);
     }
     if(!used.has(asset?.id))continue;
+    if(work.sourceMatchJobId&&quantities.has(work.sourceMatchJobId))continue;
     works++;
     if(work.sourceMatchJobId)unmatched.delete(work.sourceMatchJobId);
     else if(work.source==='imported')legacyImports++;
   }
-  return works+Math.max(0,unmatched.size-legacyImports);
+  return works+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
+    Math.max(0,[...unmatched].filter(id=>!quantities.has(id)).length-legacyImports);
 }
 
-export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString()){
+export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),{deductStock=true}={}){
   if(!/^[a-f0-9-]{36}$/i.test(matchId||''))throw Error('匹配任务编号无效');
-  const unique=[...new Set(ids)];
-  if(!unique.length)throw Error('请先选择使用的素材');
+  const quantities=new Map();
+  for(const id of ids)quantities.set(id,(quantities.get(id)||0)+1);
+  if(!quantities.size)throw Error('请先选择使用的素材');
   const byId=new Map(assets.map(item=>[item.id,item]));
   const changed=[];
-  for(const id of unique){
+  for(const [id,quantity] of quantities){
     const asset=byId.get(id);
     if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)throw Error('所选素材已不在可用素材库中');
-    if((asset.inventoryMatchIds||[]).includes(matchId))continue;
+    if((asset.inventoryMatchUses||[]).some(item=>item.matchId===matchId)||
+      (asset.inventoryMatchIds||[]).includes(matchId))continue;
     const count=stockCount(asset);
-    if(count<1)throw Error(`${asset.title||'素材'}库存不足；可取消该项扣减后继续保存作品`);
-    changed.push({...setStockCount(asset,count-1,at),
-      inventoryMatchIds:[...(asset.inventoryMatchIds||[]),matchId]});
+    if(deductStock&&count<quantity)throw Error(`${asset.title||'素材'}库存不足；可选择不扣库存后继续`);
+    changed.push({...(deductStock?setStockCount(asset,count-quantity,at):{...asset,updatedAt:at}),
+      inventoryMatchUses:[...(asset.inventoryMatchUses||[]),{matchId,quantity,deductStock}]});
   }
   return changed;
 }

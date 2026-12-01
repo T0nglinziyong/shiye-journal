@@ -105,6 +105,9 @@ export function installUiCloudBase(window,{assets=[],series=[],projects=[],meta=
       ...row,url:'https://cos.ui-test/'+encodeURIComponent(row.path),headers:row.method==='PUT'?{'content-type':row.type}:{}
     }))}}};
     if(data.route==='/api/platform-health')return {code:0,result:{version:1,status:200,body:{platform:'cloudbase',apiVersion:1,authentication:'verified',cos:{configured:true},capabilities:{schema:true,keyword:false,vector:false}}}};
+    if(data.route==='/api/storage-usage')return {code:0,result:{version:1,status:200,body:{scope:'current-account',
+      database:{assetCount:assets.length,recordCount:state.records.size},
+      cos:{inventoryComplete:true,totalBytes:4096,groups:{original:{bytes:2048},derivative:{bytes:1024}}}}}};
     return {code:0,result:{version:1,status:200,body:{}}};
   };
   const storage={from:()=>({
