@@ -6,6 +6,8 @@ export const TEST_REPO = 'https://github.com/T0nglinziyong/shiye-journal.git';
 export const TEST_URL = 'https://shiye-journal-test-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com';
 export const PREVIEW_APP = 'shiye-journal-preview';
 export const PREVIEW_URL = 'https://shiye-journal-preview-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com';
+export const DEV_APP = 'shiye-journal-dev';
+export const DEV_URL = 'https://shiye-journal-dev-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com';
 export const SITE_TARGETS = Object.freeze({
   legacy:{envId:TEST_ENV,app:TEST_APP,branch:'test',url:TEST_URL,mode:null,deployPath:'/'},
   main:{envId:TEST_ENV,app:TEST_APP,branch:'main',url:'https://shiyejournal.vip',
@@ -13,6 +15,8 @@ export const SITE_TARGETS = Object.freeze({
   preview:{envId:TEST_ENV,app:PREVIEW_APP,branch:'test',url:PREVIEW_URL,
     mode:'test',deployPath:'/test',
     previousBranch:'feat/public-signup-site-split'},
+  dev:{envId:TEST_ENV,app:DEV_APP,branch:'dev',url:DEV_URL,
+    mode:'test',deployPath:'/dev'},
 });
 const HOST = 'tcb.tencentcloudapi.com';
 const VERSION = '2018-06-08';

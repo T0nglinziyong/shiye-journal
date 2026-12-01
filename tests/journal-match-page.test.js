@@ -30,9 +30,10 @@ test('matching page overlays only geometric matches and shows original inventory
      matchSelected:new Set(['real'])}],assets},source:id=>`/original-${id}.png`,
    onAction:()=>{},onMatchToggle:()=>{},onMatchRetry:()=>{},onMatchSkip:()=>{}}));
  assert.match(markup,/检查照片.*确认处理.*完成/);
- assert.doesNotMatch(markup,/corrected.jpg/);
+ assert.match(markup,/corrected.jpg/);
  assert.doesNotMatch(markup,/<polygon/);
  assert.match(markup,/本批默认处理/);
+ assert.match(markup,/素材处理/);
  assert.match(markup,/original-real.png/);
  assert.doesNotMatch(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);

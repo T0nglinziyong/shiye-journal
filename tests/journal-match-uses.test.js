@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectedMatchUses} from '../src/journal-match-uses.js';
+import {matchRecordDeductsStock,selectedMatchUses} from '../src/journal-match-uses.js';
+
+test('each photo may override the batch inventory choice',()=>{
+  assert.equal(matchRecordDeductsStock({},true),true);
+  assert.equal(matchRecordDeductsStock({},false),false);
+  assert.equal(matchRecordDeductsStock({matchDeductStock:false},true),false);
+  assert.equal(matchRecordDeductsStock({matchDeductStock:true},false),true);
+});
 
 test('the same asset in separate page positions is reviewed once but used twice',()=>{
   const located={geometryScore:12,inliers:20,inlierRatio:.7,sourceCoverage:.3};
