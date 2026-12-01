@@ -39,8 +39,19 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.doesNotMatch(markup,/original-maybe.png/);
  assert.doesNotMatch(markup,/original-colour-only.png/);
  assert.match(markup,/aria-label="库存 0，本次使用 1，库存不足"/);
+ assert.match(markup,/aria-label="使用加一"/);
  assert.match(markup,/class="match-stock-line match-stock-shortage"/);
  assert.match(markup,/作品页面与笔迹/);
+});
+
+test('leaving an unfinished import shows an in-app confirmation with clear actions',()=>{
+ const markup=renderToStaticMarkup(createElement(empty,{state:{importStep:'inspect',
+   importMode:'material',importExitPending:true,importRecords:[{url:'photo.jpg'}],
+   preferences:{}},onAction:()=>{}}));
+ assert.match(markup,/role="alertdialog"/);
+ assert.match(markup,/放弃这批照片/);
+ assert.match(markup,/继续编辑/);
+ assert.match(markup,/放弃并退出/);
 });
 
 test('material detail back label follows the similar-search entry path',()=>{
@@ -91,8 +102,7 @@ test('first correction page already shows located library material and text over
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
- assert.match(markup,/库存1 使用/);
- assert.match(markup,/aria-label="库存1 使用加一"/);
+ assert.doesNotMatch(markup,/库存1 使用|使用加一/);
  assert.match(markup,/class="candidate-thumb"/);
  assert.match(markup,/class="import-candidate-tile selected"/);
  assert.doesNotMatch(markup,/替换匹配/);
@@ -124,9 +134,10 @@ test('material import and matching use the same selection and review card struct
   assert.equal((html.match(/class="candidate-choice/g)||[]).length,3);
   assert.equal((html.match(/class="candidate-thumb"/g)||[]).length,3);
  }
- assert.match(imported,/class="import-quantity-stepper" aria-label="导入"/);
- assert.match(imported,/aria-label="导入加一"/);
- assert.match(match,/class="import-quantity-stepper" aria-label="库存1 使用"/);
+ assert.doesNotMatch(imported,/import-quantity-stepper|导入加一/);
+ assert.doesNotMatch(match,/import-quantity-stepper|使用加一/);
+ assert.match(imported,/50 × 80 mm/);
+ assert.match(match,/50 × 80 mm/);
  const matchedReview=renderToStaticMarkup(createElement(page,{state:{...base,importMode:'match',importStep:'match'},
   source:id=>`/asset-${id}.png`,onAction:()=>{},onMatchToggle:()=>{}}));
  const importedReview=renderToStaticMarkup(createElement(review,{state:{...base,importMode:'material',importStep:'review'},
@@ -135,4 +146,6 @@ test('material import and matching use the same selection and review card struct
   assert.equal((html.match(/class="review-candidate selected"/g)||[]).length,3);
   assert.equal((html.match(/class="review-thumbnail"/g)||[]).length,3);
  }
+ assert.equal((matchedReview.match(/aria-label="使用加一"/g)||[]).length,3);
+ assert.equal((importedReview.match(/aria-label="导入加一"/g)||[]).length,3);
 });
