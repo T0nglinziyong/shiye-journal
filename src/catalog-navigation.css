@@ -109,7 +109,9 @@
   #view .catalog-toolbar .swift-series-controls>.four-filter-controls>.catalog-page-summary{
     flex:0 0 auto;width:auto;margin:0 0 0 auto;min-width:0;gap:0
   }
-  #view .swift-series-controls .catalog-page-summary .catalog-total{display:inline;font-size:12px;margin-left:3px}
+  #view .swift-series-controls .catalog-page-summary .catalog-total{
+    display:inline-flex;align-items:center;height:34px;line-height:1;font-size:12px;margin-left:3px
+  }
   #view .swift-series-controls .catalog-page-controls{gap:2px}
   #view .swift-series-controls .catalog-page-controls input{width:39px}
   #view .swift-series-controls .catalog-page-controls button{width:29px}

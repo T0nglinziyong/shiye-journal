@@ -118,10 +118,15 @@ async function verifySeriesToolbar(width){
     'return {sortTop:sort?.getBoundingClientRect().top,pagerTop:pager?.getBoundingClientRect().top,'+
     'toggleBackground:toggle?getComputedStyle(toggle).backgroundColor:null,'+
     'countVisible:!!document.querySelector(".swift-series-controls .catalog-total")&&'+
-    'getComputedStyle(document.querySelector(".swift-series-controls .catalog-total")).display!=="none"};})()');
+    'getComputedStyle(document.querySelector(".swift-series-controls .catalog-total")).display!=="none",'+
+    'countCenter:document.querySelector(".swift-series-controls .catalog-total")?.getBoundingClientRect().top+'+
+    'document.querySelector(".swift-series-controls .catalog-total")?.getBoundingClientRect().height/2,'+
+    'pageCenter:pager?.getBoundingClientRect().top+pager?.getBoundingClientRect().height/2};})()');
   if(width<700)assert.ok(Math.abs(layout.sortTop-layout.pagerTop)<=2,
     'Series page controls must share the sorting row: '+JSON.stringify(layout));
   assert.ok(layout.countVisible,'Series result count must remain visible beside page controls');
+  if(width<700)assert.ok(Math.abs(layout.countCenter-layout.pageCenter)<=1,
+    'Series result count must be vertically centered beside page controls: '+JSON.stringify(layout));
   assert.equal(layout.toggleBackground,'rgb(227, 233, 223)',
     'Selection control background must be consistent: '+JSON.stringify(layout));
 }
