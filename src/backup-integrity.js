@@ -53,6 +53,9 @@ function validateAsset(asset,keys){
   for(const use of asset.inventoryMatchUses||[])if(use.correctedPhotoBlobId&&
     !keys.get('blobs').has(use.correctedPhotoBlobId))
     throw Error('ZIP 素材缺少匹配时的校正照片：'+asset.id+' / '+use.matchId);
+  for(const entry of asset.inventoryLedger||[])if(entry.photoBlobId&&
+    !keys.get('blobs').has(entry.photoBlobId))
+    throw Error('ZIP 素材缺少库存记录照片：'+asset.id+' / '+entry.id);
 }
 function validateProject(project,knownAssets,blobs,repairs){
   validatePackageValue(project);

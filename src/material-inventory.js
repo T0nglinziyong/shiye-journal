@@ -53,6 +53,34 @@ export function setMaterialUsageCount(asset,value,currentCount){
   return {...asset,usageCountAdjustment:(asset.usageCountAdjustment||0)+count-currentCount};
 }
 
+// Manual inventory entries are append-only. Corrections set a target count;
+// earlier imports and uses remain visible in the history.
+export function recordMaterialInventory(asset,{kind,quantity,at,note='',photoBlobId=null},currentUsageCount){
+  const amount=Number(quantity),before=stockCount(asset),usedBefore=Number(currentUsageCount);
+  if(!Number.isSafeInteger(amount)||amount<0||amount>99999||
+    (kind!=='correct-stock'&&kind!=='correct-usage'&&amount===0))
+    throw Error('数量须为 0 到 99999 的整数');
+  if(!['intake','use','correct-stock','correct-usage'].includes(kind))throw Error('记录类型无效');
+  if(!Number.isSafeInteger(usedBefore)||usedBefore<0)throw Error('当前使用次数无效');
+  const date=new Date(at||Date.now());
+  if(!Number.isFinite(date.getTime()))throw Error('时间无效');
+  const timestamp=date.toISOString(),updatedAt=new Date().toISOString();
+  const after=kind==='intake'?before+amount:kind==='use'?before-amount:
+    kind==='correct-stock'?amount:before;
+  if(after<0||after>99999)throw Error('库存不足或超出数量上限');
+  const usedAfter=kind==='use'?usedBefore+amount:
+    kind==='correct-usage'?amount:usedBefore;
+  if(usedAfter>99999)throw Error('使用次数超出上限');
+  let next={...asset,updatedAt};
+  if(after!==before)next=setStockCount(next,after,updatedAt);
+  if(usedAfter!==usedBefore)next=setMaterialUsageCount(next,usedAfter,usedBefore);
+  const event={id:crypto.randomUUID(),kind,quantity:amount,at:timestamp,note:String(note).trim(),
+    stockBefore:before,stockAfter:after,usageBefore:usedBefore,usageAfter:usedAfter,
+    ...(photoBlobId?{photoBlobId}:{})};
+  next.inventoryLedger=[...(asset.inventoryLedger||[]),event];
+  return next;
+}
+
 export function consumeMatchedAssets(assets,ids,matchId,at=new Date().toISOString(),
   {deductStock=true,correctedPhotoBlobId=null}={}){
   if(!/^[a-f0-9-]{36}$/i.test(matchId||''))throw Error('匹配任务编号无效');

@@ -11,7 +11,7 @@ const region=(x,y,w,h)=>({...frame,x:x/12,y:y/8,w:w/12,h:h/8,pixels:w*h,
 
 test('a carrier retains its original masks for local split and grouping toggle',()=>{
   const first=region(1,1,2,2),second=region(6,1,2,2);
-  const parent=mergeSamRegions([first,second],[0,1]);
+  const parent=mergeSamRegions([first,second],[0,1],[region(1,1,7,2)]);
   assert.deepEqual(splitSources(parent),[first,second]);
   assert.equal(findSourceAt(splitSources(parent),1.5/12,1.5/8),0);
   assert.equal(findSourceInBox(splitSources(parent),{x:6/12,y:1/8,w:2/12,h:2/8}),1);

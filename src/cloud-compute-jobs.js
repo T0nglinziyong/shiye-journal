@@ -316,6 +316,7 @@ async function loadSegmentationResult(job){
   let subregionCount=0;
   const decodePackedTree=(object,depth=0)=>{
     const region=decodePacked(object);
+    if(object.deferSplitSources===true)region.deferSplitSources=true;
     if(object.subregions!==undefined){
       if(depth>=3||!Array.isArray(object.subregions)||object.subregions.length>12||
         (subregionCount+=object.subregions.length)>1000)
@@ -363,6 +364,7 @@ async function loadSegmentationResult(job){
       const width=x1-x0,height=y1-y0;
       return {x:x0/manifest.width,y:y0/manifest.height,w:width/manifest.width,h:height/manifest.height,
         pixels:object.area,segmentationFrameWidth:manifest.width,segmentationFrameHeight:manifest.height,
+        carrierModel:object.carrierModel==='sam2-auto'?'sam2-auto':'fastsam',
         mask:{width,height,alpha:object.maskAlphaZlib
           ?decodeSamMaskAlpha(object.maskAlphaZlib,width,height)
           :decodeSamMaskBits(object.maskBits,width,height),topologyPreserved:true}};

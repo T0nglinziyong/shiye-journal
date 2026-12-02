@@ -40,7 +40,7 @@
 #view .detail-description{margin:-8px 0 20px;color:#52634b;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Cutout steps follow the fixed preview on both mobile and desktop. */
 @media(min-width:700px){#modal.cutout-dialog .cutout-modal{grid-template-areas:"header header" "compare controls" "preview controls" "steps controls" "hint controls"}}
-@media(max-width:699px){.cloud-admin-panel.material-editor-dialog{height:min(92dvh,850px);max-height:min(92dvh,850px)}.material-editor-dialog .material-editor-preview{width:min(100%,24dvh,210px);height:auto}}
+@media(max-width:699px){.cloud-admin-panel.material-editor-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.material-editor-dialog .material-editor-preview{width:min(100%,24dvh,210px);height:auto}}
 /* Other React dialogs use the same title / right action alignment. */
 .cloud-admin-panel .dialog-head:not(.asset-edit-head),
 #modal .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;margin-bottom:12px}
@@ -79,6 +79,62 @@
 .material-editor-dialog .material-multi-field>div>label:has(input:checked){background:#e8f0e6;border-color:#a7bea8;color:#35583b}
 .material-editor-dialog .material-multi-field input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
 .material-editor-dialog .material-tag-fields{display:grid;gap:9px}
+/* Asset detail and its record sheets use one consistent viewport height. */
+#view .detail-inventory{margin:0 0 18px;padding:12px;border:1px solid #ddd8d1;border-radius:14px;background:#fffefa}
+#view .detail-inventory-head{display:flex;align-items:center;gap:12px;color:#263326}
+#view .detail-inventory-head strong{display:flex;align-items:center;gap:9px;flex:1;min-width:0;font-size:16px;white-space:nowrap}
+#view .detail-inventory-head strong svg{flex:none;width:23px;height:23px;color:#315c2b}
+#view .detail-inventory-head button{flex:none;padding:0;border:0;background:transparent;color:#315b34;font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
+#view .detail-inventory-head button:last-child span{font-size:20px;line-height:0;vertical-align:-1px}
+#view .detail-inventory-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;margin-top:11px;padding:10px 3px;border-radius:9px;background:linear-gradient(100deg,#f1f5ed,#f7f8f2 48%,#f0f4ec);text-align:center;color:#3b433a;font-size:12px}
+#view .detail-inventory-stats span{min-width:0;white-space:nowrap}
+#view .detail-inventory-stats span+span{border-left:1px solid #dce1d8}
+#view .detail-inventory-stats .detail-inventory-balance{color:#2c6326;font-size:14px;font-weight:600}
+#view .detail-inventory-stats b{font-size:27px;line-height:1;color:#275623}
+.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{box-sizing:border-box;display:flex;flex-direction:column;width:min(700px,94vw);height:min(88dvh,850px);max-height:min(88dvh,850px);overflow:hidden;padding:16px}
+.similar-assets-dialog .mini-assets{flex:1;min-height:0;overflow-y:auto}
+.asset-inventory-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;flex:none;min-height:42px;margin-bottom:12px}
+.asset-inventory-head h2{margin:0;text-align:center;font-size:21px}
+.asset-inventory-head button{justify-self:start;border:0;background:transparent;color:#315b34;font:inherit;cursor:pointer}
+.asset-inventory-head button:last-child{justify-self:end}
+.asset-inventory-head button:disabled{opacity:.5}
+.asset-inventory-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 2px 12px}
+.asset-inventory-material{display:flex;align-items:center;gap:15px;margin:0 0 18px}
+.asset-inventory-cover{display:grid;place-items:center;flex:none;width:92px;height:92px;border-radius:15px;background:#f0f3eb;overflow:hidden}
+.asset-inventory-cover img{max-width:100%;max-height:100%;object-fit:contain}
+.asset-inventory-material strong{font-size:18px}
+.asset-inventory-material p{color:#657468;margin:6px 0 0;font-size:14px}
+.asset-inventory-material b{color:#2e622b;font-size:20px}
+.asset-inventory-tabs{display:flex;gap:5px;margin:12px 0 18px;padding:3px;border-radius:13px;background:#edf2e9}
+.asset-inventory-tabs button{flex:1;min-width:0;min-height:39px;border:0;border-radius:11px;background:transparent;color:#416244;font:inherit;cursor:pointer}
+.asset-inventory-tabs button.active{background:#526b4b;color:white}
+.asset-inventory-target{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:10px;min-width:0}
+.asset-inventory-target>span{flex:none;font-weight:600}
+.asset-inventory-target .asset-inventory-tabs{width:100%;min-width:0;box-sizing:border-box}
+.asset-inventory-field{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:10px;min-height:68px;border-bottom:1px solid #e5e8e2;font-weight:600}
+.asset-inventory-control{box-sizing:border-box;display:block;position:relative;width:100%;min-width:0}
+.asset-inventory-control input{box-sizing:border-box;display:block;width:100%;max-width:100%;min-width:0;min-height:42px;padding:7px 10px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit;font-weight:400}
+.asset-inventory-control input[type=datetime-local]{-webkit-appearance:none;appearance:none}
+.asset-inventory-number input{padding-right:35px}
+.asset-inventory-number small{position:absolute;right:11px;top:50%;transform:translateY(-50%);padding-left:8px;border-left:1px solid #d7ded5;color:#79837a;font-weight:400;pointer-events:none}
+.asset-inventory-photo input{font-size:12px}
+.asset-inventory-photo img{display:block;max-width:90px;max-height:76px;margin:6px 0;object-fit:contain}
+.asset-inventory-preview{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0;padding:14px;border-radius:12px;background:#f0f4ec;color:#315b34}
+.asset-inventory-preview>div{display:flex;justify-content:space-between;gap:10px;width:100%}
+.asset-inventory-entry-preview{display:block;padding:4px 14px}
+.asset-inventory-entry-preview>div{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;min-height:49px;gap:10px}
+.asset-inventory-entry-preview>div+div{border-top:1px solid #dfe6da}
+.asset-inventory-error{color:#a44b3a}
+.asset-inventory-records>button{display:grid;grid-template-columns:58px minmax(0,1fr) auto 12px;align-items:center;gap:10px;width:100%;min-height:80px;padding:10px 0;border:0;border-bottom:1px solid #e4e9e2;background:transparent;text-align:left;color:#263b2d;cursor:pointer}
+.asset-inventory-records>button>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.asset-inventory-records strong{font-size:15px}
+.asset-inventory-records small{color:#758078;font-size:12px}
+.asset-inventory-record-photo{display:grid;place-items:center;width:58px;height:58px;border-radius:10px;background:#edf2e9;overflow:hidden;color:#54734d;font-size:23px}
+.asset-inventory-record-photo img{width:100%;height:100%;object-fit:cover}
+.asset-inventory-record-amount{display:grid;gap:3px;text-align:right;color:#315b34;font-weight:700}
+.asset-inventory-detail-photo img{display:block;width:100%;max-height:44dvh;object-fit:contain;border-radius:12px;background:#f0f4ec}
+@media(max-width:699px){.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.asset-inventory-field,.asset-inventory-target{grid-template-columns:92px minmax(0,1fr);font-size:13px}.asset-inventory-material strong{font-size:16px}}
+@media(max-width:380px){#view .detail-inventory-head{gap:7px}#view .detail-inventory-head strong{gap:5px;font-size:14px}#view .detail-inventory-head strong svg{width:20px;height:20px}#view .detail-inventory-head button{font-size:12px}#view .detail-inventory-stats{font-size:10px}#view .detail-inventory-stats .detail-inventory-balance{font-size:12px}#view .detail-inventory-stats b{font-size:23px}}
 /* Series context is a label beside the back action, never a floating heading. */
 #view .detail-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}
 #view .detail-topline .detail-back{display:inline-flex;align-items:center;gap:7px;flex:none;min-width:max-content;min-height:36px;padding:0;white-space:nowrap}

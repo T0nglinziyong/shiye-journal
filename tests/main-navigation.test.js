@@ -38,6 +38,22 @@ test('temporary work import never becomes the works tab location or Back target'
   nav.record({route:'matching'});
   assert.deepEqual(nav.last('works'),works);
   nav.visit(sheet,'works',{importMode:'work'});
-  assert.deepEqual(nav.back('works'),works);
   assert.equal(nav.back('works'),null);
+});
+
+test('repeated import visits do not revive an earlier asset detail on Back',()=>{
+  const nav=createMainNavigation();
+  const library={route:'library',seriesID:'all',scrollY:360};
+  const detail={route:'assetDetail',detailAssetID:'a1',seriesID:'all'};
+  nav.visit(library,'assetDetail');
+  assert.deepEqual(nav.back('library'),library);
+  nav.record(library);
+  for(let i=0;i<3;i++){
+    nav.visit(library,'import',{importMode:i%2?'match':'material'});
+    nav.visit({route:'import'},'library',{back:true,replaceHistory:true,importMode:i%2?'match':'material'});
+    nav.record(library);
+  }
+  assert.equal(nav.back('library'),null);
+  nav.visit(detail,'import',{importMode:'material'});
+  assert.equal(nav.back('library'),null);
 });

@@ -34,7 +34,9 @@ const expected={
   // with each imported material; recognition and segmentation remain unchanged.
   // Reviewed change: mark newly imported materials for cloud-resumable automatic
   // organization in the existing atomic transaction; mask bytes stay unchanged.
-  'import-save.js':'039905dfc23021b5778ebd4280f50e2105d4cdc6',
+  // Newly imported materials stay pending until cloud classification succeeds;
+  // the import transaction and stored mask bytes remain unchanged.
+  'import-save.js':'8a6a9203a49d1d9b9a5f39c2bdcb32743f199da3',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){

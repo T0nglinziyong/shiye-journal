@@ -6,18 +6,39 @@ worker's policy here so deployment does not depend on that research heuristic.
 
 import numpy as np
 import cv2
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+_overlaps = ContextVar("proposal_overlaps", default=None)
+
+
+@contextmanager
+def cached_proposal_overlaps():
+    """Reuse exact pixel intersections within one immutable proposal pass."""
+    token = _overlaps.set({})
+    try:
+        yield
+    finally:
+        _overlaps.reset(token)
 
 
 def overlap_count(inner, outer):
     """Count shared mask pixels only where both bounding boxes can overlap."""
+    cache = _overlaps.get()
+    if cache is not None:
+        key = (min(id(inner), id(outer)), max(id(inner), id(outer)))
+        shared = cache.get(key)
+        if shared is not None:
+            return shared
     ax0, ay0, ax1, ay1 = inner["bbox_xyxy"]
     bx0, by0, bx1, by1 = outer["bbox_xyxy"]
     x0, y0, x1, y1 = max(ax0, bx0), max(ay0, by0), min(ax1, bx1), min(ay1, by1)
-    if x1 <= x0 or y1 <= y0:
-        return 0
-    return int(np.count_nonzero(
+    shared = 0 if x1 <= x0 or y1 <= y0 else int(np.count_nonzero(
         inner["segmentation"][y0:y1, x0:x1] & outer["segmentation"][y0:y1, x0:x1]
     ))
+    if cache is not None:
+        cache[key] = shared
+    return shared
 
 
 def inside(inner, outer):
@@ -74,6 +95,16 @@ def page_edge_artifact(candidate, width, height):
     x0, y0, x1, y1 = candidate["bbox_xyxy"]
     w, h = x1 - x0, y1 - y0
     touches = x0 <= 2 or y0 <= 2 or x1 >= width - 2 or y1 >= height - 2
+    # A corrected A4 page is the outer boundary, never an individual material.
+    # FastSAM can return an L-shaped piece of that backing which reaches two
+    # adjacent page edges while covering only half the frame. The old width /
+    # height checks missed it, letting it suppress the real nested material.
+    edge_x = max(2, round(width * .01))
+    edge_y = max(2, round(height * .01))
+    touches_corner = (x0 <= edge_x or x1 >= width - edge_x) and (
+        y0 <= edge_y or y1 >= height - edge_y)
+    if touches_corner and candidate["area"] > width * height * .08:
+        return True
     return touches and (
         w > 0.85 * width or h > 0.85 * height
         or w < 0.025 * width or h < 0.025 * height
@@ -85,6 +116,7 @@ def page_edge_artifact(candidate, width, height):
 
 
 def merge_aligned_tiled_masks(items, width, height):
+    """Join aligned model fragments without painting the convex-hull gaps."""
     parent = list(range(len(items)))
 
     def root(index):
@@ -140,18 +172,18 @@ def merge_aligned_tiled_masks(items, width, height):
             continue
         union = np.logical_or.reduce([item["segmentation"] for item in group])
         points = cv2.findNonZero(union.astype(np.uint8))
-        filled = np.zeros((height, width), dtype=np.uint8)
-        cv2.fillConvexPoly(filled, cv2.convexHull(points), 1)
-        area, filled_area = int(union.sum()), int(filled.sum())
-        if filled_area > area * 1.17:
+        hull = np.zeros((height, width), dtype=np.uint8)
+        cv2.fillConvexPoly(hull, cv2.convexHull(points), 1)
+        area = int(union.sum())
+        if int(hull.sum()) > area * 1.17:
             result.extend(group)
             continue
-        ys, xs = np.nonzero(filled)
+        ys, xs = np.nonzero(union)
         box = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
         result.append({**max(group, key=lambda item: item["area"]),
-                       "segmentation": filled.astype(bool), "bbox_xyxy": box,
+                       "segmentation": union, "bbox_xyxy": box,
                        "bbox": [box[0], box[1], box[2]-box[0], box[3]-box[1]],
-                       "area": filled_area, "soft_logits": None, "tile_members": group})
+                       "area": area, "soft_logits": None, "tile_members": group})
     return result
 
 

@@ -5,11 +5,11 @@ import {createDeepSeekCreativeModel} from './deepseek.mjs';
 import {createDeepSeekImageFiles} from './deepseek-image-files.mjs';
 import {runCloudCreativeJob} from './cloud-job.mjs';
 
-export function createCreativeWorker({key,dns='system',samRoot,rpc,store,listCheckpoints,listActive,lookup,lookupRecords,notify,logger=console}){
+export function createCreativeWorker({key,dns='system',samRoot,rpc,store,listCheckpoints,lookup,lookupRecords,notify,logger=console}){
   const network=createCreativeNetwork({dns}),imageFiles=createDeepSeekImageFiles({key,fetcher:network.fetcher});
   const model=createDeepSeekCreativeModel({key,fetcher:network.fetcher,imageFiles});
   const daemons=[new SamDaemonClient(samRoot),new SamDaemonClient(samRoot)],active=new Map(),timers=new Map(),retryUntil=new Map();
-  let closed=false,recovering=null;
+  let closed=false;
   const later=(id,delay)=>{
     if(!retryUntil.has(id))retryUntil.set(id,Date.now()+600000);
     if(closed||timers.has(id)||retryUntil.get(id)<=Date.now())return;
@@ -44,12 +44,6 @@ export function createCreativeWorker({key,dns='system',samRoot,rpc,store,listChe
       if(!active.has(id))return;
       const job=await lookup(id);
       if(job?.status==='cancelled')active.get(id)?.controller.abort(Error('用户已取消创作'));
-    },
-    recover(){
-      if(closed)return Promise.resolve();
-      if(recovering)return recovering;
-      recovering=(async()=>{for(const job of await listActive())lanes.hint(job.id);})().finally(()=>{recovering=null;});
-      return recovering;
     },
     async close(){closed=true;for(const timer of timers.values())clearTimeout(timer);timers.clear();
       for(const {controller} of active.values())controller.abort(Object.assign(Error('计算服务器正在重启'),{code:'CREATIVE_WORKER_STOPPED'}));

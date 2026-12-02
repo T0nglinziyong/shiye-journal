@@ -28,13 +28,24 @@ test('validated recognition modes and defaults match the final automatic pipelin
   assert.equal(defaults.recognition,'auto');
   assert.equal(defaults.candidateDiscovery,'unified');
   assert.equal(defaults.recognitionPixels,900);
-  assert.equal(defaults.balanceLight,false);
-  assert.equal(defaults.recognitionDenoise,false);
-  assert.equal(defaults.recognitionLocalContrast,false);
+  assert.equal(defaults.balanceLight,true);
+  assert.equal(defaults.recognitionDenoise,true);
+  assert.equal(defaults.recognitionLocalContrast,true);
   assert.equal(defaults.recognitionChromaEdges,true);
   assert.equal(defaults.recognitionFillMaskHoles,true);
   assert.equal(defaults.recognitionShapeRegularization,true);
   assert.equal(defaults.recognitionApertures,true);
+  assert.equal(normalizePreferences(migrateStoredPreferences({})).recognitionApertures,true);
+  assert.equal(normalizePreferences(migrateStoredPreferences({})).balanceLight,true);
+  assert.equal(normalizePreferences(migrateStoredPreferences({recognitionDefaultsVersion:5,
+    balanceLight:false,recognitionDenoise:false,recognitionLocalContrast:false,
+    recognitionFillMaskHoles:false,recognitionShapeRegularization:false,
+    recognitionApertures:false})).recognitionApertures,false);
+  const existing=normalizePreferences(migrateStoredPreferences({recognitionDefaultsVersion:5,
+    recognitionDenoise:true}));
+  assert.equal(existing.balanceLight,false);
+  assert.equal(existing.recognitionDenoise,true);
+  assert.equal(existing.recognitionApertures,false);
 
   const custom=normalizePreferences({
     recognition:'grabcut',candidateDiscovery:'physical',recognitionPixels:1600,balanceLight:true,
@@ -65,7 +76,16 @@ test('validated recognition modes and defaults match the final automatic pipelin
   assert.equal(migrated.paperSize,'letter','unrelated preferences must survive migration');
   assert.equal(migrated.recognition,'auto');assert.equal(migrated.recognitionPixels,900);
   assert.equal(migrated.balanceLight,false);assert.equal(migrated.recognitionDenoise,false);assert.equal(migrated.recognitionLocalContrast,false);
-  assert.equal(migrated.recognitionChromaEdges,true);assert.equal(migrated.recognitionShapeRegularization,true);assert.equal(migrated.recognitionApertures,true);
+  assert.equal(migrated.recognitionChromaEdges,true);assert.equal(migrated.recognitionShapeRegularization,false);assert.equal(migrated.recognitionApertures,false);
+
+  const previousDefaults=migrateStoredPreferences({recognitionDefaultsVersion:4,
+    recognitionFillMaskHoles:true,recognitionShapeRegularization:true,recognitionApertures:true,
+    paperSize:'letter'});
+  assert.equal(previousDefaults.paperSize,'letter');
+  assert.equal(previousDefaults.recognitionDefaultsVersion,6);
+  assert.equal(previousDefaults.recognitionFillMaskHoles,false);
+  assert.equal(previousDefaults.recognitionShapeRegularization,false);
+  assert.equal(previousDefaults.recognitionApertures,false);
 
   const preserved=migrateStoredPreferences({
     recognitionDefaultsVersion:2,recognition:'grabcut',recognitionPixels:1600,

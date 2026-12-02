@@ -20,6 +20,7 @@ import {cloudbaseEnabled} from './cloud-session.js';
 import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
 import {seriesContentsModel} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
+import {normalizeStatusFilter} from './catalog-filter-state.js';
 import {paperPresets} from './paper-sizes.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
@@ -45,11 +46,12 @@ import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
-import {catalogDataPage,catalogVisibleItems,pageSize,pageSlice,setCatalogDataPage} from './catalog-pagination.js';
+import {catalogVisibleItems} from './catalog-pagination.js';
 import {searchableSeries,seriesInventoryTotals} from './library-model.js';
 import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
+import {CatalogControls,useCatalogReveal} from './react-catalog-controls.jsx';
 import {presetJournalTemplates,templateIndexText} from './journal-template-catalog.js';
 import {executableJournalTemplates,journalTemplateComposition} from './journal-template-composition.js';
 import {inspectJournalTemplateSlot} from './journal-template-inspection.js';
@@ -71,12 +73,13 @@ import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} fr
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount} from './material-inventory.js';
+import {AssetInventoryDialog,inventoryHistory} from './react-asset-inventory.jsx';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
-    priority={priority} alt={asset.title}/><OrganizationBadge id={asset.id}/></>:<span>无预览</span>;
+    priority={priority} alt={asset.title}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
 
 function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){
@@ -172,9 +175,10 @@ function SelectionToggle({mode,selection,onToggle}){
     {active?'完成':'选择'}</button>;
 }
 
-function CatalogTabs({tabs,active,onChange,actions=null}){
+function CatalogTabs({tabs,active,onChange,actions=null,disabledTabs=[]}){
   return <div className="swift-tabs">{tabs.map(([id,label])=><button type="button" key={id}
-    className={id===active?'selected':''} onClick={()=>onChange(id)}>{label}</button>)}
+    className={id===active?'selected':''} disabled={disabledTabs.includes(id)}
+    onClick={()=>onChange(id)}>{label}</button>)}
     {actions?<div className="catalog-tab-actions">{actions}</div>:null}</div>;
 }
 function CatalogSearchInput({id,placeholder,value,onChange,ariaLabel}){
@@ -186,19 +190,35 @@ function CatalogSearchInput({id,placeholder,value,onChange,ariaLabel}){
     onChange={onChange} aria-label={ariaLabel}/></span>;
 }
 
+function MaterialBackButton({onClick,className='',label='返回',...props}){
+  return <button type="button" className={`material-back ${className}`.trim()}
+    onClick={onClick} {...props}><svg className="shiye-icon" data-shiye-icon="back" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><span>{label}</span></button>;
+}
+
+function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelectionToggle,back,title,onEdit,onBack,addingSeries,onCancel}){
+  return <div className="material-topbar">
+    {back?<div className="material-topbar-identity"><MaterialBackButton className="series-back" id="series-return"
+      data-react-action="true" onClick={onBack}/><h1>{title}</h1>
+      <button type="button" className="material-edit" aria-label="编辑系列信息与标签"
+        id="series-edit-title" onClick={onEdit}>✎</button></div>:<CatalogTabs tabs={tabs} active={active}
+          onChange={onChange} disabledTabs={addingSeries?['trash']:[]}/>}
+    <div className="material-topbar-select">{addingSeries?<CancelSeriesAddButton onAction={onCancel}/>:<SelectionToggle mode={mode} selection={selection} onToggle={onSelectionToggle}/>}</div>
+  </div>;
+}
+
 const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
+const materialSortOptions=[['added','最近添加'],['updated','最近修改'],['name','名称'],
+  ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
 
 export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover,cloudEnabled,onTabChange,
   onTrashChange,onError,onCardsChanged}){
   const [choosing,setChoosing]=useState(false);
   const [selected,setSelected]=useState(()=>new Set());
   const [busy,setBusy]=useState(false);
-  const [page,setPage]=useState(1);
   const records=state.trash.filter(entry=>entry.kind===kind)
     .sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
-  const limit=pageSize(state.preferences.maxPageItems);
-  const range=pageSlice(records.length,limit,page);
-  const visible=records.slice(range.start,range.end);
+  const reveal=useCatalogReveal(`${state.accountId}:trash:${kind}`,records.length);
+  const visible=records.slice(0,reveal.count);
   const visibleCardKeys=visible.map(entry=>`${entry.id}:${entry.item?.updatedAt||''}`).join('|');
   useEffect(()=>{onCardsChanged?.();},[kind,visibleCardKeys]);
   const toggle=id=>setSelected(prior=>{
@@ -223,20 +243,8 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
       onClick={()=>{setChoosing(value=>!value);setSelected(new Set());}}>
       {choosing?'完成':'选择'}
     </button>;
-  return <><div className="catalog-toolbar">{kind==='asset'?null:<PageHeading title="我的作品"/>}
-    <CatalogTabs tabs={tabs} active="trash" onChange={onTabChange} actions={selectAction}/>
-    <div className="filters deleted-toolbar"><div className="four-filter-controls">
-      <div className="catalog-page-summary">{limit?<div className="catalog-page-controls" data-page-key={`trash:${kind}`}>
-        <input type="number" min="1" max={range.count} aria-label="输入页码"
-          key={range.current} defaultValue={range.current}
-          onChange={event=>setPage(Number(event.currentTarget.value))}/>
-        <button type="button" aria-label="上一页" disabled={range.current===1}
-          onClick={()=>setPage(range.current-1)}>‹</button>
-        <button type="button" aria-label="下一页" disabled={range.current===range.count}
-          onClick={()=>setPage(range.current+1)}>›</button>
-      </div>:null}
-      <span className="catalog-total">{records.length} 项</span></div>
-    </div></div></div>
+  return <><div className="catalog-toolbar material-catalog-toolbar">{kind==='asset'?<div className="material-topbar"><CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}/><div className="material-topbar-select">{selectAction}</div></div>:<><PageHeading title="我的作品"/><CatalogTabs tabs={tabs} active="trash" onChange={onTabChange} actions={selectAction}/></>}
+    <div className="filters deleted-toolbar"><span className="catalog-total">{records.length} 项</span></div></div>
     <section className={`grid recently-deleted-grid ${choosing?'selecting':''}`}
       data-kind={kind} aria-label="最近删除">
       {visible.length?visible.map(entry=>{
@@ -270,12 +278,12 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
           </div>
         </article>;
       }):<p className="empty">没有最近删除的{kind==='asset'?'素材':'作品'}。</p>}
-    </section>
+    </section><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
     <p className="deleted-retention-note">最近删除保留 30 天，草稿删除后不保留恢复入口；已有作品仍可使用隐藏素材。云端无引用文件满 30 天并经再次核对后回收。</p>
     <div className="swift-tray manage library-management-tray deleted-selection-tray"
       hidden={!choosing}><strong>已选 {selected.size} 项</strong>
       <button type="button" className="btn" data-trash-all disabled={busy}
-        onClick={()=>setSelected(new Set(visible.map(entry=>entry.id)))}><span className="selection-action-label">全选页面</span></button>
+        onClick={()=>setSelected(new Set(records.map(entry=>entry.id)))}><span className="selection-action-label">全选当前结果</span></button>
       <button type="button" className="btn" data-trash-clear disabled={busy||!selected.size}
         onClick={()=>setSelected(new Set())}><span className="selection-action-label">清空选择</span></button>
       <button type="button" className="btn" data-trash-recover disabled={busy||!selected.size}
@@ -597,7 +605,7 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
     {includeCustom?<option value="custom">自定义尺寸</option>:null}</>;
 }
 
-export function LibraryPage({state,source,kindName,format,onAction,onPageChange,tab,onTabChange,
+export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChange,
   selection,onSelectionToggle,onFilter,onBatchAction,onBatchError,onEditAsset}){
   const [,setRevision]=useState(0);
   const [query,setQuery]=useState(state.query||'');
@@ -611,74 +619,40 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
   const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
   const page=selectedOnly?catalogVisibleItems('library:selected',state.assets.filter(asset=>
     selection.selected.has(asset.id)&&!asset.isProjectInternal),state.preferences.maxPageItems):libraryPageData(state);
-  const items=page.items,pageKey=selectedOnly?'library:selected':'library';
+  const pageKey=selectedOnly?'library:selected':'library';
+  const allItems=page.items;
+  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.sort}`,allItems.length);
+  const items=allItems.slice(0,reveal.count);
   const selecting=selectionActive(selection,'asset');
   const addingSeries=state.addingToSeries?
     state.series.find(entry=>entry.id===state.addingToSeries):null;
   const choosing=!!addingSeries;
-  const changePage=value=>{
-    setCatalogDataPage(pageKey,value);
-    setRevision(revision=>revision+1);
-    onPageChange?.();
-  };
   const kinds=materialKinds.map(([id])=>id);
   const status=[['all','全部状态'],...(!publicSite?[['preset','预设']]:[]),['ready','已整理'],['pendingReview','未整理'],['used','已使用'],
     ['unused','未使用'],['inside','系列中'],['outside','系列外'],['favorite','已收藏']];
-  const sorts=[['updated','更新时间 · 降序'],['updated-oldest','更新时间 · 升序'],
-    ['newest','添加时间 · 降序'],['oldest','添加时间 · 升序'],
-    ['name','名称 · 升序'],['name-desc','名称 · 降序'],
-    ['relevance','相关度 · 降序'],['relevance-asc','相关度 · 升序'],
-    ['usage','使用次数 · 降序'],['usage-asc','使用次数 · 升序'],
-    ['stock','剩余库存 · 降序'],['stock-asc','剩余库存 · 升序']];
   const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
     state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
-    state.sort.startsWith('stock')?'stock':'time';
+    state.sort.startsWith('stock')?'stock':'added';
   const sortOrder=['name','oldest','updated-oldest','relevance-asc','usage-asc','stock-asc'].includes(state.sort)?'asc':'desc';
-  const change=(key,value)=>{setCatalogDataPage('library',1);void onFilter(key,value);};
+  const change=(key,value)=>onFilter(key,value);
   const changeSort=(basis,order)=>change('sort',basis==='relevance'?
     order==='asc'?'relevance-asc':'relevance':basis==='name'?
     order==='asc'?'name':'name-desc':basis==='updated'?
     order==='asc'?'updated-oldest':'updated':basis==='usage'||basis==='stock'?
     order==='asc'?`${basis}-asc`:basis:order==='asc'?'oldest':'newest');
-  const selectAction=addingSeries?<CancelSeriesAddButton onAction={onAction}/>:
-    <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>;
-  return <><div className="catalog-toolbar">{state.seriesID==='all'?null:<div className="view-head">
-    {addingSeries?<h1>为「{addingSeries.title}」添加素材</h1>:null}
-    <div className="actions">{selectAction}</div>
-  </div>}
-    {state.seriesID==='all'?<CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active={tab} onChange={onTabChange} actions={selectAction}/>:null}
-    <div className="filters">
-      <CatalogSearchInput id="search" placeholder="搜索名称、标签、颜色或主题" value={query}
-        onChange={event=>{setQuery(event.target.value);change('query',event.target.value);}}
-        ariaLabel="搜索素材"/>
-      <select id="kind-filter" hidden value={state.kind} onChange={event=>change('kind',event.target.value)}><option value="all">全部类型</option>
-        {kinds.map(kind=><option key={kind} value={kind}>{kindName(kind)}</option>)}</select>
-      <select id="status-filter" hidden value={state.status} onChange={event=>change('status',event.target.value)}>{status.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
-      <select id="series-filter" hidden value={state.seriesID} onChange={event=>change('seriesID',event.target.value)}><option value="all">全部系列</option><option value="none">系列外</option>
-        {state.series.map(entry=><option key={entry.id} value={entry.id}>{entry.title}</option>)}</select>
-      <select id="sort-filter" hidden value={state.sort} onChange={event=>change('sort',event.target.value)}>{sorts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
-      <select id="sort-basis" hidden value={sortBasis} onChange={event=>changeSort(event.target.value,sortOrder)}><option value="updated">最近更新</option><option value="time">最近添加</option><option value="name">名称</option><option value="relevance">相关度</option><option value="usage">使用次数</option><option value="stock">剩余库存</option></select>
-      <select id="sort-order" hidden value={sortOrder} onChange={event=>changeSort(sortBasis,event.target.value)}><option value="desc">降序</option><option value="asc">升序</option></select>
-      <div className="four-filter-controls">
-        <ReactFilterMenu heading="类型" glyph="▦" options={[["all","全部类型"],...kinds.map(kind=>[kind,kindName(kind)])]}
-          value={state.kind} onChange={value=>change('kind',value)}/>
-        <ReactFilterMenu heading="状态" glyph="☷" options={status} value={state.status}
-          onChange={value=>change('status',value)}/>
-        <ReactFilterMenu heading="排序依据" glyph="≡" options={[["updated","最近更新"],["time","最近添加"],["name","名称"],["relevance","相关度"],["usage","使用次数"],["stock","剩余库存"]]}
-          value={sortBasis} onChange={value=>changeSort(value,sortOrder)}/>
-        <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
-          options={[["desc","降序"],["asc","升序"]]} value={sortOrder}
-          onChange={value=>changeSort(sortBasis,value)}/>
-      <div className="catalog-page-summary"><div className="catalog-page-controls" data-page-key={pageKey}>
-        <input type="number" min="1" max={page.count} aria-label="输入页码"
-          key={page.current} defaultValue={page.current}
-          onChange={event=>changePage(Number(event.currentTarget.value))}/>
-        <button type="button" aria-label="上一页" disabled={page.current===1}
-          onClick={()=>changePage(page.current-1)}>‹</button>
-        <button type="button" aria-label="下一页" disabled={page.current===page.count}
-          onClick={()=>changePage(page.current+1)}>›</button>
-      </div><span className="library-count catalog-total">{page.total} 项</span></div></div>
-    </div></div>
+  return <><div className="catalog-toolbar material-catalog-toolbar">
+    <MaterialTopbar tabs={materialTabs} active={tab} onChange={onTabChange}
+      selection={selection} onSelectionToggle={onSelectionToggle} addingSeries={addingSeries} onCancel={onAction}/>
+    <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
+      onQueryChange={value=>{setQuery(value);change('query',value);}}
+      filters={[
+        {label:'类型',multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
+        {label:'状态',multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
+      ]} sortOptions={materialSortOptions}
+      sortValue={sortBasis} ascending={sortOrder==='asc'}
+      onSortChange={value=>changeSort(value,sortOrder)}
+      onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>
+  </div>
     <div className={`grid asset-grid ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
       {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
@@ -710,8 +684,9 @@ export function LibraryPage({state,source,kindName,format,onAction,onPageChange,
         </PressCard>;
       })}
     </div>
+    <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
     {!addingSeries?<ReactSelectionTray selection={selection} mode="asset"
-      visibleIDs={items.map(asset=>asset.id)} series={state.series}
+      visibleIDs={allItems.map(asset=>asset.id)} series={state.series}
       onAction={onBatchAction} onError={onBatchError}/>:null}
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={items.map(asset=>asset.id)} onAction={onAction}/>:null}
   </>;
@@ -741,7 +716,7 @@ function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
 }
 
 export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExample,assets:initialAssets,localCover,loadLocalCover,cloudEnabled,source,onAction,onCardsChanged,tab,onTabChange,
-  selection,onSelectionToggle,viewState,configuredPageSize,onBatchAction,onBatchError,onEditWork}){
+  selection,onSelectionToggle,viewState,onBatchAction,onBatchError,onEditWork}){
   const [revision,setRevision]=useState(0);
   const projects=state?.projects||initialProjects,assets=state?.assets||initialAssets;
   const [filters,setFilters]=useState(viewState.workFilters||{
@@ -773,14 +748,13 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         Date.parse(a[key]||a.updatedAt)-Date.parse(b[key]||b.updatedAt);
       return filters.sort.endsWith('-asc')?value:-value;
     });
-  const page=catalogDataPage('works',list.length,configuredPageSize);
-  const visible=list.slice(page.start,page.end);
+  const reveal=useCatalogReveal(`${state.accountId}:works:${tab}:${filters.query}:${filters.kind}:${filters.status}:${filters.sort}`,list.length);
+  const visible=list.slice(0,reveal.count);
   const visibleCardKeys=visible.map(project=>project.id).join('\u0000');
   useEffect(()=>{onCardsChanged?.();},[revision,visibleCardKeys,tab]);
   const sortBasis=filters.sort.split('-')[0],sortOrder=filters.sort.split('-')[1];
   const change=(key,value)=>{
     const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
-    setCatalogDataPage('works',1);
   };
   const sorts=[['access-desc','最近访问 · 降序'],['access-asc','最近访问 · 升序'],
     ['updated-desc','最近修改 · 降序'],['updated-asc','最近修改 · 升序'],
@@ -824,16 +798,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle value={sortOrder}
           options={[["desc","降序"],["asc","升序"]]}
           onChange={value=>change('sort',sortBasis+'-'+value)}/>
-        <div className="catalog-page-summary">{pageSize(configuredPageSize)?<div className="catalog-page-controls" data-page-key="works">
-          <input type="number" min="1" max={page.count} key={page.current}
-            aria-label="输入页码" defaultValue={page.current}
-            onChange={event=>{setCatalogDataPage('works',Number(event.target.value));setRevision(value=>value+1);}}/>
-          <button type="button" aria-label="上一页" disabled={page.current===1}
-            onClick={()=>{setCatalogDataPage('works',page.current-1);setRevision(value=>value+1);}}>‹</button>
-          <button type="button" aria-label="下一页" disabled={page.current===page.count}
-            onClick={()=>{setCatalogDataPage('works',page.current+1);setRevision(value=>value+1);}}>›</button>
-        </div>:null}
-        <span className="catalog-total">{list.length} 项</span></div>
+        <span className="catalog-total">{list.length} 项</span>
       </div></div></div><div className="grid works-grid">
       {tab==='all'?<>
         <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
@@ -871,8 +836,9 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
             <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>•••</button></div>
         </PressCard>;
       })}
-    </div><ReactSelectionTray selection={selection} mode="work" projects={projects}
-      workTab={tab} visibleIDs={visible.map(project=>project.id)}
+    </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
+    <ReactSelectionTray selection={selection} mode="work" projects={projects}
+      workTab={tab} visibleIDs={list.map(project=>project.id)}
       onAction={onBatchAction} onError={onBatchError}/>
   </div>;
 }
@@ -881,7 +847,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
-  const [sort,setSort]=useState(selection.seriesSort||'recent');
+  const [sort,setSort]=useState(selection.seriesSort==='recent'?'updated':selection.seriesSort==='created'?'added':selection.seriesSort||'updated');
   const [ascending,setAscending]=useState(Boolean(selection.seriesAscending));
   const [,setRevision]=useState(0);
   useEffect(()=>{
@@ -917,11 +883,10 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
         sort==='added'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
     return (ascending?value:-value)||a.id.localeCompare(b.id);
   });
-  const limit=pageSize(configuredPageSize);
-  const range=catalogDataPage('series',filtered.length,limit);
-  const visible=filtered.slice(range.start,range.end);
+  const reveal=useCatalogReveal(`${account}:series:${query}:${sort}:${ascending}`,filtered.length);
+  const visible=filtered.slice(0,reveal.count);
   const changeFilter=(key,setter)=>value=>{
-    selection[key]=value;setCatalogDataPage('series',1);setter(value);
+    selection[key]=value;setter(value);
   };
   const selectEntry=(event,entry)=>{
     if(!active){selection.seriesScrollY=window.scrollY;selection.restoreSeriesScroll=true;
@@ -929,30 +894,16 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
     event.preventDefault();toggleSelected(selection,entry.id);
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
-  return <><div className="catalog-toolbar">
-    <CatalogTabs tabs={addingSeries?materialTabs.slice(0,2):materialTabs} active="series" onChange={onTabChange}
-      actions={addingSeries?<CancelSeriesAddButton onAction={onAction}/>:
-        <SelectionToggle mode="series" selection={selection} onToggle={onSelectionToggle}/>}/>
-    <div className="swift-series-controls"><CatalogSearchInput
-      placeholder="搜索系列、素材或标签" ariaLabel="搜索系列" value={query}
-      onChange={event=>changeFilter('seriesQuery',setQuery)(event.target.value)}/>
-      <div className="four-filter-controls"><ReactFilterMenu heading="排序依据" glyph="≡"
-        options={[["recent","最近更新"],["added","最近添加"],["name","名称"],["relevance","相关度"],["usage","使用次数"],["stock","剩余库存"]]} value={sort}
-        onChange={changeFilter('seriesSort',setSort)}/>
-        <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
-          options={[["desc","降序"],["asc","升序"]]} value={ascending?'asc':'desc'}
-          onChange={value=>changeFilter('seriesAscending',setAscending)(value==='asc')}/>
-        <div className="catalog-page-summary" aria-label={`共 ${filtered.length} 个系列`}>{limit?<div className="catalog-page-controls" data-page-key="series">
-          <input type="number" min="1" max={range.count} key={range.current}
-            aria-label="输入页码" defaultValue={range.current}
-            onChange={event=>{setCatalogDataPage('series',Number(event.target.value));setRevision(value=>value+1);}}/>
-          <button type="button" aria-label="上一页" disabled={range.current===1}
-            onClick={()=>{setCatalogDataPage('series',range.current-1);setRevision(value=>value+1);}}>‹</button>
-          <button type="button" aria-label="下一页" disabled={range.current===range.count}
-            onClick={()=>{setCatalogDataPage('series',range.current+1);setRevision(value=>value+1);}}>›</button>
-        </div>:null}
-        <span className="catalog-total">{filtered.length} 项</span></div>
-      </div></div></div>
+  return <><div className="catalog-toolbar material-catalog-toolbar">
+    <MaterialTopbar tabs={materialTabs} active="series" onChange={onTabChange}
+      selection={selection} mode="series" onSelectionToggle={onSelectionToggle}
+      addingSeries={addingSeries} onCancel={onAction}/>
+    <CatalogControls id="series-search" placeholder="搜索系列" query={query} total={filtered.length}
+      onQueryChange={changeFilter('seriesQuery',setQuery)}
+      filters={[]} sortOptions={materialSortOptions} sortValue={sort} ascending={ascending}
+      onSortChange={changeFilter('seriesSort',setSort)}
+      onAscendingChange={changeFilter('seriesAscending',setAscending)}/>
+  </div>
     <div className={`grid series-grid ${display==='list'?'list-grid':''}`} data-react-page="series">
       <button type="button" className="series-entry" disabled={active||!!addingSeries} onClick={()=>onAction('new-series')}>
         <div className="series-entry-cover">＋</div><strong>新建系列</strong>
@@ -971,6 +922,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
         </PressCard>;
       })}
     </div>
+    <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
     {seriesMenuID?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSeriesMenuID(null);}}>
       <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label="系列操作">
@@ -985,7 +937,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
       </section></div>,document.body):null}
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={[]} onAction={onAction}/>:
     <ReactSelectionTray selection={selection} mode={selection.selectionMode||'series'}
-      visibleIDs={selection.selectionMode==='series'?visible.map(entry=>entry.id):[]}
+      visibleIDs={selection.selectionMode==='series'?filtered.map(entry=>entry.id):[]}
       series={series} onAction={onBatchAction} onError={onBatchError}/>}
   </>;
 }
@@ -1007,61 +959,26 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
   const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
   const pageKey='series:'+series.id+(selectedOnly?':selected':'');
   const sourceItems=selectedOnly?members.filter(asset=>selection.selected.has(asset.id)):members;
-  const range=catalogVisibleItems(pageKey,sourceItems,state.preferences.maxPageItems);
-  const visible=range.items;
-  const change=(key,value)=>{filter[key]=value;setCatalogDataPage('series:'+series.id,1);
+  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${filter.query}:${filter.kind}:${filter.status}:${filter.sort}:${filter.ascending}`,sourceItems.length);
+  const visible=sourceItems.slice(0,reveal.count);
+  const change=(key,value)=>{filter[key]=value;
     setRevision(revision=>revision+1);};
-  const options=(items,value)=>items.map(([id,label])=><option key={id} value={id}>{label}</option>);
   const kinds=materialKinds;
   const statuses=[['all','全部状态'],...(!publicSite?[['preset','预设']]:[]),['ready','已整理'],['unready','未整理'],['used','已使用'],
     ['unused','未使用'],['favorite','已收藏'],['inside','系列中'],['outside','系列外']];
-  return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar">
-    <div className="series-navigation"><button type="button" className="btn" id="series-return"
-      data-react-action="true" onClick={()=>onAction('series-return')}>‹ 返回素材库</button>
-      <div className="actions" id="series-actions">{addingSeries?
-        <CancelSeriesAddButton onAction={onAction}/>:
-        <SelectionToggle mode="asset" selection={selection} onToggle={onSelectionToggle}/>}</div></div>
-    <div className="view-head series-heading"><div className="series-identity">
-      <div className="series-copy">
-        <h1><button type="button" id="series-edit-title" aria-label="编辑系列信息与标签"
-          onClick={onEditSeries}>{series.title} <span aria-hidden="true">✎</span></button></h1>
-      </div></div></div>
-    <div className="series-filters filters"><label className="shiye-search">
-      <input type="search" id="series-search" aria-label="在这个系列中搜索" placeholder="搜索系列内素材名称、标签或颜色"
-        value={filter.query} onChange={event=>change('query',event.target.value)}/></label><div className="series-filter-menus">
-      <select id="series-kind" hidden aria-label="系列素材类型" value={filter.kind}
-        onChange={event=>change('kind',event.target.value)}>{options([['all','全部类型'],...kinds])}</select>
-      <select id="series-status" hidden aria-label="系列素材状态" value={filter.status}
-        onChange={event=>change('status',event.target.value)}>{options(statuses)}</select>
-      <select id="series-sort" hidden aria-label="系列素材排序" value={filter.sort}
-        onChange={event=>change('sort',event.target.value)}>{options([['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']])}</select>
-      <button className="btn" id="series-order" hidden onClick={()=>change('ascending',!filter.ascending)}>
-        {filter.ascending?'升序 ↑':'降序 ↓'}</button>
-      <div className="four-filter-controls">
-        <ReactFilterMenu heading="类型" glyph="▦" value={filter.kind}
-          options={[['all','全部类型'],...kinds]} onChange={value=>change('kind',value)}/>
-        <ReactFilterMenu heading="状态" glyph="☷" value={filter.status}
-          options={statuses} onChange={value=>change('status',value)}/>
-        <ReactFilterMenu heading="排序依据" glyph="≡" value={filter.sort}
-          options={[['updated','最近更新'],['recent','最近添加'],['name','名称'],['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']]} onChange={value=>change('sort',value)}/>
-        <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
-          value={filter.ascending?'asc':'desc'} options={[['desc','降序'],['asc','升序']]}
-          onChange={value=>change('ascending',value==='asc')}/>
-        {pageSize(state.preferences.maxPageItems)?<div className="catalog-page-controls"
-          data-page-key={pageKey}>
-          <input type="number" min="1" max={range.count} key={range.current}
-            aria-label="输入页码" defaultValue={range.current}
-            onChange={event=>{setCatalogDataPage(pageKey,Number(event.target.value));
-              setRevision(revision=>revision+1);}}/>
-          <button type="button" aria-label="上一页" disabled={range.current===1}
-            onClick={()=>{setCatalogDataPage(pageKey,range.current-1);
-              setRevision(revision=>revision+1);}}>‹</button>
-          <button type="button" aria-label="下一页" disabled={range.current===range.count}
-            onClick={()=>{setCatalogDataPage(pageKey,range.current+1);
-              setRevision(revision=>revision+1);}}>›</button>
-        </div>:null}
-      </div>
-    </div></div></div>
+  return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar material-catalog-toolbar">
+    <MaterialTopbar back title={series.title} onBack={()=>onAction('series-return')}
+      onEdit={onEditSeries} selection={selection} onSelectionToggle={onSelectionToggle}
+      addingSeries={addingSeries} onCancel={onAction}/>
+    <CatalogControls id="series-search" placeholder="搜索此系列" query={filter.query} total={sourceItems.length}
+      onQueryChange={value=>change('query',value)}
+      filters={[
+        {label:'类型',multiple:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
+        {label:'状态',multiple:true,value:filter.status,options:statuses,onChange:value=>change('status',value)}
+      ]} sortOptions={materialSortOptions} sortValue={filter.sort==='recent'?'added':filter.sort}
+      ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
+      onAscendingChange={value=>change('ascending',value)}/>
+  </div>
     <div className={`grid asset-grid ${selection.showOnlySelected&&selectionActive(selection,'asset')?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
       <button type="button" className="card action-card" id="series-add-assets"
         disabled={Boolean(selection.selectionMode)} onClick={onAddSeries}><div className="card-image">＋</div>
@@ -1085,9 +1002,9 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
           <span className={`chip ${asset.reviewStatus==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':asset.reviewStatus==='ready'?'已整理':'待检查'}</span>
         </div>
       </PressCard>)}
-    </div><p className="series-result-count">{range.total} 项</p>
+    </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={visible.map(asset=>asset.id)} onAction={onAction}/>:
-    <ReactSelectionTray selection={selection} mode="asset" visibleIDs={visible.map(asset=>asset.id)}
+    <ReactSelectionTray selection={selection} mode="asset" visibleIDs={sourceItems.map(asset=>asset.id)}
       series={state.series} onAction={onBatchAction} onError={onBatchError}/>}
   </section>;
 }
@@ -1762,8 +1679,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,onInventorySave,loadInventoryPhoto,fromSimilar=false,reopenSimilarToken=0}){
   const [similarOpen,setSimilarOpen]=useState(false);
+  const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
   const [,refresh]=useState(0);
@@ -1807,7 +1725,7 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const act=name=>()=>onAction(name);
   return <div className="detail-page" data-react-page="assetDetail">
-    <div className="detail-topline"><DetailBackButton data-act="detail-back" data-react-action="true" onClick={act('detail-back')}>{fromSimilar?'返回找相似':'返回素材库'}</DetailBackButton>
+    <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':seriesTitle||'系列外'}</span></div>
     <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
       <RouteImage asset={asset} source={source} priority/>
@@ -1816,14 +1734,19 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
       <h1>{asset.title}</h1>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
-        {!publicSite&&!asset.isCreativePreset?<div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div>:null}
         <div><small>素材类型</small><span>{kindName(asset.kind)} · {materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}</span></div>
         <div><small>主要作用</small><span>{materialRoleName(asset.role)||'待记录'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
-        {publicSite?<><div><small>剩余库存</small><span>{stockCount(asset)} 件</span></div>
-          <div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div></>:null}
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
       <div className="detail-dots">● ● ● ●</div><hr/>
+      {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
+        <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
+          <button type="button" onClick={()=>setInventoryOpen('entry')}>＋ 记一笔</button>
+          <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
+        <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset)}</b> 件</span>
+          <span>累计使用 {materialUsageCount(asset,projects)} 件</span>
+          <span>使用记录 {inventoryHistory(asset).filter(item=>['use','match'].includes(item.kind)).length} 次</span></div>
+      </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
@@ -1839,12 +1762,14 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
+    {inventoryOpen?<AssetInventoryDialog asset={asset} projects={projects} source={source} loadPhoto={loadInventoryPhoto} start={inventoryOpen}
+      onClose={()=>setInventoryOpen(null)} onSave={onInventorySave}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
-      <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label="相似素材">
-        <div className="dialog-head"><h2>相似素材</h2><button type="button" className="btn"
-          onClick={()=>setSimilarOpen(false)}>关闭</button></div>
-        <p role="status">{similarStatus||'按图像内容查找相似素材'}</p>
+      <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
+        <div className="dialog-head material-dialog-head"><MaterialBackButton data-act="detail-similar-back"
+          onClick={()=>setSimilarOpen(false)}/><h2>相似素材</h2></div>
+        {!similar.length?<p role="status">{similarStatus}</p>:null}
         <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{
             setSimilarOpen(false);onSelectSimilar(entry.id);}}>
@@ -1919,14 +1844,11 @@ export function SettingsDisplayPage({preferences,onAction}){
           <option value="auto">自动配色</option><option value="white">白色</option>
           <option value="transparent">透明</option>
         </select></label>
-        <label>每页最多展示<select id="setting-page-items" defaultValue={String(preferences.maxPageItems)}>
-          {[20,40,80].map(count=><option value={count} key={count}>每页 {count} 项</option>)}
-        </select></label>
         <label>默认系列封面排版<select id="setting-series-cover-layout" defaultValue={preferences.seriesCoverLayout||'auto'}>
           {seriesCoverModes.map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </select></label>
         <p>只用于尚未单独设置排版的系列；在系列里手动修改后，不受默认值变化影响。</p>
-        <p>{publicSite?'素材库只创建当前页卡片。':'素材库只创建当前页卡片；系列和作品共用此设置。'}</p>
+        <p>素材、系列和作品随滚动逐步显示，优先加载可见区域的封面。</p>
       </section>
     </section>
   </div>;
@@ -2499,13 +2421,16 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const canEditRegions=!!(state.correctedURL||state.importURL);
   const source=manual?state.correctedURL||state.importURL:previewing?state.paperPreviewURL||state.correctedURL:
     state.editingPaperCorners?state.importURL:state.correctedURL||state.importURL;
+  const previewBitmap=state.editingPaperCorners?state.importBitmap:
+    state.correctedBitmap||state.importBitmap||activeMatch?.bitmap;
+  const landscapePreview=previewBitmap?.width>previewBitmap?.height*1.1;
   const scanning=!!source&&!previewing&&!manual&&(
     matching?!activeMatch?.matchResult&&(busy||['indexing','matching'].includes(activeMatch?.matchStatus)):
     busy&&!candidates.length
   );
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
-    <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
+    <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
         <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
@@ -2521,7 +2446,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             </div>:null}
           </div></div>
         {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
-        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
+        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
           {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
           {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.textBoxes.map((item,index)=><rect key={`text-${index}`} className="text" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}

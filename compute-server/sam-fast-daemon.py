@@ -63,7 +63,7 @@ def main():
     from proposal_policy import largest_connected_component, select_proposals
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
-    from fastsam_hybrid import FastSamHybrid, smooth_mask
+    from fastsam_hybrid import FastSamHybrid
     from mask_alpha import encode_mask_alpha
 
     models = {
@@ -75,6 +75,25 @@ def main():
     cache = {}
     fast_hybrid = None
     prompt_cache = OrderedDict()
+    # A "ready" daemon must already have the common models in GPU memory.
+    # Previously the first user's job paid for checkpoint loading and CUDA
+    # initialization even though the Node worker had been running for hours.
+    small_checkpoint, small_config = models["small"]
+    cache["small"] = build_sam2(small_config,
+        str(root / "checkpoints" / small_checkpoint),
+        device=device, apply_postprocessing=False)
+    fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
+    if device == "cuda":
+        sample = np.full((724, 1024, 3), 245, dtype=np.uint8)
+        with torch.inference_mode():
+            fast_hybrid.fast.predict(cv2.cvtColor(sample, cv2.COLOR_RGB2BGR),
+                device=0, imgsz=1024, conf=.25, iou=.9, max_det=500,
+                retina_masks=True, verbose=False)
+            with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+                warm_predictor = SAM2ImagePredictor(cache["small"])
+                warm_predictor.set_image(sample)
+                warm_predictor.reset_predictor()
+        torch.cuda.synchronize()
     print(json.dumps({"ready": True}), flush=True)
 
     def execute(job):
@@ -106,8 +125,7 @@ def main():
         ratio = width / height
         if not material_scope and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
             raise ValueError("Input is not a corrected A4 page")
-        needs_sam = job.get("box") is not None or not hybrid
-        if needs_sam and model_size not in cache:
+        if model_size not in cache:
             cache[model_size] = build_sam2(config, str(root / "checkpoints" / checkpoint),
                                            device=device, apply_postprocessing=False)
         model = cache.get(model_size)
@@ -118,6 +136,7 @@ def main():
         materials = output / "materials"
         materials.mkdir(parents=True, exist_ok=True)
         background_masks = []
+        background_models = []
         subregion_masks = []
         hybrid_timings = {}
         with torch.inference_mode(), context:
@@ -143,8 +162,6 @@ def main():
                                                      multimask_output=True, return_logits=True)
                 best = int(np.argmax(scores))
                 mask, _, _ = largest_connected_component(masks[best] > 0)
-                if hybrid:
-                    mask = smooth_mask(mask)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)
@@ -156,8 +173,8 @@ def main():
                 nonlocal fast_hybrid
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
-                items, background_masks, subregion_masks = fast_hybrid.segment(
-                    image, device, refinement_image=model_image,
+                items, background_masks, subregion_masks, background_models = fast_hybrid.segment(
+                    image, model, device, refinement_image=model_image,
                     timings=hybrid_timings)
                 groups = [[item] for item in items]
             else:
@@ -272,16 +289,24 @@ def main():
                     if hybrid and group_index < len(subregion_masks):
                         item["subregions"] = [packed for child in subregion_masks[group_index]
                             if (packed := packed_subregion(child))]
+                        if group[0].get("defer_split_sources"):
+                            item["deferSplitSources"] = True
                     elif not hybrid and 1 < len(group) <= 12:
                         item["subregions"] = [packed for member in group
                             if (packed := packed_object(member["segmentation"]))]
                     objects.append(item)
-            backgrounds = [item for mask in background_masks if (item := packed_object(mask))]
+            backgrounds = []
+            for index, mask in enumerate(background_masks):
+                item = packed_object(mask)
+                if item:
+                    if index < len(background_models):
+                        item["carrierModel"] = background_models[index]
+                    backgrounds.append(item)
             hybrid_timings["packingMs"] = round((time.perf_counter() - packing_started) * 1000)
         if len(objects) > 250:
             raise ValueError("Too many SAM materials")
         manifest = {"version": 2, "width": width, "height": height,
-                    "model": "fastsam-s" if hybrid and job.get("box") is None else "sam2-" + model_size,
+                    "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
                     "objects": objects,
                     "backgrounds": backgrounds}
         (materials / "result.json").write_text(json.dumps(manifest))

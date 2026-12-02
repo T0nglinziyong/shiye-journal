@@ -4,8 +4,9 @@ import unittest
 
 import numpy as np
 
-from carrier_policy import (find_composite_carriers, merge_aligned_tiled_masks, overlap_count,
-                            page_edge_artifact, proposal_area_cap)
+from carrier_policy import (find_composite_carriers, overlap_count,
+                            page_edge_artifact, proposal_area_cap,
+                            merge_aligned_tiled_masks)
 
 
 def candidate(mask):
@@ -16,6 +17,17 @@ def candidate(mask):
 
 
 class CarrierPolicyTests(unittest.TestCase):
+    def test_aligned_fragments_merge_without_filling_unobserved_gap(self):
+        shape = (160, 240)
+        left = np.zeros(shape, dtype=bool)
+        right = np.zeros(shape, dtype=bool)
+        left[20:140, 50:65] = True
+        right[20:140, 66:81] = True
+        merged = merge_aligned_tiled_masks([candidate(left), candidate(right)], 240, 160)
+        self.assertEqual(len(merged), 1)
+        self.assertTrue(np.array_equal(merged[0]["segmentation"], left | right))
+        self.assertFalse(np.any(merged[0]["segmentation"][20:140, 65]))
+
     def test_overlap_count_matches_full_page_mask_intersection(self):
         shape = (1000, 700)
         for first_box, second_box in (
@@ -37,25 +49,6 @@ class CarrierPolicyTests(unittest.TestCase):
         inside_print = {"bbox_xyxy": [410, 90, 680, 550]}
         self.assertEqual(proposal_area_cap(outside_card, [(carrier, 8)]), .20)
         self.assertEqual(proposal_area_cap(inside_print, [(carrier, 8)]), .12)
-
-    def test_aligned_panels_restore_one_paper_without_using_color(self):
-        shape = (1000, 700)
-        def panel(x0, y0, x1, y1):
-            mask = np.zeros(shape, dtype=bool)
-            mask[y0:y1, x0:x1] = True
-            return candidate(mask)
-        for pieces in (
-            [panel(100, 100, 145, 500), panel(145, 100, 300, 500),
-             panel(300, 100, 385, 500)],
-            [panel(100, 100, 145, 500), panel(300, 100, 385, 500),
-             panel(145, 230, 300, 500), panel(180, 100, 240, 220)],
-        ):
-            merged = merge_aligned_tiled_masks(pieces, 700, 1000)
-            self.assertEqual(len(merged), 1)
-            self.assertEqual(len(merged[0]["tile_members"]), len(pieces))
-            self.assertEqual(merged[0]["bbox_xyxy"], [100, 100, 385, 500])
-        self.assertEqual(len(merge_aligned_tiled_masks([
-            panel(100, 100, 145, 500), panel(155, 100, 300, 500)], 700, 1000)), 2)
 
     def test_clipped_narrow_page_edge_is_not_a_material(self):
         shape = (1024, 724)

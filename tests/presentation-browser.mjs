@@ -46,7 +46,7 @@ try{
   const after=await b.evaluate('window.__cacheBlobReads');assert.equal(after,before,'warm route revisit read image again');
   assert.equal(await b.evaluate(`window.__warmVariantSrc===document.querySelector(${JSON.stringify(variant+' .match-raster-preview')}).src`),true,'matching raster preview changed without scene changes');
   await b.click('[data-route="library"]','.series-grid');await b.click(series,'.series-contents');
-  await named('#series-actions button,.view-head .actions button','选择');
+  await named('.material-topbar-select button,#series-actions button,.view-head .actions button','选择');
   await b.click('[data-act="detail"][data-id="cache-test-asset"]');
   await b.click('[data-selection-more]','.selection-more-menu');
   const rows=await b.evaluate(`[...document.querySelectorAll('.selection-more-menu .popover-content>button')].map(b=>{const r=b.querySelector('.selection-action-label').getBoundingClientRect();return {x:r.x,height:b.getBoundingClientRect().height,width:b.getBoundingClientRect().width};})`);
@@ -58,7 +58,7 @@ try{
   assert.equal(await b.evaluate('document.querySelector("[data-act=detail][data-id=cache-test-asset]").getAttribute("aria-pressed")'),'true');
   await b.click('[data-selection-more]','.selection-more-menu');await b.evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
   assert.equal(await b.evaluate('!!document.querySelector(".selection-more-menu")'),false);
-  await named('#series-actions button,.view-head .actions button','完成');
+  await named('.material-topbar-select button,#series-actions button,.view-head .actions button','完成');
   report.viewports.push({width,height,menuAligned:true,toggleClosedChildren:true,selectionPreserved:true,escapeClosed:true,warmImageReads:after-before,rasterPreviewStable:true});
   await b.click('#series-return','.series-grid');
  }

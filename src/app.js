@@ -66,6 +66,7 @@ import './tape-ui.css';
 import './mobile-material-ui.css';
 import './ui-consistency.css';
 import './material-polish.css';
+import './material-catalog.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organization.js';
@@ -81,7 +82,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets,materialUsageCount} from './material-inventory.js';
+import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
@@ -460,7 +461,7 @@ function captureSettings(){
   if(state.route!=='settings')return;
   if(view.querySelector('#setting-ai-provider'))state.aiSettings=readAIForm();
   if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:view.querySelector('#setting-postprocess-shapes')?.checked??state.preferences.recognitionShapeRegularization,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:view.querySelector('#setting-merge-carrier')?.checked??state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:view.querySelector('#setting-whole-paper').checked,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
-  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:Number(view.querySelector('#setting-page-items').value),seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
+  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:0,seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
 }
 const routeScroll=new Map();
 const mainNavigation=createMainNavigation();
@@ -516,6 +517,8 @@ function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
   activeDraftID:state.activeDraft,query:state.query,kind:state.kind,status:state.status,
+  catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter,
+  catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
   seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'recent',
@@ -557,6 +560,9 @@ function applyNavigation(snapshot){
   state.previewProjectID=snapshot.previewProjectID||null;
   state.query=snapshot.query||'';state.kind=snapshot.kind||'all';
   state.status=snapshot.status||'all';state.sort=snapshot.sort||'newest';
+  state.catalogKindFilter=snapshot.catalogKindFilter||'all';
+  state.catalogStatusFilter=snapshot.catalogStatusFilter||'all';
+  state.catalogSeriesFilter=snapshot.catalogSeriesFilter||'all';
   state.libraryRecent=!!snapshot.libraryRecent;
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','draft','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
@@ -649,6 +655,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
       if(key.startsWith((state.activeProject?.id||'')+':'))sceneTrackBases.delete(key);
   }
   routeScroll.set(routeScrollKey(state.route),window.scrollY);
+  if(state.route==='assetDetail'&&name!=='assetDetail')state.similarReturnToken=0;
   if(name==='settings'&&!settingsSession)settingsSession={ai:structuredClone(state.aiSettings),preferences:structuredClone(state.preferences),returnRoute:state.route};
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
@@ -768,6 +775,7 @@ function render(){
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
   const materialTab=id=>{
+    if(state.addingToSeries&&id==='trash')return;
     if(id==='series'){
       const top=routeScroll.get(routeScrollKey('series'))||0;
       route('series',{scrollY:top});parity.libraryTab=id;return;
@@ -826,12 +834,12 @@ function render(){
       selection:parity,onSelectionToggle:selectionToggle,
       onBatchAction,onBatchError,onEditAsset:openDetail,
       onEditSeries:()=>openSeriesEditor(state.seriesID),
-      onAddSeries:()=>{state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
+      onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
         state.kind='all';state.status='all';state.libraryRecent=false;
-        beginSelection(parity,'asset');route('library');}})
+        route('library');beginSelection(parity,'asset');render();}})
     :state.route==='library'
       ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
-        onPageChange:prewarmOtherPages,tab:parity.libraryTab,onTabChange:materialTab,
+        tab:parity.libraryTab,onTabChange:materialTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
     :state.route==='works'
@@ -840,7 +848,6 @@ function render(){
         tab:parity.workTab,onTabChange:workTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditWork:id=>{state.previewProjectID=id;openProjectMetadata();},viewState:parity,
-        configuredPageSize:state.preferences.maxPageItems,
         onCardsChanged:()=>{
           view.catalogRefresh?.();
           view.workCoverDispose?.();view.localWorkCoverDispose?.();
@@ -853,10 +860,10 @@ function render(){
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
       addingSeries:state.series.find(entry=>entry.id===state.addingToSeries)||null,
-      pageSize:state.preferences.maxPageItems,
       onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
       onEditSeries:openSeriesEditor,onTabChange:id=>{
         if(id==='series')return;
+        if(state.addingToSeries&&id==='trash')return;
         parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
         state.libraryRecent=false;
         route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
@@ -925,6 +932,18 @@ function render(){
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
         },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
+        onInventorySave:async entry=>{
+          const record=asset(state.detailAssetID);if(!record)throw Error('素材已不存在');
+          const photoBlobId=entry.photo?uid():null;
+          const next=recordMaterialInventory(record,{...entry,photoBlobId},
+            materialUsageCount(record,state.projects));
+          await db.transaction(entry.photo?['assets','blobs']:['assets'],tx=>{
+            tx.objectStore('assets').put(next);
+            if(entry.photo)tx.objectStore('blobs').put({id:photoBlobId,data:entry.photo});
+          });
+          Object.assign(record,next);render();toast('库存记录已保存');
+        },
         reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
@@ -3219,10 +3238,10 @@ function openDetail(id){
   const record=state.assets.find(item=>item.id===id);if(!record)return;
   if(isCreativePreset(record)){toast('预设素材为公共图库，加入创作后可在画布中编辑');return;}
   openOverlay(createElement(AssetEditorDialog,{asset:record,series:state.series,
-    used:usedAssetIDs(state.assets).has(id),usageCount:materialUsageCount(record,state.projects),
+    used:usedAssetIDs(state.assets).has(id),
     src:image(record.blobId)||record.staticPath,
     onClose:closeOverlay,onSave:async values=>{
-      const next=assetEditorValue(record,values,{currentUsageCount:materialUsageCount(record,state.projects)});
+      const next=assetEditorValue(record,values);
       if(next===record){toast('素材信息未变化');return;}
       const rotated=await applyMaterialDisplayRotation(db,record,next);
       if(!rotated.blob)await db.put('assets',next);
@@ -3410,6 +3429,7 @@ function updateImportPrefetchLabel(rec){
   }
 }
 function setImportPrefetchPhase(rec,phase,label=phase){rec.prefetchPhase=phase;rec.prefetchLabel=label;updateImportPrefetchLabel(rec);}
+function wholePhotoCorners(){return [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];}
 async function prefetchImportRecord(rec,settings,revision,signal){
   let bitmap,correctedBitmap,correctedURL,correctedTransportBlob,candidateURLs=[];
   let tick=performance.now();
@@ -3422,7 +3442,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     mark('readAndDecodeMs');
     setImportPrefetchPhase(rec,'正在寻找纸张四角…','找纸角中');
     const initial=importPaperDimensions({...settings,bitmap,corners:null});
-    const corners=rec.corners||(settings.paperSize==='none'?null:await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null));if(!valid())return;
+    const detectedCorners=rec.corners||(settings.paperSize==='none'?null:await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null));if(!valid())return;
+    const corners=detectedCorners||(settings.wholePaper&&settings.paperSize!=='none'?wholePhotoCorners():null);
     mark('paperCornersMs');
     const [pw,ph]=importPaperDimensions({...settings,bitmap,corners});
     if(corners&&settings.paperSize!=='none'){
@@ -3617,7 +3638,8 @@ async function switchImportRecord(index,skipSave=false){
   else mark('readAndDecodeMs');
   rec.recognitionDecodeMode=decodeMode;if(!isCurrent())return;state.importBitmap=bitmap;
   progress('正在自动寻找纸张四角…');
-  state.paperCorners=rec.corners||rec.autoPaperCorners||(state.paperSize==='none'?null:await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null));if(!isCurrent())return;
+  const detectedCorners=rec.corners||rec.autoPaperCorners||(state.paperSize==='none'?null:await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null));if(!isCurrent())return;
+  state.paperCorners=detectedCorners||(state.wholePaper&&state.paperSize!=='none'?wholePhotoCorners():null);
   if(rec.processingTimings?.source!=='background')mark('paperCornersMs');
   if(!rec.corners&&state.paperCorners)rec.autoPaperCorners=structuredClone(state.paperCorners);
   progress('正在进行透视校正…');
@@ -3942,14 +3964,24 @@ function recalibrateImport(){
 }
 function changeImportCalibration(key,value){
   state.importRegionDraft=null;
+  const resumeWholePhoto=key==='wholePaper'&&value&&!state.correctedBitmap&&!!state.importBitmap&&state.paperSize!=='none';
   if(key==='customImportWidth'||key==='customImportHeight'){
     const n=Number(value);
     if(!Number.isFinite(n)||n<1||n>10000){toast('纸张宽高为 1–10000 mm');return;}
     state[key]=n;
   }else state[key]=value;
+  if(resumeWholePhoto){
+    state.paperCorners=wholePhotoCorners();
+    const rec=state.importRecords[state.importIndex];
+    if(rec)rec.autoPaperCorners=structuredClone(state.paperCorners);
+  }
   if(['paperSize','paperOrientation','customImportWidth','customImportHeight'].includes(key)&&
     state.correctedBitmap&&!correctionMatches(state.importRecords[state.importIndex]))state.editingPaperCorners=true;
   recalibrateImport();
+  if(resumeWholePhoto)void switchImportRecord(state.importIndex).catch(error=>{
+    console.error(error);recordRuntimeIssue('handled',error,'import',{phase:'whole-photo-fallback'});
+    toast(explainUserError(error,'照片处理'));
+  });
 }
 async function changeImportRecognitionSetting(key,value){
   if(state.importProcessing)return;

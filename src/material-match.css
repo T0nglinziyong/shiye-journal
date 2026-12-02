@@ -4,7 +4,6 @@
 .review-filtered-regions summary{cursor:pointer;color:#52634b;font-weight:600}
 .review-filtered-regions .journal-import-match-list{margin-top:10px}
 .review-filtered-regions .btn{width:max-content}
-.asset-stock-control{border-top:1px solid #e5e9e1;padding-top:12px}.asset-stock-control h3{margin:0 0 10px;font-size:15px}.asset-stock-stepper{display:flex;align-items:center;gap:10px}.asset-stock-stepper button{width:44px;height:44px;border:1px solid #cbd8ca;border-radius:12px;background:#f5f7f2;font-size:24px;color:#36543e}.asset-stock-stepper input{width:100px;min-width:0;height:44px;text-align:center;border:1px solid #cbd8ca;border-radius:10px;font-size:18px}
 .import-match-page .journal-match-photo{margin:14px 0;min-height:0}
 .import-match-page .journal-match-photo>div{position:relative;width:100%}
 .import-match-page .journal-match-photo img{display:block;max-height:none;width:100%;height:auto}
