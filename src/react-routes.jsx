@@ -79,7 +79,7 @@ import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js
 function RouteImage({asset,source,priority=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
-    priority={priority} alt={asset.title}/><OrganizationBadge id={asset.id}/></>:<span>无预览</span>;
+    priority={priority} alt={asset.title}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
 
 function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){

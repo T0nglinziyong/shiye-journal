@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createAssetOrganization} from '../src/asset-organization.js';
-import {pendingAutoOrganizations,runAutoOrganization} from '../src/asset-auto-organization.js';
+import {autoOrganizationStatus,pendingAutoOrganizations,runAutoOrganization} from '../src/asset-auto-organization.js';
 import {applyAIClassification,initialMaterialClassification} from '../src/material-classification.js';
 
 const pending={id:'asset-1',title:'新素材',updatedAt:'before',reviewStatus:'pendingReview',
@@ -35,16 +35,24 @@ test('unfinished cloud organization resumes after reopening and clears its durab
   assert.equal(pendingAutoOrganizations(state.assets).length,0);
 });
 
-test('interrupted organization retries at most three times and stays pending on failure',async()=>{
+test('failed organization makes one model request and stays pending for manual retry',async()=>{
   const state={assets:[structuredClone(pending)],accountId:'account'};
   const writes=[];
   const db={put:async(_store,asset)=>writes.push(asset.autoOrganizationAttempts),
     flushProjects:async()=>{},refreshCloud:async()=>{}};
   let calls=0;
   await runAutoOrganization(state.assets,{db,state,assetOrganization:createAssetOrganization(),
-    classify:async()=>{calls++;throw Object.assign(Error('temporary outage'),{status:503});}});
-  assert.equal(calls,3);
-  assert.deepEqual(writes,[1,2,3]);
+    classify:async()=>{calls++;throw Object.assign(Error('temporary outage'),{status:503,code:'MODEL_UNAVAILABLE'});}});
+  assert.equal(calls,1);
+  assert.deepEqual(writes,[1,1]);
   assert.equal(state.assets[0].reviewStatus,'pendingReview');
+  assert.equal(state.assets[0].autoOrganizationLastError,'MODEL_UNAVAILABLE');
+  assert.equal(autoOrganizationStatus(state.assets[0]),'failed');
   assert.equal(pendingAutoOrganizations(state.assets).length,0);
+});
+
+test('pending and completed assets show their durable organization state',()=>{
+  assert.equal(autoOrganizationStatus(pending),'queued');
+  assert.equal(autoOrganizationStatus({...pending,autoOrganizationAttempts:1}),'failed');
+  assert.equal(autoOrganizationStatus({...pending,autoOrganized:true}),null);
 });

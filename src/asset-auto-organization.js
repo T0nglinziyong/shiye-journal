@@ -2,8 +2,13 @@ import {applyFreshClassification,classifyCloudAsset} from './cloud-asset-classif
 
 export const pendingAutoOrganizations=assets=>assets.filter(asset=>
   asset.autoOrganizationPendingAt&&!asset.autoOrganized&&
-  Number(asset.autoOrganizationAttempts||0)<3&&!asset.reclassificationPendingAt&&
+  Number(asset.autoOrganizationAttempts||0)<1&&!asset.reclassificationPendingAt&&
   !asset.isCreativePreset&&!asset.isProjectInternal);
+
+export const autoOrganizationStatus=asset=>{
+  if(!asset?.autoOrganizationPendingAt||asset.autoOrganized)return null;
+  return Number(asset.autoOrganizationAttempts||0)>=1?'failed':'queued';
+};
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const retryable=error=>{
@@ -26,31 +31,25 @@ export async function runAutoOrganization(records,{db,state,assetOrganization,
   await assetOrganization.run(records,{waitForSave:()=>waitForUpload(db),
     organize:async(record,isCurrent)=>{
       if(state.accountId!==accountID||!isCurrent())return;
+      const current=state.assets.find(asset=>asset.id===record.id);
+      if(!current||current.autoOrganized||!current.autoOrganizationPendingAt)return;
+      // One automatic model request per asset; a failed request stays visible
+      // for a deliberate manual reclassification instead of a retry burst.
+      current.autoOrganizationAttempts=1;
+      await db.put('assets',current);
       let result;
-      for(let attempt=Number(record.autoOrganizationAttempts||0)+1;attempt<=3;attempt++){
-        if(state.accountId!==accountID||!isCurrent())return;
-        const current=state.assets.find(asset=>asset.id===record.id);
-        if(!current||current.autoOrganized||!current.autoOrganizationPendingAt)return;
-        // Persist the budget before each request so a tab close cannot reset
-        // the three-attempt limit or mistake an interrupted job for success.
-        current.autoOrganizationAttempts=attempt;
+      try{
+        await db.flushProjects();
+        result=await classify(record.id,{db,skipFlush:true,skipRefresh:true});
+      }catch(error){
+        current.autoOrganizationFailedAt=new Date().toISOString();
+        current.autoOrganizationLastError=/^[A-Z][A-Z0-9_]{1,80}$/.test(error?.code||'')?
+          error.code:'CLASSIFICATION_REQUEST_FAILED';
         await db.put('assets',current);
-        try{
-          await db.flushProjects();
-          result=await classify(record.id,{db,skipFlush:true,skipRefresh:true});
-          break;
-        }catch(error){
-          if(!retryable(error)){
-            current.autoOrganizationAttempts=3;
-            await db.put('assets',current);
-            throw error;
-          }
-          if(attempt===3)throw error;
-          await pause(500*attempt);
-        }
+        if(typeof window!=='undefined')window.dispatchEvent(new Event('shiye-library-refresh'));
+        throw error;
       }
       if(state.accountId!==accountID||!isCurrent())return;
-      const current=state.assets.find(asset=>asset.id===record.id);
       applyFreshClassification(current,record,result);
       if(typeof window!=='undefined'){
         window.dispatchEvent(new Event('shiye-library-refresh'));
