@@ -43,3 +43,21 @@ test('SAM result can toggle hole filling from the saved mask without another mod
   assert.equal(original[0].mask.alpha[2*width+2],0);
   assert.equal(raw[0].mask.alpha[2*width+2],0);
 });
+
+test('shared-carrier merge keeps gaps absent from every model mask transparent',async()=>{
+  const frame={segmentationFrameWidth:100,segmentationFrameHeight:100,
+    segmentationMethod:'fastsam-sam2-small'};
+  const child=(x)=>({...frame,x:x/100,y:.2,w:.05,h:.05,pixels:25,
+    mask:{width:5,height:5,alpha:new Uint8Array(25).fill(255)}});
+  const alpha=new Uint8Array(70*70).fill(255);
+  alpha[40*70+40]=0;
+  const carrier={...frame,x:.1,y:.1,w:.7,h:.7,pixels:4899,carrierModel:'sam2-auto',
+    mask:{width:70,height:70,alpha}};
+  const regions=await postprocessSamCandidates([child(20),child(45)],
+    {width:100,height:100},{mergeSharedCarrier:true,fillMaskHoles:true,
+      backgrounds:[carrier]});
+  assert.equal(regions.length,1);
+  assert.equal(regions[0].mergeBasis,'sam-background');
+  assert.equal(regions[0].mask.alpha[40*70+40],0);
+  assert.equal(regions[0].pixels,4899);
+});

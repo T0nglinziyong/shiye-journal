@@ -37,14 +37,21 @@ export async function postprocessSamCandidates(raw,source,{
   const pixels=shapeRegularization||apertures?sourcePixels(frame):null;
   let regions=mergeSharedCarrier?mergeSharedCarriers(raw,backgrounds):
     raw.flatMap(region=>expandSavedRegions(region));
-  if(fillMaskHoles)regions=regions.map(fillCandidateMaskHoles);
+  // A merged carrier is already the union of observed model masks. Running
+  // geometry postprocessing on that union can paint areas that no model
+  // proposed, especially the gaps between separate printed pieces.
+  if(fillMaskHoles)regions=regions.map(region=>
+    region.manuallyMerged?region:fillCandidateMaskHoles(region));
   if(shapeRegularization){
-    const shaped=await visionTask('material-boundary-refine',{
-      pixels,width,height,candidates:regions,mode:'postprocess',
+    const targets=regions.filter(region=>!region.manuallyMerged);
+    const shaped=targets.length?await visionTask('material-boundary-refine',{
+      pixels,width,height,candidates:targets,mode:'postprocess',
       postprocess:{edgePolish:false,shapeRegularization:true,curveSmooth:false,apertures:false}
-    });
+    }):[];
+    let targetIndex=0;
     regions=regions.map((before,index)=>{
-      const after=shaped?.[index];
+      if(before.manuallyMerged)return before;
+      const after=shaped?.[targetIndex++];
       if(!after?.mask?.alpha?.length)return before;
       const loss=after.pixels&&before.pixels?after.pixels/before.pixels:1;
       const interior=detectRemovedPhysicalInterior(before,after);
@@ -55,14 +62,21 @@ export async function postprocessSamCandidates(raw,source,{
   }
   if(apertures){
     const before=regions;
-    const restored=await visionTask('restore-repeated-apertures',{
-      pixels,width,height,candidates:regions,paperWidthMM,paperHeightMM
+    const targets=regions.filter(region=>!region.manuallyMerged);
+    const restored=targets.length?await visionTask('restore-repeated-apertures',{
+      pixels,width,height,candidates:targets,paperWidthMM,paperHeightMM
+    }):[];
+    let targetIndex=0;
+    regions=before.map(region=>{
+      if(region.manuallyMerged)return region;
+      const updated=restored[targetIndex++];
+      return updated?{...region,...updated,
+        segmentationMethod:region.segmentationMethod,
+        splitSources:updated.splitSources||region.splitSources}:region;
     });
-    regions=restored.map((region,index)=>({...before[index],...region,
-      segmentationMethod:before[index]?.segmentationMethod,
-      splitSources:region.splitSources||before[index]?.splitSources}));
   }
-  return regions.map(region=>({...region,maskAntialias:!!shapeRegularization}));
+  return regions.map(region=>({...region,
+    maskAntialias:!!shapeRegularization&&!region.manuallyMerged}));
 }
 
 function maskPixels(region){
