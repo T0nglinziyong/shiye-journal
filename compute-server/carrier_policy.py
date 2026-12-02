@@ -8,16 +8,20 @@ import numpy as np
 import cv2
 
 
-def inside(inner, outer):
+def overlap_count(inner, outer):
+    """Count shared mask pixels only where both bounding boxes can overlap."""
     ax0, ay0, ax1, ay1 = inner["bbox_xyxy"]
     bx0, by0, bx1, by1 = outer["bbox_xyxy"]
     x0, y0, x1, y1 = max(ax0, bx0), max(ay0, by0), min(ax1, bx1), min(ay1, by1)
     if x1 <= x0 or y1 <= y0:
-        return 0.0
-    overlap = np.count_nonzero(
+        return 0
+    return int(np.count_nonzero(
         inner["segmentation"][y0:y1, x0:x1] & outer["segmentation"][y0:y1, x0:x1]
-    )
-    return overlap / max(1, inner["area"])
+    ))
+
+
+def inside(inner, outer):
+    return overlap_count(inner, outer) / max(1, inner["area"])
 
 
 def proposal_area_cap(item, carriers):

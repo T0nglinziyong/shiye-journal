@@ -118,5 +118,6 @@ export function applyAIClassification(old,result,{minConfidence=.7,allowMigratio
   next.autoOrganized=true;
   next.reviewStatus=old.reviewStatusSource==='user'&&old.reviewStatus==='pendingReview'?'pendingReview':'ready';
   if(old.reclassificationPendingAt)delete next.reclassificationPendingAt;
+  if(old.autoOrganizationPendingAt)delete next.autoOrganizationPendingAt;
   return validateMaterialClassification(next);
 }

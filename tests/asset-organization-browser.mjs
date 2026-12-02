@@ -51,7 +51,7 @@ try{
   const titles=()=>evaluate(`${JSON.stringify(batchIDs)}.map(id=>document.querySelector('.card[data-id="'+id+'"] h3')?.textContent)`);
   const originalNames=await titles();
   await evaluate("[...document.querySelectorAll('.library-management-tray button')].find(button=>button.textContent==='更多操作').click()");await wait('.selection-more-menu');
-  await evaluate("[...document.querySelectorAll('.selection-more-menu button')].find(button=>button.textContent==='重新识别').click()");
+  await evaluate("[...document.querySelectorAll('.selection-more-menu button')].find(button=>button.textContent==='重新整理').click()");
   for(let i=0;i<100;i++){if(await evaluate('window.__organizationReplies.length===2'))break;await sleep(30);}
   assert.equal(await evaluate('window.__organizationReplies.length'),2,'two model requests should be in flight together');
   const reply=async(index,title)=>evaluate(`window.__organizationReplies.splice(${index},1)[0](new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({title:${JSON.stringify(title)},kind:'paper',role:'support',texture:'纸张',tags:['并行']})}}]}),{headers:{'Content-Type':'application/json'}}))`);

@@ -68,6 +68,7 @@ import './ui-consistency.css';
 import './material-polish.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
+import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organization.js';
 import {AssetOrganizationContext} from './react-organization.jsx';
 import './material-match.css';
 import './work-pages.css';
@@ -4194,18 +4195,10 @@ async function organizeSavedAssets(records,{projects=[]}={}){
     .catch(error=>console.warn('素材特征将在下次匹配时补建',error));
   if(state.preferences.autoOrganize&&records.length){
     const accountID=state.accountId;let warned=false;
-    void (async()=>{await db.flushProjects();await assetOrganization.run(records,{organize:async(record,isCurrent)=>{
-      if(state.accountId!==accountID||!isCurrent())return;
-      const result=await classifyCloudAsset(record.id,{db,skipFlush:true,skipRefresh:true});
-      if(state.accountId!==accountID||!isCurrent())return;
-      const current=state.assets.find(asset=>asset.id===record.id);
-      applyFreshClassification(current,record,result);
-      window.dispatchEvent(new Event('shiye-library-refresh'));
-      window.dispatchEvent(new Event('shiye-matching-refresh'));
-    },onError:error=>{recordRuntimeIssue('handled',error,state.route,{phase:'ai'});
-      if(state.accountId===accountID&&!warned){warned=true;toast(explainUserError(error,'素材自动整理'));}}});
-    if(state.accountId===accountID)try{await db.refreshCloud();}
-    catch(error){recordRuntimeIssue('handled',error,state.route,{phase:'sync'});}})().catch(error=>{
+    void runAutoOrganization(records,{db,state,assetOrganization,onError:error=>{
+      recordRuntimeIssue('handled',error,state.route,{phase:'ai'});
+      if(state.accountId===accountID&&!warned){warned=true;toast(explainUserError(error,'素材自动整理'));}
+    }}).catch(error=>{
       recordRuntimeIssue('handled',error,state.route,{phase:'ai'});
       if(state.accountId===accountID)toast(explainUserError(error,'素材自动整理'));
     });
@@ -4697,7 +4690,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     for(const a of state.assets)if(a.staticPath)staticSources.set(a.blobId,a.staticPath);
     render();activateNavigation();cachedShown=true;onFirstView();saveStatus('本机缓存 · 正在核对云端');
   }
-  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
+  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));const autoPending=pendingAutoOrganizations(state.assets);if(autoPending.length)void runAutoOrganization(autoPending,{db,state,assetOrganization,onError:error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'})}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
   }catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'auth'});const auth=e.status===401;if(auth)cloudSessionReady=false;
   if(cachedShown&&!auth){saveStatus('云端核对失败 · 缓存仅供查看');toast('云端连接失败，未改为本机保存：'+e.message);if(cloudEnabled)void cloudResumer.wake();return;}
   if(auth){renderReactPage(createElement('div',{className:'empty'},

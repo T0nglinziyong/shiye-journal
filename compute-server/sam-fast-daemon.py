@@ -75,9 +75,6 @@ def main():
     cache = {}
     fast_hybrid = None
     prompt_cache = OrderedDict()
-    small_checkpoint, small_config = models["small"]
-    cache["small"] = build_sam2(small_config, str(root / "checkpoints" / small_checkpoint),
-                                  device=device, apply_postprocessing=False)
     print(json.dumps({"ready": True}), flush=True)
 
     def execute(job):
@@ -109,10 +106,11 @@ def main():
         ratio = width / height
         if not material_scope and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
             raise ValueError("Input is not a corrected A4 page")
-        if model_size not in cache:
+        needs_sam = job.get("box") is not None or not hybrid
+        if needs_sam and model_size not in cache:
             cache[model_size] = build_sam2(config, str(root / "checkpoints" / checkpoint),
                                            device=device, apply_postprocessing=False)
-        model = cache[model_size]
+        model = cache.get(model_size)
         preprocessing = job.get("preprocessing", {"illumination": False,
             "denoise": False, "localContrast": False})
         model_image = preprocess_image(image, preprocessing)
@@ -121,6 +119,7 @@ def main():
         materials.mkdir(parents=True, exist_ok=True)
         background_masks = []
         subregion_masks = []
+        hybrid_timings = {}
         with torch.inference_mode(), context:
             if job.get("box") is not None:
                 box = job["box"]
@@ -158,7 +157,8 @@ def main():
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
                 items, background_masks, subregion_masks = fast_hybrid.segment(
-                    image, model, device, refinement_image=model_image)
+                    image, device, refinement_image=model_image,
+                    timings=hybrid_timings)
                 groups = [[item] for item in items]
             else:
                 points = int(job["pointsPerSide"])
@@ -261,6 +261,7 @@ def main():
                     packed["subregions"] = [child for source in node["subregions"]
                         if (child := packed_object(source["segmentation"]))]
                 return packed
+            packing_started = time.perf_counter()
             objects = []
             for group_index, group in enumerate(groups):
                 mask = np.zeros((height, width), dtype=bool)
@@ -276,14 +277,16 @@ def main():
                             if (packed := packed_object(member["segmentation"]))]
                     objects.append(item)
             backgrounds = [item for mask in background_masks if (item := packed_object(mask))]
+            hybrid_timings["packingMs"] = round((time.perf_counter() - packing_started) * 1000)
         if len(objects) > 250:
             raise ValueError("Too many SAM materials")
         manifest = {"version": 2, "width": width, "height": height,
-                    "model": "fastsam-sam2-small" if hybrid else "sam2-" + model_size,
+                    "model": "fastsam-s" if hybrid and job.get("box") is None else "sam2-" + model_size,
                     "objects": objects,
                     "backgrounds": backgrounds}
         (materials / "result.json").write_text(json.dumps(manifest))
-        return {"objects": len(objects), "milliseconds": round((time.perf_counter() - started) * 1000)}
+        return {"objects": len(objects), "milliseconds": round((time.perf_counter() - started) * 1000),
+                "timing": hybrid_timings if hybrid else None}
 
     for line in sys.stdin:
         request = None

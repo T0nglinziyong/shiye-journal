@@ -111,6 +111,34 @@ async function verifyMobileNavigation(){
   assert.ok(Math.abs(box.navBottom-box.viewport)<=1.1,JSON.stringify(box));
   assert.ok(box.space>=box.navHeight+25,'Catalog bottom content needs nav clearance: '+JSON.stringify(box));
 }
+async function verifySeriesToolbar(width){
+  const layout=await evaluate('(()=>{const sort=document.querySelector(".swift-series-controls .four-filter-controls>button"),'+
+    'pager=document.querySelector(".swift-series-controls .catalog-page-summary"),'+
+    'toggle=document.querySelector(".catalog-tab-actions .library-select-toggle");'+
+    'return {sortTop:sort?.getBoundingClientRect().top,pagerTop:pager?.getBoundingClientRect().top,'+
+    'toggleBackground:toggle?getComputedStyle(toggle).backgroundColor:null,'+
+    'countVisible:!!document.querySelector(".swift-series-controls .catalog-total")&&'+
+    'getComputedStyle(document.querySelector(".swift-series-controls .catalog-total")).display!=="none",'+
+    'countCenter:document.querySelector(".swift-series-controls .catalog-total")?.getBoundingClientRect().top+'+
+    'document.querySelector(".swift-series-controls .catalog-total")?.getBoundingClientRect().height/2,'+
+    'pageCenter:pager?.getBoundingClientRect().top+pager?.getBoundingClientRect().height/2};})()');
+  if(width<700)assert.ok(Math.abs(layout.sortTop-layout.pagerTop)<=2,
+    'Series page controls must share the sorting row: '+JSON.stringify(layout));
+  assert.ok(layout.countVisible,'Series result count must remain visible beside page controls');
+  if(width<700)assert.ok(Math.abs(layout.countCenter-layout.pageCenter)<=1,
+    'Series result count must be vertically centered beside page controls: '+JSON.stringify(layout));
+  assert.equal(layout.toggleBackground,'rgb(227, 233, 223)',
+    'Selection control background must be consistent: '+JSON.stringify(layout));
+  const tabs=await evaluate('(()=>{const bar=document.querySelector(".catalog-toolbar .swift-tabs");'+
+    'const box=bar.getBoundingClientRect();return {left:box.left,right:box.right,'+
+    'items:[...bar.querySelectorAll(":scope>button, :scope>.catalog-tab-actions button")].map(button=>{'+
+    'const rect=button.getBoundingClientRect();return {label:button.textContent.trim(),left:rect.left,right:rect.right};})};})()');
+  assert.deepEqual(tabs.items.slice(0,4).map(item=>item.label),['系列','全部素材','待整理','最近删除']);
+  assert.ok(['选择','完成'].includes(tabs.items[4]?.label));
+  if(width<700)assert.ok(tabs.items.every((item,index)=>item.left>=tabs.left-1&&
+    item.right<=tabs.right+1&&(index===0||item.left>=tabs.items[index-1].right-1)),
+    'All four catalog entries and selection must fit one mobile row: '+JSON.stringify(tabs));
+}
 
 try{
   await wait('.series-grid');
@@ -121,16 +149,21 @@ try{
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
     await choose('.catalog-tab-actions','选择');
+    await verifySeriesToolbar(width);
     const regularTray=await verifyTray(5);
     const regularWidth=regularTray[0].width;
     await screenshot('series-selection',width,height);
     await choose('.catalog-tab-actions','完成');
+    await verifySeriesToolbar(width);
 
     await click('.swift-tabs button:nth-child(2)','.asset-grid');
     await choose('.catalog-tab-actions','选择');
     await verifyTray(6);
     await screenshot('material-selection',width,height);
     await choose('.catalog-tab-actions','完成');
+    await click('.swift-tabs button:nth-child(3)','.asset-grid');
+    assert.equal(await evaluate('document.querySelector(".swift-tabs button:nth-child(3)").classList.contains("selected")'),true);
+    await click('.swift-tabs button:nth-child(2)','.asset-grid');
 
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
     await click('.swift-tabs button:nth-child(1)','.works-grid');
@@ -141,7 +174,7 @@ try{
 
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
-    await click('.swift-tabs button:nth-child(3)','.recently-deleted-grid');
+    await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
     await choose('.catalog-tab-actions','选择');
     await verifyDeletedTray(width,regularWidth);
     await screenshot('asset-trash-selection',width,height);

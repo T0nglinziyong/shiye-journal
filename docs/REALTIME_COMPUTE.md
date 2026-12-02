@@ -21,7 +21,7 @@ EMQX Serverless 使用内置账号。当前控制台采用黑名单模式，`全
 1. PWA 完成 A4 透视矫正，保留横竖方向。SAM 只上传长边 1024 像素的无损 PNG 至 `shiye-private/<user-id>/compute/<job-id>/input.png`；原始照片留在本机，确认保存所选素材时重新矫正并高清提取。
 2. `shiye_enqueue_compute_job_v1` 校验 CloudBase 身份、路径和输入对象，原子创建 `queued` 任务。同一用户的 `request_id` 是幂等键。
 3. `/api/job-submit` 核验任务归属，只经 EMQX 发布 `jobId`。GPU 的 `shiye-compute-01` 只在收到 MQTT 通知后领取任务，不再空闲扫描数据库。客户端等待排队任务时每 10 秒重发唤醒提示；断网恢复、页面恢复前台时继续等待和补发。
-4. GPU 通过受限服务端密钥调用 `shiye_claim_compute_job_v1` 原子领取，下载已矫正整页。选“整页快速分割”时，常驻 Python 服务先用未增强的矫正图让 FastSAM-s 提议实体，按面积和包含关系识别完整的页内复合载体，不依据载体颜色决定是否拆分。仅对有复合载体的页面，再结合增强图的一次提议寻找内部小素材；SAM 2.1 Small 使用增强图批量精修边界，剔除孤立像素并保守平滑边缘。旧 SAM 2.1 模式继续使用原有采样和裁剪参数。两种模式都把透明 Mask 按位打包进单个 `result.json`。
+4. GPU 通过受限服务端密钥调用 `shiye_claim_compute_job_v1` 原子领取，下载已矫正整页。选“整页快速分割”时，常驻 Python 服务先用未增强的矫正图让 FastSAM-s 提议实体，按面积和包含关系识别完整的页内复合载体，不依据载体颜色决定是否拆分。仅对有复合载体的页面，再结合增强图的一次提议寻找内部小素材；自动分割直接保留 FastSAM Mask，剔除孤立像素并保守平滑边缘，不再运行 SAM 2.1 精修。用户手动改框仍可按需调用 SAM 2.1 框提示分割；显式选择旧 SAM 2.1 整页模式时仍使用原有采样和裁剪参数。两种模式都把透明 Mask 按位打包进单个 `result.json`。
 5. `shiye_finish_compute_job_v1` 原子确认结果后，GPU 调用 `/api/worker-notify`。云函数只向数据库记录的任务所属用户主题发布完成消息。客户端读取任务状态和结果对象；重复或丢失的通知不会改变数据库状态。
 
 任务失败最多重试三次，间隔 30/90 秒；进程崩溃后的租约 15 分钟到期后，活跃客户端重新发送 MQTT 唤醒提示才会重领。第三次租约到期会标记失败。客户端等待通知；前 15 秒每 2 秒补查一次任务状态，之后对排队/运行任务分别以 10/15 秒补查，这是丢消息兜底。没有活跃客户端且 MQTT 唤醒丢失时，已排队任务会等待用户重新打开批次；CloudBase 中的任务仍保留。
@@ -62,7 +62,7 @@ EMQX Serverless 使用内置账号。当前控制台采用黑名单模式，`全
 2. 在 EMQX 配置上述账号和授权，核验正常客户端只订阅自己的精确主题，且共享账号无法发布。当前授权模式不能保证跨账号订阅被拒绝。
 3. 云函数环境设置 `SHIYE_CLOUDBASE_SERVICE_KEY`、`SHIYE_GPU_WORKER_TOKEN`、`SHIYE_EMQX_USER_CREDENTIALS_B64`，保留既有 EMQX HTTP API 变量。`SHIYE_EMQX_USER_CREDENTIALS_B64` 是 JSON 映射 `{userId:{username,password}}` 的 UTF-8 Base64。
 4. 构建并部署 `shiye-api`，核对 `/api/realtime-notify` 仍可用。发布 PWA 的 `test` Git 构建并核对 `/version.json` 的准确提交。
-5. 在计算机上将 `compute-server/shiye-compute.service` 安装为用户级 systemd 服务；机密配置放在 `~/.config/shiye-compute/worker.env`，权限 `0600`。SAM 代码和权重在 `SHIYE_SAM_ROOT`，不加入前端构建。快速分割还需在该 Python 环境安装 `ultralytics`（本机验证版 8.4.208），并将 `FastSAM-s.pt` 放在 `SHIYE_SAM_ROOT/checkpoints/`；FastSAM 用 FP32，SAM 2.1 用 BF16。服务启动后以真实矫正图验证新模型再发布 PWA。
+5. 在计算机上将 `compute-server/shiye-compute.service` 安装为用户级 systemd 服务；机密配置放在 `~/.config/shiye-compute/worker.env`，权限 `0600`。模型代码和权重在 `SHIYE_SAM_ROOT`，不加入前端构建。快速分割还需在该 Python 环境安装 `ultralytics`（本机验证版 8.4.208），并将 `FastSAM-s.pt` 放在 `SHIYE_SAM_ROOT/checkpoints/`；FastSAM 用 FP32。SAM 2.1 仅在手动框选或显式选择旧整页模式时延迟加载。服务启动后以真实矫正图验证新模型再发布 PWA。
 6. 用两个账号在不同设备分别验证任务完成、多端变更、跨账号 MQTT 订阅拒绝，以及断线重连补同步。实际 iOS Safari/Pencil 仍需真机验收。
 7. 部署 `shiye-compute-cleanup.service` 与 `.timer` 为用户级 systemd 单元；先运行 `node compute-server/cleanup.mjs` 只读核对，再启用定时器。清理程序使用相同的受保护 worker 环境变量，只做小时级维护查询，不改变 MQTT 唤醒执行任务的流程。
 
