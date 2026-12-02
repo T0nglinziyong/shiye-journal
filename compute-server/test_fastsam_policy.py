@@ -7,6 +7,7 @@ import os
 import sys
 
 import numpy as np
+from carrier_policy import page_edge_artifact
 
 sam_root = Path(os.environ.get("SHIYE_SAM_ROOT", Path(__file__).resolve().parents[2] / "sam2.1-local"))
 if sam_root.exists():
@@ -40,6 +41,30 @@ class FakeTensor:
 
 
 class FastSamPolicyTests(unittest.TestCase):
+    def test_large_page_corner_leak_does_not_hide_nested_material(self):
+        shape = (200, 300)
+        backing = np.zeros(shape, dtype=bool)
+        backing[:175, :185] = True
+        card = np.zeros(shape, dtype=bool)
+        card[35:160, 40:165] = True
+        masks = np.stack([backing, card])
+        result = SimpleNamespace(masks=SimpleNamespace(data=FakeTensor(masks)),
+                                 boxes=SimpleNamespace(conf=FakeTensor(np.array([.95, .7]))))
+        image = np.full((*shape, 3), 245, dtype=np.uint8)
+        selected, backgrounds, _ = _proposals(result, image)
+        self.assertEqual(len(backgrounds), 0)
+        self.assertEqual(len(selected), 1)
+        self.assertTrue(np.array_equal(selected[0]["segmentation"], card))
+
+    def test_right_corner_leak_is_rejected_but_interior_sheet_remains(self):
+        shape = (200, 300)
+        backing = np.zeros(shape, dtype=bool)
+        backing[:190, 115:] = True
+        sheet = np.zeros(shape, dtype=bool)
+        sheet[35:145, 50:245] = True
+        self.assertTrue(page_edge_artifact(candidate(backing), 300, 200))
+        self.assertFalse(page_edge_artifact(candidate(sheet), 300, 200))
+
     def test_only_tiny_islands_are_removed(self):
         mask = np.zeros((100, 100), dtype=bool)
         mask[20:60, 20:60] = True

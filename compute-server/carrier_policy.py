@@ -73,6 +73,16 @@ def page_edge_artifact(candidate, width, height):
     x0, y0, x1, y1 = candidate["bbox_xyxy"]
     w, h = x1 - x0, y1 - y0
     touches = x0 <= 2 or y0 <= 2 or x1 >= width - 2 or y1 >= height - 2
+    # A corrected A4 page is the outer boundary, never an individual material.
+    # FastSAM can return an L-shaped piece of that backing which reaches two
+    # adjacent page edges while covering only half the frame. The old width /
+    # height checks missed it, letting it suppress the real nested material.
+    edge_x = max(2, round(width * .01))
+    edge_y = max(2, round(height * .01))
+    touches_corner = (x0 <= edge_x or x1 >= width - edge_x) and (
+        y0 <= edge_y or y1 >= height - edge_y)
+    if touches_corner and candidate["area"] > width * height * .08:
+        return True
     return touches and (
         w > 0.85 * width or h > 0.85 * height
         or w < 0.025 * width or h < 0.025 * height
