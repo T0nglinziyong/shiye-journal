@@ -60,13 +60,13 @@ export function candidateMetadata(c,record,batchSeriesID) {
   return {title:c.title?.trim()||'新素材',...classification,
     titleEvidence:c.titleSource==='user'?{source:'user',confidence:1}:undefined,
     palette:[],physicalWidthMM:c.width??null,physicalHeightMM:c.height??null,
-    dimensionSource:c.width&&c.height?(c.dimensionSource||'paper'):'unmeasured',processingRecord:c.processingRecord?structuredClone(c.processingRecord):null,reviewStatus:c.reviewStatus||'pendingReview',
-    reviewStatusSource:c.reviewStatusSource==='user'?'user':'import',usageStatus:'unused',stockCount,
+    dimensionSource:c.width&&c.height?(c.dimensionSource||'paper'):'unmeasured',processingRecord:c.processingRecord?structuredClone(c.processingRecord):null,reviewStatus:'pendingReview',
+    reviewStatusSource:'import',usageStatus:'unused',stockCount,
     seriesID:choice==='__none__'||choice==='__no_library__'?null:choice||null};
 }
 export function reviewedImportCandidates(candidates,selection){
   return candidates.map((candidate,index)=>({...candidate,selected:selection.has(index),
-    reviewStatus:candidate.reviewStatusSource==='user'?candidate.reviewStatus:'ready'}));
+    reviewStatus:'pendingReview',reviewStatusSource:'import'}));
 }
 export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandidate=async(_record,c)=>c,
   resolveCorrectedPhoto=async record=>record.correctedPhotoBlobPromise?await record.correctedPhotoBlobPromise:null}) {
@@ -188,6 +188,11 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
     }
   }
   if(!savedCount)throw Error('请选择至少一件素材或一个页面');
+  // Keep unfinished automatic organization with the imported records, so a
+  // closed tab can reconcile cloud results or resume requests on next login.
+  if(state.preferences?.autoOrganize&&onSaved)for(const asset of assets){
+    if(!asset.isProjectInternal)asset.autoOrganizationPendingAt=now;
+  }
   // Commit the whole batch once. A failed transaction never leaves a partly
   // imported batch that would be duplicated when the user retries.
   // Import-completed must never be displayed for a candidate whose saved

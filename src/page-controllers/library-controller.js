@@ -1,3 +1,5 @@
+import {resetCatalogPage} from '../catalog-pagination.js';
+
 export function createLibraryController({
   view,state,parity,onCatalogChanged,actions
 }){
@@ -6,6 +8,7 @@ export function createLibraryController({
       if(view.dataset.renderedRoute!=='library'||
          view.dataset.renderedLibraryTab!==parity.libraryTab||
          view.dataset.renderedSeriesID!==(state.seriesID||'all')||
+         view.dataset.renderedAddingSeries!==(state.addingToSeries||'')||
          parity.selectionMode||state.addingToSeries)return false;
       // React owns the cards and pager. An Action asks that component to
       // reconcile its current state; no HTML is inserted behind React's back.
@@ -24,8 +27,10 @@ export function createLibraryController({
 // Domain controller owns the state transition; subscribers own DOM updates.
 export function registerLibraryActions(actions,{db,state,asset}){
   actions.register('library/filter',({key,value})=>{
-    if(!['query','kind','status','seriesID','sort'].includes(key))
+    if(!['query','kind','status','seriesID','sort','catalogKindFilter',
+      'catalogStatusFilter','catalogSeriesFilter'].includes(key))
       throw Error('未知素材筛选条件');
+    if(key!=='sort')resetCatalogPage('library');
     return {changes:{[key]:value},scope:'library'};
   });
   actions.register('library/favorite',async({id})=>{

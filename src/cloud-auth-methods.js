@@ -39,30 +39,41 @@ export async function verifyLoginOtp(verifyOtp,code){
 
 export function signupUsername(value){
   const username=String(value||'').trim();
-  if(!/^[A-Za-z][A-Za-z0-9_-]{4,23}$/.test(username))
-    throw Error('用户名需为 5–24 位，以字母开头，只含字母、数字、- 或 _');
+  if(!/^[a-z][a-z0-9_-]{5,24}$/.test(username))
+    throw Error('用户名需为 6–25 位，以小写字母开头，只含小写字母、数字、- 或 _');
   return username;
+}
+
+function signupError(error){
+  const details=String(error?.message||''),code=String(error?.code||'');
+  if(/SignUpRequest\.Username|username.*(regex|pattern|invalid)/i.test(details))
+    return Error('用户名需为 6–25 位，以小写字母开头，只含小写字母、数字、- 或 _');
+  if(/username|user_name|用户名/i.test(details+' '+code)&&
+    /already|exists|duplicate|taken|unique|已存在|重复|占用/i.test(details+' '+code))
+    return Error('用户名已被使用，请换一个用户名');
+  return Error(details||'注册失败，请稍后重试');
+}
+
+export const newPasswordHint='12–64 位，包含英文大写字母、小写字母、数字和特殊符号，不含空格';
+export function validateNewPassword(password){
+  const value=String(password||'');
+  if(value.length<12||value.length>64||!/[a-z]/.test(value)||!/[A-Z]/.test(value)||
+    !/\d/.test(value)||!/[!-/:-@[-`{-~]/.test(value)||/\s/.test(value))
+    throw Error(`密码需为 ${newPasswordHint}`);
+  return value;
 }
 
 export async function requestEmailSignup(auth,email,password,username){
   const identifier=otpIdentifier('email',email);
-  if(String(password||'').length<12||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||
-    !/\d/.test(password)||!/[^A-Za-z\d]/.test(password))
-    throw Error('密码至少 12 位，并包含大写字母、小写字母、数字和符号');
+  validateNewPassword(password);
   const {data,error}=await auth.signUp({...identifier,password,username:signupUsername(username)});
-  if(error){
-    const details=String(error.message||''),code=String(error.code||'');
-    if(/username|user_name|用户名/i.test(details+' '+code)&&
-      /already|exists|duplicate|taken|unique|已存在|重复|占用/i.test(details+' '+code))
-      throw Error('用户名已被使用，请换一个用户名');
-    throw Error(details||'注册验证码发送失败');
-  }
+  if(error)throw signupError(error);
   if(typeof data?.verifyOtp!=='function')throw Error('注册服务未返回验证码校验方法');
   return data.verifyOtp;
 }
 
 export async function confirmEmailSignup(verifyOtp,code){
-  await verifyLoginOtp(verifyOtp,code);
+  try{await verifyLoginOtp(verifyOtp,code);}catch(error){throw signupError(error);}
 }
 
 export async function requestIdentityBinding(auth,kind,value){

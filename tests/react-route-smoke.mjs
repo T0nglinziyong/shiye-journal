@@ -17,6 +17,18 @@ Object.defineProperty(window.document,'fonts',{value:{load:async()=>[]},configur
 Object.assign(window,{indexedDB,IDBKeyRange,structuredClone});
 window.URL.createObjectURL=()=>`blob:shiye-${Math.random()}`;
 window.URL.revokeObjectURL=()=>{};
+const catalogObservers=[];
+window.IntersectionObserver=class{
+  constructor(callback){this.callback=callback;}
+  observe(element){if(element.classList.contains('catalog-reveal-marker'))catalogObservers.push({element,callback:this.callback});}
+  unobserve(){}
+  disconnect(){}
+};
+const revealNext=()=>{
+  const observer=catalogObservers.filter(entry=>entry.element.isConnected).at(-1);
+  assert.ok(observer,'catalog continuation marker should be observed');
+  observer.callback([{target:observer.element,isIntersecting:true}]);
+};
 
 const opened=indexedDB.open('shiye-pwa-full-v1',1);
 opened.onupgradeneeded=()=>{
@@ -47,6 +59,9 @@ window.eval(await builtApp(root,html,window));
 await waitFor(()=>!!window.document.querySelector('[data-act="series-detail"][data-id="series-1"]'));
 window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
 await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
+assert.equal(window.document.querySelector('.series-detail-cover'),null);
+assert.match(window.document.querySelector('.material-topbar-identity').textContent,/测试系列/);
+assert.doesNotMatch(window.document.querySelector('.material-topbar-identity').textContent,/COLLECTION|件素材/);
 window.document.querySelector('.main-nav [data-route="matching"]').click();
 await waitFor(()=>!!window.document.querySelector('.matching-page'));
 window.document.querySelector('.main-nav [data-route="library"]').click();
@@ -56,11 +71,10 @@ await waitFor(()=>!!window.document.querySelector('.series-grid'));
 assert.equal(window.document.querySelector('.matching-page'),null);
 window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
 await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
-assert.equal(window.document.querySelectorAll('.series-contents [data-act="detail"]').length,40);
-window.document.querySelector('.series-contents [aria-label="下一页"]').click();
-await waitFor(()=>window.document.querySelectorAll('.series-contents [data-act="detail"]').length===5);
-window.document.querySelector('.series-contents [aria-label="上一页"]').click();
 await waitFor(()=>window.document.querySelectorAll('.series-contents [data-act="detail"]').length===40);
+assert.equal(window.document.querySelector('.series-contents .catalog-page-controls'),null);
+revealNext();
+await waitFor(()=>window.document.querySelectorAll('.series-contents [data-act="detail"]').length===45);
 window.document.querySelector('.series-contents [data-act="detail"]').click();
 await waitFor(()=>!!window.document.querySelector('.detail-page h1'));
 assert.equal(window.document.querySelectorAll('.detail-topline [data-act="detail-back"] svg').length,1);
@@ -70,17 +84,16 @@ window.document.querySelector('#series-return').click();
 await waitFor(()=>!!window.document.querySelector('[data-act="series-detail"]'));
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
 await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===40);
-const controls=window.document.querySelector('.catalog-page-controls');
-controls.querySelector('[aria-label="下一页"]').click();
-await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===32);
+assert.equal(window.document.querySelector('.material-catalog-toolbar .catalog-page-controls'),null);
+assert.equal(window.document.querySelector('.catalog-search-count')?.textContent,'72 项');
+revealNext();
+await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===72);
 window.document.querySelector('.asset-grid [data-act="detail"]').click();
 await waitFor(()=>!!window.document.querySelector('.detail-page h1'));
-assert.match(window.document.querySelector('.detail-page h1').textContent,/素材/);
+assert.ok(window.document.querySelector('.detail-page h1').textContent.trim());
 assert.equal(window.document.querySelectorAll('.detail-topline [data-act="detail-back"] svg').length,1);
 window.document.querySelector('[data-act="detail-back"]').click();
 await waitFor(()=>!!window.document.querySelector('.asset-grid'));
-window.document.querySelector('.catalog-page-controls [aria-label="上一页"]').click();
-await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===40);
 window.document.querySelector('.asset-grid [data-act="detail"][data-id="asset-1"]').click();
 await waitFor(()=>!!window.document.querySelector('.detail-page h1'));
 assert.ok(window.document.querySelector('.detail-heart'));
@@ -154,33 +167,20 @@ window.document.querySelector('[data-act="settings-back"]').click();
 await waitFor(()=>!!window.document.querySelector('.settings-list'));
 openSettings('界面与素材库');
 await waitFor(()=>!!window.document.querySelector('[data-react-page="settingsDisplay"]'));
-assert.deepEqual([...window.document.querySelectorAll('#setting-page-items option')].map(option=>Number(option.value)),[20,40,80]);
-window.document.querySelector('#setting-page-items').value='20';
+assert.equal(window.document.querySelector('#setting-page-items'),null);
 window.document.querySelector('[data-act="settings-save"]').click();
-await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===20);
-window.document.querySelector('.library-select-toggle').click();
+await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===72);
+window.document.querySelector('.material-topbar-select .library-select-toggle').click();
 await waitFor(()=>!!window.document.querySelector('.library-management-tray:not([hidden])'));
 const trayButton=label=>[...window.document.querySelectorAll('.library-management-tray:not([hidden]) button')]
   .find(button=>button.textContent.trim()===label);
-trayButton('全选页面').click();
-await waitFor(()=>window.document.querySelector('.library-management-tray strong')?.textContent.includes('20'));
-window.document.querySelector('.catalog-page-controls [aria-label="下一页"]').click();
-await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===20);
-window.document.querySelector('.asset-grid [data-act="detail"]').click();
-await waitFor(()=>window.document.querySelector('.library-management-tray strong')?.textContent.includes('21'));
+trayButton('全选当前结果').click();
+await waitFor(()=>window.document.querySelector('.library-management-tray strong')?.textContent.includes('72'));
 trayButton('查看所选').click();
-await waitFor(()=>window.document.querySelectorAll('.selection-results [data-act="detail"]').length===20);
-window.document.querySelector('.catalog-page-controls [aria-label="下一页"]').click();
-await waitFor(()=>window.document.querySelectorAll('.selection-results [data-act="detail"]').length===1);
-window.document.querySelector('.library-select-toggle').click();
-await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===20);
-window.document.querySelector('#top-settings').click();
-await waitFor(()=>!!window.document.querySelector('.settings-list'));
-openSettings('界面与素材库');
-await waitFor(()=>!!window.document.querySelector('[data-react-page="settingsDisplay"]'));
-assert.equal(window.document.querySelector('#setting-page-items').value,'20');
-window.document.querySelector('#setting-page-items').value='80';
-window.document.querySelector('[data-act="settings-save"]').click();
+await waitFor(()=>window.document.querySelectorAll('.selection-results [data-act="detail"]').length===40);
+revealNext();
+await waitFor(()=>window.document.querySelectorAll('.selection-results [data-act="detail"]').length===72);
+window.document.querySelector('.material-topbar-select .library-select-toggle').click();
 await waitFor(()=>window.document.querySelectorAll('.asset-grid [data-act="detail"]').length===72);
 window.document.querySelector('#top-settings').click();
 await waitFor(()=>!!window.document.querySelector('.settings-list'));
@@ -206,5 +206,56 @@ const endpoint=window.document.querySelector('#setting-ai-endpoint');
 Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(endpoint,'https://example.test/chat/completions');
 endpoint.dispatchEvent(new window.Event('input',{bubbles:true}));
 await waitFor(()=>window.document.querySelector('#setting-ai-provider')?.value==='custom');
+window.document.querySelector('.main-nav [data-route="library"]').click();
+await waitFor(()=>!!window.document.querySelector('.asset-grid'));
+window.document.querySelector('.swift-tabs button:first-child').click();
+await waitFor(()=>!!window.document.querySelector('.series-grid'));
+window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
+await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
+window.document.querySelector('#series-add-assets').click();
+await waitFor(()=>!!window.document.querySelector('[data-selection-mode="series-add"]'));
+assert.ok(window.document.querySelector('.library-management-tray[data-selection-mode="series-add"]'));
+assert.deepEqual([...window.document.querySelectorAll('[data-selection-mode="series-add"]>button')].map(button=>button.textContent),
+  ['全选页面','清空选择','查看所选','加入系列']);
+assert.equal(window.document.querySelector('.swift-tabs .selected').textContent,'全部素材');
+window.document.querySelector('.swift-tabs button:first-child').click();
+await waitFor(()=>!!window.document.querySelector('.series-grid'));
+assert.ok(window.document.querySelector('[data-selection-mode="series-add"]'));
+window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
+await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
+window.document.querySelector('.series-contents [data-act="detail"]').click();
+await waitFor(()=>window.document.querySelector('[data-selection-mode="series-add"]')?.textContent.includes('本次选中 1 件'));
+window.document.querySelector('#series-return').click();
+await waitFor(()=>!!window.document.querySelector('.series-grid'));
+assert.equal(window.document.querySelector('.material-topbar-select button')?.textContent,'完成');
+window.document.querySelector('.swift-tabs button:nth-child(2)').click();
+await waitFor(()=>!!window.document.querySelector('.asset-grid'));
+assert.equal(window.document.querySelector('.material-topbar-select button')?.textContent,'完成');
+assert.match(window.document.querySelector('[data-selection-mode="series-add"]').textContent,/本次选中 1 件/);
+window.document.querySelector('.material-topbar-select .series-add-cancel').click();
+await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
+await waitFor(()=>window.document.querySelector('.material-topbar-select button')?.textContent==='选择');
+assert.equal(window.document.querySelector('[data-selection-mode="series-add"]'),null);
+assert.equal(window.document.querySelector('.series-contents [aria-pressed="true"]'),null);
+// The same cancel control must also clear the picker from the series list and
+// from the originating series detail, not merely hide one page's button.
+for(const location of ['series','detail']){
+  window.document.querySelector('#series-add-assets').click();
+  await waitFor(()=>!!window.document.querySelector('[data-selection-mode="series-add"]'));
+  assert.match(window.document.querySelector('[data-selection-mode="series-add"]').textContent,/本次选中 0 件/);
+  window.document.querySelector('.swift-tabs button:first-child').click();
+  await waitFor(()=>!!window.document.querySelector('.series-grid'));
+  if(location==='detail'){
+    window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
+    await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
+  }
+  const cancel=window.document.querySelector('.material-topbar-select .series-add-cancel');
+  assert.equal(cancel?.textContent,'完成');
+  cancel.click();
+  await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]')&&
+    !window.document.querySelector('[data-selection-mode="series-add"]'));
+  assert.equal(window.document.querySelector('.material-topbar-select button')?.textContent,'选择');
+  assert.equal(window.document.querySelector('.series-contents [aria-pressed="true"]'),null);
+}
 console.log('React route smoke: catalog paging, detail, favorite, settings interactions and route ownership');
 process.exit(0);

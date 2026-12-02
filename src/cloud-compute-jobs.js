@@ -11,6 +11,14 @@ const unwrap=(result,label)=>{
   return result?.data;
 };
 const file=(blob)=>blob instanceof Blob&&blob.size>0;
+function wakeComputeJob(jobId,label){
+  // The durable enqueue has already succeeded. Start the MQTT hint without
+  // holding the photo workflow on another HTTP round trip; the waiter has a
+  // bounded retry if this best-effort hint is lost.
+  void cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId})})
+    .then(response=>{if(!response.ok)throw Error('唤醒请求未被接收');})
+    .catch(error=>console.warn(label+'实时唤醒暂不可用',error?.message));
+}
 
 export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=24,cropNLayers=1,
   granularity='balanced',kind='material-recognition',box=null,sourceJobId=null,recreateInput=null,
@@ -51,9 +59,7 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   });
   unwrap(result,'识别任务提交');
   // The active client re-sends a lost MQTT hint while waiting for this job.
-  try{const hint=await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});
-    if(!hint.ok)throw Error('唤醒请求未被接收');}
-  catch(error){console.warn('识别任务已保存，实时唤醒暂不可用',error?.message);}
+  wakeComputeJob(id,'识别任务');
   return id;
 }
 
@@ -149,8 +155,7 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,mate
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
     p_parameters:{...(sourceJobId?{segmentationJobId:sourceJobId}:{}),
       ...(materialsOnly?{materialsOnly:true}:{})},p_input_path:inputPath}),'匹配任务提交');
-  try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
-  catch(error){console.warn('匹配任务实时唤醒暂不可用',error?.message);}
+  wakeComputeJob(id,'匹配任务');
   return id;
 }
 
@@ -168,8 +173,7 @@ export async function enqueueMaterialFeatureIndex(assetIds,{includeEmbedding=tru
       p_parameters:{assetIds:batch,includeEmbedding},p_input_path:`${user.id}/compute/${id}/index`
     }),'素材特征任务提交');
     jobs.push(id);
-    try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:id})});}
-    catch(error){console.warn('素材特征任务唤醒稍后重试',error?.message);}
+    wakeComputeJob(id,'素材特征任务');
   }
   return jobs;
 }
@@ -312,6 +316,7 @@ async function loadSegmentationResult(job){
   let subregionCount=0;
   const decodePackedTree=(object,depth=0)=>{
     const region=decodePacked(object);
+    if(object.deferSplitSources===true)region.deferSplitSources=true;
     if(object.subregions!==undefined){
       if(depth>=3||!Array.isArray(object.subregions)||object.subregions.length>12||
         (subregionCount+=object.subregions.length)>1000)
@@ -359,6 +364,7 @@ async function loadSegmentationResult(job){
       const width=x1-x0,height=y1-y0;
       return {x:x0/manifest.width,y:y0/manifest.height,w:width/manifest.width,h:height/manifest.height,
         pixels:object.area,segmentationFrameWidth:manifest.width,segmentationFrameHeight:manifest.height,
+        carrierModel:object.carrierModel==='sam2-auto'?'sam2-auto':'fastsam',
         mask:{width,height,alpha:object.maskAlphaZlib
           ?decodeSamMaskAlpha(object.maskAlphaZlib,width,height)
           :decodeSamMaskBits(object.maskBits,width,height),topologyPreserved:true}};

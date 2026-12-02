@@ -91,13 +91,16 @@ async function verifyImportGeometry(width){
       '</div></div><button class="btn primary confirm-photo">→ 确认</button></section>'+
       '</div></section>'
     )+
-    ';document.body.append(host);const background=host.querySelector(".review-background-card .review-thumbnail").getBoundingClientRect(),'+
+    ';document.querySelector("#view").append(host);const background=host.querySelector(".review-background-card .review-thumbnail").getBoundingClientRect(),'+
     'material=host.querySelector("[data-candidate] .review-thumbnail").getBoundingClientRect(),'+
+    'imageStyle=getComputedStyle(host.querySelector("[data-candidate] .review-thumbnail img")),'+
     'controls=host.querySelector(".review-paper-controls").getBoundingClientRect(),'+
     'inspector=host.querySelector(".import-snapshot-inspect .import-inspector").getBoundingClientRect();'+
-    'host.remove();return {backgroundH:background.height,materialH:material.height,controlsBelow:controls.top>=background.bottom-1&&controls.left>=background.left-1&&controls.right<=background.right+1,inspectorH:inspector.height};})()');
+    'const imageFit=imageStyle.objectFit,imagePosition=imageStyle.objectPosition;host.remove();return {backgroundH:background.height,materialH:material.height,imageFit,imagePosition,controlsBelow:controls.top>=background.bottom-1&&controls.left>=background.left-1&&controls.right<=background.right+1,inspectorH:inspector.height};})()');
   assert.ok(Math.abs(metrics.backgroundH-metrics.materialH)<=1.1,JSON.stringify(metrics));
   assert.ok(metrics.backgroundH<=132,JSON.stringify(metrics));
+  assert.equal(metrics.imageFit,'contain',JSON.stringify(metrics));
+  assert.equal(metrics.imagePosition,'50% 50%',JSON.stringify(metrics));
   assert.equal(metrics.controlsBelow,true,JSON.stringify(metrics));
   assert.ok(metrics.inspectorH<400,'Snapshot inspector must not reserve 580/610px: '+JSON.stringify(metrics));
 }
@@ -108,6 +111,21 @@ async function verifyMobileNavigation(){
   assert.ok(Math.abs(box.navBottom-box.viewport)<=1.1,JSON.stringify(box));
   assert.ok(box.space>=box.navHeight+25,'Catalog bottom content needs nav clearance: '+JSON.stringify(box));
 }
+async function verifySeriesToolbar(width){
+  const layout=await evaluate('(()=>{const bar=document.querySelector(".material-topbar"),'+
+    'tabs=bar?.querySelector(".swift-tabs"),toggle=bar?.querySelector(".material-topbar-select button"),'+
+    'sort=document.querySelector(".catalog-sort-pill"),count=document.querySelector(".catalog-search-count");'+
+    'return {barTop:bar?.getBoundingClientRect().top,toggleTop:toggle?.getBoundingClientRect().top,'+
+    'toggleLabel:toggle?.textContent.trim(),toggleBackground:toggle?getComputedStyle(toggle).backgroundColor:null,'+
+    'sortVisible:!!sort&&getComputedStyle(sort).display!=="none",countVisible:!!count&&getComputedStyle(count).display!=="none",'+
+    'items:[...tabs?.querySelectorAll(":scope>button")||[]].map(button=>button.textContent.trim())};})()');
+  assert.deepEqual(layout.items,['系列','全部素材','待整理','最近删除']);
+  assert.ok(['选择','完成'].includes(layout.toggleLabel));
+  assert.ok(layout.sortVisible&&layout.countVisible,'Catalog sort and result count must remain visible: '+JSON.stringify(layout));
+  assert.ok(Math.abs(layout.barTop-layout.toggleTop)<=12,'Selection must share the catalog navigation row: '+JSON.stringify(layout));
+  assert.equal(layout.toggleBackground,'rgba(0, 0, 0, 0)',
+    'Selection control background must be consistent: '+JSON.stringify(layout));
+}
 
 try{
   await wait('.series-grid');
@@ -117,17 +135,22 @@ try{
     });
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
-    await choose('.catalog-tab-actions','选择');
+    await choose('.material-topbar-select','选择');
+    await verifySeriesToolbar(width);
     const regularTray=await verifyTray(5);
     const regularWidth=regularTray[0].width;
     await screenshot('series-selection',width,height);
-    await choose('.catalog-tab-actions','完成');
+    await choose('.material-topbar-select','完成');
+    await verifySeriesToolbar(width);
 
     await click('.swift-tabs button:nth-child(2)','.asset-grid');
-    await choose('.catalog-tab-actions','选择');
+    await choose('.material-topbar-select','选择');
     await verifyTray(6);
     await screenshot('material-selection',width,height);
-    await choose('.catalog-tab-actions','完成');
+    await choose('.material-topbar-select','完成');
+    await click('.swift-tabs button:nth-child(3)','.asset-grid');
+    assert.equal(await evaluate('document.querySelector(".swift-tabs button:nth-child(3)").classList.contains("selected")'),true);
+    await click('.swift-tabs button:nth-child(2)','.asset-grid');
 
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
     await click('.swift-tabs button:nth-child(1)','.works-grid');
@@ -138,8 +161,8 @@ try{
 
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
-    await click('.swift-tabs button:nth-child(3)','.recently-deleted-grid');
-    await choose('.catalog-tab-actions','选择');
+    await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
+    await choose('.material-topbar-select','选择');
     await verifyDeletedTray(width,regularWidth);
     await screenshot('asset-trash-selection',width,height);
     await click('[data-route="works"]','#view[data-rendered-route="works"]');

@@ -13,6 +13,10 @@ function accountScope(account){
 export function seriesCoverSignature(series,assets){
   return JSON.stringify([SERIES_COVER_VERSION,series.coverLayout||'auto',seriesCovers(series,assets).map(a=>[a.id,a.blobId,a.staticPath,a.updatedAt||'',a.kind,a.tapeAxis,a.tapeFlatCrop,a.physicalWidthMM,a.physicalHeightMM])]);
 }
+export function peekSeriesCoverSnapshot({series,assets,account='browser'}){
+  accountScope(account);
+  return live.get(JSON.stringify([account,series.id,seriesCoverSignature(series,assets)]))||null;
+}
 export function waitForCoverImage(img){
   const ready=()=>img.isConnected&&!img.src.includes('#shiye-image=')&&img.complete&&img.naturalWidth>1;
   if(ready())return Promise.resolve(img);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {queryAssets} from '../src/asset-query.js';
-import {seriesMembers,searchableSeries} from '../src/library-model.js';
+import {seriesMembers,searchableSeries,seriesInventoryTotals} from '../src/library-model.js';
 import {seriesContentsModel,clearSeriesContentFilters,snapshotSeriesContentFilters,
   restoreSeriesContentFilters} from '../src/series-contents.js';
 
@@ -98,4 +98,41 @@ test('recently updated and recently added are distinct in library and series',()
  assert.deepEqual(queryAssets(assets,{sort:'newest'}).map(item=>item.id),['newer','older']);
  assert.deepEqual(seriesMembers('s',assets,{sort:'updated'}).map(item=>item.id),['older','newer']);
  assert.deepEqual(seriesMembers('s',assets,{sort:'recent'}).map(item=>item.id),['newer','older']);
+});
+
+test('usage and remaining stock sorting use actual asset counts in both directions',()=>{
+  const assets=[
+    {id:'a',title:'甲',seriesID:'one',stockCount:4,inventoryMatchUses:[{matchId:'a',quantity:3}]},
+    {id:'b',title:'乙',seriesID:'one',stockCount:1,inventoryMatchUses:[{matchId:'b',quantity:1}]},
+    {id:'c',title:'丙',seriesID:'two',stockCount:2,inventoryMatchUses:[{matchId:'c',quantity:2}]}
+  ];
+  assert.deepEqual(queryAssets(assets,{sort:'usage'}).map(asset=>asset.id),['a','c','b']);
+  assert.deepEqual(queryAssets(assets,{sort:'usage-asc'}).map(asset=>asset.id),['b','c','a']);
+  assert.deepEqual(queryAssets(assets,{sort:'stock'}).map(asset=>asset.id),['a','c','b']);
+  assert.deepEqual(queryAssets(assets,{sort:'stock-asc'}).map(asset=>asset.id),['b','c','a']);
+  assert.deepEqual(seriesMembers('one',assets,{sort:'usage',ascending:true}).map(asset=>asset.id),['b','a']);
+  assert.deepEqual(seriesMembers('one',assets,{sort:'stock',ascending:false}).map(asset=>asset.id),['a','b']);
+  const totals=seriesInventoryTotals(assets);
+  assert.deepEqual(totals.get('one'),{usage:4,stock:5});
+  assert.deepEqual(totals.get('two'),{usage:2,stock:2});
+});
+
+test('multi-select filters combine choices within a row and intersect across rows',()=>{
+  const assets=[
+    {id:'a',kind:'sticker',reviewStatus:'ready',seriesID:'one'},
+    {id:'b',kind:'photo',reviewStatus:'pendingReview',seriesID:'two'},
+    {id:'c',kind:'tape',reviewStatus:'ready',seriesID:'two'},
+    {id:'d',kind:'photo',reviewStatus:'ready',seriesID:null}];
+  assert.deepEqual(queryAssets(assets,{kindFilter:'sticker|photo',
+    statusFilter:'ready',seriesFilter:'one|none'}).map(item=>item.id),['a','d']);
+});
+
+test('status facets intersect so combining review, usage and series narrows results',()=>{
+  const assets=[
+    {id:'match',kind:'sticker',reviewStatus:'ready',usageStatus:'used',seriesID:'s'},
+    {id:'not-used',kind:'sticker',reviewStatus:'ready',usageStatus:'unused',seriesID:'s'},
+    {id:'not-ready',kind:'sticker',reviewStatus:'pendingReview',usageStatus:'used',seriesID:'s'},
+    {id:'outside',kind:'sticker',reviewStatus:'ready',usageStatus:'used',seriesID:null}];
+  assert.deepEqual(queryAssets(assets,{statusFilter:'ready|used|inside'}).map(item=>item.id),['match']);
+  assert.deepEqual(queryAssets(assets,{statusFilter:'used|unused'}).map(item=>item.id),['not-used']);
 });

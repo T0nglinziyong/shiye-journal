@@ -1,4 +1,16 @@
 import {searchableAssetText} from './asset-query.js';
+import {materialUsageCount,stockCount} from './material-inventory.js';
+export function seriesInventoryTotals(assets,projects=[]){
+  const totals=new Map();
+  for(const asset of assets){
+    if(!asset.seriesID||asset.isProjectInternal)continue;
+    const total=totals.get(asset.seriesID)||{usage:0,stock:0};
+    total.usage+=materialUsageCount(asset,projects);
+    total.stock+=stockCount(asset);
+    totals.set(asset.seriesID,total);
+  }
+  return totals;
+}
 // A tidy cover has nine cells; a layered cover may use every selected item.
 export function seriesCovers(series, assets) {
   const members = assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
@@ -37,6 +49,8 @@ export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
   const sort=filters.sort==='name'?(filters.ascending?'name':'name-desc'):
     filters.sort==='updated'?(filters.ascending?'updated-oldest':'updated'):
     filters.sort==='relevance'?(filters.ascending?'relevance-asc':'relevance'):
+    filters.sort==='usage'||filters.sort==='stock'?
+      filters.ascending?`${filters.sort}-asc`:filters.sort:
     filters.ascending?'oldest':'newest';
   return queryAssets(assets,{query:filters.query,kind:filters.kind,status:filters.status,
     seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects});

@@ -6,8 +6,26 @@ const directory=process.env.SHIYE_LAYOUT_SCREENSHOTS||'/tmp/shiye-layout-preview
 const b=await browserHarness('shiye-layout-test',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173'),{command,evaluate,click,wait,sleep}=b,report=[];
 const named=(scope,text)=>evaluate('[...document.querySelectorAll('+JSON.stringify(scope+' button')+')].find(b=>b.textContent==='+JSON.stringify(text)+').click()');
 async function capture(name,w,h){await sleep(80);const data=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(directory+'/'+w+'x'+h+'-'+name+'.png',Buffer.from(data.data,'base64'));assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'));report.push({name,w,h});}
-async function toggle(scope){const selector=scope+' [data-filter-heading="排序顺序"]',before=await evaluate('document.querySelector('+JSON.stringify(selector+' span')+').textContent');await click(selector);assert.equal(await evaluate('document.querySelectorAll(".swift-popover").length'),0);assert.notEqual(await evaluate('document.querySelector('+JSON.stringify(selector+' span')+').textContent'),before);assert.equal(await evaluate('document.querySelector('+JSON.stringify(selector)+').hasAttribute("aria-haspopup")'),false);await click(selector);assert.equal(await evaluate('document.querySelector('+JSON.stringify(selector+' span')+').textContent'),before);}
-async function styles(scope){const values=await evaluate('[...document.querySelectorAll('+JSON.stringify(scope+' .filter-control')+')].map(b=>{const s=getComputedStyle(b);return [s.borderRadius,s.backgroundColor,s.height];})');assert.ok(values.length>=2);assert.ok(values.every(v=>JSON.stringify(v)===JSON.stringify(values[0])),JSON.stringify(values));}
+async function toggle(scope){
+  if(scope==='.material-catalog-toolbar'){
+    const button=scope+' .catalog-sort-pill',before=await evaluate('document.querySelector('+JSON.stringify(button)+').textContent');
+    await click(button,'.catalog-control-popover');
+    assert.equal(await evaluate('document.querySelectorAll(".catalog-sort-options button").length'),6);
+    await click(before.includes('↑')?'.catalog-sort-direction button:last-child':'.catalog-sort-direction button:first-child');
+    assert.notEqual(await evaluate('document.querySelector('+JSON.stringify(button)+').textContent'),before);
+    await click(button);
+    return;
+  }
+  const selector=scope+' [data-filter-heading="排序顺序"]',before=await evaluate('document.querySelector('+JSON.stringify(selector+' span')+').textContent');
+  await click(selector);assert.equal(await evaluate('document.querySelectorAll(".swift-popover").length'),0);
+  assert.notEqual(await evaluate('document.querySelector('+JSON.stringify(selector+' span')+').textContent'),before);
+  await click(selector);
+}
+async function styles(scope){
+  const selector=scope==='.material-catalog-toolbar'?scope+' .catalog-pill':scope+' .filter-control';
+  const values=await evaluate('[...document.querySelectorAll('+JSON.stringify(selector)+')].map(b=>{const s=getComputedStyle(b);return [s.borderRadius,s.height];})');
+  assert.ok(values.length>=2);assert.ok(values.every(v=>JSON.stringify(v)===JSON.stringify(values[0])),JSON.stringify(values));
+}
 async function contained(selector,ratio){await wait(selector);const r=await evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+'),r=e.getBoundingClientRect(),h=e.parentElement.getBoundingClientRect(),s=getComputedStyle(e);return {ratio:r.width/r.height,width:r.width,height:r.height,inside:r.left>=h.left-1&&r.right<=h.right+1&&r.top>=h.top-1&&r.bottom<=h.bottom+1,css:{aspectRatio:s.aspectRatio,width:s.width,height:s.height,minHeight:s.minHeight,maxWidth:s.maxWidth,display:s.display},inline:e.getAttribute("style"),rect:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},parent:{left:h.left,right:h.right,top:h.top,bottom:h.bottom}};})()');const aspectError=ratio>=1?Math.abs(r.height-r.width/ratio):Math.abs(r.width-r.height*ratio);assert.ok(r.inside&&aspectError<1,JSON.stringify({r,aspectError}));}
 try{
   await wait('.series-grid');
@@ -19,9 +37,9 @@ try{
   await command('Page.reload');await wait('.series-grid');
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});
-    await click('[data-route="library"]','#view[data-rendered-route="series"],#view[data-rendered-route="library"]');if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');await styles('.swift-series-controls');await toggle('.swift-series-controls');
+    await click('[data-route="library"]','#view[data-rendered-route="series"],#view[data-rendered-route="library"]');if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');await styles('.material-catalog-toolbar');await toggle('.material-catalog-toolbar');
     const series='[data-act="series-detail"][data-id="layout-series"]';await evaluate('document.querySelector('+JSON.stringify(series)+').scrollIntoView({block:"center"})');const seriesScroll=await evaluate('scrollY');const coverImages=await evaluate('[...document.querySelectorAll('+JSON.stringify(series+' img')+')].map(e=>({fit:getComputedStyle(e).objectFit,width:e.getBoundingClientRect().width,snapshot:e.classList.contains("series-cover-snapshot")}))');assert.ok(coverImages.every(e=>e.width>0&&(e.snapshot?e.fit==='cover':e.fit==='contain')),JSON.stringify(coverImages));await capture('series-cover',w,h);
-    await click(series,'.series-contents');await styles('.series-filter-menus');await toggle('.series-filter-menus');await capture('series-filters',w,h);await click('#series-return','.series-grid');await sleep(100);assert.ok(Math.abs((await evaluate('scrollY'))-seriesScroll)<4,'Returning from series detail lost list position');await click('.swift-tabs button:nth-child(2)','.asset-grid');await styles('.filters');await toggle('.filters');
+    await click(series,'.series-contents');await styles('.material-catalog-toolbar');await toggle('.material-catalog-toolbar');await capture('series-filters',w,h);await click('#series-return','.series-grid');await sleep(100);assert.ok(Math.abs((await evaluate('scrollY'))-seriesScroll)<4,'Returning from series detail lost list position');await click('.swift-tabs button:nth-child(2)','.asset-grid');await styles('.material-catalog-toolbar');await toggle('.material-catalog-toolbar');
     await evaluate('document.querySelector("#search").value="完整预览";document.querySelector("#search").dispatchEvent(new Event("input"))');await capture('asset-full-previews',w,h);
     for(const [name,width,height] of [['tall',80,2400],['wide',2400,80],['square',400,400]]){
       await click('[data-act="detail"][data-id="layout-'+name+'"]','.detail-columns');await click('[data-act="detail-edit"]','#asset-title');

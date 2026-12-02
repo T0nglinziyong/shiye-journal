@@ -4,6 +4,8 @@ export function applyFreshClassification(current,requested,result){
   if(!current||current.updatedAt!==requested.updatedAt)return false;
   if(current.reclassificationPendingAt&&!result.reclassificationPendingAt)
     delete current.reclassificationPendingAt;
+  if(current.autoOrganizationPendingAt&&!result.autoOrganizationPendingAt)
+    delete current.autoOrganizationPendingAt;
   Object.assign(current,result);
   return true;
 }

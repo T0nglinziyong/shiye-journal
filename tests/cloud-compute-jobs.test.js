@@ -17,7 +17,7 @@ async function moduleUnderTest(){
         ?`export const cloudClient=()=>globalThis.__computeMock.client;
           export const cloudStorage=()=>globalThis.__computeMock.storage;
           export const requireCloudUser=async()=>({id:${JSON.stringify(userID)}});`
-        :`export const cloudApiRequest=async()=>({ok:true});`,loader:'js'}));
+        :`export const cloudApiRequest=async()=>globalThis.__computeMock.jobHint?.()||{ok:true};`,loader:'js'}));
     }}]});
   return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 }
@@ -71,6 +71,21 @@ test('hybrid method uses the existing guarded small-model job with an explicit a
   }finally{delete globalThis.__computeMock;}
 });
 
+test('durable compute enqueue does not wait for the best-effort wake hint',async()=>{
+  let releaseHint,hintStarted=false;
+  const hint=new Promise(resolve=>{releaseHint=resolve;});
+  globalThis.__computeMock={storage:{from:()=>({upload:async()=>({data:{}})})},
+    client:{rpc:async()=>({data:{status:'queued'}})},
+    jobHint:()=>{hintStarted=true;return hint;}};
+  try{
+    const {submitSegmentationJob}=await moduleUnderTest();
+    const job=await submitSegmentationJob(new Blob(['page'],{type:'image/png'}),
+      {model:'fastsam-sam2-small'});
+    assert.match(job,/^[a-f0-9-]{36}$/);
+    assert.equal(hintStarted,true);
+  }finally{releaseHint({ok:true});delete globalThis.__computeMock;}
+});
+
 test('completed SAM masks download in bounded parallel order',async()=>{
   const canvas=createCanvas(2,2),ctx=canvas.getContext('2d');
   ctx.fillStyle='rgba(255,0,0,1)';ctx.fillRect(0,0,2,2);
@@ -107,11 +122,11 @@ test('completed SAM masks download in bounded parallel order',async()=>{
 
 test('packed SAM result restores transparent holes without per-object downloads',async()=>{
   const manifest=new Blob([JSON.stringify({version:2,width:4,height:2,model:'sam2-small',
-    objects:[{bbox_xyxy:[0,0,4,2],area:7,maskBits:Buffer.from([0xef]).toString('base64'),
+    objects:[{bbox_xyxy:[0,0,4,2],area:7,deferSplitSources:true,maskBits:Buffer.from([0xef]).toString('base64'),
       subregions:[{bbox_xyxy:[0,0,2,2],area:4,maskBits:Buffer.from([0x0f]).toString('base64'),
         subregions:[{bbox_xyxy:[0,0,1,1],area:1,maskBits:Buffer.from([0x01]).toString('base64')}]}],
       orientation:{source:'ocr',degrees:-90,confidence:.94}}],
-    backgrounds:[{bbox_xyxy:[0,0,4,2],area:8,maskBits:Buffer.from([0xff]).toString('base64')}]})]);
+    backgrounds:[{bbox_xyxy:[0,0,4,2],area:8,carrierModel:'sam2-auto',maskBits:Buffer.from([0xff]).toString('base64')}]})]);
   let downloads=0;
   const old={window:globalThis.window,document:globalThis.document};
   globalThis.window={addEventListener(){},removeEventListener(){}};
@@ -127,7 +142,9 @@ test('packed SAM result restores transparent holes without per-object downloads'
     assert.deepEqual([...regions[0].mask.alpha],[255,255,255,255,0,255,255,255]);
     assert.deepEqual(regions[0].orientationProposal,{source:'ocr',degrees:-90,confidence:.94});
     assert.equal(regions[0].splitSources[0].splitSources[0].pixels,1);
+    assert.equal(regions[0].deferSplitSources,true);
     assert.deepEqual([...regions.backgrounds[0].mask.alpha],Array(8).fill(255));
+    assert.equal(regions.backgrounds[0].carrierModel,'sam2-auto');
   }finally{
     delete globalThis.__computeMock;
     for(const [key,value] of Object.entries(old)){

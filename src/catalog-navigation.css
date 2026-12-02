@@ -27,6 +27,19 @@
 .catalog-toolbar .swift-tabs{display:flex;align-items:center;overflow:visible;min-width:0}
 .catalog-toolbar .catalog-tab-actions{margin-left:auto;flex:none;display:flex;align-items:center}
 .catalog-toolbar .catalog-tab-actions .library-select-toggle{margin:0;min-height:34px;padding:7px 13px}
+/* The same select/finish control is used by the library, series and detail routes. */
+#view .library-select-toggle,
+#view .library-select-toggle:hover{
+  background:#e3e9df;color:#405640;border:1px solid #d6dfd2;
+  box-shadow:none
+}
+#view .library-select-toggle:focus-visible{outline:2px solid #52634b;outline-offset:2px}
+#view .catalog-toolbar .shiye-search>input{
+  box-sizing:border-box;width:100%;height:40px;min-height:40px;padding:9px 13px 9px 36px;
+  border:1px solid #e3e5dc;border-radius:10px;background:#fff;color:#303b32;font-size:14px
+}
+.series-contents .series-heading{margin:0 0 8px;padding:0}.series-contents .series-copy h1{margin:0}
+.import-match-inspect .inspect-columns>.import-inspector{height:auto;min-height:0;max-height:none}.import-match-inspect .inspector-scroll{flex:none;overflow:visible;min-height:0}
 .asset-grid .card-body p.asset-card-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;overflow:visible}
 .asset-card-meta>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asset-card-meta .asset-card-stock{flex:none;color:#52634b;white-space:nowrap}
@@ -46,6 +59,20 @@
 .import-review .review-candidate .import-quantity-stepper output{min-width:18px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .import-review .review-candidate .import-quantity-stepper input{width:40px;min-width:0;height:28px;padding:2px 3px;border:1px solid #c6d2c2;border-radius:5px;background:#fffefa;color:#334b39;text-align:center;font-family:inherit;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .import-review .review-candidate .import-quantity-stepper input::-webkit-inner-spin-button,.import-review .review-candidate .import-quantity-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+/* Both review steps use one cover box and one metadata row. Keep the image
+   independent of badges so a second grid item cannot push it down. */
+#view .import-review .review-candidate{display:flex;flex-direction:column}
+#view .import-review .review-candidate .review-thumbnail{display:block;position:relative;flex:0 0 130px;width:100%;height:130px;min-height:130px;overflow:hidden}
+#view .import-review .review-candidate .review-thumbnail>img:not([aria-hidden="true"]),
+#view .import-review .review-candidate .review-thumbnail>.tape-flat-preview{
+  position:absolute;inset:8px;display:block;width:calc(100% - 16px);height:calc(100% - 16px);
+  max-width:none;max-height:none;margin:0;object-fit:contain;object-position:center
+}
+#view .import-review .review-candidate .review-thumbnail>.asset-organization-badge{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px)}
+#view .import-review .review-candidate>button:is(.review-choice,[data-act="review-toggle"]){display:flex;flex:1;flex-direction:column;gap:4px;height:auto;padding:0;text-align:left;background:transparent}
+#view .import-review .review-candidate>button:is(.review-choice,[data-act="review-toggle"]) strong{margin-top:4px}
+#view .import-review .review-candidate .review-material-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+#view .import-review .review-candidate .import-quantity-stepper{margin-top:auto}
 @media(min-width:700px) and (max-width:1180px){
   .topbar{padding-inline:14px}
   .topbar .brand{min-width:100px}
@@ -55,6 +82,14 @@
   .top-actions{margin-left:0}
 }
 @media(max-width:699px){
+  #view .import-inspect.is-landscape-photo .inspect-columns>.import-preparation{
+    height:auto;min-height:0;
+  }
+  #view .import-inspect.is-landscape-photo .photo-preparation-content{flex:none}
+  #view .import-inspect.is-landscape-photo .photo-preparation-content>.photo-preview{
+    height:auto!important;min-height:0!important;flex:none;
+    aspect-ratio:var(--import-landscape-ratio,1.5);
+  }
   body>.main-nav{height:calc(63px + env(safe-area-inset-bottom));padding:5px 6px calc(6px + env(safe-area-inset-bottom));gap:0;align-items:stretch}
   body>.main-nav button{flex:1;min-height:0;display:flex;flex-direction:column;gap:1px;padding:4px 0;font-size:11px;line-height:1.1;border-radius:9px}
   body>.main-nav button .shiye-icon{width:21px;height:21px}
@@ -64,11 +99,55 @@
   .shell-add-backdrop{align-items:flex-end;padding:0 0 calc(63px + env(safe-area-inset-bottom));z-index:39}
   .shell-add-sheet{width:100%;border-radius:20px 20px 0 0;padding:18px 17px 20px;box-shadow:0 -8px 30px #18241d20}
   #view .catalog-toolbar .swift-tabs{overflow:visible;gap:0}
-  #view .catalog-toolbar .swift-tabs>button{padding-inline:8px;font-size:15px}
+  #view .material-catalog-toolbar .material-topbar .swift-tabs>button{padding-inline:8px;font-size:15px}
   #view .catalog-toolbar .catalog-tab-actions .library-select-toggle{padding:6px 10px;font-size:14px}
   #view .asset-grid .asset-card-meta{font-size:10px}
   #view .asset-grid .asset-card-stock{font-size:10px}
   .import-empty-inspect .import-demo-preview{height:min(48dvh,430px);min-height:235px}
   .import-inspect .import-photo-title{align-items:center}
   .import-inspect .import-photo-title small{font-size:11px;line-height:1.35}
+  /* Series and All Materials reserve the same search, filter and pager rows. */
+  #view .catalog-toolbar .four-filter-controls>.catalog-page-summary{
+    display:flex;flex:1 0 100%;width:100%;margin-top:2px
+  }
+  /* Series only: keep sorting, page navigation and the result count together. */
+  #view .catalog-toolbar .swift-series-controls>.four-filter-controls{
+    flex-wrap:nowrap;overflow:visible;gap:4px
+  }
+  #view .catalog-toolbar .swift-series-controls>.four-filter-controls>.catalog-page-summary{
+    flex:0 0 auto;width:auto;margin:0 0 0 auto;min-width:0;gap:0
+  }
+  #view .swift-series-controls .catalog-page-summary .catalog-total{
+    display:inline-flex;align-items:center;height:34px;line-height:1;font-size:12px;margin-left:3px
+  }
+  #view .swift-series-controls .catalog-page-controls{gap:2px}
+  #view .swift-series-controls .catalog-page-controls input{width:39px}
+  #view .swift-series-controls .catalog-page-controls button{width:29px}
 }
+@media(max-width:375px){
+  #view .catalog-toolbar .swift-tabs>button{padding-inline:4px;font-size:12px}
+  #view .catalog-toolbar .catalog-tab-actions .library-select-toggle{padding-inline:5px;font-size:12px}
+  #view .catalog-toolbar .swift-series-controls .filter-control{padding-inline:4px;gap:3px;font-size:11px}
+  #view .swift-series-controls .catalog-page-controls input{width:34px}
+  #view .swift-series-controls .catalog-page-controls button{width:25px}
+}
+/* A calm, non-blocking scan shows that the current photo is still being
+   processed. The text status remains the authoritative progress message. */
+#view .import-inspect .photo-preview.is-scanning{position:relative;isolation:isolate}
+#view .import-inspect .photo-preview.is-scanning::after{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:22%;z-index:16;
+  pointer-events:none;background:linear-gradient(to right,transparent,
+    rgba(232,247,228,.12) 55%,rgba(174,221,170,.24) 94%,rgba(77,132,91,.78) 100%);
+  animation:shiye-photo-scan 2.7s linear infinite
+}
+@keyframes shiye-photo-scan{
+  from{transform:translateX(-100%)}
+  to{transform:translateX(455%)}
+}
+@media(prefers-reduced-motion:reduce){
+  #view .import-inspect .photo-preview.is-scanning::after{
+    animation:none;left:0;top:0;bottom:0;width:3px;background:#4d845b
+  }
+}
+/* A route change must not replay a cover fade on images already in memory. */
+#view .series-grid .series-cover img,#view .asset-grid .card-image img{animation:none}

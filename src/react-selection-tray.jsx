@@ -91,10 +91,10 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
         ['PNG 图像','export','PNG 图像'],['PDF 文件','export','PDF 文件']];
       return [['按原格式分别导出','export','按原格式分别导出']];
     })();
-  const groups=mode==='asset'?[['导出素材','export'],['重新识别','classify'],
+  const groups=mode==='asset'?[['导出素材','export'],['重新整理','classify'],
     ['加入系列','series'],['设置状态','status']]:mode==='series'?
     [['导出系列','export'],['编辑系列信息','edit-series']]:
-    [[workTab==='snapshot'?'导出快照':'导出作品','export'],['重新识别','classify'],
+    [[workTab==='snapshot'?'导出快照':'导出作品','export'],['重新整理','classify'],
       ...(projects.some(project=>selection.selected.has(project.id)&&!project.isSnapshot)?
         [['设置状态','status']]:[])];
   const submenuChoices=submenu==='export'?exportChoices:
@@ -111,7 +111,7 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
   return <>
     <div className="swift-tray manage library-management-tray" data-selection-mode={mode}>
       <strong>本次选中 {count} {mode==='series'?'个系列':'件'}</strong>
-      {labelButton('全选页面',()=>{for(const id of visibleIDs)selection.selected.add(id);refresh();})}
+      {labelButton('全选当前结果',()=>{for(const id of visibleIDs)selection.selected.add(id);refresh();})}
       {labelButton('清空选择',()=>{selection.selected.clear();selection.showOnlySelected=false;refresh();},{disabled:!count||busy})}
       {labelButton(selection.showOnlySelected?'返回筛选':'查看所选',()=>{
         selection.showOnlySelected=!selection.showOnlySelected;refresh();

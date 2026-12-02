@@ -171,7 +171,7 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mousePressed',x:blank.x,y:blank.y,button:'left',clickCount:1});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:blank.x+blank.w,y:blank.y+blank.h,button:'left',buttons:1});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:blank.x+blank.w,y:blank.y+blank.h,button:'left',clickCount:1});
-  await click('.import-photo-tools:not(.import-primary-tools) button:last-child');
+  await click('.import-region-tools button:last-child');
   for(let attempt=0;attempt<300;attempt++){
     if(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length')>jobsBeforePost+1)break;
     await sleep(100);

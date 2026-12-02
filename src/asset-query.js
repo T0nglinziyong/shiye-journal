@@ -2,7 +2,8 @@
 // always precedes pagination; missing dates and duplicate titles have a stable
 // ID tie-break so a card cannot jump between pages on repeated renders.
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
-import {materialUsageCount} from './material-inventory.js';
+import {materialUsageCount,stockCount} from './material-inventory.js';
+import {normalizeStatusFilter} from './catalog-filter-state.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
@@ -25,16 +26,12 @@ export function assetRelevanceScore(asset,terms){
     fields.tags.includes(term)?10:fields.description.includes(term)?1:0),0);
 }
 export function queryAssets(assets,{query='',kind='all',status='all',seriesID='all',
+  kindFilter='all',statusFilter='all',seriesFilter='all',
   sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[]}={}){
   const terms=assetSearchTerms(query);
-  const matches=assets.filter(asset=>{
-    if(asset.isProjectInternal)return false;
-    if(seriesID!=='all'&&(seriesID==='none'?!!asset.seriesID:asset.seriesID!==seriesID))return false;
-    if(kind!=='all'&&asset.kind!==kind)return false;
-    if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
-    if(terms.length){const text=searchableAssetText(asset);
-      if(!terms.every(term=>text.includes(term)))return false;}
-    switch(status){
+  const choices=value=>String(value||'all').split('|').filter(Boolean);
+  const statusMatch=(asset,value)=>{
+    switch(value){
       case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
       case 'used':return usageByCount?materialUsageCount(asset,projects)>0:asset.usageStatus==='used';
@@ -45,14 +42,35 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
       case 'outside':return !asset.seriesID;
       default:return true;
     }
+  };
+  const matchesAny=(value,check)=>choices(value).includes('all')||choices(value).some(check);
+  const matches=assets.filter(asset=>{
+    if(asset.isProjectInternal)return false;
+    if(seriesID!=='all'&&(seriesID==='none'?!!asset.seriesID:asset.seriesID!==seriesID))return false;
+    if(!matchesAny(seriesFilter,id=>id==='none'?!asset.seriesID:asset.seriesID===id))return false;
+    if(!matchesAny(kind,id=>asset.kind===id)||!matchesAny(kindFilter,id=>asset.kind===id))return false;
+    if(!matchesAny(status,id=>statusMatch(asset,id)))return false;
+    if(!choices(normalizeStatusFilter(statusFilter)).every(id=>id==='all'||statusMatch(asset,id)))return false;
+    if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
+    if(terms.length){const text=searchableAssetText(asset);
+      if(!terms.every(term=>text.includes(term)))return false;}
+    return true;
   });
   const byName=sort==='name'||sort==='name-desc';
+  const basis=sort==='oldest'||sort==='newest'?'created':sort.replace(/-asc$|-desc$/,'');
   const relevance=sort==='relevance'||sort==='relevance-asc';
-  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||sort==='relevance-asc';
+  const byUsage=sort==='usage'||sort==='usage-asc';
+  const byStock=sort==='stock'||sort==='stock-asc';
+  const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||
+    sort==='relevance-asc'||sort==='usage-asc'||sort==='stock-asc';
   const relevanceScores=relevance&&terms.length?
     new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
+  const usageScores=byUsage?
+    new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects)])):null;
   matches.sort((a,b)=>{
     const first=relevanceScores?relevanceScores.get(a)-relevanceScores.get(b):
+      usageScores?usageScores.get(a)-usageScores.get(b):
+      byStock?stockCount(a)-stockCount(b):
       byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
       sort.startsWith('updated')?date(a.updatedAt||a.createdAt)-date(b.updatedAt||b.createdAt):
       date(a.createdAt)-date(b.createdAt);
@@ -62,7 +80,7 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
       if(added)return -added;
     }
     // Keep materials from one imported photo together regardless of UUID.
-    if(!byName&&a.importBatchID&&a.importBatchID===b.importBatchID){
+    if(basis==='created'&&a.importBatchID&&a.importBatchID===b.importBatchID){
       const page=(Number(a.sourcePageIndex)||0)-(Number(b.sourcePageIndex)||0);
       const item=(Number(a.sourceCandidateIndex)||0)-(Number(b.sourceCandidateIndex)||0);
       if(page||item)return page||item;

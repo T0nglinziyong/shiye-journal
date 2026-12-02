@@ -1,12 +1,13 @@
 import {visionTask} from './vision-runtime.js';
 import {sourcePixels} from './recognition-raster.js';
-import {mergeSamRegions} from './sam-region-merge.js';
+import {mergeSamRegions,maskCoverage} from './sam-region-merge.js';
 import {splitSources,splitBySource} from './sam-region-split.js';
 import {detectRemovedPhysicalInterior} from './material-physical-mask-guard.js';
 import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 
 export function expandSavedRegions(region,depth=0){
   if(depth>4)return [region];
+  if(region.deferSplitSources)return [region];
   const sources=splitSources(region);
   if(sources.length>1)return sources.flatMap(source=>expandSavedRegions(source,depth+1));
   if(sources.length===1){
@@ -73,17 +74,18 @@ function maskPixels(region){
 
 export function mergeSharedCarriers(raw,backgrounds){
   const candidates=(backgrounds||[]).filter(background=>background?.mask?.alpha&&
-    background.w*background.h<.35&&background.w*background.h>.002)
-    .sort((a,b)=>a.w*a.h-b.w*b.h);
+    maskPixels(background)/Math.max(1,background.segmentationFrameWidth*
+      background.segmentationFrameHeight)<.65&&
+    maskPixels(background)/Math.max(1,background.segmentationFrameWidth*
+      background.segmentationFrameHeight)>.002)
+    .sort((a,b)=>(b.carrierModel==='sam2-auto')-(a.carrierModel==='sam2-auto')||
+      maskPixels(b)-maskPixels(a));
   const used=new Set(),merged=[];
   for(const background of candidates){
     const group=raw.flatMap((region,index)=>{
       if(used.has(index))return [];
-      const left=Math.max(background.x,region.x),top=Math.max(background.y,region.y);
-      const right=Math.min(background.x+background.w,region.x+region.w);
-      const bottom=Math.min(background.y+background.h,region.y+region.h);
-      const coverage=Math.max(0,right-left)*Math.max(0,bottom-top)/Math.max(1e-8,region.w*region.h);
-      return coverage>.9&&region.w*region.h<background.w*background.h*.75?[index]:[];
+      const coverage=maskCoverage(region,background);
+      return coverage>=.7&&region.w*region.h<background.w*background.h*.75?[index]:[];
     });
     if(group.length<2)continue;
     // A collage with several physical pieces covers much of its carrier.
@@ -92,9 +94,12 @@ export function mergeSharedCarriers(raw,backgrounds){
     const backgroundPixels=maskPixels(background);
     if(!backgroundPixels)continue;
     const childPixels=group.map(index=>maskPixels(raw[index]));
-    if(Math.max(...childPixels)>backgroundPixels*.18||
-       childPixels.reduce((sum,value)=>sum+value,0)>backgroundPixels*.35)continue;
-    const result=mergeSamRegions(raw,group,[background]);
+    if(background.carrierModel!=='sam2-auto'&&
+       (Math.max(...childPixels)>backgroundPixels*.18||
+        childPixels.reduce((sum,value)=>sum+value,0)>backgroundPixels*.35))continue;
+    let result;
+    try{result=mergeSamRegions(raw,group,[background]);}catch{continue;}
+    if(result.mergeBasis!=='sam-background')continue;
     for(const index of result.absorbedIndices||group)used.add(index);
     merged.push(result);
   }

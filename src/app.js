@@ -66,8 +66,10 @@ import './tape-ui.css';
 import './mobile-material-ui.css';
 import './ui-consistency.css';
 import './material-polish.css';
+import './material-catalog.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
+import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organization.js';
 import {AssetOrganizationContext} from './react-organization.jsx';
 import './material-match.css';
 import './work-pages.css';
@@ -80,7 +82,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets,materialUsageCount} from './material-inventory.js';
+import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
@@ -459,7 +461,7 @@ function captureSettings(){
   if(state.route!=='settings')return;
   if(view.querySelector('#setting-ai-provider'))state.aiSettings=readAIForm();
   if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:view.querySelector('#setting-postprocess-shapes')?.checked??state.preferences.recognitionShapeRegularization,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:view.querySelector('#setting-merge-carrier')?.checked??state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:view.querySelector('#setting-whole-paper').checked,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
-  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:Number(view.querySelector('#setting-page-items').value),seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
+  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:0,seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
 }
 const routeScroll=new Map();
 const mainNavigation=createMainNavigation();
@@ -515,6 +517,8 @@ function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
   activeDraftID:state.activeDraft,query:state.query,kind:state.kind,status:state.status,
+  catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter,
+  catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
   seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'recent',
@@ -556,6 +560,9 @@ function applyNavigation(snapshot){
   state.previewProjectID=snapshot.previewProjectID||null;
   state.query=snapshot.query||'';state.kind=snapshot.kind||'all';
   state.status=snapshot.status||'all';state.sort=snapshot.sort||'newest';
+  state.catalogKindFilter=snapshot.catalogKindFilter||'all';
+  state.catalogStatusFilter=snapshot.catalogStatusFilter||'all';
+  state.catalogSeriesFilter=snapshot.catalogSeriesFilter||'all';
   state.libraryRecent=!!snapshot.libraryRecent;
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','draft','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
@@ -648,11 +655,12 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
       if(key.startsWith((state.activeProject?.id||'')+':'))sceneTrackBases.delete(key);
   }
   routeScroll.set(routeScrollKey(state.route),window.scrollY);
+  if(state.route==='assetDetail'&&name!=='assetDetail')state.similarReturnToken=0;
   if(name==='settings'&&!settingsSession)settingsSession={ai:structuredClone(state.aiSettings),preferences:structuredClone(state.preferences),returnRoute:state.route};
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series'){state.seriesID='all';state.addingToSeries=null;}if(name!=='library')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
 if(priorRoute!=='editor'&&name==='editor')
   editorSessionBaseline=newEditorSession(state.activeProject,saveVersions);
 render();
@@ -767,6 +775,7 @@ function render(){
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
   const materialTab=id=>{
+    if(state.addingToSeries&&id==='trash')return;
     if(id==='series'){
       const top=routeScroll.get(routeScrollKey('series'))||0;
       route('series',{scrollY:top});parity.libraryTab=id;return;
@@ -825,12 +834,12 @@ function render(){
       selection:parity,onSelectionToggle:selectionToggle,
       onBatchAction,onBatchError,onEditAsset:openDetail,
       onEditSeries:()=>openSeriesEditor(state.seriesID),
-      onAddSeries:()=>{state.addingToSeries=state.seriesID;state.seriesID='all';state.query='';
+      onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
         state.kind='all';state.status='all';state.libraryRecent=false;
-        beginSelection(parity,'asset');route('library');}})
+        route('library');beginSelection(parity,'asset');render();}})
     :state.route==='library'
       ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
-        onPageChange:prewarmOtherPages,tab:parity.libraryTab,onTabChange:materialTab,
+        tab:parity.libraryTab,onTabChange:materialTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
     :state.route==='works'
@@ -839,7 +848,6 @@ function render(){
         tab:parity.workTab,onTabChange:workTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditWork:id=>{state.previewProjectID=id;openProjectMetadata();},viewState:parity,
-        configuredPageSize:state.preferences.maxPageItems,
         onCardsChanged:()=>{
           view.catalogRefresh?.();
           view.workCoverDispose?.();view.localWorkCoverDispose?.();
@@ -847,14 +855,15 @@ function render(){
           view.localWorkCoverDispose=localWorkCovers.observe(view);
         }})
     :state.route==='series'
-    ?createElement(SeriesPage,{series:state.series,assets:state.assets,display:state.preferences.display,
+    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,display:state.preferences.display,
       defaultCoverLayout:state.preferences.seriesCoverLayout,
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
-      pageSize:state.preferences.maxPageItems,
+      addingSeries:state.series.find(entry=>entry.id===state.addingToSeries)||null,
       onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
       onEditSeries:openSeriesEditor,onTabChange:id=>{
         if(id==='series')return;
+        if(state.addingToSeries&&id==='trash')return;
         parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
         state.libraryRecent=false;
         route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
@@ -923,6 +932,18 @@ function render(){
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
         },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
+        onInventorySave:async entry=>{
+          const record=asset(state.detailAssetID);if(!record)throw Error('素材已不存在');
+          const photoBlobId=entry.photo?uid():null;
+          const next=recordMaterialInventory(record,{...entry,photoBlobId},
+            materialUsageCount(record,state.projects));
+          await db.transaction(entry.photo?['assets','blobs']:['assets'],tx=>{
+            tx.objectStore('assets').put(next);
+            if(entry.photo)tx.objectStore('blobs').put({id:photoBlobId,data:entry.photo});
+          });
+          Object.assign(record,next);render();toast('库存记录已保存');
+        },
         reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
@@ -1085,6 +1106,7 @@ function render(){
   view.dataset.renderedImportMode=state.route==='import'?state.importMode:'';
   view.dataset.renderedLibraryTab=state.route==='library'?parity.libraryTab:'';
   view.dataset.renderedSeriesID=state.route==='library'?state.seriesID||'all':'';
+  view.dataset.renderedAddingSeries=state.route==='library'?state.addingToSeries||'':'';
   view.dataset.renderedWorkTab=state.route==='works'?parity.workTab:'';
   view.dataset.renderedSettingsSection=state.route==='settings'?state.settingsSection||'':'';
   // React owns these descendants. Replacing its image or cover nodes behind
@@ -1677,7 +1699,20 @@ async function runAppAction(action,id,value){try{
     toast('已加入本次创作');break;case 'detail-match':addMatchingFromLibrary(state,[state.detailAssetID]);route('matching');break;case 'detail-series':state.seriesID=asset(state.detailAssetID)?.seriesID||'all';route('library');break;case 'detail-edit':if(!isCreativePreset(asset(state.detailAssetID)))openDetail(state.detailAssetID);break;case 'detail-check':if(!isCreativePreset(asset(state.detailAssetID)))await openCutoutCheck(state.detailAssetID);break;case 'detail-favorite':if(!isCreativePreset(asset(state.detailAssetID)))await actionStore.dispatch({type:'library/favorite',payload:{id:state.detailAssetID}});break;
   case 'series-add-cancel':{
     const seriesID=state.addingToSeries;
-    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;route('library');break;
+    if(!seriesID)break;
+    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
+    // Replace the temporary picker entry so browser Back cannot restore its
+    // selection after the user has explicitly cancelled the add operation.
+    route('library',{replaceHistory:true});
+    toast('已取消添加素材');break;
+  }
+  case 'series-add-view-selected':{
+    if(!state.addingToSeries)break;
+    parity.showOnlySelected=!parity.showOnlySelected;
+    if(state.route==='series'){
+      state.seriesID='all';parity.libraryTab='all';route('library');
+    }else window.dispatchEvent(new Event('shiye-selection-refresh'));
+    break;
   }
   case 'series-add-confirm':{
     const seriesID=state.addingToSeries;
@@ -1689,10 +1724,11 @@ async function runAppAction(action,id,value){try{
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
     state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    render();toast('素材已加入系列');break;
+    route('library',{replaceHistory:true});
+    toast('素材已加入系列');break;
   }
   case 'new-series':openSeriesEditor();break;case 'series-detail':state.seriesID=id;route('library');break;
-  case 'series-return':libraryBack();break;
+  case 'series-return':if(state.addingToSeries)route('series');else libraryBack();break;
   case 'match-library':route('library');break;case 'match-context':{const scope=matchingScope();toast(`必须 ${scope.required.length} · 优先 ${scope.preferred.length} · 可用 ${scope.available.length} · 不使用 ${scope.excluded.length}`);break;}
   case 'match-filter':await actionStore.dispatch({type:'matching/filter',payload:{value}});break;
   case 'match-skip':await actionStore.dispatch({type:'matching/exclude',payload:{id}});break;
@@ -2519,6 +2555,7 @@ async function runAppAction(action,id,value){try{
       correctedPixelSize:corrected?[corrected.width,corrected.height]:null,
       paperOrientation:rec.paperOrientation||'auto',paperSize:rec.paperSize||'a4',
       processingTimings:rec.processingTimings||null,
+      matchTimings:rec.matchTimings||null,
       ...(trace||{}),visibleCount:state.importCandidates?.length||rec.candidates?.length||0,
       candidateMaskAudit:(state.importCandidateData||[]).map(item=>({
         segmentationMethod:item.region?.segmentationMethod||null,
@@ -4050,6 +4087,7 @@ async function confirmImportPhoto(){
   }
   const next=state.importRecords.findIndex(r=>!r.confirmed);if(next>=0)await switchImportRecord(next,true);else{
     state.importStep=state.importMode==='match'?'match':'review';render();
+    window.scrollTo(0,0);
     if(state.importMode==='material')void prepareImportCandidatesInBackground();
   }
 }
@@ -4079,19 +4117,30 @@ async function startImportJournalMatch(record,{retry=false}={}){
   }
   const run=(async()=>{
     const account=state.accountId;
+    const started=performance.now(),timings={};
+    let phaseStarted=started;
+    const mark=phase=>{const now=performance.now();timings[phase]=Math.round(now-phaseStarted);
+      timings.totalMs=Math.round(now-started);phaseStarted=now;record.matchTimings=timings;};
     try{
       record.matchStatus='indexing';refreshImportJournalMatch();
       // A single index check serves the whole batch. On the active photo it
       // was started before segmentation, so this wait is often already done.
       await prepareImportMatchIndex(record);
+      mark('indexWaitMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='matching';refreshImportJournalMatch();
       const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
       const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
         materialsOnly:publicSite});
+      mark('submitMs');
       record.matchJobId=jobId;
-      const result=await waitForJournalMaterialMatch(jobId);
+      const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{
+        if(status==='running'&&!timings.queueMs)timings.queueMs=Math.round(performance.now()-phaseStarted);
+        if(status==='completed'&&!timings.computeMs)
+          timings.computeMs=Math.round(performance.now()-phaseStarted-(timings.queueMs||0));
+      }});
+      mark('serverAndResultMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
         signature!==`${record.computeSourceJobId||''}|${record.correctedURL}`)return;
       record.matchResult=result;
@@ -4104,6 +4153,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
       record.workPaperColor||=Array.isArray(result.pageColor)?'#'+result.pageColor.map(value=>value.toString(16).padStart(2,'0')).join(''):'#fcfaf0';
       record.matchStatus='ready';refreshImportJournalMatch();
     }catch(error){
+      timings.totalMs=Math.round(performance.now()-started);record.matchTimings=timings;
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='failed';record.matchError=error.message||'素材库匹配失败';refreshImportJournalMatch();
     }finally{importMatchJobs.delete(record);
@@ -4164,18 +4214,10 @@ async function organizeSavedAssets(records,{projects=[]}={}){
     .catch(error=>console.warn('素材特征将在下次匹配时补建',error));
   if(state.preferences.autoOrganize&&records.length){
     const accountID=state.accountId;let warned=false;
-    void (async()=>{await db.flushProjects();await assetOrganization.run(records,{organize:async(record,isCurrent)=>{
-      if(state.accountId!==accountID||!isCurrent())return;
-      const result=await classifyCloudAsset(record.id,{db,skipFlush:true,skipRefresh:true});
-      if(state.accountId!==accountID||!isCurrent())return;
-      const current=state.assets.find(asset=>asset.id===record.id);
-      applyFreshClassification(current,record,result);
-      window.dispatchEvent(new Event('shiye-library-refresh'));
-      window.dispatchEvent(new Event('shiye-matching-refresh'));
-    },onError:error=>{recordRuntimeIssue('handled',error,state.route,{phase:'ai'});
-      if(state.accountId===accountID&&!warned){warned=true;toast(explainUserError(error,'素材自动整理'));}}});
-    if(state.accountId===accountID)try{await db.refreshCloud();}
-    catch(error){recordRuntimeIssue('handled',error,state.route,{phase:'sync'});}})().catch(error=>{
+    void runAutoOrganization(records,{db,state,assetOrganization,onError:error=>{
+      recordRuntimeIssue('handled',error,state.route,{phase:'ai'});
+      if(state.accountId===accountID&&!warned){warned=true;toast(explainUserError(error,'素材自动整理'));}
+    }}).catch(error=>{
       recordRuntimeIssue('handled',error,state.route,{phase:'ai'});
       if(state.accountId===accountID)toast(explainUserError(error,'素材自动整理'));
     });
@@ -4245,7 +4287,12 @@ async function rasterize(d,scale,{preview=false}={}){
 }
 async function receiveImportPhotos(files){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{saveActiveImportRecord();const start=state.importRecords.length;for(const file of images)state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
   // Public material import and journal matching both use the server's whole-page segmentation.
-  ...(publicSite||state.importMode==='match'?{recognition:'fastsam-sam2-small'}:{})});state.importStep='inspect';state.route='import';await switchImportRecord(start,true);}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));}}
+  ...(publicSite||state.importMode==='match'?{recognition:'fastsam-sam2-small'}:{})});state.importStep='inspect';state.route='import';
+  // Build any missing reusable feature index while the first photo is being
+  // decoded and segmented. Matching still waits for it before ranking assets.
+  if(state.importMode==='match')void prepareImportMatchIndex(state.importRecords[start])
+    .catch(error=>console.warn('素材特征预热待匹配时重试',error));
+  await switchImportRecord(start,true);}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));}}
 fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveImportPhotos(files);};
 workFileInput.onchange=async()=>{const file=workFileInput.files?.[0];workFileInput.value='';if(!file)return;if(file.type.startsWith('image/')){await receiveImportPhotos([file]);return;}
   try{await importEditableFile(file);}
@@ -4662,7 +4709,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     for(const a of state.assets)if(a.staticPath)staticSources.set(a.blobId,a.staticPath);
     render();activateNavigation();cachedShown=true;onFirstView();saveStatus('本机缓存 · 正在核对云端');
   }
-  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
+  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));const autoPending=pendingAutoOrganizations(state.assets);if(autoPending.length)void runAutoOrganization(autoPending,{db,state,assetOrganization,onError:error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'})}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
   }catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'auth'});const auth=e.status===401;if(auth)cloudSessionReady=false;
   if(cachedShown&&!auth){saveStatus('云端核对失败 · 缓存仅供查看');toast('云端连接失败，未改为本机保存：'+e.message);if(cloudEnabled)void cloudResumer.wake();return;}
   if(auth){renderReactPage(createElement('div',{className:'empty'},
