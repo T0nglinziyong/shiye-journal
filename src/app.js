@@ -66,6 +66,7 @@ import './tape-ui.css';
 import './mobile-material-ui.css';
 import './ui-consistency.css';
 import './material-polish.css';
+import './material-catalog.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organization.js';
@@ -460,7 +461,7 @@ function captureSettings(){
   if(state.route!=='settings')return;
   if(view.querySelector('#setting-ai-provider'))state.aiSettings=readAIForm();
   if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:view.querySelector('#setting-postprocess-shapes')?.checked??state.preferences.recognitionShapeRegularization,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:view.querySelector('#setting-merge-carrier')?.checked??state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:view.querySelector('#setting-whole-paper').checked,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
-  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:Number(view.querySelector('#setting-page-items').value),seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
+  if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:0,seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
 }
 const routeScroll=new Map();
 const mainNavigation=createMainNavigation();
@@ -649,6 +650,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
       if(key.startsWith((state.activeProject?.id||'')+':'))sceneTrackBases.delete(key);
   }
   routeScroll.set(routeScrollKey(state.route),window.scrollY);
+  if(state.route==='assetDetail'&&name!=='assetDetail')state.similarReturnToken=0;
   if(name==='settings'&&!settingsSession)settingsSession={ai:structuredClone(state.aiSettings),preferences:structuredClone(state.preferences),returnRoute:state.route};
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
@@ -831,7 +833,7 @@ function render(){
         beginSelection(parity,'asset');route('library');}})
     :state.route==='library'
       ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
-        onPageChange:prewarmOtherPages,tab:parity.libraryTab,onTabChange:materialTab,
+        tab:parity.libraryTab,onTabChange:materialTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
     :state.route==='works'
@@ -840,7 +842,6 @@ function render(){
         tab:parity.workTab,onTabChange:workTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditWork:id=>{state.previewProjectID=id;openProjectMetadata();},viewState:parity,
-        configuredPageSize:state.preferences.maxPageItems,
         onCardsChanged:()=>{
           view.catalogRefresh?.();
           view.workCoverDispose?.();view.localWorkCoverDispose?.();
@@ -853,7 +854,6 @@ function render(){
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
       addingSeries:state.series.find(entry=>entry.id===state.addingToSeries)||null,
-      pageSize:state.preferences.maxPageItems,
       onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
       onEditSeries:openSeriesEditor,onTabChange:id=>{
         if(id==='series')return;

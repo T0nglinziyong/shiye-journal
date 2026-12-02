@@ -18,7 +18,7 @@ export function pageSlice(total,size,page){
 export function resetCatalogPage(key){if(pages.has(key))pages.get(key).current=1;}
 export function catalogDataPage(key,total,size){
   const state=pages.get(key)||{current:1};
-  const range=pageSlice(total,pageSize(size)||40,state.current);
+  const range=pageSlice(total,pageSize(size),state.current);
   state.current=range.current;pages.set(key,state);
   return range;
 }

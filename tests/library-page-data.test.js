@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {libraryPageData} from '../src/library-page-data.js';
 import {setCatalogDataPage,resetCatalogPage} from '../src/catalog-pagination.js';
+import {normalizePreferences} from '../src/preferences.js';
 
 test('library creates data for one page and filters before slicing',()=>{
   const assets=Array.from({length:200},(_,i)=>({id:String(i),title:i%2?'other '+i:'wanted '+i,kind:'paper',createdAt:new Date(2026,0,i+1).toISOString()}));
@@ -14,6 +15,16 @@ test('library creates data for one page and filters before slicing',()=>{
   const third=libraryPageData(state);
   assert.equal(third.items.length,20);assert.notEqual(third.items[0].id,first.items[0].id);
   resetCatalogPage('library');
+});
+
+test('saved page size is retired and the result set stays unbounded',()=>{
+  const assets=Array.from({length:95},(_,index)=>({id:String(index),title:`素材 ${index}`}));
+  const state={assets,query:'',kind:'all',status:'all',seriesID:'all',sort:'newest',
+    preferences:normalizePreferences({maxPageItems:20})};
+  const result=libraryPageData(state);
+  assert.equal(state.preferences.maxPageItems,0);
+  assert.equal(result.items.length,95);
+  assert.equal(result.count,1);
 });
 
 

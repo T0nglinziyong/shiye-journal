@@ -47,6 +47,7 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
     }
   });
   const byName=sort==='name'||sort==='name-desc';
+  const basis=sort==='oldest'||sort==='newest'?'created':sort.replace(/-asc$|-desc$/,'');
   const relevance=sort==='relevance'||sort==='relevance-asc';
   const byUsage=sort==='usage'||sort==='usage-asc';
   const byStock=sort==='stock'||sort==='stock-asc';
@@ -69,7 +70,7 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
       if(added)return -added;
     }
     // Keep materials from one imported photo together regardless of UUID.
-    if(!byName&&a.importBatchID&&a.importBatchID===b.importBatchID){
+    if(basis==='created'&&a.importBatchID&&a.importBatchID===b.importBatchID){
       const page=(Number(a.sourcePageIndex)||0)-(Number(b.sourcePageIndex)||0);
       const item=(Number(a.sourceCandidateIndex)||0)-(Number(b.sourceCandidateIndex)||0);
       if(page||item)return page||item;

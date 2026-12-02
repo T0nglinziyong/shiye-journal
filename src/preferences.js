@@ -13,7 +13,7 @@ const defaults={
   recognitionShapeRegularization:true,
   recognitionApertures:true,
   samPointsPerSide:24,samCropNLayers:1,samGranularity:'balanced',
-  customPaperWidth:210,customPaperHeight:297,display:'grid',backdrop:'auto',maxPageItems:40,seriesCoverLayout:'auto',
+  customPaperWidth:210,customPaperHeight:297,display:'grid',backdrop:'auto',maxPageItems:0,seriesCoverLayout:'auto',
   markTapeUsedWithProject:false,matchDeductStockDefault:true
 };
 const migrateRecognition=value=>{
@@ -43,7 +43,7 @@ export function normalizePreferences(value={}){
     samCropNLayers:[0,1,2].includes(Number(value?.samCropNLayers))?Number(value.samCropNLayers):1,
     samGranularity:['coarse','balanced','fine'].includes(value?.samGranularity)?value.samGranularity:'balanced',
     autoOrganize:value?.autoOrganize!==false,autoOrganizeWorks:value?.autoOrganizeWorks!==false,
-    maxPageItems:[20,40,80].includes(Number(value?.maxPageItems))?Number(value.maxPageItems):40,
+    maxPageItems:0,
     seriesCoverLayout:seriesCoverMode(value?.seriesCoverLayout),
     markTapeUsedWithProject:value?.markTapeUsedWithProject===true,
     matchDeductStockDefault:value?.matchDeductStockDefault!==false

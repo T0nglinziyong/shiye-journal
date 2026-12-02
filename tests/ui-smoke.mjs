@@ -18,12 +18,11 @@ installUiCloudBase(window);
 window.URL.createObjectURL=()=>`blob:shiye-${Math.random()}`;window.URL.revokeObjectURL=()=>{};
 window.eval(await builtApp(root,html,window));
 await new Promise(resolve=>setTimeout(resolve,500));
-assert.equal(window.document.querySelector('.catalog-toolbar .unified-page-heading'),null);
-assert.match(window.document.querySelector('.catalog-toolbar .swift-tabs').textContent,/系列.*全部素材.*最近删除/);
-assert.ok(window.document.querySelector('.swift-series-controls input'));
+assert.match(window.document.querySelector('#view').textContent,/全部素材/);
+assert.ok(window.document.querySelector('.catalog-control-row input'));
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
-assert.equal(window.document.querySelectorAll('[data-act="detail"]').length,27);
-await waitFor(()=>/27 项/.test(window.document.querySelector('.library-count')?.textContent||''));
+await waitFor(()=>window.document.querySelectorAll('[data-act="detail"]').length===27);
+await waitFor(()=>/27 项/.test(window.document.querySelector('.catalog-search-count')?.textContent||''));
 assert.ok([...window.document.querySelectorAll('.asset-grid [data-act="detail"] .chip')]
   .every(chip=>chip.textContent==='预设'));
 assert.equal(window.document.querySelector('.asset-grid > :first-child').dataset.act,'import');
