@@ -1,4 +1,4 @@
-"""Full-page FastSAM proposals and conservative mask polish.
+"""Full-page FastSAM proposals with original model-mask boundaries.
 
 All proposal decisions use the corrected page.  The original image pixels are
 never replaced by model preprocessing; only binary masks leave this module.
@@ -9,10 +9,9 @@ import numpy as np
 import torch
 import time
 from ultralytics import FastSAM
-from proposal_policy import largest_connected_component, mask_box, select_proposals
+from proposal_policy import mask_box, select_proposals
 from carrier_policy import (find_composite_carriers, inside, overlap_count, page_edge_artifact,
-                            merge_aligned_tiled_masks, proposal_area_cap)
-from mask_page_boundary import trim_page_edge_leak
+                            proposal_area_cap)
 
 
 def _printed_carrier_footer(item, carriers, height):
@@ -30,38 +29,50 @@ def _printed_carrier_footer(item, carriers, height):
     return False
 
 
-def _merge_aligned_photograph_fragments(items, width):
-    # A photo may be split at a horizon. Join only near full-width aligned
-    # horizontal strips. Collage labels on a carrier remain separate.
-    parent = list(range(len(items)))
+def _whole_paper_proposal(item, width, height):
+    """Admit a large *observed* sheet, without turning its box into a mask.
 
-    def root(index):
-        while parent[index] != index:
-            parent[index] = parent[parent[index]]
-            index = parent[index]
-        return index
+    The normal area cap protects against A4/backdrop proposals. A complete
+    interior sheet can exceed it, as in a two-sheet photo, but must have a
+    nearly filled observed mask and no contact with the image boundary.
+    """
+    x0, y0, x1, y1 = item["bbox_xyxy"]
+    box_area = (x1 - x0) * (y1 - y0)
+    return (item["area"] <= width * height * .65
+            and min(x0, y0, width - x1, height - y1) > 2
+            and item["area"] / max(1, box_area) >= .94)
 
-    for index, left in enumerate(items):
-        a = left["bbox_xyxy"]
-        for next_index in range(index + 1, len(items)):
-            b = items[next_index]["bbox_xyxy"]
-            overlap = max(0, min(a[2], b[2]) - max(a[0], b[0])) / max(1, min(a[2] - a[0], b[2] - b[0]))
-            gap = max(0, b[1] - a[3], a[1] - b[3])
-            width_match = min(a[2] - a[0], b[2] - b[0]) / max(a[2] - a[0], b[2] - b[0])
-            if overlap > .92 and width_match > .8 and gap <= max(12, round(width * .012)):
-                parent[root(next_index)] = root(index)
-    groups = {}
-    for index, item in enumerate(items):
-        groups.setdefault(root(index), []).append(item)
-    merged = []
-    for group in groups.values():
-        if len(group) == 1:
-            merged.append(group[0])
+
+def _clean_isolated_noise(mask):
+    """Remove tiny disconnected model islands; never fill or reshape a mask."""
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        mask.astype(np.uint8), connectivity=8)
+    if count <= 2:
+        return mask
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    substantial = np.flatnonzero(areas >= max(8, int(mask.sum() * .015))) + 1
+    if len(substantial) != 1:
+        return None
+    return labels == int(substantial[0])
+
+
+def _regularity(item):
+    x0, y0, x1, y1 = item["bbox_xyxy"]
+    occupancy = item["area"] / max(1, (x1-x0) * (y1-y0))
+    # A tidier partial sheet must not displace a nearly complete sheet.
+    return occupancy * item["area"] * (0.9 + .1 * item["predicted_iou"])
+
+
+def _prefer_regular_overlaps(items):
+    """For near-identical model proposals choose the cleaner observed mask."""
+    ordered = sorted(items, key=_regularity, reverse=True)
+    kept = []
+    for item in ordered:
+        if any((lambda shared: shared / max(1, item["area"] + other["area"] - shared) >= .82)(
+                overlap_count(item, other)) for other in kept):
             continue
-        mask = np.logical_or.reduce([item["segmentation"] for item in group])
-        merged.append({**group[0], "segmentation": mask, "bbox_xyxy": mask_box(mask),
-                       "area": int(mask.sum())})
-    return merged
+        kept.append(item)
+    return kept
 
 
 def _proposals(result, image, extra_result=None):
@@ -75,6 +86,9 @@ def _proposals(result, image, extra_result=None):
         masks = prediction.masks.data.cpu().numpy() > .5
         confidences = prediction.boxes.conf.cpu().numpy()
         for index, mask in enumerate(masks):
+            mask = _clean_isolated_noise(mask)
+            if mask is None:
+                continue
             area = int(mask.sum())
             if area < 64 or area > .8 * width * height:
                 continue
@@ -87,9 +101,17 @@ def _proposals(result, image, extra_result=None):
     carriers = find_composite_carriers(all_items, image)
     has_composite_carrier = bool(carriers)
     pool = [item for item in all_items
-            if item["area"] / (width*height) < proposal_area_cap(item, carriers)
+            if (item["area"] / (width*height) < proposal_area_cap(item, carriers)
+                or (_whole_paper_proposal(item, width, height)
+                    and not any(inside(item, carrier) >= .7 for carrier, _ in carriers)))
             and not page_edge_artifact(item, width, height)]
+    pool = _prefer_regular_overlaps(pool)
     selected, _ = select_proposals(pool, (width, height), "coarse", 500)
+    # Proposal selection may inspect a largest component, but the result must
+    # be a mask FastSAM actually returned. Discard candidates whose raw mask
+    # differs materially; keep the exact raw pixels for every accepted one.
+    selected = [pool[item["raw_index"] - 1] for item in selected
+                if item["retained_fraction"] >= .995]
     outside = []
     for child in selected:
         c = child["bbox_xyxy"]
@@ -110,7 +132,6 @@ def _proposals(result, image, extra_result=None):
                             and item["bbox_xyxy"][3]-item["bbox_xyxy"][1] > height*.12)
                    and not (item["bbox_xyxy"][2] >= width-2
                             and item["bbox_xyxy"][2]-item["bbox_xyxy"][0] > .45*width)]
-        outside = _merge_aligned_photograph_fragments(outside, width)
     # These masks were already produced by FastSAM. Keep genuinely contained
     # alternatives so the client can change grouping without another pass.
     def nested_proposals(parent):
@@ -167,63 +188,15 @@ def _proposals(result, image, extra_result=None):
         if (carrier is not None and parent["area"] >= carrier["area"] * .35
                 and len(spatial) >= 3 and covered >= parent["area"] * .5):
             expanded.extend(spatial)
-            backgrounds.append(parent["segmentation"])
+            # The parent is an intermediate printed region, not necessarily
+            # the physical backing. Only validated carrier proposals may be
+            # offered as shared-paper masks.
         else:
             expanded.append(parent)
     outside = expanded
     subregions = [[item["segmentation"] for item in nested_proposals(parent)]
                   for parent in outside]
     return outside, backgrounds[:16], subregions
-
-
-def smooth_mask(mask):
-    """Polish one-pixel teeth; straighten a card only with near-exact overlap."""
-    box = mask_box(mask)
-    if box is None:
-        return mask
-    height, width = mask.shape
-    x0, y0, x1, y1 = box
-    x0, y0, x1, y1 = max(0,x0-3), max(0,y0-3), min(width,x1+3), min(height,y1+3)
-    roi = mask[y0:y1, x0:x1].astype(np.uint8)
-    if min(roi.shape) < 5 or int(roi.sum()) < 50:
-        return mask
-    area = int(roi.sum())
-    contours, hierarchy = cv2.findContours(roi, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
-    has_holes = hierarchy is not None and np.any(hierarchy[0,:,3] >= 0)
-    proposals = []
-    if not has_holes and contours:
-        largest = max(contours, key=cv2.contourArea)
-        perimeter = cv2.arcLength(largest, True)
-        for fraction in (.004,.006,.008,.010,.012,.016):
-            polygon = cv2.approxPolyDP(largest, max(1.2,perimeter*fraction), True)
-            if len(polygon) != 4 or not cv2.isContourConvex(polygon):
-                continue
-            straight = np.zeros_like(roi)
-            cv2.fillPoly(straight, [polygon], 1)
-            intersection = int(np.count_nonzero(straight & roi))
-            union = area + int(straight.sum()) - intersection
-            proposals.append((intersection/max(1,union), straight))
-    if proposals:
-        _, best = max(proposals, key=lambda pair: pair[0])
-        candidates = [(best, .95, .025)]
-    else:
-        candidates = []
-    candidates.append((cv2.medianBlur(roi,3), .99, .01))
-    for candidate, minimum_iou, maximum_area_change in candidates:
-        intersection = int(np.count_nonzero(candidate & roi))
-        union = area + int(candidate.sum()) - intersection
-        if intersection/max(1,union) < minimum_iou or abs(int(candidate.sum())-area)/area > maximum_area_change:
-            continue
-        new_box = mask_box(candidate)
-        if new_box is None or max(abs(a-b) for a,b in zip(mask_box(roi),new_box)) > 2:
-            continue
-        count, _ = cv2.connectedComponents(candidate, connectivity=8)
-        if count != 2:
-            continue
-        polished = mask.copy()
-        polished[y0:y1,x0:x1] = candidate > 0
-        return polished
-    return mask
 
 
 class FastSamHybrid:
@@ -265,22 +238,12 @@ class FastSamHybrid:
         if not items:
             return [], backgrounds, []
         height,width = image.shape[:2]
-        original_subregions = {id(item): children for item, children in zip(items, subregions)}
-        items = merge_aligned_tiled_masks(items, width, height)
-        for item in items:
-            continuous, _, _ = largest_connected_component(item["segmentation"])
-            item["segmentation"] = smooth_mask(trim_page_edge_leak(continuous, image))
-            item["bbox_xyxy"] = mask_box(item["segmentation"])
-            item["area"] = int(item["segmentation"].sum())
-        joined = merge_aligned_tiled_masks(items, width, height)
+        # Do not synthesize a rectangle/convex hull or polish a proposal into
+        # different pixels. The UI receives exact model masks; if no physical
+        # carrier was proposed it cannot silently manufacture one.
+        joined = items
         finish_phase("maskPolishMs")
-        def leaves(item):
-            return [leaf for member in item.get("tile_members", [item])
-                    for leaf in (leaves(member) if member is not item and member.get("tile_members") else [member])]
-        return joined, backgrounds, [
-            [{"segmentation": member["segmentation"],
-              "subregions": [{"segmentation": mask} for mask in original_subregions.get(id(member), [])]}
-             for member in leaves(item)]
-            if item.get("tile_members") else
-            [{"segmentation": mask} for mask in original_subregions.get(id(item), [])]
-            for item in joined]
+        return joined, backgrounds, [[{
+            "segmentation": item["segmentation"],
+            "subregions": [{"segmentation": mask} for mask in children]}]
+            for item, children in zip(joined, subregions)]

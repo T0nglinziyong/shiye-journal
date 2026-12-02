@@ -63,7 +63,7 @@ def main():
     from proposal_policy import largest_connected_component, select_proposals
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
-    from fastsam_hybrid import FastSamHybrid, smooth_mask
+    from fastsam_hybrid import FastSamHybrid
     from mask_alpha import encode_mask_alpha
 
     models = {
@@ -143,8 +143,6 @@ def main():
                                                      multimask_output=True, return_logits=True)
                 best = int(np.argmax(scores))
                 mask, _, _ = largest_connected_component(masks[best] > 0)
-                if hybrid:
-                    mask = smooth_mask(mask)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)

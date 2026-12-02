@@ -8,7 +8,7 @@ const region=(x,y,w,h)=>({...frame,x:x/20,y:y/20,w:w/20,h:h/20,pixels:w*h,
 
 test('merge previews the carrier and split restores the original masks without modifying current candidates',()=>{
   const original=[region(2,2,2,2),region(6,2,2,2),region(14,2,2,2)];
-  const merged=planRegionMerge(original,[0,1],[],{width:20,height:20});
+  const merged=planRegionMerge(original,[0,1],[region(2,2,6,2)],{width:20,height:20});
   assert.equal(original.length,3);
   assert.equal(merged.regions.length,2);
   assert.deepEqual(merged.highlight,[1]);
@@ -19,8 +19,13 @@ test('merge previews the carrier and split restores the original masks without m
   assert.equal(planRegionSplit(original,0),null);
 });
 
-test('oversized merge remains available but receives muted styling guidance',()=>{
+test('a mask union across empty paper needs no carrier-size warning',()=>{
   const first=region(1,1,2,2),second=region(16,1,2,2);
-  assert.equal(regionMergeWarning([first,second],[0,1]),true);
+  assert.equal(regionMergeWarning([first,second],[0,1]),false);
   assert.equal(regionMergeWarning([first,second],[0]),false);
+});
+
+test('a disproportionately large detected material carrier still needs review',()=>{
+  const first=region(3,3,2,2),second=region(14,3,2,2);
+  assert.equal(regionMergeWarning([first,second],[0,1],[region(2,2,16,16)]),true);
 });
