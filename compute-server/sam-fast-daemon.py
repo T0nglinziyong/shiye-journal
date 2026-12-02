@@ -63,7 +63,7 @@ def main():
     from proposal_policy import largest_connected_component, select_proposals
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
-    from fastsam_hybrid import FastSamHybrid, _sam_auto_candidates
+    from fastsam_hybrid import FastSamHybrid
     from mask_alpha import encode_mask_alpha
 
     models = {
@@ -93,7 +93,6 @@ def main():
                 warm_predictor = SAM2ImagePredictor(cache["small"])
                 warm_predictor.set_image(sample)
                 warm_predictor.reset_predictor()
-                _sam_auto_candidates(cache["small"], sample)
         torch.cuda.synchronize()
     print(json.dumps({"ready": True}), flush=True)
 

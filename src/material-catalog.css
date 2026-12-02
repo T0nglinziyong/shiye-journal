@@ -51,9 +51,9 @@
 .cloud-admin-panel .material-dialog-head{justify-content:flex-start}
 .cloud-admin-panel .material-dialog-head .material-back{display:inline-flex;align-items:center;flex:0 0 auto;min-height:36px;padding:6px 0;border:0;background:transparent;box-shadow:none;color:#536e49;font:inherit;font-size:16px;white-space:nowrap;cursor:pointer}
 .cloud-admin-panel .material-dialog-head h2{flex:1;margin:0}
-.similar-assets-dialog .material-dialog-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
-.similar-assets-dialog .material-dialog-head::after{content:'';grid-column:3}
-.similar-assets-dialog .material-dialog-head h2{grid-column:2;text-align:center}
+.cloud-admin-panel.similar-assets-dialog .material-dialog-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
+.cloud-admin-panel.similar-assets-dialog .material-dialog-head::after{content:'';grid-column:3}
+.cloud-admin-panel.similar-assets-dialog .material-dialog-head h2{grid-column:2;flex:none;text-align:center}
 @media(max-width:699px){
   #view:has(.material-catalog-toolbar){padding-top:0}
   #view .material-catalog-toolbar{top:59px}

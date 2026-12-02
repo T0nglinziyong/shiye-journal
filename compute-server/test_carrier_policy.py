@@ -5,7 +5,8 @@ import unittest
 import numpy as np
 
 from carrier_policy import (find_composite_carriers, overlap_count,
-                            page_edge_artifact, proposal_area_cap)
+                            page_edge_artifact, proposal_area_cap,
+                            merge_aligned_tiled_masks)
 
 
 def candidate(mask):
@@ -16,6 +17,17 @@ def candidate(mask):
 
 
 class CarrierPolicyTests(unittest.TestCase):
+    def test_aligned_fragments_merge_without_filling_unobserved_gap(self):
+        shape = (160, 240)
+        left = np.zeros(shape, dtype=bool)
+        right = np.zeros(shape, dtype=bool)
+        left[20:140, 50:65] = True
+        right[20:140, 66:81] = True
+        merged = merge_aligned_tiled_masks([candidate(left), candidate(right)], 240, 160)
+        self.assertEqual(len(merged), 1)
+        self.assertTrue(np.array_equal(merged[0]["segmentation"], left | right))
+        self.assertFalse(np.any(merged[0]["segmentation"][20:140, 65]))
+
     def test_overlap_count_matches_full_page_mask_intersection(self):
         shape = (1000, 700)
         for first_box, second_box in (
