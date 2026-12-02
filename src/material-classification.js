@@ -120,5 +120,7 @@ export function applyAIClassification(old,result,{minConfidence=.7,allowMigratio
   if(old.reclassificationPendingAt)delete next.reclassificationPendingAt;
   if(old.autoOrganizationPendingAt)delete next.autoOrganizationPendingAt;
   if(old.autoOrganizationAttempts)delete next.autoOrganizationAttempts;
+  if(old.autoOrganizationFailedAt)delete next.autoOrganizationFailedAt;
+  if(old.autoOrganizationLastError)delete next.autoOrganizationLastError;
   return validateMaterialClassification(next);
 }
