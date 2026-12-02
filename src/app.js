@@ -3238,10 +3238,10 @@ function openDetail(id){
   const record=state.assets.find(item=>item.id===id);if(!record)return;
   if(isCreativePreset(record)){toast('预设素材为公共图库，加入创作后可在画布中编辑');return;}
   openOverlay(createElement(AssetEditorDialog,{asset:record,series:state.series,
-    used:usedAssetIDs(state.assets).has(id),usageCount:materialUsageCount(record,state.projects),
+    used:usedAssetIDs(state.assets).has(id),
     src:image(record.blobId)||record.staticPath,
     onClose:closeOverlay,onSave:async values=>{
-      const next=assetEditorValue(record,values,{currentUsageCount:materialUsageCount(record,state.projects)});
+      const next=assetEditorValue(record,values);
       if(next===record){toast('素材信息未变化');return;}
       const rotated=await applyMaterialDisplayRotation(db,record,next);
       if(!rotated.blob)await db.put('assets',next);
