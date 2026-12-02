@@ -14,7 +14,7 @@ if sam_root.exists():
 try:
     from fastsam_hybrid import (_possible_composite_carrier, _proposals,
                                 reconcile_sam_candidates, collapse_complete_sheets,
-                                _carrier_prompt_boxes)
+                                _carrier_prompt_boxes, _complete_sheet_candidate)
     from mask_alpha import remove_isolated_noise
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2", "sam2"):
@@ -187,6 +187,18 @@ class FastSamPolicyTests(unittest.TestCase):
                          [sheet['bbox_xyxy'], outside['bbox_xyxy']])
         self.assertEqual([len(group) for group in children], [3, 0])
         self.assertEqual(backgrounds, [])
+
+    def test_complete_sheet_near_paper_edge_absorbs_printed_detail(self):
+        shape = (160, 240)
+        sheet = self.item(shape, 120, 20, 237, 135)
+        detail = self.item(shape, 145, 40, 175, 67)
+        self.assertTrue(_complete_sheet_candidate(sheet, 240, 160))
+        items, children, _ = collapse_complete_sheets(
+            [sheet, detail], [[detail['segmentation']], []], [],
+            [sheet], 240, 160)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['bbox_xyxy'], sheet['bbox_xyxy'])
+        self.assertEqual(len(children[0]), 2)
 
     def test_three_complete_sheets_are_not_limited_to_two(self):
         shape = (160, 360)

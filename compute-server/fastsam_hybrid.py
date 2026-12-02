@@ -165,8 +165,10 @@ def _complete_sheet_candidate(item, width, height):
     box_area = (x1-x0)*(y1-y0)
     return (box_area > 0 and .16*page_area <= item["area"] <= .48*page_area
             and item["area"] / box_area >= .84
-            and x0 >= width*.025 and y0 >= height*.025
-            and x1 <= width*.975 and y1 <= height*.975
+            # A material may be almost flush with the corrected A4 boundary.
+            # Reject actual boundary masks, not valid sheets within a few px.
+            and x0 > 2 and y0 > 2
+            and x1 < width-2 and y1 < height-2
             and not page_edge_artifact(item, width, height))
 
 
@@ -196,7 +198,11 @@ def collapse_complete_sheets(items, subregions, backgrounds, sam_items, width, h
         owners.append(owner)
         children[owner].append({"segmentation": item["segmentation"],
                                 "subregions": nested})
-    eligible = {index for index, group in enumerate(children) if len(group) >= 3}
+    # A complete FastSAM sheet can already contain its decorative fragments
+    # as nested split sources, leaving fewer than three top-level children.
+    eligible = {index for index, group in enumerate(children)
+                if len(group) >= 2 or any(len(child["subregions"]) >= 3
+                                          for child in group)}
     if not eligible:
         return items, subregions, backgrounds
     result, result_subregions, inserted = [], [], set()
