@@ -4,14 +4,176 @@ All proposal decisions use the corrected page.  The original image pixels are
 never replaced by model preprocessing; only binary masks leave this module.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import time
+
 import cv2
 import numpy as np
 import torch
 from ultralytics import FastSAM
 from sam2.sam2_image_predictor import SAM2ImagePredictor
+from sam2.automatic_mask_generator import SAM2AutomaticMaskGenerator
 from proposal_policy import largest_connected_component, mask_box, select_proposals
 from carrier_policy import (find_composite_carriers, inside, page_edge_artifact,
-                            merge_aligned_tiled_masks, proposal_area_cap)
+                            merge_aligned_tiled_masks, overlap_count, proposal_area_cap)
+
+
+def _possible_composite_carrier(result, width, height):
+    """Cheap box-only superset of the exact eight-child carrier test.
+
+    False positives cost one extra FastSAM pass; false negatives would miss
+    small pieces. Keep the geometry bounds deliberately more permissive than
+    find_composite_carriers, and never use color for this decision.
+    """
+    if result.masks is None or len(result.boxes) < 9:
+        return False
+    boxes = result.boxes.xyxy.cpu().numpy()
+    page_area = width * height
+    for parent_index, parent in enumerate(boxes):
+        x0, y0, x1, y1 = parent
+        area = (x1-x0) * (y1-y0)
+        if area < .16 * page_area:
+            continue
+        if x0 < width*.005 or y0 < height*.005 or x1 > width*.995 or y1 > height*.995:
+            continue
+        children = 0
+        for child_index, child in enumerate(boxes):
+            if child_index == parent_index:
+                continue
+            a, b, c, d = child
+            overlap = max(0, min(x1,c)-max(x0,a)) * max(0, min(y1,d)-max(y0,b))
+            if overlap > 0:
+                children += 1
+                if children >= 8:
+                    return True
+    return False
+
+
+def reconcile_sam_candidates(fast_items, fast_subregions, sam_items, width, height):
+    """Keep small FastSAM pieces; use SAM16 to recover sparse, large cards.
+
+    A large SAM mask with substantial coverage by several FastSAM pieces is a
+    shared carrier, not an extra material. Sparse fragments inside a large
+    mask are retained as split sources instead of duplicate top-level objects.
+    """
+    items = list(fast_items)
+    subregions = list(fast_subregions)
+    replaced = set()
+    added = 0
+    large_added = 0
+    page_area = width * height
+    for sam in sorted(sam_items, key=lambda item: -item.get("predicted_iou", 0)):
+        area = sam["area"]
+        if area < page_area * .001 or area > page_area * .6:
+            continue
+        if page_edge_artifact(sam, width, height):
+            continue
+        intersections = [overlap_count(sam, item) for item in items]
+        matches = []
+        for index in range(len(items)):
+            fast = items[index]
+            ratio = area / max(1, fast["area"])
+            overlap = intersections[index]
+            iou = overlap / max(1, area + fast["area"] - overlap)
+            if .72 <= ratio <= 1.38 and iou >= .68:
+                matches.append((iou, index))
+        if matches:
+            _, index = max(matches)
+            if index not in replaced and items[index].get("source") != "sam2-auto":
+                sam["source"] = "sam2-auto"
+                if items[index].get("defer_split_sources"):
+                    sam["defer_split_sources"] = True
+                items[index] = sam
+                replaced.add(index)
+            continue
+        if area >= page_area * .12:
+            contained = [index for index, (item, overlap) in enumerate(zip(items, intersections))
+                         if item.get("source") != "sam2-auto"
+                         and item["area"] < area * .45
+                         and overlap / max(1, item["area"]) >= .8]
+            if contained:
+                union = np.logical_or.reduce([items[index]["segmentation"] for index in contained])
+                coverage = np.count_nonzero(union & sam["segmentation"]) / area
+                if coverage < .35:
+                    sam["defer_split_sources"] = True
+                    sam["source"] = "sam2-auto"
+                    sam_children = [{"segmentation": items[index]["segmentation"]}
+                                    for index in contained]
+                    for index in reversed(contained):
+                        items.pop(index)
+                        subregions.pop(index)
+                    items.append(sam)
+                    subregions.append(sam_children)
+                    added += 1
+                    large_added += 1
+                # Dense children are a collage: leave every FastSAM piece alone.
+            elif not any(overlap / max(1, area) >= .28 for overlap in intersections):
+                sam["source"] = "sam2-auto"
+                items.append(sam)
+                subregions.append([])
+                added += 1
+                large_added += 1
+            continue
+        # A SAM mask inside an existing piece is a printed detail, not a new
+        # physical material. A broad mask covering several pieces is likewise
+        # not allowed to displace or duplicate their already stable identities.
+        if any(overlap / max(1, area) >= .28 or
+               overlap / max(1, min(area, item["area"])) >= .60
+               for overlap, item in zip(intersections, items)):
+            continue
+        items.append(sam)
+        sam["source"] = "sam2-auto"
+        subregions.append([])
+        added += 1
+    # Two recovered large pieces can expose the narrow page-gap strip that
+    # FastSAM mistook for a material. Suppress only a bridge spanning most of
+    # the page between both pieces, or a tiny clipped fragment at the edge.
+    large = [item for item in items if item.get("source") == "sam2-auto"
+             and item["area"] >= page_area * .12]
+    if len(large) >= 2:
+        keep = []
+        for index, item in enumerate(items):
+            if item.get("source") == "sam2-auto":
+                keep.append(index)
+                continue
+            x0, y0, x1, y1 = item["bbox_xyxy"]
+            clipped_edge = (item["area"] < page_area * .005
+                            and (y1 >= height-3 or x1 >= width-3)
+                            and all(overlap_count(item, big) < item["area"] * .05
+                                    for big in large))
+            bridge = False
+            if y1-y0 >= height * .7 and x1-x0 <= width * .22:
+                for left in large:
+                    for right in large:
+                        lb, rb = left["bbox_xyxy"], right["bbox_xyxy"]
+                        gap = rb[0] - lb[2]
+                        if (width * .04 <= gap <= width * .25
+                                and lb[2] - width * .04 <= x0 <= lb[2] + width * .04
+                                and rb[0] - width * .04 <= x1 <= rb[0] + width * .04):
+                            bridge = True
+            if not (clipped_edge or bridge):
+                keep.append(index)
+        items = [items[index] for index in keep]
+        subregions = [subregions[index] for index in keep]
+    return items, subregions, len(replaced), added, large_added
+
+
+def _sam_automatic_candidates(sam_model, image):
+    height, width = image.shape[:2]
+    generator = SAM2AutomaticMaskGenerator(
+        sam_model, points_per_side=16, points_per_batch=128,
+        pred_iou_thresh=.88, stability_score_thresh=.95,
+        box_nms_thresh=.7, crop_n_layers=0, min_mask_region_area=0)
+    candidates = []
+    for proposal in generator.generate(image):
+        mask, _, _ = largest_connected_component(proposal["segmentation"])
+        box = mask_box(mask)
+        if box is None:
+            continue
+        candidates.append({"segmentation": mask, "bbox_xyxy": box,
+                           "area": int(mask.sum()),
+                           "predicted_iou": float(proposal["predicted_iou"])})
+    return candidates
 
 
 def _printed_carrier_footer(item, carriers, height):
@@ -63,27 +225,32 @@ def _merge_aligned_photograph_fragments(items, width):
     return merged
 
 
-def _proposals(result, image, extra_result=None):
+def _proposal_items(result, image):
     height, width = image.shape[:2]
-    if result.masks is None:
-        return [], [], []
+    if result is None or result.masks is None:
+        return []
     all_items = []
-    for prediction in (result, extra_result):
-        if prediction is None or prediction.masks is None:
+    masks = result.masks.data.cpu().numpy() > .5
+    confidences = result.boxes.conf.cpu().numpy()
+    for index, mask in enumerate(masks):
+        area = int(mask.sum())
+        if area < 64 or area > .8 * width * height:
             continue
-        masks = prediction.masks.data.cpu().numpy() > .5
-        confidences = prediction.boxes.conf.cpu().numpy()
-        for index, mask in enumerate(masks):
-            area = int(mask.sum())
-            if area < 64 or area > .8 * width * height:
-                continue
-            box = mask_box(mask)
-            if box is None:
-                continue
-            all_items.append({"segmentation": mask, "bbox_xyxy": box,
-                              "bbox": [box[0], box[1], box[2]-box[0], box[3]-box[1]],
-                              "area": area, "predicted_iou": float(confidences[index])})
-    carriers = find_composite_carriers(all_items, image)
+        box = mask_box(mask)
+        if box is None:
+            continue
+        all_items.append({"segmentation": mask, "bbox_xyxy": box,
+                          "bbox": [box[0], box[1], box[2]-box[0], box[3]-box[1]],
+                          "area": area, "predicted_iou": float(confidences[index])})
+    return all_items
+
+
+def _proposals_from_items(all_items, image, carriers=None):
+    height, width = image.shape[:2]
+    if not all_items:
+        return [], [], []
+    if carriers is None:
+        carriers = find_composite_carriers(all_items, image)
     has_composite_carrier = bool(carriers)
     pool = [item for item in all_items
             if item["area"] / (width*height) < proposal_area_cap(item, carriers)
@@ -122,12 +289,12 @@ def _proposals(result, image, extra_result=None):
                     and item["area"] >= width*height*.001
                     and item["area"] < parent["area"]*.85
                     and contained_box(item)
-                    and np.count_nonzero(item["segmentation"] & parent["segmentation"])
+                    and overlap_count(item, parent)
                     / max(1,item["area"]) >= .8]
         children.sort(key=lambda item: item["area"], reverse=True)
         unique = []
         for item in children:
-            if any(np.count_nonzero(item["segmentation"] & previous["segmentation"])
+            if any(overlap_count(item, previous)
                    / max(1,min(item["area"],previous["area"])) >= .75 for previous in unique):
                 continue
             unique.append(item)
@@ -154,7 +321,7 @@ def _proposals(result, image, extra_result=None):
                         item["area"] >= parent["area"] * .85 or
                         overlap < (b[2]-b[0]) * (b[3]-b[1]) * .9):
                     continue
-                if any(np.count_nonzero(item["segmentation"] & previous["segmentation"])
+                if any(overlap_count(item, previous)
                        / max(1, min(item["area"], previous["area"])) >= .75
                        for previous in spatial):
                     continue
@@ -175,6 +342,13 @@ def _proposals(result, image, extra_result=None):
     return outside, backgrounds[:16], subregions
 
 
+def _proposals(result, image, extra_result=None):
+    all_items = _proposal_items(result, image)
+    if extra_result is not None:
+        all_items.extend(_proposal_items(extra_result, image))
+    return _proposals_from_items(all_items, image)
+
+
 class FastSamHybrid:
     def __init__(self, checkpoint):
         self.fast = FastSAM(str(checkpoint))
@@ -193,59 +367,106 @@ class FastSamHybrid:
                 return self.fast.predict(cv2.cvtColor(source,cv2.COLOR_RGB2BGR),
                     device=0 if device == "cuda" else "cpu", imgsz=1024, conf=.25,
                     iou=.9, max_det=500, retina_masks=True, verbose=False)[0]
-        result = predict(image)
-        items, backgrounds, subregions = _proposals(result, image)
-        # A structured collage can benefit from the enhanced image's extra
-        # small proposals. Keep the original pass as the anchor and combine
-        # both only when an interior multi-object carrier was observed.
-        if backgrounds and refinement_image is not image:
-            enhanced = predict(refinement_image)
-            items, backgrounds, subregions = _proposals(result, image, enhanced)
-        if not items:
-            return [], backgrounds, [], ["fastsam"] * len(backgrounds)
-        height,width = image.shape[:2]
-        original_subregions = {id(item): children for item, children in zip(items, subregions)}
+        def automatic():
+            # Autocast and inference mode are thread-local. The same SAM model
+            # is used by the box predictor only after this future completes.
+            context = torch.autocast("cuda", dtype=torch.bfloat16) if device == "cuda" else torch.no_grad()
+            automatic_started = time.perf_counter()
+            with torch.inference_mode(), context:
+                proposals = _sam_automatic_candidates(sam_model, image)
+            timings["samAutoMs"] = round((time.perf_counter() - automatic_started) * 1000)
+            return proposals
+
+        started = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            sam_future = executor.submit(automatic)
+            result = predict(image)
+            timings["fastOriginalMs"] = round((time.perf_counter() - started) * 1000)
+            original_items = _proposal_items(result, image)
+            # The cheap box precheck avoids exact pairwise mask comparisons on
+            # ordinary pages; the exact carrier decision prevents false
+            # positives from triggering the enhanced FastSAM pass.
+            carriers = (find_composite_carriers(original_items, image)
+                        if refinement_image is not image and _possible_composite_carrier(
+                            result, image.shape[1], image.shape[0]) else [])
+            if carriers:
+                enhanced = predict(refinement_image)
+                all_items = original_items + _proposal_items(enhanced, image)
+                items, backgrounds, subregions = _proposals_from_items(all_items, image)
+                timings["enhancedFastSam"] = True
+            else:
+                items, backgrounds, subregions = _proposals_from_items(
+                    original_items, image, carriers)
+                timings["enhancedFastSam"] = False
+            timings["fastProposalMs"] = round((time.perf_counter() - started) * 1000)
+            sam_items = sam_future.result()
+        timings["parallelProposalMs"] = round((time.perf_counter() - started) * 1000)
+        height, width = image.shape[:2]
+        source_subregions = {id(item): children for item, children in zip(items, subregions)}
         items = merge_aligned_tiled_masks(items, width, height)
-        boxes=[]
-        for item in items:
-            x0,y0,x1,y1 = item["bbox_xyxy"]
-            margin_x = max(3,round((x1-x0)*.025))
-            margin_y = max(3,round((y1-y0)*.08))
-            boxes.append([max(0,x0-margin_x),max(0,y0-margin_y),
-                          min(width,x1+margin_x),min(height,y1+margin_y)])
-        predictor = SAM2ImagePredictor(sam_model)
-        predictor.set_image(refinement_image)
-        masks, _, _ = predictor.predict(box=np.asarray(boxes,dtype=np.float32),
-                                         multimask_output=False, return_logits=True)
-        for index,item in enumerate(items):
-            original = item["segmentation"]
-            refined = masks[index,0] > 0
-            refined_box = mask_box(refined)
-            intersection = np.count_nonzero(original & refined)
-            agreement = intersection/max(1,np.count_nonzero(original | refined))
-            area_ratio = int(refined.sum())/max(1,item["area"])
-            keep = agreement >= .68 and .68 <= area_ratio <= 1.4 and refined_box is not None
-            if keep:
-                box=item["bbox_xyxy"]
-                old_area=(box[2]-box[0])*(box[3]-box[1])
-                new_area=(refined_box[2]-refined_box[0])*(refined_box[3]-refined_box[1])
-                if item["area"]/old_area > .94 and new_area > old_area*1.12 and int(refined.sum())/new_area < .90:
-                    keep=False
-            if keep:
-                item["segmentation"] = refined
-                item["soft_logits"] = masks[index,0]
-            continuous, _, _ = largest_connected_component(item["segmentation"])
-            item["segmentation"] = continuous
-            item["bbox_xyxy"] = mask_box(item["segmentation"])
-            item["area"] = int(item["segmentation"].sum())
+        subregions = [
+            [child for member in item.get("tile_members", [item])
+             for child in source_subregions.get(id(member), [])]
+            for item in items]
+        items, subregions, replaced, added, large_added = reconcile_sam_candidates(
+            items, subregions, sam_items, width, height)
+        timings["samAutoCount"] = len(sam_items)
+        timings["samReplaced"] = replaced
+        timings["samAdded"] = added
+        timings["samLargeAdded"] = large_added
+        original_subregions = {id(item): children for item, children in zip(items, subregions)}
+        fast_indices = [index for index, item in enumerate(items)
+                        if item.get("source") != "sam2-auto"]
+        if fast_indices:
+            boxes = []
+            for index in fast_indices:
+                x0, y0, x1, y1 = items[index]["bbox_xyxy"]
+                margin_x = max(3, round((x1-x0)*.025))
+                margin_y = max(3, round((y1-y0)*.08))
+                boxes.append([max(0,x0-margin_x), max(0,y0-margin_y),
+                              min(width,x1+margin_x), min(height,y1+margin_y)])
+            predictor = SAM2ImagePredictor(sam_model)
+            predictor.set_image(refinement_image)
+            masks, _, _ = predictor.predict(box=np.asarray(boxes,dtype=np.float32),
+                                             multimask_output=False, return_logits=True)
+            if masks.ndim == 3:
+                masks = masks[:, np.newaxis]
+            elif masks.ndim == 2:
+                masks = masks[np.newaxis, np.newaxis]
+            for mask_index, item_index in enumerate(fast_indices):
+                item = items[item_index]
+                original = item["segmentation"]
+                refined = masks[mask_index,0] > 0
+                refined_box = mask_box(refined)
+                intersection = np.count_nonzero(original & refined)
+                agreement = intersection/max(1,np.count_nonzero(original | refined))
+                area_ratio = int(refined.sum())/max(1,item["area"])
+                keep = agreement >= .68 and .68 <= area_ratio <= 1.4 and refined_box is not None
+                if keep:
+                    box = item["bbox_xyxy"]
+                    old_area = (box[2]-box[0])*(box[3]-box[1])
+                    new_area = (refined_box[2]-refined_box[0])*(refined_box[3]-refined_box[1])
+                    if item["area"]/old_area > .94 and new_area > old_area*1.12 and int(refined.sum())/new_area < .90:
+                        keep = False
+                if keep:
+                    item["segmentation"] = refined
+                    item["soft_logits"] = masks[mask_index,0]
+                continuous, _, _ = largest_connected_component(item["segmentation"])
+                item["segmentation"] = continuous
+                item["bbox_xyxy"] = mask_box(continuous)
+                item["area"] = int(continuous.sum())
+        timings["refinementMs"] = round((time.perf_counter() - started) * 1000) - timings["parallelProposalMs"]
         joined = merge_aligned_tiled_masks(items, width, height)
         def leaves(item):
             return [leaf for member in item.get("tile_members", [item])
                     for leaf in (leaves(member) if member is not item and member.get("tile_members") else [member])]
-        return joined, backgrounds, [
+        joined_subregions = [
             [{"segmentation": member["segmentation"],
-              "subregions": [{"segmentation": mask} for mask in original_subregions.get(id(member), [])]}
+              "subregions": [child if isinstance(child, dict) else {"segmentation": child}
+                             for child in original_subregions.get(id(member), [])]}
              for member in leaves(item)]
             if item.get("tile_members") else
-            [{"segmentation": mask} for mask in original_subregions.get(id(item), [])]
-            for item in joined], ["fastsam"] * len(backgrounds)
+            [child if isinstance(child, dict) else {"segmentation": child}
+             for child in original_subregions.get(id(item), [])]
+            for item in joined]
+        return joined, backgrounds, joined_subregions, ["fastsam"] * len(backgrounds)
