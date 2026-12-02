@@ -57,8 +57,15 @@ await waitFor(()=>!!$('.asset-grid'));
 assert.equal($('.catalog-toolbar .unified-page-heading'),null);
 assert.equal($('[data-act="match-materials"]'),null);
 assert.match($('[data-id="public-asset"] .asset-card-meta').textContent,/50 × 70 mm.*余量 3/);
-assert.match($('#sort-basis').textContent,/相关度/);
-assert.doesNotMatch($('.four-filter-controls').textContent,/预设/);
+$('.catalog-sort-pill').click();
+await waitFor(()=>!!win.document.querySelector('.catalog-sort-options'));
+assert.ok([...win.document.querySelectorAll('.catalog-sort-options button')]
+  .some(button=>button.textContent.trim()==='相关度'));
+$('.catalog-sort-pill').click();
+$('.catalog-control-row .catalog-pill:not(.catalog-sort-pill)').click();
+await waitFor(()=>!!$('.catalog-filter-options'));
+assert.doesNotMatch($('.catalog-control-popover').textContent,/预设/);
+$('.catalog-control-row .catalog-pill:not(.catalog-sort-pill)').click();
 assert.equal($('[data-card-revision*="shiye-creative-preset"]'),null);
 $('[data-id="public-asset"]').click();
 await waitFor(()=>!!$('.detail-facts'));
