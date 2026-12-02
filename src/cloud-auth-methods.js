@@ -44,11 +44,18 @@ export function signupUsername(value){
   return username;
 }
 
+export const newPasswordHint='12–64 位，包含英文大写字母、小写字母、数字和特殊符号，不含空格';
+export function validateNewPassword(password){
+  const value=String(password||'');
+  if(value.length<12||value.length>64||!/[a-z]/.test(value)||!/[A-Z]/.test(value)||
+    !/\d/.test(value)||!/[!-/:-@[-`{-~]/.test(value)||/\s/.test(value))
+    throw Error(`密码需为 ${newPasswordHint}`);
+  return value;
+}
+
 export async function requestEmailSignup(auth,email,password,username){
   const identifier=otpIdentifier('email',email);
-  if(String(password||'').length<12||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||
-    !/\d/.test(password)||!/[^A-Za-z\d]/.test(password))
-    throw Error('密码至少 12 位，并包含大写字母、小写字母、数字和符号');
+  validateNewPassword(password);
   const {data,error}=await auth.signUp({...identifier,password,username:signupUsername(username)});
   if(error){
     const details=String(error.message||''),code=String(error.code||'');

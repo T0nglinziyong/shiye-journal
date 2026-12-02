@@ -20,6 +20,7 @@ import {cloudbaseEnabled} from './cloud-session.js';
 import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
 import {seriesContentsModel} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
+import {normalizeStatusFilter} from './catalog-filter-state.js';
 import {paperPresets} from './paper-sizes.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
@@ -646,7 +647,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
       onQueryChange={value=>{setQuery(value);change('query',value);}}
       filters={[
         {label:'类型',multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
-        {label:'状态',multiple:true,value:state.catalogStatusFilter||'all',options:status,onChange:value=>change('catalogStatusFilter',value)}
+        {label:'状态',multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
       ]} sortOptions={materialSortOptions}
       sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>changeSort(value,sortOrder)}
@@ -2420,13 +2421,16 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const canEditRegions=!!(state.correctedURL||state.importURL);
   const source=manual?state.correctedURL||state.importURL:previewing?state.paperPreviewURL||state.correctedURL:
     state.editingPaperCorners?state.importURL:state.correctedURL||state.importURL;
+  const previewBitmap=state.editingPaperCorners?state.importBitmap:
+    state.correctedBitmap||state.importBitmap||activeMatch?.bitmap;
+  const landscapePreview=previewBitmap?.width>previewBitmap?.height*1.1;
   const scanning=!!source&&!previewing&&!manual&&(
     matching?!activeMatch?.matchResult&&(busy||['indexing','matching'].includes(activeMatch?.matchStatus)):
     busy&&!candidates.length
   );
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
-    <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
+    <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
         <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
@@ -2442,7 +2446,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             </div>:null}
           </div></div>
         {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
-        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
+        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
           {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
           {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.textBoxes.map((item,index)=><rect key={`text-${index}`} className="text" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}

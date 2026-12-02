@@ -82,6 +82,14 @@
   .top-actions{margin-left:0}
 }
 @media(max-width:699px){
+  #view .import-inspect.is-landscape-photo .inspect-columns>.import-preparation{
+    height:auto;min-height:0;
+  }
+  #view .import-inspect.is-landscape-photo .photo-preparation-content{flex:none}
+  #view .import-inspect.is-landscape-photo .photo-preparation-content>.photo-preview{
+    height:auto!important;min-height:0!important;flex:none;
+    aspect-ratio:var(--import-landscape-ratio,1.5);
+  }
   body>.main-nav{height:calc(63px + env(safe-area-inset-bottom));padding:5px 6px calc(6px + env(safe-area-inset-bottom));gap:0;align-items:stretch}
   body>.main-nav button{flex:1;min-height:0;display:flex;flex-direction:column;gap:1px;padding:4px 0;font-size:11px;line-height:1.1;border-radius:9px}
   body>.main-nav button .shiye-icon{width:21px;height:21px}

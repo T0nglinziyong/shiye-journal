@@ -1,3 +1,5 @@
+import {resetCatalogPage} from '../catalog-pagination.js';
+
 export function createLibraryController({
   view,state,parity,onCatalogChanged,actions
 }){
@@ -28,6 +30,7 @@ export function registerLibraryActions(actions,{db,state,asset}){
     if(!['query','kind','status','seriesID','sort','catalogKindFilter',
       'catalogStatusFilter','catalogSeriesFilter'].includes(key))
       throw Error('未知素材筛选条件');
+    if(key!=='sort')resetCatalogPage('library');
     return {changes:{[key]:value},scope:'library'};
   });
   actions.register('library/favorite',async({id})=>{

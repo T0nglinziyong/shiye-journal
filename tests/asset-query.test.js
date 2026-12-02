@@ -126,3 +126,13 @@ test('multi-select filters combine choices within a row and intersect across row
   assert.deepEqual(queryAssets(assets,{kindFilter:'sticker|photo',
     statusFilter:'ready',seriesFilter:'one|none'}).map(item=>item.id),['a','d']);
 });
+
+test('status facets intersect so combining review, usage and series narrows results',()=>{
+  const assets=[
+    {id:'match',kind:'sticker',reviewStatus:'ready',usageStatus:'used',seriesID:'s'},
+    {id:'not-used',kind:'sticker',reviewStatus:'ready',usageStatus:'unused',seriesID:'s'},
+    {id:'not-ready',kind:'sticker',reviewStatus:'pendingReview',usageStatus:'used',seriesID:'s'},
+    {id:'outside',kind:'sticker',reviewStatus:'ready',usageStatus:'used',seriesID:null}];
+  assert.deepEqual(queryAssets(assets,{statusFilter:'ready|used|inside'}).map(item=>item.id),['match']);
+  assert.deepEqual(queryAssets(assets,{statusFilter:'used|unused'}).map(item=>item.id),['not-used']);
+});

@@ -8,7 +8,7 @@ import {cloudClearCache,cloudPendingLocalSummary,cloudResumeCache,
 import {renderLoginGate,clearLoginGate} from './react-cloud-auth.jsx';
 import {updateShell} from './react-shell.jsx';
 import {passwordIdentifier,requestLoginOtp,verifyLoginOtp,requestEmailSignup,
-  confirmEmailSignup,configuredOAuthProviders} from './cloud-auth-methods.js';
+  confirmEmailSignup,configuredOAuthProviders,validateNewPassword} from './cloud-auth-methods.js';
 import {foregroundIsIdle,foregroundRecentlyActive} from './foreground-idle.js';
 
 const oauthProviders=configuredOAuthProviders(import.meta.env?.VITE_SHIYE_OAUTH_PROVIDERS);
@@ -131,6 +131,7 @@ export async function startCloudSession(onReady){
     showGate({status:'正在更新密码…'});
     try{
       if(!resetChallenge||resetChallenge.email!==email.trim())throw Error('请重新发送重置验证码');
+      validateNewPassword(password);
       const {error}=await resetChallenge.update({nonce:nonce.trim(),password});
       if(error)throw error;
       resetChallenge=null;

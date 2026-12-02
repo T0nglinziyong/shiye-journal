@@ -8,6 +8,7 @@ import os
 import sys
 
 import numpy as np
+import cv2
 from carrier_policy import page_edge_artifact
 
 sam_root = Path(os.environ.get("SHIYE_SAM_ROOT", Path(__file__).resolve().parents[2] / "sam2.1-local"))
@@ -66,9 +67,12 @@ class FastSamPolicyTests(unittest.TestCase):
         loose[12:72,12:32]=True;loose[52:72,12:72]=True
         proposals=[{"segmentation":mask,"predicted_iou":.95}
                    for mask in (edge,loose,material,side_sheet)]
+        image=np.full((*shape,3),245,dtype=np.uint8)
+        image[material]=150
+        image[side_sheet]=130
         with patch('fastsam_hybrid.SAM2AutomaticMaskGenerator') as generator:
             generator.return_value.generate.return_value=proposals
-            selected=_sam_auto_candidates(object(),np.zeros((*shape,3),dtype=np.uint8))
+            selected=_sam_auto_candidates(object(),image)
         self.assertEqual(len(selected),2)
         self.assertTrue(any(np.array_equal(item['segmentation'],material) for item in selected))
         self.assertTrue(any(np.array_equal(item['segmentation'],side_sheet) for item in selected))
@@ -216,6 +220,14 @@ class FastSamPolicyTests(unittest.TestCase):
         self.assertTrue(_unbounded_page_backing(candidate(backing), image))
         image[25:145, 25:240] = (212, 186, 172)
         self.assertFalse(_unbounded_page_backing(candidate(backing), image))
+
+    def test_tilted_sheet_uses_actual_mask_contour_not_blank_box_corners(self):
+        image = np.full((220, 300, 3), 245, dtype=np.uint8)
+        sheet = np.zeros((220, 300), dtype=np.uint8)
+        cv2.fillConvexPoly(sheet, np.array([[65, 28], [252, 48],
+                                            [237, 188], [49, 169]], dtype=np.int32), 1)
+        image[sheet.astype(bool)] = (90, 94, 104)
+        self.assertFalse(_unbounded_page_backing(candidate(sheet.astype(bool)), image))
 
     def test_shifted_near_duplicate_is_one_piece_but_neighbours_remain(self):
         shape = (120, 150)

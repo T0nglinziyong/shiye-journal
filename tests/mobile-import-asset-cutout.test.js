@@ -9,16 +9,16 @@ import {validatePhysicalDraft} from '../src/domain.js';
 const material=(kind,quantity)=>candidateMetadata({
   id:'c',title:'胶带测试',kind,width:40,height:80,quantity,selected:true
 },{seriesID:null},null);
-test('checking an imported photo marks selected materials reviewed while preserving an explicit pending choice',()=>{
+test('newly imported materials remain pending until organization succeeds',()=>{
  const reviewed=reviewedImportCandidates([
   {title:'A',reviewStatus:'pendingReview'},
   {title:'B',reviewStatus:'pendingReview',reviewStatusSource:'user'},
   {title:'C',reviewStatus:'pendingReview'}
  ],new Set([0,1]));
- assert.deepEqual(reviewed.map(item=>item.reviewStatus),['ready','pendingReview','ready']);
+ assert.deepEqual(reviewed.map(item=>item.reviewStatus),['pendingReview','pendingReview','pendingReview']);
  assert.deepEqual(reviewed.map(item=>item.selected),[true,true,false]);
- assert.equal(candidateMetadata(reviewed[0],{},null).reviewStatus,'ready');
- assert.equal(candidateMetadata(reviewed[1],{},null).reviewStatusSource,'user');
+ assert.equal(candidateMetadata(reviewed[0],{},null).reviewStatus,'pendingReview');
+ assert.equal(candidateMetadata(reviewed[1],{},null).reviewStatusSource,'import');
 });
 test('candidate metadata never creates stock counts for tape or ordinary material',()=>{
  assert.equal(material('tape',1).supply,undefined);

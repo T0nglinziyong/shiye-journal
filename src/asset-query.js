@@ -3,6 +3,7 @@
 // ID tie-break so a card cannot jump between pages on repeated renders.
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
 import {materialUsageCount,stockCount} from './material-inventory.js';
+import {normalizeStatusFilter} from './catalog-filter-state.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
@@ -48,7 +49,8 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
     if(seriesID!=='all'&&(seriesID==='none'?!!asset.seriesID:asset.seriesID!==seriesID))return false;
     if(!matchesAny(seriesFilter,id=>id==='none'?!asset.seriesID:asset.seriesID===id))return false;
     if(!matchesAny(kind,id=>asset.kind===id)||!matchesAny(kindFilter,id=>asset.kind===id))return false;
-    if(!matchesAny(status,id=>statusMatch(asset,id))||!matchesAny(statusFilter,id=>statusMatch(asset,id)))return false;
+    if(!matchesAny(status,id=>statusMatch(asset,id)))return false;
+    if(!choices(normalizeStatusFilter(statusFilter)).every(id=>id==='all'||statusMatch(asset,id)))return false;
     if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
     if(terms.length){const text=searchableAssetText(asset);
       if(!terms.every(term=>text.includes(term)))return false;}

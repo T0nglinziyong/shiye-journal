@@ -46,43 +46,114 @@ def _whole_paper_proposal(item, width, height):
 
 
 def _unbounded_page_backing(item, image):
-    """Reject a large white page patch with no visible physical outer edge.
+    """Reject a large backing patch whose observed contour has no image edge.
 
-    An automatic mask can enclose several printed pieces simply because the
-    white A4 backing has the same color on both sides of its *box*. This is a
-    candidate-selection check; it never paints or reshapes model pixels.
-    Requiring three quiet sides keeps actual cards with a visible outline.
+    Use the mask contour, not its axis-aligned box: a rotated physical sheet
+    leaves blank box corners. The test is color agnostic and never changes the
+    model's mask pixels.
     """
     height, width = image.shape[:2]
     x0, y0, x1, y1 = item["bbox_xyxy"]
     bw, bh = x1 - x0, y1 - y0
     if item["area"] < .18 * width * height or bw < .3 * width or bh < .3 * height:
         return False
-    margin = max(3, round(min(bw, bh) * .012))
-    if min(x0, y0, width - x1, height - y1) <= margin * 2:
+    if min(x0, y0, width - x1, height - y1) <= 6:
         return False
     if item["area"] / max(1, bw * bh) < .78:
         return False
-    # Compare narrow paired strips rather than the whole mask: printed
-    # artwork inside a true sheet must not count as evidence of its edge.
-    rgb = image.astype(np.int16, copy=False)
-    xa, xb = x0 + bw // 4, x1 - bw // 4
-    ya, yb = y0 + bh // 4, y1 - bh // 4
-    pairs = (
-        (rgb[y0 + margin, xa:xb], rgb[y0 - margin, xa:xb]),
-        (rgb[y1 - margin, xa:xb], rgb[y1 + margin, xa:xb]),
-        (rgb[ya:yb, x0 + margin], rgb[ya:yb, x0 - margin]),
-        (rgb[ya:yb, x1 - margin], rgb[ya:yb, x1 + margin]),
-    )
-    quiet = 0
-    for inner, outer in pairs:
-        if inner.size == 0 or outer.size == 0:
+    return _mask_edge_support(item["segmentation"], image) < .2
+
+
+def _mask_edge_support(mask, image):
+    """Fraction of the observed mask contour supported by an image edge."""
+    box = mask_box(mask)
+    if box is None:
+        return 0.
+    x0, y0, x1, y1 = box
+    height, width = image.shape[:2]
+    pad = 3
+    ax0, ay0 = max(0, x0-pad), max(0, y0-pad)
+    ax1, ay1 = min(width, x1+pad), min(height, y1+pad)
+    local_mask = mask[ay0:ay1, ax0:ax1].astype(np.uint8)
+    contour = local_mask & ~cv2.erode(local_mask, np.ones((3, 3), np.uint8))
+    if not np.any(contour):
+        return 0.
+    gray = cv2.cvtColor(image[ay0:ay1, ax0:ax1], cv2.COLOR_RGB2GRAY)
+    gradient = cv2.magnitude(cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3),
+                             cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3))
+    return np.count_nonzero(gradient[contour.astype(bool)] > 20) / np.count_nonzero(contour)
+
+
+def _top_overhang_prompt(mask, image):
+    """Offer a model re-prompt when a near-rectangle has a weak narrow top lip."""
+    box = mask_box(mask)
+    if box is None:
+        return None
+    x0, y0, x1, y1 = box
+    width, height = x1-x0, y1-y0
+    if width < 60 or height < 100 or mask.sum() / (width*height) < .88:
+        return None
+    rows = mask[y0:y1, x0:x1].sum(axis=1)
+    dense = np.flatnonzero(rows >= .9 * np.median(rows[height//5:height*4//5]))
+    if len(dense) == 0:
+        return None
+    lip = int(dense[0])
+    if not max(7, round(height*.04)) <= lip <= height*.15:
+        return None
+    if _mask_edge_support(mask, image) >= .6:
+        return None
+    negative_y = y0 + max(2, lip//3)
+    negative_xs = np.flatnonzero(mask[negative_y, x0:x1])
+    if len(negative_xs) == 0:
+        return None
+    negative_x = x0 + int(np.median(negative_xs))
+    positive_y = y0 + height//2
+    positive_xs = np.flatnonzero(mask[positive_y, x0:x1])
+    if len(positive_xs) == 0:
+        return None
+    positive_x = x0 + int(np.median(positive_xs))
+    return (np.asarray([x0, max(0, y0+lip-6), x1, y1], dtype=np.float32),
+            np.asarray([[negative_x, negative_y], [positive_x, positive_y]], dtype=np.float32),
+            np.asarray([0, 1], dtype=np.int32))
+
+
+def _edge_reprompt_choice(predictor, original, image):
+    """Choose an observed SAM2 mask only if it fixes a protruding weak edge."""
+    prompt = _top_overhang_prompt(original, image)
+    if prompt is None:
+        return None
+    box, points, labels = prompt
+    logits, scores, _ = predictor.predict(
+        box=box, point_coords=points, point_labels=labels,
+        multimask_output=True, return_logits=True)
+    old_box = mask_box(original)
+    old_area = int(original.sum())
+    old_support = _mask_edge_support(original, image)
+    choices = []
+    for soft, score in zip(logits, scores):
+        if score < .82:
             continue
-        difference = np.linalg.norm(inner - outer, axis=-1)
-        brightness = np.median(np.minimum(inner.mean(axis=-1), outer.mean(axis=-1)))
-        if brightness >= 205 and np.median(difference) < 7:
-            quiet += 1
-    return quiet >= 3
+        mask = soft > 0
+        new_box = mask_box(mask)
+        if new_box is None:
+            continue
+        area = int(mask.sum())
+        if not .88 <= area / old_area <= 1.1:
+            continue
+        if np.count_nonzero(mask & original) / old_area < .86:
+            continue
+        if new_box[1] - old_box[1] < .04 * (old_box[3]-old_box[1]):
+            continue
+        if (new_box[2]-new_box[0]) < .95 * (old_box[2]-old_box[0]):
+            continue
+        support = _mask_edge_support(mask, image)
+        if support < old_support + .15:
+            continue
+        choices.append((support + .1*float(score), mask, soft))
+    if not choices:
+        return None
+    _, mask, soft = max(choices, key=lambda choice: choice[0])
+    return mask, soft
 
 
 def _clean_isolated_noise(mask):
@@ -158,11 +229,11 @@ def _retain_original_proposals(original, original_backgrounds, original_children
     return items, backgrounds[:16], children
 
 
-def _sam_auto_candidates(sam_model, image):
-    """Keep every valid SAM2 proposal position from a sparse automatic grid."""
+def _sam_auto_candidates(sam_model, image, points_per_side=32):
+    """Keep every valid SAM2 proposal position from a 32x32 automatic grid."""
     height, width = image.shape[:2]
     generator = SAM2AutomaticMaskGenerator(
-        sam_model, points_per_side=16, points_per_batch=64,
+        sam_model, points_per_side=points_per_side, points_per_batch=64,
         pred_iou_thresh=.88, stability_score_thresh=.95,
         box_nms_thresh=.7, crop_n_layers=0, min_mask_region_area=0)
     proposals = generator.generate(image)
@@ -199,6 +270,185 @@ def _sam_auto_candidates(sam_model, image):
             continue
         candidates.append(candidate)
     return sorted(candidates, key=lambda item: -item["area"])
+
+
+def _geometric_sheet_boxes(image):
+    """Find observed paper quadrilaterals as *prompts*, never as masks.
+
+    Canny uses luminance boundaries rather than a paper-colour rule.  SAM2
+    must still produce and validate every final pixel of a recovered sheet.
+    """
+    height, width = image.shape[:2]
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    page_area = width * height
+    boxes = []
+    for low in (12, 24, 40):
+        edges = cv2.Canny(gray, low, low * 3)
+        for size in (3, 5, 9):
+            closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE,
+                cv2.getStructuringElement(cv2.MORPH_RECT, (size, size)))
+            contours, _ = cv2.findContours(closed, cv2.RETR_LIST,
+                                            cv2.CHAIN_APPROX_SIMPLE)
+            for contour in contours:
+                perimeter = cv2.arcLength(contour, True)
+                corners = cv2.approxPolyDP(contour, .025 * perimeter, True)
+                if len(corners) != 4 or not cv2.isContourConvex(corners):
+                    continue
+                area = cv2.contourArea(corners)
+                if not .035 * page_area <= area <= .65 * page_area:
+                    continue
+                x, y, bw, bh = cv2.boundingRect(corners)
+                if min(x, y, width - x - bw, height - y - bh) <= 8:
+                    continue
+                box = [x, y, x + bw, y + bh]
+                if any(_box_iou(box, prior[0]) >= .78 for prior in boxes):
+                    continue
+                boxes.append((box, area))
+    return sorted(boxes, key=lambda entry: -entry[1])[:12]
+
+
+def _box_iou(a, b):
+    shared = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(
+        0, min(a[3], b[3]) - max(a[1], b[1]))
+    aa = (a[2] - a[0]) * (a[3] - a[1])
+    bb = (b[2] - b[0]) * (b[3] - b[1])
+    return shared / max(1, aa + bb - shared)
+
+
+def _box_coverage(inner, outer):
+    shared = max(0, min(inner[2], outer[2]) - max(inner[0], outer[0])) * max(
+        0, min(inner[3], outer[3]) - max(inner[1], outer[1]))
+    return shared / max(1, (inner[2] - inner[0]) * (inner[3] - inner[1]))
+
+
+def _prompt_missing_sheets(sam_model, image, candidates):
+    """Recover a whole sheet absent from SAM2's automatic point grid."""
+    height, width = image.shape[:2]
+    proposals = [(box, area) for box, area in _geometric_sheet_boxes(image)
+        if not any((_box_iou(box, item["bbox_xyxy"]) >= .78 or
+                    _box_coverage(box, item["bbox_xyxy"]) >= .9)
+                   and item["area"] >= area * .72 for item in candidates)]
+    if not proposals:
+        return []
+    predictor = SAM2ImagePredictor(sam_model)
+    predictor.set_image(image)
+    recovered = []
+    for box, contour_area in proposals:
+        x0, y0, x1, y1 = box
+        padx = max(5, round((x1 - x0) * .03))
+        pady = max(5, round((y1 - y0) * .03))
+        prompt = np.asarray([max(0, x0 - padx), max(0, y0 - pady),
+            min(width, x1 + padx), min(height, y1 + pady)], dtype=np.float32)
+        masks, scores, _ = predictor.predict(box=prompt, multimask_output=True)
+        valid = []
+        for mask, score in zip(masks, scores):
+            mask = mask > 0
+            observed = mask_box(mask)
+            if observed is None:
+                continue
+            area = int(mask.sum())
+            if (score < .9 or _box_iou(box, observed) < .78
+                    or not .72 <= area / contour_area <= 1.15
+                    or area / max(1, (observed[2] - observed[0]) *
+                                  (observed[3] - observed[1])) < .78):
+                continue
+            item = {"segmentation": mask, "bbox_xyxy": observed,
+                    "area": area, "predicted_iou": float(score),
+                    "source_model": "sam2-auto"}
+            if _unbounded_page_backing(item, image):
+                continue
+            valid.append(item)
+        if not valid:
+            continue
+        chosen = max(valid, key=lambda item: (item["predicted_iou"], item["area"]))
+        if any(_box_iou(chosen["bbox_xyxy"], previous["bbox_xyxy"]) >= .8
+               for previous in candidates + recovered):
+            continue
+        recovered.append(chosen)
+    return recovered
+
+
+def _geometric_object_boxes(image, candidates):
+    """Offer edge-defined irregular objects missed by the automatic grid.
+
+    This is deliberately independent of FastSAM: its masks are only allowed
+    to fill empty positions *within* a SAM2 carrier. The edge box is a prompt,
+    never a returned material or a replacement for a model mask.
+    """
+    height, width = image.shape[:2]
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    edges = cv2.Canny(gray, 40, 120)
+    closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE,
+        cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
+    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL,
+                                    cv2.CHAIN_APPROX_SIMPLE)
+    proposed = []
+    for contour in contours:
+        x, y, bw, bh = cv2.boundingRect(contour)
+        box_area = bw * bh
+        if (min(bw, bh) < 70 or not .025 <= box_area / (width * height) <= .18
+                or min(x, y, width - x - bw, height - y - bh) < 8):
+            continue
+        contour_area = cv2.contourArea(contour)
+        if not .2 <= contour_area / box_area <= .78:
+            continue
+        box = [x, y, x + bw, y + bh]
+        if any(_box_coverage(box, item["bbox_xyxy"]) >= .35
+               for item in candidates):
+            continue
+        if any(_box_iou(box, earlier) >= .7 for earlier in proposed):
+            continue
+        proposed.append(box)
+    return sorted(proposed, key=lambda box: -((box[2]-box[0])*(box[3]-box[1])))[:3]
+
+
+def _prompt_missing_objects(sam_model, image, candidates):
+    """Use SAM2 for an uncovered irregular contour, with strict validation."""
+    proposals = _geometric_object_boxes(image, candidates)
+    if not proposals:
+        return []
+    predictor = SAM2ImagePredictor(sam_model)
+    predictor.set_image(image)
+    height, width = image.shape[:2]
+    recovered = []
+    for box in proposals:
+        masks, scores, _ = predictor.predict(
+            box=np.asarray(box, dtype=np.float32), multimask_output=True)
+        valid = []
+        for mask, score in zip(masks, scores):
+            mask = mask > 0
+            observed = mask_box(mask)
+            if observed is None:
+                continue
+            area = int(mask.sum())
+            if (score < .9 or area < .003 * width * height
+                    or _box_iou(box, observed) < .65
+                    or any(np.count_nonzero(mask & item["segmentation"]) /
+                           max(1, min(area, item["area"])) > .35
+                           for item in candidates + recovered)):
+                continue
+            item = {"segmentation": mask, "bbox_xyxy": observed,
+                    "area": area, "predicted_iou": float(score),
+                    "source_model": "sam2-auto"}
+            if not _unbounded_page_backing(item, image):
+                valid.append(item)
+        if valid:
+            recovered.append(max(valid, key=lambda item: item["predicted_iou"]))
+    return recovered
+
+
+def _is_sam_carrier(candidate, children, page_area):
+    if candidate["area"] < .16 * page_area:
+        return False
+    contained = [child for child in children if child is not candidate
+        and child["area"] < candidate["area"] * .4
+        and inside(child, candidate) >= .7]
+    substantial = [child for child in contained
+        if child["area"] >= .02 * candidate["area"]]
+    return (len(contained) >= 5 or
+            (len(substantial) >= 2 and
+             sum(child["area"] for child in substantial) >=
+             .16 * candidate["area"]))
 
 
 def _combine_sam_fast_candidates(sam_candidates, fast_items, fast_children):
@@ -492,147 +742,91 @@ class FastSamHybrid:
         self.fast = FastSAM(str(checkpoint))
 
     def segment(self, image, sam_model, device, refinement_image=None, timings=None):
-        timings = timings if timings is not None else {}
-        phase_started = time.perf_counter()
-        def finish_phase(name):
-            nonlocal phase_started
-            now = time.perf_counter()
-            timings[name] = round((now - phase_started) * 1000)
-            phase_started = now
-        # FastSAM proposes physical pieces from the corrected camera image.
-        # CLAHE/denoising may erase a pale card's outer edge while amplifying
-        # its printed details; use it only for a second proposal pass when a
-        # composite carrier needs more internal pieces.
-        if refinement_image is None:
-            refinement_image = image
-        # FastSAM's small-object proposals change in BF16; use FP32 here.
-        def predict(source):
-            with torch.autocast("cuda", enabled=False) if device == "cuda" else torch.no_grad():
-                return self.fast.predict(cv2.cvtColor(source,cv2.COLOR_RGB2BGR),
-                    device=0 if device == "cuda" else "cpu", imgsz=1024, conf=.25,
-                    iou=.9, max_det=500, retina_masks=True, verbose=False)[0]
-        result = predict(image)
-        finish_phase("fastSamMs")
-        original_masks = _extract_fast_masks(result, image)
-        items, backgrounds, subregions = _proposals_from_masks(original_masks, image)
-        finish_phase("proposalsMs")
-        # A structured collage can benefit from the enhanced image's extra
-        # small proposals. Keep the original pass as the anchor and combine
-        # both only when an interior multi-object carrier was observed.
-        if backgrounds and refinement_image is not image:
-            enhanced = predict(refinement_image)
-            finish_phase("enhancedFastSamMs")
-            extra_masks = _extract_fast_masks(enhanced, image)
-            extra_items, extra_backgrounds, extra_subregions = _proposals_from_masks(
-                original_masks + extra_masks, image)
-            items, backgrounds, subregions = _retain_original_proposals(
-                items, backgrounds, subregions,
-                extra_items, extra_backgrounds, extra_subregions)
-            finish_phase("enhancedProposalsMs")
+        """SAM2 owns sheet masks; FastSAM fills only unused positions inside them.
+
+        The two models see the same corrected original and may be scheduled
+        independently. Geometric contours only generate box prompts for SAM2;
+        neither a box nor a FastSAM carrier is ever returned as a sheet mask.
+        """
         if sam_model is None:
-            raise ValueError("SAM2 Small model is required for refinement")
+            raise ValueError("SAM2 Small model is required")
+        timings = timings if timings is not None else {}
+        started = time.perf_counter()
+        def mark(name):
+            nonlocal started
+            now = time.perf_counter()
+            timings[name] = round((now - started) * 1000)
+            started = now
+        with torch.autocast("cuda", enabled=False) if device == "cuda" else torch.no_grad():
+            result = self.fast.predict(cv2.cvtColor(image, cv2.COLOR_RGB2BGR),
+                device=0 if device == "cuda" else "cpu", imgsz=1024, conf=.25,
+                iou=.9, max_det=500, retina_masks=True, verbose=False)[0]
+        raw_fast = _extract_fast_masks(result, image)
+        mark("fastSamMs")
         sam_candidates = _sam_auto_candidates(sam_model, image)
         timings["samAutoCount"] = len(sam_candidates)
-        finish_phase("samAutoCandidatesMs")
-        sam_carriers = []
-        sam_foreground = []
+        mark("samAutoCandidatesMs")
+        recovered = _prompt_missing_sheets(sam_model, image, sam_candidates)
+        sam_candidates += recovered
+        timings["samBoxRecovered"] = len(recovered)
+        mark("samSheetRecoveryMs")
+        # The second prompt path addresses a missed irregular material, not a
+        # FastSAM mask; it is skipped when no uncovered edge contour exists.
+        objects = _prompt_missing_objects(sam_model, image, sam_candidates)
+        sam_candidates += objects
+        timings["samObjectRecovered"] = len(objects)
+        mark("samObjectRecoveryMs")
         height, width = image.shape[:2]
-        for candidate in sam_candidates:
-            area = candidate["area"]
-            covered = sum(child["area"] < area * .4 and
-                          inside(child, candidate) >= .7 for child in items)
-            if area >= .16 * width * height and covered >= 3:
+        carriers, sam_foreground = [], []
+        for candidate in sorted(sam_candidates, key=lambda item: -item["area"]):
+            if _is_sam_carrier(candidate, sam_candidates, width * height):
                 if not any(overlap_count(candidate, previous) /
-                           max(1, min(area, previous["area"])) >= .75
-                           for previous in sam_carriers):
-                    sam_carriers.append(candidate)
+                        max(1, min(candidate["area"], previous["area"])) >= .75
+                        for previous in carriers):
+                    carriers.append(candidate)
             else:
                 sam_foreground.append(candidate)
-        items, subregions = _combine_sam_fast_candidates(
-            sam_foreground, items, subregions)
-        items, subregions = _dedupe_materials(items, subregions)
-        items, subregions = _nest_contained_candidates(items, subregions)
-        finish_phase("combineCandidatesMs")
-        background_models = ["sam2-auto"] * len(sam_carriers) + ["fastsam"] * len(backgrounds)
-        backgrounds = ([item["segmentation"] for item in sam_carriers] + backgrounds)[:12]
-        background_models = background_models[:len(backgrounds)]
-        if not items:
-            return [], backgrounds, [], background_models
-        predictor = SAM2ImagePredictor(sam_model)
-        predictor.set_image(refinement_image)
-        finish_phase("samEncodeMs")
-        accepted = 0
-        # One page embedding and one anchored batch pass. Only questionable
-        # proposals need the additional box-only multi-mask pass.
-        box_fallbacks = 0
-        fast_indices = [index for index, item in enumerate(items)
-                        if item.get("source_model") != "sam2-auto"]
-        timings["fastRefinementCandidates"] = len(fast_indices)
-        for start in range(0, len(fast_indices), 12):
-            batch = [items[index] for index in fast_indices[start:start + 12]]
-            boxes = []
-            mask_inputs = []
-            for item in batch:
-                x0, y0, x1, y1 = item["bbox_xyxy"]
-                padx = max(3, round((x1 - x0) * .025))
-                pady = max(3, round((y1 - y0) * .08))
-                boxes.append([max(0, x0 - padx), max(0, y0 - pady),
-                              min(width, x1 + padx), min(height, y1 + pady)])
-                low = cv2.resize(item["segmentation"].astype(np.float32),
-                                 (256, 256), interpolation=cv2.INTER_AREA)
-                mask_inputs.append((low - .5) * 12)
-            boxes = np.asarray(boxes, dtype=np.float32)
-            anchored, anchored_scores, _ = predictor.predict(
-                box=boxes, mask_input=np.asarray(mask_inputs, dtype=np.float32)[:, None],
-                multimask_output=False, return_logits=True)
-            if len(batch) == 1:
-                anchored, anchored_scores = anchored[None], anchored_scores[None]
-            choices = []
-            fallback_indexes = []
-            for index, item in enumerate(batch):
-                choice = _refinement_choice(item["segmentation"],
-                    [(anchored[index, 0], float(anchored_scores[index, 0]))])
-                choices.append(choice)
-                x0, y0, x1, y1 = item["bbox_xyxy"]
-                box_area = max(1, (x1 - x0) * (y1 - y0))
-                slender = max((x1 - x0) / max(1, y1 - y0),
-                              (y1 - y0) / max(1, x1 - x0)) >= 2.5
-                if choice is None or (slender and item["area"] / box_area < .85):
-                    fallback_indexes.append(index)
-            if fallback_indexes:
-                box_fallbacks += len(fallback_indexes)
-                plain, plain_scores, _ = predictor.predict(
-                    box=boxes[fallback_indexes], multimask_output=True,
-                    return_logits=True)
-                if len(fallback_indexes) == 1:
-                    plain, plain_scores = plain[None], plain_scores[None]
-                for row, index in enumerate(fallback_indexes):
-                    options = [(mask, float(score)) for mask, score in
-                               zip(plain[row], plain_scores[row])]
-                    options.append((anchored[index, 0],
-                                    float(anchored_scores[index, 0])))
-                    choices[index] = _refinement_choice(
-                        batch[index]["segmentation"], options)
-            for item, choice in zip(batch, choices):
-                if choice is None:
+        # A near-complete alternative to a carrier is not another material.
+        sam_foreground = [item for item in sam_foreground
+            if not any(item["area"] >= .7 * carrier["area"] and
+                       inside(item, carrier) >= .9 for carrier in carriers)]
+        subregions = [[] for _ in sam_foreground]
+        sam_foreground, subregions = _dedupe_materials(sam_foreground, subregions)
+        sam_foreground, subregions = _nest_contained_candidates(
+            sam_foreground, subregions)
+        mark("samSelectionMs")
+        fast_fill = []
+        if carriers:
+            possible = []
+            for item in raw_fast:
+                if item["area"] < .001 * width * height:
                     continue
-                item["segmentation"], item["soft_logits"] = choice
-                item["bbox_xyxy"] = mask_box(choice[0])
-                item["area"] = int(choice[0].sum())
-                accepted += 1
+                if page_edge_artifact(item, width, height):
+                    continue
+                if not any(item["area"] < .4 * carrier["area"] and
+                           inside(item, carrier) >= .85 for carrier in carriers):
+                    continue
+                if any(overlap_count(item, existing) /
+                       max(1, min(item["area"], existing["area"])) > .15
+                       for existing in sam_foreground):
+                    continue
+                possible.append(item)
+            for item in sorted(possible, key=lambda candidate:
+                               (-candidate["area"], -candidate["predicted_iou"])):
+                if any(overlap_count(item, existing) /
+                       max(1, min(item["area"], existing["area"])) > .25
+                       for existing in fast_fill):
+                    continue
+                item["source_model"] = "fastsam"
+                fast_fill.append(item)
+        items = sam_foreground + fast_fill
+        subregions += [[] for _ in fast_fill]
+        timings["samCarrierCount"] = len(carriers)
+        timings["fastFillCount"] = len(fast_fill)
         timings["samCandidates"] = len(items)
-        timings["samAccepted"] = accepted
-        timings["samBoxFallbacks"] = box_fallbacks
-        finish_phase("samRefineMs")
-        # A narrow edge sliver can appear only after the final SAM boundary
-        # pass.  Apply the same physical-page guard to the finished masks.
-        kept = [(item, nested) for item, nested in zip(items, subregions)
-                if not page_edge_artifact(item, width, height)
-                and not _unbounded_page_backing(item, image)]
-        items = [item for item, _ in kept]
-        subregions = [nested for _, nested in kept]
-        items, subregions = _dedupe_materials(items, subregions)
-        return items, backgrounds, [[{
+        mark("fastFillSelectionMs")
+        return items, [item["segmentation"] for item in carriers[:12]], [[{
             "segmentation": item["segmentation"],
             "subregions": [{"segmentation": mask} for mask in children]}]
-            for item, children in zip(items, subregions)], background_models
+            for item, children in zip(items, subregions)], ["sam2-auto"] * min(
+                len(carriers), 12)

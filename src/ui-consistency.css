@@ -108,9 +108,9 @@
 .asset-inventory-tabs{display:flex;gap:5px;margin:12px 0 18px;padding:3px;border-radius:13px;background:#edf2e9}
 .asset-inventory-tabs button{flex:1;min-width:0;min-height:39px;border:0;border-radius:11px;background:transparent;color:#416244;font:inherit;cursor:pointer}
 .asset-inventory-tabs button.active{background:#526b4b;color:white}
-.asset-inventory-target{display:flex;align-items:center;gap:12px}
+.asset-inventory-target{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:10px;min-width:0}
 .asset-inventory-target>span{flex:none;font-weight:600}
-.asset-inventory-target .asset-inventory-tabs{flex:1}
+.asset-inventory-target .asset-inventory-tabs{width:100%;min-width:0;box-sizing:border-box}
 .asset-inventory-field{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:10px;min-height:68px;border-bottom:1px solid #e5e8e2;font-weight:600}
 .asset-inventory-control{box-sizing:border-box;display:block;position:relative;width:100%;min-width:0}
 .asset-inventory-control input{box-sizing:border-box;display:block;width:100%;max-width:100%;min-width:0;min-height:42px;padding:7px 10px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit;font-weight:400}
@@ -133,7 +133,7 @@
 .asset-inventory-record-photo img{width:100%;height:100%;object-fit:cover}
 .asset-inventory-record-amount{display:grid;gap:3px;text-align:right;color:#315b34;font-weight:700}
 .asset-inventory-detail-photo img{display:block;width:100%;max-height:44dvh;object-fit:contain;border-radius:12px;background:#f0f4ec}
-@media(max-width:699px){.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.asset-inventory-field{grid-template-columns:92px minmax(0,1fr);font-size:13px}.asset-inventory-material strong{font-size:16px}}
+@media(max-width:699px){.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.asset-inventory-field,.asset-inventory-target{grid-template-columns:92px minmax(0,1fr);font-size:13px}.asset-inventory-material strong{font-size:16px}}
 @media(max-width:380px){#view .detail-inventory-head{gap:7px}#view .detail-inventory-head strong{gap:5px;font-size:14px}#view .detail-inventory-head strong svg{width:20px;height:20px}#view .detail-inventory-head button{font-size:12px}#view .detail-inventory-stats{font-size:10px}#view .detail-inventory-stats .detail-inventory-balance{font-size:12px}#view .detail-inventory-stats b{font-size:23px}}
 /* Series context is a label beside the back action, never a floating heading. */
 #view .detail-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}

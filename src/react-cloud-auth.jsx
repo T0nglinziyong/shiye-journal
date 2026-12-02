@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal,flushSync} from 'react-dom';
 import {StorageUsageDialog,PlatformHealthDialog} from './react-admin-dialog.jsx';
-import {requestIdentityBinding,confirmIdentityBinding} from './cloud-auth-methods.js';
+import {requestIdentityBinding,confirmIdentityBinding,newPasswordHint,validateNewPassword} from './cloud-auth-methods.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 let loginRoot;
@@ -61,10 +61,10 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         {(mode==='email'||mode==='phone')&&codeSent?<label>验证码<input name="code"
           inputMode="numeric" autoComplete="one-time-code" required/></label>:null}
         {mode==='reset'&&resetSent?<><label>邮件验证码<input name="code" inputMode="numeric"
-          autoComplete="one-time-code" required/></label><label>新密码（至少 12 位）
-          <input name="password" type="password" minLength="12" autoComplete="new-password" required/></label></>:null}
-        {mode==='signup'&&!signupSent?<label>密码（至少 12 位，包含大写字母、小写字母、数字和符号）<input name="password" type="password"
-          minLength="12" autoComplete="new-password" required/></label>:null}
+          autoComplete="one-time-code" required/></label><label>新密码（{newPasswordHint}）
+          <input name="password" type="password" minLength="12" maxLength="64" autoComplete="new-password" required/></label></>:null}
+        {mode==='signup'&&!signupSent?<label>密码（{newPasswordHint}）<input name="password" type="password"
+          minLength="12" maxLength="64" autoComplete="new-password" required/></label>:null}
         {mode==='signup'&&signupSent?<label>邮件验证码<input name="code" inputMode="numeric"
           autoComplete="one-time-code" required/></label>:null}
         <button className="btn primary" type="submit" disabled={busy}>
@@ -116,6 +116,7 @@ function PasswordDialog({client,onClose,inline=false}){
       confirmation=form.elements.confirm.value;
     if(next!==confirmation){setStatus('两次输入的新密码不一致');return;}
     if(next===old){setStatus('新密码不能与当前密码相同');return;}
+    try{validateNewPassword(next);}catch(error){setStatus(error.message);return;}
     setBusy(true);setStatus('正在核对当前密码…');
     try{
       const changed=await client.auth.resetPasswordForOld({old_password:old,new_password:next});
@@ -126,8 +127,8 @@ function PasswordDialog({client,onClose,inline=false}){
   };
   const content=<form onSubmit={submit}>
     <label>当前密码<input name="old" type="password" autoComplete="current-password" required autoFocus/></label>
-    <label>新密码（至少 12 位）<input name="next" type="password" autoComplete="new-password" minLength="12" required/></label>
-    <label>确认新密码<input name="confirm" type="password" autoComplete="new-password" minLength="12" required/></label>
+    <label>新密码（{newPasswordHint}）<input name="next" type="password" autoComplete="new-password" minLength="12" maxLength="64" required/></label>
+    <label>确认新密码<input name="confirm" type="password" autoComplete="new-password" minLength="12" maxLength="64" required/></label>
     <p role="status">{status}</p><div className="cloud-dialog-actions">
       {!inline?<button type="button" className="btn" onClick={onClose}>取消</button>:null}
       <button type="submit" className="btn primary" disabled={busy}>更新密码</button>

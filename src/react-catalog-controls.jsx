@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {catalogFilterChoices,toggleCatalogFilter} from './catalog-filter-state.js';
 
 const SearchIcon=()=> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/></svg>;
 const FilterIcon=()=> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>;
@@ -35,7 +36,8 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
   ascending=false,onAscendingChange}){
   const [open,setOpen]=useState(null),filterButton=useRef(null),sortButton=useRef(null);
   const [position,setPosition]=useState({left:0,top:0,width:320});
-  const active=filters.filter(group=>(group.value||group.options[0]?.[0])!==group.options[0]?.[0]).length;
+  const active=filters.reduce((count,group)=>count+catalogFilterChoices(group.value)
+    .filter(value=>value!==group.options[0]?.[0]).length,0);
   const sortLabel=sortOptions.find(([value])=>value===sortValue)?.[1]||'最近添加';
   useEffect(()=>{
     if(!open)return;
@@ -72,14 +74,12 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
       }}>重置</button></header>
         {filters.map(group=><div className="catalog-filter-group" key={group.label}><div className="catalog-filter-label">{group.label}</div>
           <div className="catalog-filter-options">{group.options.map(([value,label])=>{
-            const choices=String(group.value||group.options[0]?.[0]).split('|');
+            const choices=catalogFilterChoices(group.value||group.options[0]?.[0]);
             const selected=choices.includes(value);
             return <button type="button" className={selected?'selected':''} key={value}
               aria-pressed={selected} onClick={()=>{
                 if(!group.multiple||value===group.options[0][0]){group.onChange(value);return;}
-                const next=selected?choices.filter(item=>item!==value):
-                  [...choices.filter(item=>item!==group.options[0][0]),value];
-                group.onChange(next.length?next.join('|'):group.options[0][0]);
+                group.onChange(toggleCatalogFilter(group.value,value,{status:group.label==='状态'}));
               }}>{label}</button>;
           })}</div></div>)}</>:<>
         <header><strong>排序依据</strong></header><div className="catalog-sort-options">{sortOptions.map(([value,label])=><button

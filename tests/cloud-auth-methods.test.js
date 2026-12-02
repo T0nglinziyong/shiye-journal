@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {passwordIdentifier,otpIdentifier,configuredOAuthProviders,
   requestLoginOtp,verifyLoginOtp,requestIdentityBinding,signupUsername,
   confirmIdentityBinding,requestEmailSignup,confirmEmailSignup} from '../src/cloud-auth-methods.js';
+import {validateNewPassword} from '../src/cloud-auth-methods.js';
 
 test('password login preserves username case and classifies bound identifiers',()=>{
   assert.deepEqual(passwordIdentifier(' Xlfsth601802 '),{username:'Xlfsth601802'});
@@ -30,7 +31,7 @@ test('email registration verifies a new account with a password',async()=>{
     request=value;
     return {data:{verifyOtp:async code=>{confirmed=code;return {data:{user:{id:'new'}}};}}};
   }};
-  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','short'),/12 位/);
+  await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','short'),/12–64 位/);
   await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','Strong-password12!','bad name'),/用户名/);
   await assert.rejects(()=>requestEmailSignup(auth,'new@example.com','twelve-characters','Journal_01'),/大写字母/);
   const verify=await requestEmailSignup(auth,' new@example.com ','Strong-password12!',' Journal_01 ');
@@ -38,6 +39,13 @@ test('email registration verifies a new account with a password',async()=>{
   await confirmEmailSignup(verify,'123456');
   assert.deepEqual(confirmed,{token:'123456'});
   assert.equal(signupUsername(' Reader-2 '),'Reader-2');
+});
+
+test('new password checks the documented effective length and character classes',()=>{
+  assert.equal(validateNewPassword('Strong-password12!'),'Strong-password12!');
+  assert.throws(()=>validateNewPassword('Aa1!'.repeat(17)),/12–64 位/);
+  assert.throws(()=>validateNewPassword('Strongpassword12 '),/特殊符号/);
+  assert.throws(()=>validateNewPassword('Strongpassword12! '),/不含空格/);
 });
 
 test('duplicate usernames have a specific registration error',async()=>{
