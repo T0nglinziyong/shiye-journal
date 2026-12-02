@@ -82,7 +82,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets,materialUsageCount} from './material-inventory.js';
+import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
@@ -517,6 +517,8 @@ function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
   activeDraftID:state.activeDraft,query:state.query,kind:state.kind,status:state.status,
+  catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter,
+  catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
   seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'recent',
@@ -558,6 +560,9 @@ function applyNavigation(snapshot){
   state.previewProjectID=snapshot.previewProjectID||null;
   state.query=snapshot.query||'';state.kind=snapshot.kind||'all';
   state.status=snapshot.status||'all';state.sort=snapshot.sort||'newest';
+  state.catalogKindFilter=snapshot.catalogKindFilter||'all';
+  state.catalogStatusFilter=snapshot.catalogStatusFilter||'all';
+  state.catalogSeriesFilter=snapshot.catalogSeriesFilter||'all';
   state.libraryRecent=!!snapshot.libraryRecent;
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','draft','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
@@ -925,6 +930,18 @@ function render(){
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
         },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
+        onInventorySave:async entry=>{
+          const record=asset(state.detailAssetID);if(!record)throw Error('素材已不存在');
+          const photoBlobId=entry.photo?uid():null;
+          const next=recordMaterialInventory(record,{...entry,photoBlobId},
+            materialUsageCount(record,state.projects));
+          await db.transaction(entry.photo?['assets','blobs']:['assets'],tx=>{
+            tx.objectStore('assets').put(next);
+            if(entry.photo)tx.objectStore('blobs').put({id:photoBlobId,data:entry.photo});
+          });
+          Object.assign(record,next);render();toast('库存记录已保存');
+        },
         reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)

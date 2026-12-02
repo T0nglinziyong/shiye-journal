@@ -72,6 +72,7 @@ import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} fr
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount} from './material-inventory.js';
+import {AssetInventoryDialog,inventoryHistory} from './react-asset-inventory.jsx';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false}){
@@ -617,7 +618,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     selection.selected.has(asset.id)&&!asset.isProjectInternal),state.preferences.maxPageItems):libraryPageData(state);
   const pageKey=selectedOnly?'library:selected':'library';
   const allItems=page.items;
-  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.sort}`,allItems.length);
+  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.catalogSeriesFilter}:${state.sort}`,allItems.length);
   const items=allItems.slice(0,reveal.count);
   const selecting=selectionActive(selection,'asset');
   const addingSeries=state.addingToSeries?
@@ -642,9 +643,9 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
       onQueryChange={value=>{setQuery(value);change('query',value);}}
       filters={[
-        {label:'类型',value:state.kind,options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('kind',value)},
-        {label:'状态',value:state.status,options:status,onChange:value=>change('status',value)},
-        {label:'系列',value:state.seriesID,options:[['all','全部系列'],['none','系列外'],...state.series.map(entry=>[entry.id,entry.title])],onChange:value=>change('seriesID',value)}
+        {label:'类型',multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
+        {label:'状态',multiple:true,value:state.catalogStatusFilter||'all',options:status,onChange:value=>change('catalogStatusFilter',value)},
+        {label:'系列',multiple:true,value:state.catalogSeriesFilter||'all',options:[['all','全部系列'],['none','系列外'],...state.series.map(entry=>[entry.id,entry.title])],onChange:value=>change('catalogSeriesFilter',value)}
       ]} sortOptions={materialSortOptions}
       sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>changeSort(value,sortOrder)}
@@ -970,8 +971,8 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
     <CatalogControls id="series-search" placeholder="搜索此系列" query={filter.query} total={sourceItems.length}
       onQueryChange={value=>change('query',value)}
       filters={[
-        {label:'类型',value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
-        {label:'状态',value:filter.status,options:statuses,onChange:value=>change('status',value)}
+        {label:'类型',multiple:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
+        {label:'状态',multiple:true,value:filter.status,options:statuses,onChange:value=>change('status',value)}
       ]} sortOptions={materialSortOptions} sortValue={filter.sort==='recent'?'added':filter.sort}
       ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
       onAscendingChange={value=>change('ascending',value)}/>
@@ -1676,8 +1677,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,onInventorySave,loadInventoryPhoto,fromSimilar=false,reopenSimilarToken=0}){
   const [similarOpen,setSimilarOpen]=useState(false);
+  const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
   const [,refresh]=useState(0);
@@ -1730,14 +1732,19 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
       <h1>{asset.title}</h1>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
-        {!publicSite&&!asset.isCreativePreset?<div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div>:null}
         <div><small>素材类型</small><span>{kindName(asset.kind)} · {materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}</span></div>
         <div><small>主要作用</small><span>{materialRoleName(asset.role)||'待记录'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
-        {publicSite?<><div><small>剩余库存</small><span>{stockCount(asset)} 件</span></div>
-          <div><small>使用次数</small><span>{materialUsageCount(asset,projects)} 次</span></div></>:null}
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
       <div className="detail-dots">● ● ● ●</div><hr/>
+      {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
+        <div className="detail-inventory-head"><strong>▱　库存与使用</strong>
+          <button type="button" onClick={()=>setInventoryOpen('entry')}>＋ 记一笔</button>
+          <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 ›</button></div>
+        <div className="detail-inventory-stats"><span>余量 <b>{stockCount(asset)}</b> 件</span>
+          <span>累计使用 {materialUsageCount(asset,projects)} 件</span>
+          <span>使用记录 {inventoryHistory(asset).filter(item=>['use','match'].includes(item.kind)).length} 次</span></div>
+      </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
@@ -1753,6 +1760,8 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
+    {inventoryOpen?<AssetInventoryDialog asset={asset} projects={projects} source={source} loadPhoto={loadInventoryPhoto} start={inventoryOpen}
+      onClose={()=>setInventoryOpen(null)} onSave={onInventorySave}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">

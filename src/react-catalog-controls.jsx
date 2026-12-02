@@ -35,14 +35,14 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
   ascending=false,onAscendingChange}){
   const [open,setOpen]=useState(null),filterButton=useRef(null),sortButton=useRef(null);
   const [position,setPosition]=useState({left:0,top:0,width:320});
-  const active=filters.filter(group=>group.value!==group.options[0]?.[0]).length;
+  const active=filters.filter(group=>(group.value||group.options[0]?.[0])!==group.options[0]?.[0]).length;
   const sortLabel=sortOptions.find(([value])=>value===sortValue)?.[1]||'最近添加';
   useEffect(()=>{
     if(!open)return;
     const anchor=(open==='filter'?filterButton:sortButton).current;
     const place=()=>{
       const rect=anchor?.getBoundingClientRect();if(!rect)return;
-      const width=Math.min(open==='filter'?440:320,window.innerWidth-24);
+      const width=Math.min(280,window.innerWidth-24);
       setPosition({left:Math.max(12,Math.min(rect.right-width,window.innerWidth-width-12)),
         top:Math.min(rect.bottom+12,window.innerHeight-100),width});
     };
@@ -69,9 +69,17 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
         for(const group of filters)if(group.value!==group.options[0][0])await group.onChange(group.options[0][0]);
       }}>重置</button></header>
         {filters.map(group=><div className="catalog-filter-group" key={group.label}><div className="catalog-filter-label">{group.label}</div>
-          <div className="catalog-filter-options">{group.options.map(([value,label])=><button type="button"
-            className={group.value===value?'selected':''} key={value} aria-pressed={group.value===value}
-            onClick={()=>group.onChange(value)}>{label}</button>)}</div></div>)}</>:<>
+          <div className="catalog-filter-options">{group.options.map(([value,label])=>{
+            const choices=String(group.value||group.options[0]?.[0]).split('|');
+            const selected=choices.includes(value);
+            return <button type="button" className={selected?'selected':''} key={value}
+              aria-pressed={selected} onClick={()=>{
+                if(!group.multiple||value===group.options[0][0]){group.onChange(value);return;}
+                const next=selected?choices.filter(item=>item!==value):
+                  [...choices.filter(item=>item!==group.options[0][0]),value];
+                group.onChange(next.length?next.join('|'):group.options[0][0]);
+              }}>{label}</button>;
+          })}</div></div>)}</>:<>
         <header><strong>排序依据</strong></header><div className="catalog-sort-options">{sortOptions.map(([value,label])=><button
           type="button" key={value} role="radio" aria-checked={sortValue===value}
           onClick={()=>{onSortChange(value);setOpen(null);}}><span className="catalog-radio"/>{label}</button>)}</div>

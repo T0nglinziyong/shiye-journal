@@ -16,7 +16,7 @@ export function createMainNavigation(){
       // Import is a temporary flow opened from a tab. It must never replace
       // that tab's remembered page, including when another tab is visited.
       if(snapshot.route!=='import')locations.set(section,structuredClone(snapshot));
-      if(!back&&!replaceHistory&&snapshot.route!=='import'&&section===target&&nextRoute!==snapshot.route){
+      if(!back&&!replaceHistory&&snapshot.route!=='import'&&nextRoute!=='import'&&section===target&&nextRoute!==snapshot.route){
         const stack=stacks.get(section)||[];
         stack.push(structuredClone(snapshot));
         if(stack.length>24)stack.shift();

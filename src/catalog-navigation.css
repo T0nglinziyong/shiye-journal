@@ -91,7 +91,7 @@
   .shell-add-backdrop{align-items:flex-end;padding:0 0 calc(63px + env(safe-area-inset-bottom));z-index:39}
   .shell-add-sheet{width:100%;border-radius:20px 20px 0 0;padding:18px 17px 20px;box-shadow:0 -8px 30px #18241d20}
   #view .catalog-toolbar .swift-tabs{overflow:visible;gap:0}
-  #view .catalog-toolbar .swift-tabs>button{padding-inline:8px;font-size:15px}
+  #view .material-catalog-toolbar .material-topbar .swift-tabs>button{padding-inline:8px;font-size:15px}
   #view .catalog-toolbar .catalog-tab-actions .library-select-toggle{padding:6px 10px;font-size:14px}
   #view .asset-grid .asset-card-meta{font-size:10px}
   #view .asset-grid .asset-card-stock{font-size:10px}

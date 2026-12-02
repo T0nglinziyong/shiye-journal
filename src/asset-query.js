@@ -25,16 +25,12 @@ export function assetRelevanceScore(asset,terms){
     fields.tags.includes(term)?10:fields.description.includes(term)?1:0),0);
 }
 export function queryAssets(assets,{query='',kind='all',status='all',seriesID='all',
+  kindFilter='all',statusFilter='all',seriesFilter='all',
   sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[]}={}){
   const terms=assetSearchTerms(query);
-  const matches=assets.filter(asset=>{
-    if(asset.isProjectInternal)return false;
-    if(seriesID!=='all'&&(seriesID==='none'?!!asset.seriesID:asset.seriesID!==seriesID))return false;
-    if(kind!=='all'&&asset.kind!==kind)return false;
-    if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
-    if(terms.length){const text=searchableAssetText(asset);
-      if(!terms.every(term=>text.includes(term)))return false;}
-    switch(status){
+  const choices=value=>String(value||'all').split('|').filter(Boolean);
+  const statusMatch=(asset,value)=>{
+    switch(value){
       case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
       case 'used':return usageByCount?materialUsageCount(asset,projects)>0:asset.usageStatus==='used';
@@ -45,6 +41,18 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
       case 'outside':return !asset.seriesID;
       default:return true;
     }
+  };
+  const matchesAny=(value,check)=>choices(value).includes('all')||choices(value).some(check);
+  const matches=assets.filter(asset=>{
+    if(asset.isProjectInternal)return false;
+    if(seriesID!=='all'&&(seriesID==='none'?!!asset.seriesID:asset.seriesID!==seriesID))return false;
+    if(!matchesAny(seriesFilter,id=>id==='none'?!asset.seriesID:asset.seriesID===id))return false;
+    if(!matchesAny(kind,id=>asset.kind===id)||!matchesAny(kindFilter,id=>asset.kind===id))return false;
+    if(!matchesAny(status,id=>statusMatch(asset,id))||!matchesAny(statusFilter,id=>statusMatch(asset,id)))return false;
+    if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
+    if(terms.length){const text=searchableAssetText(asset);
+      if(!terms.every(term=>text.includes(term)))return false;}
+    return true;
   });
   const byName=sort==='name'||sort==='name-desc';
   const basis=sort==='oldest'||sort==='newest'?'created':sort.replace(/-asc$|-desc$/,'');

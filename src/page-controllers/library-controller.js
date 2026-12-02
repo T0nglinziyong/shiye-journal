@@ -25,7 +25,8 @@ export function createLibraryController({
 // Domain controller owns the state transition; subscribers own DOM updates.
 export function registerLibraryActions(actions,{db,state,asset}){
   actions.register('library/filter',({key,value})=>{
-    if(!['query','kind','status','seriesID','sort'].includes(key))
+    if(!['query','kind','status','seriesID','sort','catalogKindFilter',
+      'catalogStatusFilter','catalogSeriesFilter'].includes(key))
       throw Error('未知素材筛选条件');
     return {changes:{[key]:value},scope:'library'};
   });

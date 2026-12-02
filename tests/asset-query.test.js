@@ -116,3 +116,13 @@ test('usage and remaining stock sorting use actual asset counts in both directio
   assert.deepEqual(totals.get('one'),{usage:4,stock:5});
   assert.deepEqual(totals.get('two'),{usage:2,stock:2});
 });
+
+test('multi-select filters combine choices within a row and intersect across rows',()=>{
+  const assets=[
+    {id:'a',kind:'sticker',reviewStatus:'ready',seriesID:'one'},
+    {id:'b',kind:'photo',reviewStatus:'pendingReview',seriesID:'two'},
+    {id:'c',kind:'tape',reviewStatus:'ready',seriesID:'two'},
+    {id:'d',kind:'photo',reviewStatus:'ready',seriesID:null}];
+  assert.deepEqual(queryAssets(assets,{kindFilter:'sticker|photo',
+    statusFilter:'ready',seriesFilter:'one|none'}).map(item=>item.id),['a','d']);
+});
