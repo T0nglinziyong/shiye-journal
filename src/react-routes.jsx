@@ -186,7 +186,7 @@ function CatalogSearchInput({id,placeholder,value,onChange,ariaLabel}){
     onChange={onChange} aria-label={ariaLabel}/></span>;
 }
 
-const materialTabs=[['series','系列'],['all','全部素材'],['trash','最近删除']];
+const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
 
 export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover,cloudEnabled,onTabChange,
   onTrashChange,onError,onCardsChanged}){

@@ -1,4 +1,4 @@
-"""Full-page FastSAM proposals, guarded SAM 2.1 refinement, and mask polish.
+"""Full-page FastSAM proposals and conservative mask polish.
 
 All proposal decisions use the corrected page.  The original image pixels are
 never replaced by model preprocessing; only binary masks leave this module.
@@ -7,10 +7,10 @@ never replaced by model preprocessing; only binary masks leave this module.
 import cv2
 import numpy as np
 import torch
+import time
 from ultralytics import FastSAM
-from sam2.sam2_image_predictor import SAM2ImagePredictor
 from proposal_policy import largest_connected_component, mask_box, select_proposals
-from carrier_policy import (find_composite_carriers, inside, page_edge_artifact,
+from carrier_policy import (find_composite_carriers, inside, overlap_count, page_edge_artifact,
                             merge_aligned_tiled_masks, proposal_area_cap)
 from mask_page_boundary import trim_page_edge_leak
 
@@ -123,12 +123,12 @@ def _proposals(result, image, extra_result=None):
                     and item["area"] >= width*height*.001
                     and item["area"] < parent["area"]*.85
                     and contained_box(item)
-                    and np.count_nonzero(item["segmentation"] & parent["segmentation"])
+                    and overlap_count(item, parent)
                     / max(1,item["area"]) >= .8]
         children.sort(key=lambda item: item["area"], reverse=True)
         unique = []
         for item in children:
-            if any(np.count_nonzero(item["segmentation"] & previous["segmentation"])
+            if any(overlap_count(item, previous)
                    / max(1,min(item["area"],previous["area"])) >= .75 for previous in unique):
                 continue
             unique.append(item)
@@ -155,7 +155,7 @@ def _proposals(result, image, extra_result=None):
                         item["area"] >= parent["area"] * .85 or
                         overlap < (b[2]-b[0]) * (b[3]-b[1]) * .9):
                     continue
-                if any(np.count_nonzero(item["segmentation"] & previous["segmentation"])
+                if any(overlap_count(item, previous)
                        / max(1, min(item["area"], previous["area"])) >= .75
                        for previous in spatial):
                     continue
@@ -230,65 +230,50 @@ class FastSamHybrid:
     def __init__(self, checkpoint):
         self.fast = FastSAM(str(checkpoint))
 
-    def segment(self, image, sam_model, device, refinement_image=None):
+    def segment(self, image, device, refinement_image=None, timings=None):
+        timings = timings if timings is not None else {}
+        phase_started = time.perf_counter()
+        def finish_phase(name):
+            nonlocal phase_started
+            now = time.perf_counter()
+            timings[name] = round((now - phase_started) * 1000)
+            phase_started = now
         # FastSAM proposes physical pieces from the corrected camera image.
         # CLAHE/denoising may erase a pale card's outer edge while amplifying
-        # its printed details; use it only for the SAM boundary refinement.
+        # its printed details; use it only for a second proposal pass when a
+        # composite carrier needs more internal pieces.
         if refinement_image is None:
             refinement_image = image
-        # FastSAM's small-object proposals change in BF16; run its forward pass
-        # in original FP32 even though the surrounding SAM inference uses BF16.
+        # FastSAM's small-object proposals change in BF16; use FP32 here.
         def predict(source):
             with torch.autocast("cuda", enabled=False) if device == "cuda" else torch.no_grad():
                 return self.fast.predict(cv2.cvtColor(source,cv2.COLOR_RGB2BGR),
                     device=0 if device == "cuda" else "cpu", imgsz=1024, conf=.25,
                     iou=.9, max_det=500, retina_masks=True, verbose=False)[0]
         result = predict(image)
+        finish_phase("fastSamMs")
         items, backgrounds, subregions = _proposals(result, image)
+        finish_phase("proposalsMs")
         # A structured collage can benefit from the enhanced image's extra
         # small proposals. Keep the original pass as the anchor and combine
         # both only when an interior multi-object carrier was observed.
         if backgrounds and refinement_image is not image:
             enhanced = predict(refinement_image)
+            finish_phase("enhancedFastSamMs")
             items, backgrounds, subregions = _proposals(result, image, enhanced)
+            finish_phase("enhancedProposalsMs")
         if not items:
             return [], backgrounds, []
         height,width = image.shape[:2]
         original_subregions = {id(item): children for item, children in zip(items, subregions)}
         items = merge_aligned_tiled_masks(items, width, height)
-        boxes=[]
         for item in items:
-            x0,y0,x1,y1 = item["bbox_xyxy"]
-            margin_x = max(3,round((x1-x0)*.025))
-            margin_y = max(3,round((y1-y0)*.08))
-            boxes.append([max(0,x0-margin_x),max(0,y0-margin_y),
-                          min(width,x1+margin_x),min(height,y1+margin_y)])
-        predictor = SAM2ImagePredictor(sam_model)
-        predictor.set_image(refinement_image)
-        masks, _, _ = predictor.predict(box=np.asarray(boxes,dtype=np.float32),
-                                         multimask_output=False, return_logits=True)
-        for index,item in enumerate(items):
-            original = item["segmentation"]
-            refined = masks[index,0] > 0
-            refined_box = mask_box(refined)
-            intersection = np.count_nonzero(original & refined)
-            agreement = intersection/max(1,np.count_nonzero(original | refined))
-            area_ratio = int(refined.sum())/max(1,item["area"])
-            keep = agreement >= .68 and .68 <= area_ratio <= 1.4 and refined_box is not None
-            if keep:
-                box=item["bbox_xyxy"]
-                old_area=(box[2]-box[0])*(box[3]-box[1])
-                new_area=(refined_box[2]-refined_box[0])*(refined_box[3]-refined_box[1])
-                if item["area"]/old_area > .94 and new_area > old_area*1.12 and int(refined.sum())/new_area < .90:
-                    keep=False
-            if keep:
-                item["segmentation"] = refined
-                item["soft_logits"] = masks[index,0]
             continuous, _, _ = largest_connected_component(item["segmentation"])
             item["segmentation"] = smooth_mask(trim_page_edge_leak(continuous, image))
             item["bbox_xyxy"] = mask_box(item["segmentation"])
             item["area"] = int(item["segmentation"].sum())
         joined = merge_aligned_tiled_masks(items, width, height)
+        finish_phase("maskPolishMs")
         def leaves(item):
             return [leaf for member in item.get("tile_members", [item])
                     for leaf in (leaves(member) if member is not item and member.get("tile_members") else [member])]

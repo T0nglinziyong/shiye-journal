@@ -141,11 +141,11 @@ test('background import preparation is reused until the image or physical size c
 });
 test('automatic organization starts after commit and does not delay continuing import',async()=>{
   return withCutoutPixels(async()=>{
-  const blob=new Blob(['synthetic-image-bytes']),state={importMode:'material',importStep:'review',assets:[],projects:[],importRecords:[{confirmed:true,file:blob,selectedCandidates:[{selected:true,title:'素材 1',blob,region:{x:0,y:0,w:1,h:1}}]}]},urls=new Map();
+  const blob=new Blob(['synthetic-image-bytes']),state={importMode:'material',importStep:'review',preferences:{autoOrganize:true},assets:[],projects:[],importRecords:[{confirmed:true,file:blob,selectedCandidates:[{selected:true,title:'素材 1',blob,region:{x:0,y:0,w:1,h:1}}]}]},urls=new Map();
   let committed=false,called=false,release;
   const work=new Promise(r=>release=r),db={transaction:async()=>{committed=true;}};
   await saveImportBatch({state,db,urls,render:()=>{},onSaved:async assets=>{assert.ok(committed);assert.equal(state.importStep,'done');assert.equal(assets.length,1);assets[0].title='background mutation';called=true;await work;}});
-  assert.ok(called);assert.equal(state.assets[0].title,'素材 1');assert.equal(state.importSaving,false);
+  assert.ok(called);assert.equal(state.assets[0].title,'素材 1');assert.ok(state.assets[0].autoOrganizationPendingAt);assert.equal(state.importSaving,false);
   release();for(const url of urls.values())URL.revokeObjectURL(url);
   state.importStep='review';db.transaction=async()=>{throw Error('offline');};called=false;
   await assert.rejects(saveImportBatch({state,db,urls,render:()=>{},onSaved:()=>{called=true;}}),/offline/);assert.equal(called,false);

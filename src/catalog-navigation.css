@@ -117,6 +117,8 @@
   #view .swift-series-controls .catalog-page-controls button{width:29px}
 }
 @media(max-width:375px){
+  #view .catalog-toolbar .swift-tabs>button{padding-inline:4px;font-size:12px}
+  #view .catalog-toolbar .catalog-tab-actions .library-select-toggle{padding-inline:5px;font-size:12px}
   #view .catalog-toolbar .swift-series-controls .filter-control{padding-inline:4px;gap:3px;font-size:11px}
   #view .swift-series-controls .catalog-page-controls input{width:34px}
   #view .swift-series-controls .catalog-page-controls button{width:25px}

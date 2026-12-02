@@ -188,6 +188,11 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
     }
   }
   if(!savedCount)throw Error('请选择至少一件素材或一个页面');
+  // Keep unfinished automatic organization with the imported records, so a
+  // closed tab can reconcile cloud results or resume requests on next login.
+  if(state.preferences?.autoOrganize&&onSaved)for(const asset of assets){
+    if(!asset.isProjectInternal)asset.autoOrganizationPendingAt=now;
+  }
   // Commit the whole batch once. A failed transaction never leaves a partly
   // imported batch that would be duplicated when the user retries.
   // Import-completed must never be displayed for a candidate whose saved

@@ -297,7 +297,7 @@ async function processJob(job,samDaemon){
       ?orientationDaemon.prepare(input).catch(error=>{
           console.warn('Direction prepass unavailable:',error.message);return null;
         }):null;
-    await runFastOrLegacy(input,output,job,samDaemon);
+    const modelResponse=await runFastOrLegacy(input,output,job,samDaemon);
     stages.modelMs=Math.round(performance.now()-started-stages.downloadMs);
     const materials=path.join(output,'materials');
     const manifestPath=path.join(materials,'result.json');
@@ -322,7 +322,8 @@ async function processJob(job,samDaemon){
     if(finished?.status!=='completed')throw Error('Job completion not committed');
     await notify(job.id);
     console.log('Completed job',job.id,'objects',manifest.objects.length,'timing',JSON.stringify({
-      ...stages,totalMs:Math.round(performance.now()-started)}));
+      ...stages,...(modelResponse?.timing?{modelDetail:modelResponse.timing}:{}),
+      totalMs:Math.round(performance.now()-started)}));
   }catch(error){
     console.error('Job failed',job.id,error.message);
     try{
