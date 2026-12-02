@@ -52,7 +52,7 @@ export class SamDaemonClient{
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{this.child?.kill('SIGKILL');reject(Error('SAM 服务超时'));},12*60_000);
       this.pending.set(id,{resolve,reject,timer});
-      this.child.stdin.write(JSON.stringify({id,...job})+'\n',error=>{
+      this.child.stdin.write(JSON.stringify({...job,id})+'\n',error=>{
         if(!error)return;
         clearTimeout(timer);this.pending.delete(id);reject(error);
       });
