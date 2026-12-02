@@ -5,12 +5,11 @@ import {useUnsavedInput} from './unsaved-inputs.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
 import {scheduleForegroundIdle} from './foreground-idle.js';
-import {stockCount} from './material-inventory.js';
 
 const tabNames=['基本信息','尺寸与胶带','分类与标签'];
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
-export function AssetEditorDialog({asset,series,used,usageCount,src,onClose,onSave}){
+export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const [tab,setTab]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [reviewStatusTouched,setReviewStatusTouched]=useState(false);
   const [autoCrop,setAutoCrop]=useState(null);
@@ -21,7 +20,7 @@ export function AssetEditorDialog({asset,series,used,usageCount,src,onClose,onSa
     templateUseNotes:asset.templateUseNotes||'',kind:asset.kind,kindDetail:asset.kindDetail||'',
     role:asset.role,secondaryRoles:asset.secondaryRoles||[],contentCategories:asset.contentCategories||[],
     layoutFits:asset.layoutFits||[],width:asset.physicalWidthMM??'',height:asset.physicalHeightMM??'',
-    rotation:asset.processingRecord?.displayRotationDegrees??0,stockCount:stockCount(asset),usageCount,
+    rotation:asset.processingRecord?.displayRotationDegrees??0,
     contentTags:(asset.contentTags||[]).join('、'),themeTags:(asset.themeTags||[]).join('、'),
     styleTags:(asset.styleTags||[]).join('、'),colorTags:(asset.colorTags||[]).join('、'),
     materialTags:(asset.materialTags||[]).join('、'),moodTags:(asset.moodTags||[]).join('、'),
@@ -182,28 +181,6 @@ export function AssetEditorDialog({asset,series,used,usageCount,src,onClose,onSa
           <div className="form-grid">{field('实物宽 mm','width','number')}
             {field('实物高 mm','height','number')}</div>
           {field('显示角度 °','rotation','number')}
-          <section className="asset-stock-control" aria-label="库存管理"><h3>库存管理</h3>
-            <div className="asset-stock-stepper">
-              <button type="button" aria-label="库存减一" disabled={Number(form.stockCount)<=0}
-                onClick={()=>set('stockCount',Math.max(0,Number(form.stockCount)-1))}>−</button>
-              <input id="asset-stock-count" type="number" min="0" max="99999" step="1"
-                aria-label="库存数量" value={form.stockCount}
-                onChange={event=>set('stockCount',event.target.value)}/>
-              <button type="button" aria-label="库存加一" disabled={Number(form.stockCount)>=99999}
-                onClick={()=>set('stockCount',Math.min(99999,Number(form.stockCount)+1))}>＋</button>
-            </div>
-          </section>
-          <section className="asset-stock-control" aria-label="使用次数管理"><h3>使用次数</h3>
-            <div className="asset-stock-stepper">
-              <button type="button" aria-label="使用次数减一" disabled={Number(form.usageCount)<=0}
-                onClick={()=>set('usageCount',Math.max(0,Number(form.usageCount)-1))}>−</button>
-              <input id="asset-usage-count" type="number" min="0" max="99999" step="1"
-                aria-label="使用次数" value={form.usageCount}
-                onChange={event=>set('usageCount',event.target.value)}/>
-              <button type="button" aria-label="使用次数加一" disabled={Number(form.usageCount)>=99999}
-                onClick={()=>set('usageCount',Math.min(99999,Number(form.usageCount)+1))}>＋</button>
-            </div>
-          </section>
           <section id="tape-pattern" hidden={form.kind!=='tape'}><h3>胶带图案</h3>
             {select('胶带长度方向','tapeAxis',[['x','图片横向'],['y','图片纵向']])}
             {select('端边修平','flatCropMode',[['auto','根据原图自动修平'],['manual','手动调整原图取样区域']])}

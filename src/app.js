@@ -3238,10 +3238,10 @@ function openDetail(id){
   const record=state.assets.find(item=>item.id===id);if(!record)return;
   if(isCreativePreset(record)){toast('预设素材为公共图库，加入创作后可在画布中编辑');return;}
   openOverlay(createElement(AssetEditorDialog,{asset:record,series:state.series,
-    used:usedAssetIDs(state.assets).has(id),usageCount:materialUsageCount(record,state.projects),
+    used:usedAssetIDs(state.assets).has(id),
     src:image(record.blobId)||record.staticPath,
     onClose:closeOverlay,onSave:async values=>{
-      const next=assetEditorValue(record,values,{currentUsageCount:materialUsageCount(record,state.projects)});
+      const next=assetEditorValue(record,values);
       if(next===record){toast('素材信息未变化');return;}
       const rotated=await applyMaterialDisplayRotation(db,record,next);
       if(!rotated.blob)await db.put('assets',next);
@@ -3429,6 +3429,7 @@ function updateImportPrefetchLabel(rec){
   }
 }
 function setImportPrefetchPhase(rec,phase,label=phase){rec.prefetchPhase=phase;rec.prefetchLabel=label;updateImportPrefetchLabel(rec);}
+function wholePhotoCorners(){return [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];}
 async function prefetchImportRecord(rec,settings,revision,signal){
   let bitmap,correctedBitmap,correctedURL,correctedTransportBlob,candidateURLs=[];
   let tick=performance.now();
@@ -3441,7 +3442,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     mark('readAndDecodeMs');
     setImportPrefetchPhase(rec,'正在寻找纸张四角…','找纸角中');
     const initial=importPaperDimensions({...settings,bitmap,corners:null});
-    const corners=rec.corners||(settings.paperSize==='none'?null:await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null));if(!valid())return;
+    const detectedCorners=rec.corners||(settings.paperSize==='none'?null:await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null));if(!valid())return;
+    const corners=detectedCorners||(settings.wholePaper&&settings.paperSize!=='none'?wholePhotoCorners():null);
     mark('paperCornersMs');
     const [pw,ph]=importPaperDimensions({...settings,bitmap,corners});
     if(corners&&settings.paperSize!=='none'){
@@ -3636,7 +3638,8 @@ async function switchImportRecord(index,skipSave=false){
   else mark('readAndDecodeMs');
   rec.recognitionDecodeMode=decodeMode;if(!isCurrent())return;state.importBitmap=bitmap;
   progress('正在自动寻找纸张四角…');
-  state.paperCorners=rec.corners||rec.autoPaperCorners||(state.paperSize==='none'?null:await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null));if(!isCurrent())return;
+  const detectedCorners=rec.corners||rec.autoPaperCorners||(state.paperSize==='none'?null:await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null));if(!isCurrent())return;
+  state.paperCorners=detectedCorners||(state.wholePaper&&state.paperSize!=='none'?wholePhotoCorners():null);
   if(rec.processingTimings?.source!=='background')mark('paperCornersMs');
   if(!rec.corners&&state.paperCorners)rec.autoPaperCorners=structuredClone(state.paperCorners);
   progress('正在进行透视校正…');
@@ -3961,14 +3964,24 @@ function recalibrateImport(){
 }
 function changeImportCalibration(key,value){
   state.importRegionDraft=null;
+  const resumeWholePhoto=key==='wholePaper'&&value&&!state.correctedBitmap&&!!state.importBitmap&&state.paperSize!=='none';
   if(key==='customImportWidth'||key==='customImportHeight'){
     const n=Number(value);
     if(!Number.isFinite(n)||n<1||n>10000){toast('纸张宽高为 1–10000 mm');return;}
     state[key]=n;
   }else state[key]=value;
+  if(resumeWholePhoto){
+    state.paperCorners=wholePhotoCorners();
+    const rec=state.importRecords[state.importIndex];
+    if(rec)rec.autoPaperCorners=structuredClone(state.paperCorners);
+  }
   if(['paperSize','paperOrientation','customImportWidth','customImportHeight'].includes(key)&&
     state.correctedBitmap&&!correctionMatches(state.importRecords[state.importIndex]))state.editingPaperCorners=true;
   recalibrateImport();
+  if(resumeWholePhoto)void switchImportRecord(state.importIndex).catch(error=>{
+    console.error(error);recordRuntimeIssue('handled',error,'import',{phase:'whole-photo-fallback'});
+    toast(explainUserError(error,'照片处理'));
+  });
 }
 async function changeImportRecognitionSetting(key,value){
   if(state.importProcessing)return;

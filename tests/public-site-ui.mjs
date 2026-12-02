@@ -86,8 +86,9 @@ assert.ok($('#asset-seriesID').closest('.material-info-panel')===
 for(const id of ['asset-template-use-notes','asset-layoutFits','asset-reviewStatus','asset-usageStatus'])
   assert.equal($('#'+id),null);
 $('.asset-editor-tabs button:nth-child(2)').click();
-assert.equal($('#asset-usage-count').value,'0');
-assert.equal($('#asset-stock-count').value,'3');
+assert.equal($('#asset-usage-count'),null);
+assert.equal($('#asset-stock-count'),null);
+assert.ok($('#asset-width'));
 $('#asset-dialog-close').click();
 $('[data-act="detail-back"]').click();
 await waitFor(()=>!!$('.asset-grid'));
