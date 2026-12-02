@@ -318,7 +318,7 @@ async function loadSegmentationResult(job){
     const region=decodePacked(object);
     if(object.deferSplitSources===true)region.deferSplitSources=true;
     if(object.subregions!==undefined){
-      if(depth>=3||!Array.isArray(object.subregions)||object.subregions.length>12||
+      if(depth>=3||!Array.isArray(object.subregions)||
         (subregionCount+=object.subregions.length)>1000)
         throw Error('原始子区域数据无效');
       if(object.subregions.length)region.splitSources=object.subregions.map(child=>decodePackedTree(child,depth+1));

@@ -9,6 +9,7 @@ import {boundedMap} from '../src/bounded-map.js';
 import {SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
 import {createJobLanePool} from './job-lane-pool.mjs';
+import {createResourcePool} from './resource-pool.mjs';
 import {createCreativeWorker} from '../creative-agent/runtime/worker.mjs';
 
 const env=process.env;
@@ -22,6 +23,11 @@ const gateway=`https://${env.SHIYE_CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com`;
 const root=path.dirname(fileURLToPath(import.meta.url));
 const samRoot=env.SHIYE_SAM_ROOT||path.resolve(root,'../../sam2.1-local');
 const samDaemons=[new SamDaemonClient(samRoot),new SamDaemonClient(samRoot)];
+const gpuPool=createResourcePool(samDaemons);
+const embeddingPool=createResourcePool([null]);
+// Keep four claimed jobs in flight so uploads, downloads and CPU matching
+// continue while at most two jobs use the GPU. No additional model copies.
+const jobSlots=Array.from({length:4},(_,index)=>index);
 for(const daemon of samDaemons)void daemon.start().catch(error=>console.warn('SAM warmup unavailable:',error.message));
 const orientationDaemon=env.SHIYE_ORIENTATION_PYTHON
   ?new OrientationDaemonClient(env.SHIYE_ORIENTATION_PYTHON):null;
@@ -91,7 +97,7 @@ function runPipeline(input,output,job){
     child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Pipeline exit '+code));});
   });
 }
-async function runFastOrLegacy(input,output,job,samDaemon){
+async function runFastOrLegacy(input,output,job){
   const p=job.parameters||{};
   const hybrid=p.algorithm==='fastsam-sam2';
   if(p.algorithm!==undefined&&!hybrid)throw Error('Unsupported segmentation algorithm');
@@ -105,16 +111,18 @@ async function runFastOrLegacy(input,output,job,samDaemon){
     (job.kind==='material-segmentation'&&(!Array.isArray(p.box)||p.box.length!==4||
       !p.box.every(Number.isInteger)||p.box[0]<0||p.box[1]<0||p.box[2]<=p.box[0]||p.box[3]<=p.box[1])))
     throw Error('Invalid SAM task kind or box');
-  try{
-    return await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
-      pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
-      preprocessing:p.preprocessing,
-      ...(job.kind==='material-segmentation'?{box:p.box}:{})});
-  }catch(error){
-    if(hybrid)throw error;
-    console.warn('Resident SAM unavailable; retrying standalone pipeline:',error.message);
-    return runPipeline(input,output,job);
-  }
+  return gpuPool.run(async samDaemon=>{
+    try{
+      return await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
+        pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
+        preprocessing:p.preprocessing,
+        ...(job.kind==='material-segmentation'?{box:p.box}:{})});
+    }catch(error){
+      if(hybrid)throw error;
+      console.warn('Resident SAM unavailable; retrying standalone pipeline:',error.message);
+      return runPipeline(input,output,job);
+    }
+  });
 }
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
@@ -234,9 +242,11 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
       const manifest=path.join(temp,'index-input-'+indexed+'.json');
       const output=path.join(temp,'index-output-'+indexed+'.json');
       await writeFile(manifest,JSON.stringify(valid));
-      await runJournalPython(['--index-manifest',manifest,'--output',output,
-        ...(!includeEmbedding||!env.SHIYE_DINOV2_ROOT||!env.SHIYE_DINOV2_WEIGHTS
-          ?['--skip-image-embedding']:[])]);
+      const needsGpu=includeEmbedding&&env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS;
+      const index=()=>runJournalPython(['--index-manifest',manifest,'--output',output,
+        ...(!needsGpu?['--skip-image-embedding']:[])]);
+      if(needsGpu)await embeddingPool.run(()=>gpuPool.run(index));
+      else await index();
       const features=JSON.parse(await readFile(output,'utf8'));
       for(let offset=0;offset<features.length;offset+=8){
         const batch=features.slice(offset,offset+8);
@@ -254,7 +264,7 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
   }
   return {indexed,embedded};
 }
-async function processJob(job,samDaemon){
+async function processJob(job){
   const prefix=`${job.user_id}/compute/${job.id}/`;
   if(!uuid.test(job.id)||!/^\d{10,22}$/.test(job.user_id)||
     job.input_path!==prefix+(job.kind==='material-feature-index'?'index':'input.png')||
@@ -301,7 +311,7 @@ async function processJob(job,samDaemon){
       ?orientationDaemon.prepare(input).catch(error=>{
           console.warn('Direction prepass unavailable:',error.message);return null;
         }):null;
-    const modelResponse=await runFastOrLegacy(input,output,job,samDaemon);
+    const modelResponse=await runFastOrLegacy(input,output,job);
     stages.modelMs=Math.round(performance.now()-started-stages.downloadMs);
     const materials=path.join(output,'materials');
     const manifestPath=path.join(materials,'result.json');
@@ -338,12 +348,12 @@ async function processJob(job,samDaemon){
     }catch(finishError){console.error('Failed to update job',job.id,finishError.message);}
   }finally{await rm(temp,{recursive:true,force:true});}
 }
-const lanes=createJobLanePool({slots:samDaemons,
+const lanes=createJobLanePool({slots:jobSlots,
   // Notifications wake the pool; PostgreSQL chooses the next job fairly.
   // Claiming the hinted ID directly lets one account with many fast uploads
-  // occupy both resident GPU processes while other accounts wait.
+  // occupy every task lane while other accounts wait.
   claim:()=>rpc('shiye_claim_compute_job_v1',{p_worker_id:workerID,p_id:null}),
-  process:(job,daemon)=>processJob(job,daemon),
+  process:job=>processJob(job),
   notifyFailed:id=>uuid.test(id)?notify(id):Promise.resolve(),
   onError:error=>console.error('Compute lane stopped:',error.message)});
 const query=async(table,params)=>{
@@ -385,6 +395,7 @@ async function runtimeStatus(){
   const temp=statusPath+'.tmp';
   await writeFile(temp,JSON.stringify({pid:process.pid,root:path.resolve(root,'..'),updatedAt:Date.now(),draining,
     readySamLanes:samDaemons.filter(daemon=>daemon.isReady).length,
+    waitingForGpu:gpuPool.waiting,
     busy:lanes.busy||Boolean(creative?.busy)}),{mode:0o600});
   await rename(temp,statusPath);
 }

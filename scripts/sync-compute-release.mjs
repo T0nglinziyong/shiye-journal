@@ -26,7 +26,25 @@ try{
  const statusPath=process.env.SHIYE_RUNTIME_STATUS;
  const status=async()=>{const s=JSON.parse(await readFile(statusPath,'utf8'));if(Date.now()-s.updatedAt>10000)throw Error('计算服务状态过期');return s;};
  const current=await status();
- if((await run('git',['rev-parse','HEAD'],current.root)).stdout.trim()===commit){console.log('计算服务器与 App 已是同一版本');process.exitCode=0;}
+ const activeCommit=(await run('git',['rev-parse','HEAD'],current.root)).stdout.trim();
+ let compatibleComputeHotfix=false;
+ if(activeCommit!==commit){
+  try{
+   await run('git',['merge-base','--is-ancestor',commit,activeCommit],current.root);
+   const files=(await run('git',['diff','--name-only',`${commit}..${activeCommit}`],current.root)).stdout.trim().split('\n').filter(Boolean);
+   const computeOnly=files.length>0&&files.every(file=>file.startsWith('compute-server/')||
+     file==='tests/compute-resource-pool.test.js'||file==='scripts/sync-compute-release.mjs');
+   if(computeOnly){
+    const local=JSON.parse(await readFile(join(current.root,'public/creation-resources.json'),'utf8'));
+    const remote=await fetch(`${appURL}/creation-resources.json`,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    compatibleComputeHotfix=remote.ok&&(await remote.json()).version===local.version;
+   }
+  }catch{/* An unverified hotfix must follow the regular App release. */}
+ }
+ if(activeCommit===commit||compatibleComputeHotfix){
+  console.log(compatibleComputeHotfix?'计算服务热修复与 App 资源一致，保留当前版本':'计算服务器与 App 已是同一版本');
+  process.exitCode=0;
+ }
  else{
   await run('git',['fetch','github',historyBranch]);
   await run('git',['merge-base','--is-ancestor',commit,`github/${historyBranch}`]);

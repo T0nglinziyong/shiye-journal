@@ -64,7 +64,7 @@ def main():
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
     from fastsam_hybrid import FastSamHybrid
-    from mask_alpha import encode_mask_alpha
+    from mask_alpha import encode_mask_alpha, remove_isolated_noise
 
     models = {
         "tiny": ("sam2.1_hiera_tiny.pt", "configs/sam2.1/sam2.1_hiera_t.yaml"),
@@ -231,6 +231,8 @@ def main():
                     min(item["bbox_xyxy"][1] for item in group),
                     min(item["bbox_xyxy"][0] for item in group)))
             def packed_object(mask, logits=None):
+                if hybrid:
+                    mask = remove_isolated_noise(mask)
                 if material_scope:
                     mask = mask & (np.asarray(rgba)[:, :, 3] >= 128)
                 ys, xs = np.nonzero(mask)

@@ -7,6 +7,27 @@ import cv2
 import numpy as np
 
 
+def remove_isolated_noise(mask):
+    """Drop tiny disconnected mask islands without inventing foreground pixels.
+
+    Keep substantial disconnected components: they may be separate pieces
+    that the caller intentionally grouped, not segmentation speckles.
+    """
+    binary = np.asarray(mask, dtype=bool)
+    if not binary.any():
+        return binary
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        binary.astype(np.uint8), connectivity=8)
+    if count <= 2:
+        return binary
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    threshold = max(16, round(float(areas.max()) * .005))
+    keep = np.zeros(count, dtype=bool)
+    keep[1:] = areas >= threshold
+    keep[int(np.argmax(areas)) + 1] = True
+    return binary if keep[1:].all() else keep[labels]
+
+
 def soft_mask_alpha(mask, logits=None):
     binary = np.asarray(mask, dtype=bool)
     solid = binary.astype(np.uint8)
