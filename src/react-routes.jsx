@@ -174,9 +174,10 @@ function SelectionToggle({mode,selection,onToggle}){
     {active?'完成':'选择'}</button>;
 }
 
-function CatalogTabs({tabs,active,onChange,actions=null}){
+function CatalogTabs({tabs,active,onChange,actions=null,disabledTabs=[]}){
   return <div className="swift-tabs">{tabs.map(([id,label])=><button type="button" key={id}
-    className={id===active?'selected':''} onClick={()=>onChange(id)}>{label}</button>)}
+    className={id===active?'selected':''} disabled={disabledTabs.includes(id)}
+    onClick={()=>onChange(id)}>{label}</button>)}
     {actions?<div className="catalog-tab-actions">{actions}</div>:null}</div>;
 }
 function CatalogSearchInput({id,placeholder,value,onChange,ariaLabel}){
@@ -198,7 +199,8 @@ function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelection
     {back?<div className="material-topbar-identity"><MaterialBackButton className="series-back" id="series-return"
       data-react-action="true" onClick={onBack}/><h1>{title}</h1>
       <button type="button" className="material-edit" aria-label="编辑系列信息与标签"
-        id="series-edit-title" onClick={onEdit}>✎</button></div>:<CatalogTabs tabs={tabs} active={active} onChange={onChange}/>}
+        id="series-edit-title" onClick={onEdit}>✎</button></div>:<CatalogTabs tabs={tabs} active={active}
+          onChange={onChange} disabledTabs={addingSeries?['trash']:[]}/>}
     <div className="material-topbar-select">{addingSeries?<CancelSeriesAddButton onAction={onCancel}/>:<SelectionToggle mode={mode} selection={selection} onToggle={onSelectionToggle}/>}</div>
   </div>;
 }
@@ -618,7 +620,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     selection.selected.has(asset.id)&&!asset.isProjectInternal),state.preferences.maxPageItems):libraryPageData(state);
   const pageKey=selectedOnly?'library:selected':'library';
   const allItems=page.items;
-  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.catalogSeriesFilter}:${state.sort}`,allItems.length);
+  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.sort}`,allItems.length);
   const items=allItems.slice(0,reveal.count);
   const selecting=selectionActive(selection,'asset');
   const addingSeries=state.addingToSeries?
@@ -644,8 +646,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
       onQueryChange={value=>{setQuery(value);change('query',value);}}
       filters={[
         {label:'类型',multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
-        {label:'状态',multiple:true,value:state.catalogStatusFilter||'all',options:status,onChange:value=>change('catalogStatusFilter',value)},
-        {label:'系列',multiple:true,value:state.catalogSeriesFilter||'all',options:[['all','全部系列'],['none','系列外'],...state.series.map(entry=>[entry.id,entry.title])],onChange:value=>change('catalogSeriesFilter',value)}
+        {label:'状态',multiple:true,value:state.catalogStatusFilter||'all',options:status,onChange:value=>change('catalogStatusFilter',value)}
       ]} sortOptions={materialSortOptions}
       sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>changeSort(value,sortOrder)}
@@ -1738,10 +1739,10 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
       <div className="detail-dots">● ● ● ●</div><hr/>
       {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
-        <div className="detail-inventory-head"><strong>▱　库存与使用</strong>
+        <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
           <button type="button" onClick={()=>setInventoryOpen('entry')}>＋ 记一笔</button>
-          <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 ›</button></div>
-        <div className="detail-inventory-stats"><span>余量 <b>{stockCount(asset)}</b> 件</span>
+          <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
+        <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset)}</b> 件</span>
           <span>累计使用 {materialUsageCount(asset,projects)} 件</span>
           <span>使用记录 {inventoryHistory(asset).filter(item=>['use','match'].includes(item.kind)).length} 次</span></div>
       </section>:null}

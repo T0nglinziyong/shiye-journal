@@ -76,16 +76,16 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
           <div className="asset-inventory-tabs"><button type="button" className={target==='stock'?'active':''} onClick={()=>setTarget('stock')}>余量</button>
           <button type="button" className={target==='usage'?'active':''} onClick={()=>setTarget('usage')}>使用数量</button></div></div>:null}
         <label className="asset-inventory-field"><span>{kind==='intake'?'入库数量':kind==='use'?'使用数量':'修正为'}</span>
-          <input type="number" min={kind==='correction'?0:1} max="99999" step="1" inputMode="numeric" value={quantity}
-            onChange={event=>setQuantity(event.target.value)}/><small>件</small></label>
+          <span className="asset-inventory-control asset-inventory-number"><input type="number" min={kind==='correction'?0:1} max="99999" step="1" inputMode="numeric" value={quantity}
+            onChange={event=>setQuantity(event.target.value)}/><small>件</small></span></label>
         {kind!=='correction'?<label className="asset-inventory-field asset-inventory-photo"><span>{kind==='intake'?'导入原图':'使用照片'}</span>
-          {photoURL?<img src={photoURL} alt="本次照片预览"/>:null}
-          <input type="file" accept="image/*" onChange={event=>setPhoto(event.target.files?.[0]||null)}/></label>:null}
+          <span className="asset-inventory-control">{photoURL?<img src={photoURL} alt="本次照片预览"/>:null}
+          <input type="file" accept="image/*" onChange={event=>setPhoto(event.target.files?.[0]||null)}/></span></label>:null}
         <label className="asset-inventory-field"><span>{kind==='intake'?'购入时间':kind==='use'?'使用时间':'修正时间'}</span>
-          <input type="datetime-local" value={at} onChange={event=>setAt(event.target.value)}/></label>
-        <label className="asset-inventory-field"><span>备注（选填）</span><input type="text" maxLength="200" placeholder="添加备注…"
-          value={note} onChange={event=>setNote(event.target.value)}/></label>
-        <div className="asset-inventory-preview"><div>余量 <b>{stock} → {Number.isFinite(nextStock)?nextStock:'—'} 件</b></div>
+          <span className="asset-inventory-control"><input type="datetime-local" value={at} onChange={event=>setAt(event.target.value)}/></span></label>
+        <label className="asset-inventory-field"><span>备注（选填）</span><span className="asset-inventory-control"><input type="text" maxLength="200" placeholder="添加备注…"
+          value={note} onChange={event=>setNote(event.target.value)}/></span></label>
+        <div className="asset-inventory-preview asset-inventory-entry-preview"><div>库存余量 <b>{stock} → {Number.isFinite(nextStock)?nextStock:'—'} 件</b></div>
           <div>累计使用 <b>{usage} → {Number.isFinite(nextUsage)?nextUsage:'—'} 件</b></div></div>
         {error?<p role="alert" className="asset-inventory-error">{error}</p>:null}
       </>:screen==='list'?<><div className="asset-inventory-tabs">{[['all','全部'],['intake','入库'],['use','使用'],['correction','修正']].map(([id,label])=>
@@ -103,11 +103,10 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
       </>:selected?<><div className="asset-inventory-preview"><strong>{labels[selected.kind]}</strong>
         <b>{changeText(selected)} 件</b>
         <small>{timeText(selected.at)}</small></div>
-        {selected.stockBefore!==undefined?<div className="asset-inventory-preview">当时余量 <b>{selected.stockBefore} → {selected.stockAfter} 件</b></div>:null}
+        {selected.stockBefore!==undefined?<div className="asset-inventory-preview">库存余量 <b>{selected.stockBefore} → {selected.stockAfter} 件</b></div>:null}
         {selected.usageBefore!==undefined&&selected.usageBefore!==null?<div className="asset-inventory-preview">累计使用 <b>{selected.usageBefore} → {selected.usageAfter} 件</b></div>:null}
         {photoView(selected)?<div className="asset-inventory-detail-photo">{photoView(selected)}</div>:null}
         <p>备注：{selected.note||'无备注'}</p><p>记录来源：{selected.source==='match'?'照片识别后确认':selected.source==='import'?'导入素材':selected.source==='edit'?'编辑素材信息':'手动记录'}</p>
-        <button type="button" className="asset-inventory-correct" onClick={()=>{setKind('correction');setTarget('stock');setScreen('entry');}}>修正这笔记录</button>
       </>:null}</div>
     </section>
   </div>,document.body);

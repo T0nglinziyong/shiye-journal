@@ -45,6 +45,46 @@ def _whole_paper_proposal(item, width, height):
             and item["area"] / max(1, box_area) >= .94)
 
 
+def _unbounded_page_backing(item, image):
+    """Reject a large white page patch with no visible physical outer edge.
+
+    An automatic mask can enclose several printed pieces simply because the
+    white A4 backing has the same color on both sides of its *box*. This is a
+    candidate-selection check; it never paints or reshapes model pixels.
+    Requiring three quiet sides keeps actual cards with a visible outline.
+    """
+    height, width = image.shape[:2]
+    x0, y0, x1, y1 = item["bbox_xyxy"]
+    bw, bh = x1 - x0, y1 - y0
+    if item["area"] < .18 * width * height or bw < .3 * width or bh < .3 * height:
+        return False
+    margin = max(3, round(min(bw, bh) * .012))
+    if min(x0, y0, width - x1, height - y1) <= margin * 2:
+        return False
+    if item["area"] / max(1, bw * bh) < .78:
+        return False
+    # Compare narrow paired strips rather than the whole mask: printed
+    # artwork inside a true sheet must not count as evidence of its edge.
+    rgb = image.astype(np.int16, copy=False)
+    xa, xb = x0 + bw // 4, x1 - bw // 4
+    ya, yb = y0 + bh // 4, y1 - bh // 4
+    pairs = (
+        (rgb[y0 + margin, xa:xb], rgb[y0 - margin, xa:xb]),
+        (rgb[y1 - margin, xa:xb], rgb[y1 + margin, xa:xb]),
+        (rgb[ya:yb, x0 + margin], rgb[ya:yb, x0 - margin]),
+        (rgb[ya:yb, x1 - margin], rgb[ya:yb, x1 + margin]),
+    )
+    quiet = 0
+    for inner, outer in pairs:
+        if inner.size == 0 or outer.size == 0:
+            continue
+        difference = np.linalg.norm(inner - outer, axis=-1)
+        brightness = np.median(np.minimum(inner.mean(axis=-1), outer.mean(axis=-1)))
+        if brightness >= 205 and np.median(difference) < 7:
+            quiet += 1
+    return quiet >= 3
+
+
 def _clean_isolated_noise(mask):
     """Remove tiny disconnected model islands; never fill or reshape a mask."""
     count, labels, stats, _ = cv2.connectedComponentsWithStats(
@@ -155,6 +195,8 @@ def _sam_auto_candidates(sam_model, image):
         # is not grounds for removing a physical object.
         if area >= .16 * width * height and box_fill < .8:
             continue
+        if _unbounded_page_backing(candidate, image):
+            continue
         candidates.append(candidate)
     return sorted(candidates, key=lambda item: -item["area"])
 
@@ -178,6 +220,41 @@ def _combine_sam_fast_candidates(sam_candidates, fast_items, fast_children):
             items.append(fast)
             children.append(fast_children[index])
     return items, children
+
+
+def _dedupe_materials(items, subregions):
+    """Keep one primary mask for the same piece across models and passes."""
+    ordered = sorted(range(len(items)), key=lambda index: _regularity(items[index]), reverse=True)
+    kept = []
+    children = []
+    for index in ordered:
+        item = items[index]
+        duplicate = next((slot for slot, previous in enumerate(kept)
+            if .72 <= item["area"] / max(1, previous["area"]) <= 1.28
+            and _box_overlap(item, previous) >= .78
+            and overlap_count(item, previous) /
+                max(1, min(item["area"], previous["area"])) >= .86), None)
+        if duplicate is None:
+            kept.append(item)
+            children.append(list(subregions[index]))
+        else:
+            # A duplicate may have brought useful nested split choices.
+            for child in subregions[index]:
+                if len(children[duplicate]) >= 12:
+                    break
+                if not any(np.count_nonzero(child & other) /
+                        max(1, min(int(child.sum()), int(other.sum()))) >= .75
+                        for other in children[duplicate]):
+                    children[duplicate].append(child)
+    return kept, children
+
+
+def _box_overlap(a, b):
+    x0, y0, x1, y1 = a["bbox_xyxy"]
+    u0, v0, u1, v1 = b["bbox_xyxy"]
+    shared = max(0, min(x1, u1) - max(x0, u0)) * max(0, min(y1, v1) - max(y0, v0))
+    return shared / max(1, (x1 - x0) * (y1 - y0) +
+                        (u1 - u0) * (v1 - v0) - shared)
 
 
 def _nest_contained_candidates(items, subregions):
@@ -311,7 +388,8 @@ def _evaluate_proposals(all_items, image):
             if (item["area"] / (width*height) < proposal_area_cap(item, carriers)
                 or (_whole_paper_proposal(item, width, height)
                     and not any(inside(item, carrier) >= .7 for carrier, _ in carriers)))
-            and not page_edge_artifact(item, width, height)]
+            and not page_edge_artifact(item, width, height)
+            and not _unbounded_page_backing(item, image)]
     pool = _prefer_regular_overlaps(pool)
     selected = _select_fast_proposals(pool)
     outside = []
@@ -472,6 +550,7 @@ class FastSamHybrid:
                 sam_foreground.append(candidate)
         items, subregions = _combine_sam_fast_candidates(
             sam_foreground, items, subregions)
+        items, subregions = _dedupe_materials(items, subregions)
         items, subregions = _nest_contained_candidates(items, subregions)
         finish_phase("combineCandidatesMs")
         background_models = ["sam2-auto"] * len(sam_carriers) + ["fastsam"] * len(backgrounds)
@@ -548,9 +627,11 @@ class FastSamHybrid:
         # A narrow edge sliver can appear only after the final SAM boundary
         # pass.  Apply the same physical-page guard to the finished masks.
         kept = [(item, nested) for item, nested in zip(items, subregions)
-                if not page_edge_artifact(item, width, height)]
+                if not page_edge_artifact(item, width, height)
+                and not _unbounded_page_backing(item, image)]
         items = [item for item, _ in kept]
         subregions = [nested for _, nested in kept]
+        items, subregions = _dedupe_materials(items, subregions)
         return items, backgrounds, [[{
             "segmentation": item["segmentation"],
             "subregions": [{"segmentation": mask} for mask in children]}]

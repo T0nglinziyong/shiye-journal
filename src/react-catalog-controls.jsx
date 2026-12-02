@@ -41,7 +41,9 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
     if(!open)return;
     const anchor=(open==='filter'?filterButton:sortButton).current;
     const place=()=>{
-      const rect=anchor?.getBoundingClientRect();if(!rect)return;
+      // Both menus share the right-hand sort button's edge, so toggling
+      // between them does not move the panel across the search row.
+      const rect=sortButton.current?.getBoundingClientRect();if(!rect)return;
       const width=Math.min(280,window.innerWidth-24);
       setPosition({left:Math.max(12,Math.min(rect.right-width,window.innerWidth-width-12)),
         top:Math.min(rect.bottom+12,window.innerHeight-100),width});

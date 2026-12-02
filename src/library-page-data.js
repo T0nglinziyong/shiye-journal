@@ -5,7 +5,7 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 export function libraryPageData(state){
   const items=queryAssets(state.assets,{query:state.query,kind:state.kind,status:state.status,
     seriesID:state.seriesID,kindFilter:state.catalogKindFilter,
-    statusFilter:state.catalogStatusFilter,seriesFilter:state.catalogSeriesFilter,
+    statusFilter:state.catalogStatusFilter,
     sort:state.sort,recent:state.libraryRecent,
     usageByCount:publicSite,projects:state.projects});
   const range=catalogDataPage('library',items.length,state.preferences.maxPageItems);

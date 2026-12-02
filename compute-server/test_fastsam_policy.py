@@ -17,7 +17,8 @@ try:
     from fastsam_hybrid import (_clean_isolated_noise, _prefer_regular_overlaps,
                                 _proposals, _extract_fast_masks, _refinement_choice,
                                 _select_fast_proposals,_retain_original_proposals,
-                                _sam_auto_candidates, _combine_sam_fast_candidates)
+                                _sam_auto_candidates, _combine_sam_fast_candidates,
+                                _dedupe_materials, _unbounded_page_backing)
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2"):
         raise unittest.SkipTest(f"FastSAM runtime unavailable: {error.name}") from error
@@ -109,6 +110,7 @@ class FastSamPolicyTests(unittest.TestCase):
         result = SimpleNamespace(masks=SimpleNamespace(data=FakeTensor(masks)),
                                  boxes=SimpleNamespace(conf=FakeTensor(np.array([.95, .7]))))
         image = np.full((*shape, 3), 245, dtype=np.uint8)
+        image[card] = (190, 175, 150)
         selected, backgrounds, _ = _proposals(result, image)
         self.assertEqual(len(backgrounds), 0)
         self.assertEqual(len(selected), 1)
@@ -198,11 +200,33 @@ class FastSamPolicyTests(unittest.TestCase):
         result = SimpleNamespace(masks=SimpleNamespace(data=FakeTensor(masks)),
                                  boxes=SimpleNamespace(conf=FakeTensor(np.array([.9, .7, .6, .95]))))
         image = np.full((*shape, 3), 245, dtype=np.uint8)
+        image[left] = (210, 190, 225)
+        image[right] = (195, 225, 210)
         selected, backgrounds, _ = _proposals(result, image)
         self.assertEqual(len(backgrounds), 0)
         self.assertEqual(len(selected), 2)
         self.assertTrue(any(np.array_equal(item["segmentation"], left) for item in selected))
         self.assertTrue(any(np.array_equal(item["segmentation"], right) for item in selected))
+
+    def test_blank_page_patch_is_not_an_importable_material(self):
+        shape = (200, 300)
+        image = np.full((*shape, 3), 245, dtype=np.uint8)
+        backing = np.zeros(shape, dtype=bool)
+        backing[25:145, 25:240] = True
+        self.assertTrue(_unbounded_page_backing(candidate(backing), image))
+        image[25:145, 25:240] = (212, 186, 172)
+        self.assertFalse(_unbounded_page_backing(candidate(backing), image))
+
+    def test_shifted_near_duplicate_is_one_piece_but_neighbours_remain(self):
+        shape = (120, 150)
+        first = np.zeros(shape, dtype=bool);first[20:75, 15:65] = True
+        repeated = np.zeros(shape, dtype=bool);repeated[23:78, 17:67] = True
+        neighbour = np.zeros(shape, dtype=bool);neighbour[22:75, 90:135] = True
+        items, children = _dedupe_materials(
+            [candidate(first), candidate(repeated), candidate(neighbour)], [[], [], []])
+        self.assertEqual(len(items), 2)
+        self.assertEqual(len(children), 2)
+        self.assertTrue(any(np.array_equal(item['segmentation'], neighbour) for item in items))
 
 
 if __name__ == "__main__":

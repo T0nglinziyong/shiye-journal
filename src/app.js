@@ -775,6 +775,7 @@ function render(){
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
   const materialTab=id=>{
+    if(state.addingToSeries&&id==='trash')return;
     if(id==='series'){
       const top=routeScroll.get(routeScrollKey('series'))||0;
       route('series',{scrollY:top});parity.libraryTab=id;return;
@@ -833,9 +834,9 @@ function render(){
       selection:parity,onSelectionToggle:selectionToggle,
       onBatchAction,onBatchError,onEditAsset:openDetail,
       onEditSeries:()=>openSeriesEditor(state.seriesID),
-      onAddSeries:()=>{state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
+      onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
         state.kind='all';state.status='all';state.libraryRecent=false;
-        beginSelection(parity,'asset');route('library');}})
+        route('library');beginSelection(parity,'asset');render();}})
     :state.route==='library'
       ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
         tab:parity.libraryTab,onTabChange:materialTab,
@@ -862,6 +863,7 @@ function render(){
       onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
       onEditSeries:openSeriesEditor,onTabChange:id=>{
         if(id==='series')return;
+        if(state.addingToSeries&&id==='trash')return;
         parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
         state.libraryRecent=false;
         route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
