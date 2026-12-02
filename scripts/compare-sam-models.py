@@ -137,7 +137,7 @@ main{{padding:18px 24px}}.summary{{margin-bottom:16px;color:#52624f}}.grid{{disp
 dialog{{width:min(96vw,1050px);max-height:95vh;border:0;border-radius:14px;padding:16px;background:#fff}}dialog::backdrop{{background:#122018ab}}.detail-head{{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}}.stage{{position:relative;width:100%;background:#e9ece5}}.stage img{{position:absolute;height:100%;width:100%;object-fit:contain}}.stage img.mask{{object-fit:fill;height:auto}}.note{{font-size:13px;margin-top:10px}}
 </style></head><body><header><h1>SAM 原始分割对照</h1><p>{title} · 每张卡片都是模型返回的原始蒙版，未作筛选、合并或修边</p><nav id="models"></nav></header>
 <main><div class="summary" id="summary"></div><div class="grid" id="grid"></div></main>
-<dialog id="detail"><div class="detail-head"><strong id="detail-title"></strong><button id="close">关闭</button></div><div class="stage" id="stage"><img id="base" src="input.jpg" alt="输入照片"><img class="mask" id="mask" alt="蒙版叠加"></div><p class="note" id="metadata"></p></dialog>
+<dialog id="detail"><div class="detail-head"><strong id="detail-title"></strong><button id="close">关闭</button></div><div class="stage" id="stage"><img id="base" src="input.png" alt="输入照片"><img class="mask" id="mask" alt="蒙版叠加"></div><p class="note" id="metadata"></p></dialog>
 <script id="data" type="application/json">{payload}</script><script>
 const data=JSON.parse(document.getElementById('data').textContent),nav=document.getElementById('models'),grid=document.getElementById('grid'),summary=document.getElementById('summary');
 const dialog=document.getElementById('detail'),stage=document.getElementById('stage'),mask=document.getElementById('mask');
@@ -170,14 +170,16 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     image = ImageOps.exif_transpose(Image.open(args.input)).convert("RGB")
     image.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-    image.save(args.output / "input.jpg", quality=93, subsampling=0)
+    # Keep identical pixels across models; JPEG compression can change the
+    # very edges this comparison is meant to reveal.
+    image.save(args.output / "input.png", optimize=True)
     reports = []
     for name in selected:
         checkpoint = "FastSAM-s.pt" if name == "fastsam" else CHECKPOINTS[name][0]
         if not (args.sam_root / "checkpoints" / checkpoint).is_file():
             reports.append({"model": name, "error": f"缺少模型文件：{checkpoint}"})
             continue
-        command = [sys.executable, __file__, str(args.output / "input.jpg"),
+        command = [sys.executable, __file__, str(args.output / "input.png"),
                    "--output", str(args.output), "--sam-root", str(args.sam_root),
                    "--points-per-side", str(args.points_per_side), "--worker-model", name]
         if args.cpu:
