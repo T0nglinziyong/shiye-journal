@@ -16,8 +16,8 @@ const required=['SHIYE_CLOUDBASE_ENV_ID','SHIYE_CLOUDBASE_SERVICE_KEY',
   'SHIYE_EMQX_GPU_USERNAME','SHIYE_EMQX_GPU_PASSWORD','SHIYE_GPU_WORKER_TOKEN'];
 for(const key of required)if(!env[key])throw Error('Missing worker configuration: '+key);
 const workerID='shiye-compute-01',topic='shiye-job';
-// MQTT wakes the worker. An active client retries a lost publish; a low-rate
-// queue reconciliation recovers jobs whose notifications were lost.
+// MQTT wakes the worker. The waiting client retries a lost publish; the worker
+// never scans an idle database queue on its own.
 const gateway=`https://${env.SHIYE_CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com`;
 const root=path.dirname(fileURLToPath(import.meta.url));
 const samRoot=env.SHIYE_SAM_ROOT||path.resolve(root,'../../sam2.1-local');
@@ -356,10 +356,6 @@ const creative=env.SHIYE_CREATIVE_API_KEY?createCreativeWorker({key:env.SHIYE_CR
   lookupRecords:async(userID,store,ids)=>query('shiye_records',{select:'id,record',user_id:'eq.'+userID,store:'eq.'+store,id:'in.('+ids.join(',')+')',limit:String(ids.length)}),
   listCheckpoints:id=>query('shiye_creative_checkpoints',{select:'job_id,seq,object_path,object_hash',job_id:'eq.'+id,order:'seq.asc',limit:'512'}),
   lookup:async id=>(await query('shiye_creative_jobs',{select:'id,status,lease_until',id:'eq.'+id}))[0],
-  listActive:async()=>{
-    const result=[];
-    for(let offset=0;;offset+=100){const rows=await query('shiye_creative_jobs',{select:'id',status:'in.(queued,running)',order:'created_at.asc,id.asc',limit:'100',offset:String(offset)});result.push(...rows);if(rows.length<100)return result;}
-  }
 }):null;
 const client=mqtt.connect('mqtts://g9eb1e1c.ala.cn-hangzhou.emqxsl.cn:8883',{
   clientId:workerID,username:env.SHIYE_EMQX_GPU_USERNAME,password:env.SHIYE_EMQX_GPU_PASSWORD,
@@ -368,11 +364,7 @@ const client=mqtt.connect('mqtts://g9eb1e1c.ala.cn-hangzhou.emqxsl.cn:8883',{
 });
 client.on('connect',()=>client.subscribe(topic,{qos:1},error=>{
   if(error)console.error('MQTT subscribe failed:',error.message);
-  else{console.log('拾页计算服务器 connected; waiting for MQTT jobs');
-    // One bounded recovery drain on startup/reconnect covers jobs submitted
-    // while this process was offline.
-    lanes.hint(null);
-    void creative?.recover().catch(error=>console.warn('Creative recovery unavailable:',error.message));}
+  else console.log('拾页计算服务器 connected; waiting for MQTT jobs');
 }));
 client.on('message',(incoming,bytes)=>{
   if(incoming!==topic||bytes.length>4096)return;
@@ -384,12 +376,6 @@ client.on('message',(incoming,bytes)=>{
   catch{/* Invalid notifications do not affect authoritative database state. */}
 });
 client.on('error',error=>console.error('MQTT connection unavailable:',error.message));
-// A publish can be lost while MQTT stays connected. The database owns the
-// queue, so an idle lane must occasionally reconcile it without a hint.
-const queueRecoveryTimer=setInterval(()=>{
-  if(!draining&&!shuttingDown&&client.connected&&!lanes.busy)lanes.hint(null);
-},60_000);
-queueRecoveryTimer.unref();
 let shuttingDown=false;
 let draining=false;
 const statusPath=env.SHIYE_RUNTIME_STATUS;
@@ -409,7 +395,6 @@ process.on('SIGUSR1',()=>{
 });
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;
-  clearInterval(queueRecoveryTimer);
   clearInterval(statusTimer);
   const timeout=setTimeout(()=>process.exit(0),20000);timeout.unref();
   await new Promise(resolve=>client.end(false,{},resolve));

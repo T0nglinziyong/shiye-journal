@@ -1,7 +1,7 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 
 const initialCorners=()=>[{x:.03,y:.03},{x:.97,y:.03},{x:.97,y:.97},{x:.03,y:.97}];
-const bounded=value=>Math.max(.004,Math.min(.996,value));
+const bounded=value=>Math.max(0,Math.min(1,value));
 export function PaperCorrection({state,previewRef,onChange}){
   const bitmap=state.importBitmap;
   const [corners,setCorners]=useState(()=>{
@@ -45,8 +45,8 @@ export function PaperCorrection({state,previewRef,onChange}){
   return <div ref={overlay} className="paper-corner-overlay" style={rect}>
     <svg viewBox={`0 0 ${rect.width} ${rect.height}`}><polygon points={corners.map(p=>`${p.x*rect.width},${p.y*rect.height}`).join(' ')}/></svg>
     {corners.map((point,index)=><button key={index} type="button" className="paper-handle" data-corner={index}
-      aria-label={`${labels[index]}角`} style={{left:Math.max(15,Math.min(rect.width-15,point.x*rect.width)),
-        top:Math.max(15,Math.min(rect.height-15,point.y*rect.height))}}
+      aria-label={`${labels[index]}角`} style={{left:point.x*rect.width,
+        top:point.y*rect.height}}
       onPointerDown={event=>start(event,index)} onPointerMove={move} onPointerUp={end}
       onPointerCancel={cancel}>{index+1}</button>)}
   </div>;
