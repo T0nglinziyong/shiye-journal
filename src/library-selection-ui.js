@@ -4,6 +4,7 @@ import {beginAssetReclassification,runAssetReclassification} from './asset-recla
 import {withUsageStatus} from './library-model.js';
 import {hiddenAssetCopy} from './asset-retention.js';
 import {updateShell} from './react-shell.jsx';
+import {decodeImageBlob} from './image-blob-decoder.js';
 
 export async function runAssetBatchAction(c,selection,action,value){
   const {state,db,render}=c;
@@ -73,22 +74,31 @@ async function assignSeries(c,selection,id,newSeries=null){
 async function exportImages(c,selection,format){
   const records=c.state.assets.filter(asset=>selection.selected.has(asset.id)),files=[];
   for(const asset of records){
-    let blob=(await c.db.get('blobs',format==='original'?asset.originalBlobId||asset.blobId:asset.blobId))?.data;
-    if(!blob){
+    const blobId=format==='original'?asset.originalBlobId||asset.blobId:asset.blobId;
+    let blob=blobId?(await c.db.get('blobs',blobId))?.data:null;
+    if(!(blob instanceof Blob)||!blob.size){
       if(format==='original'&&asset.originalBlobId&&asset.originalBlobId!==asset.blobId)
         throw Error('「'+asset.title+'」没有可导出的原始图像');
-      const src=c.imgTag(asset).match(/src="([^"]+)"/)?.[1];
-      if(!src)throw Error('无法读取「'+asset.title+'」图像');
-      const response=await fetch(src);if(!response.ok)throw Error('图像读取失败');
+      // The catalog image may be a low-resolution preview or a placeholder.
+      // Only built-in presets have a static source suitable for export.
+      if(!asset.isCreativePreset||!asset.staticPath)
+        throw Error('「'+asset.title+'」的原图尚未准备好，请等待上传完成后重试');
+      const response=await fetch(asset.staticPath);
+      if(!response.ok)throw Error('「'+asset.title+'」的预设图像读取失败');
       blob=await response.blob();
     }
     if(format!=='original'){
-      const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas');
-      canvas.width=bitmap.width;canvas.height=bitmap.height;
-      const context=canvas.getContext('2d');
-      if(format==='jpeg'){context.fillStyle='white';context.fillRect(0,0,canvas.width,canvas.height);}
-      context.drawImage(bitmap,0,0);bitmap.close();
-      blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/'+format,.95));
+      const bitmap=await decodeImageBlob(blob);
+      try{
+        const canvas=document.createElement('canvas');
+        canvas.width=bitmap.width;canvas.height=bitmap.height;
+        const context=canvas.getContext('2d');
+        if(!context)throw Error('素材导出画布不可用');
+        if(format==='jpeg'){context.fillStyle='white';context.fillRect(0,0,canvas.width,canvas.height);}
+        context.drawImage(bitmap,0,0);
+        blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/'+format,.95));
+        if(!(blob instanceof Blob)||!blob.size)throw Error('「'+asset.title+'」的导出图片编码失败');
+      }finally{bitmap.close?.();}
     }
     const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif',
       'image/svg+xml':'svg','image/avif':'avif','image/heic':'heic'})[blob.type]||'bin';
