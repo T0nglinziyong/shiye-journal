@@ -384,6 +384,12 @@ client.on('message',(incoming,bytes)=>{
   catch{/* Invalid notifications do not affect authoritative database state. */}
 });
 client.on('error',error=>console.error('MQTT connection unavailable:',error.message));
+// A publish can be lost while MQTT stays connected. The database owns the
+// queue, so an idle lane must occasionally reconcile it without a hint.
+const queueRecoveryTimer=setInterval(()=>{
+  if(!draining&&!shuttingDown&&client.connected&&!lanes.busy)lanes.hint(null);
+},20_000);
+queueRecoveryTimer.unref();
 let shuttingDown=false;
 let draining=false;
 const statusPath=env.SHIYE_RUNTIME_STATUS;
@@ -403,6 +409,7 @@ process.on('SIGUSR1',()=>{
 });
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;
+  clearInterval(queueRecoveryTimer);
   clearInterval(statusTimer);
   const timeout=setTimeout(()=>process.exit(0),20000);timeout.unref();
   await new Promise(resolve=>client.end(false,{},resolve));
