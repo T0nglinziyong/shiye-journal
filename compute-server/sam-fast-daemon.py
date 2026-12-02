@@ -277,9 +277,7 @@ def main():
             def packed_subregion(node):
                 packed = packed_object(node["segmentation"])
                 if packed and node.get("subregions"):
-                    packed["subregions"] = [child for source in sorted(
-                        node["subregions"], key=lambda source: int(source["segmentation"].sum()),
-                        reverse=True)[:12]
+                    packed["subregions"] = [child for source in node["subregions"]
                         if (child := packed_object(source["segmentation"]))]
                 return packed
             packing_started = time.perf_counter()
@@ -291,13 +289,7 @@ def main():
                 item = packed_object(mask, group[0].get("soft_logits") if len(group)==1 else None)
                 if item:
                     if hybrid and group_index < len(subregion_masks):
-                        # The published client accepts at most 12 split sources
-                        # per node. Dense printed sheets can produce many more
-                        # decorative FastSAM masks; keep the largest sources.
-                        item["subregions"] = [packed for child in sorted(
-                            subregion_masks[group_index],
-                            key=lambda child: int(child["segmentation"].sum()),
-                            reverse=True)[:12]
+                        item["subregions"] = [packed for child in subregion_masks[group_index]
                             if (packed := packed_subregion(child))]
                         if group[0].get("defer_split_sources"):
                             item["deferSplitSources"] = True

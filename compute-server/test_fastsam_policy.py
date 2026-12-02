@@ -200,6 +200,27 @@ class FastSamPolicyTests(unittest.TestCase):
         self.assertEqual(items[0]['bbox_xyxy'], sheet['bbox_xyxy'])
         self.assertEqual(len(children[0]), 2)
 
+    def test_sam_sheet_with_one_contained_material_is_not_a_carrier(self):
+        shape = (160, 240)
+        sheet = self.item(shape, 120, 20, 237, 135)
+        part = self.item(shape, 145, 40, 175, 67)
+        items, children, _ = collapse_complete_sheets(
+            [part], [[]], [], [sheet], 240, 160)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['bbox_xyxy'], part['bbox_xyxy'])
+        self.assertEqual(children, [[]])
+
+    def test_sam_sheet_with_nested_materials_is_a_carrier(self):
+        shape = (160, 240)
+        sheet = self.item(shape, 120, 20, 237, 135)
+        pieces = [self.item(shape, 135 + 12 * i, 40, 143 + 12 * i, 60)
+                  for i in range(2)]
+        items, children, _ = collapse_complete_sheets(
+            [sheet], [[piece['segmentation'] for piece in pieces]], [],
+            [sheet], 240, 160)
+        self.assertEqual(items[0]['bbox_xyxy'], sheet['bbox_xyxy'])
+        self.assertEqual(len(children[0][0]['subregions']), 2)
+
     def test_three_complete_sheets_are_not_limited_to_two(self):
         shape = (160, 360)
         sheets = [self.item(shape, x, 20, x+80, 140)

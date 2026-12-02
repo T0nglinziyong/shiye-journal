@@ -198,11 +198,10 @@ def collapse_complete_sheets(items, subregions, backgrounds, sam_items, width, h
         owners.append(owner)
         children[owner].append({"segmentation": item["segmentation"],
                                 "subregions": nested})
-    # A complete FastSAM sheet can already contain its decorative fragments
-    # as nested split sources, leaving fewer than three top-level children.
+    # A SAM region is a carrier only when it contains at least two material
+    # candidates. FastSAM may already have nested them under one outer mask.
     eligible = {index for index, group in enumerate(children)
-                if len(group) >= 2 or any(len(child["subregions"]) >= 3
-                                          for child in group)}
+                if sum(max(1, len(child["subregions"])) for child in group) >= 2}
     if not eligible:
         return items, subregions, backgrounds
     result, result_subregions, inserted = [], [], set()
