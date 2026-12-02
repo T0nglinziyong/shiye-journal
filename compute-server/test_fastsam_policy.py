@@ -12,7 +12,8 @@ sam_root = Path(os.environ.get("SHIYE_SAM_ROOT", Path(__file__).resolve().parent
 if sam_root.exists():
     sys.path.insert(0, str(sam_root))
 try:
-    from fastsam_hybrid import _possible_composite_carrier, _proposals, reconcile_sam_candidates
+    from fastsam_hybrid import (_possible_composite_carrier, _proposals,
+                                reconcile_sam_candidates, collapse_complete_sheets)
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2", "sam2"):
         raise unittest.SkipTest(f"FastSAM runtime unavailable: {error.name}") from error
@@ -143,6 +144,32 @@ class FastSamPolicyTests(unittest.TestCase):
         self.assertEqual(len(selected), 2)
         self.assertTrue(any(np.array_equal(item["segmentation"], left) for item in selected))
         self.assertTrue(any(np.array_equal(item["segmentation"], right) for item in selected))
+
+    def test_two_complete_collage_sheets_keep_nested_pieces_as_split_sources(self):
+        shape = (160, 240)
+        left = self.item(shape, 20, 20, 90, 125)
+        right = self.item(shape, 145, 20, 215, 125)
+        pieces = [self.item(shape, start, y, start+18, y+24)
+                  for start in (25, 150) for y in (27, 59, 91)]
+        items, children, backgrounds = collapse_complete_sheets(
+            pieces, [[] for _ in pieces],
+            [left['segmentation'], right['segmentation']], [], 240, 160)
+        self.assertEqual([item['bbox_xyxy'] for item in items],
+                         [left['bbox_xyxy'], right['bbox_xyxy']])
+        self.assertEqual([len(group) for group in children], [3, 3])
+        self.assertTrue(all(item['defer_split_sources'] for item in items))
+        self.assertEqual(backgrounds, [])
+
+    def test_shared_backing_does_not_collapse_individual_pieces(self):
+        shape = (160, 240)
+        backing = self.item(shape, 20, 20, 215, 125)
+        pieces = [self.item(shape, start, y, start+18, y+24)
+                  for start in (25, 75, 150) for y in (27, 59, 91)]
+        backgrounds = [backing['segmentation']]
+        items, _, kept = collapse_complete_sheets(
+            pieces, [[] for _ in pieces], backgrounds, [], 240, 160)
+        self.assertIs(items, pieces)
+        self.assertIs(kept, backgrounds)
 
     def test_fast_proposals_never_add_pixels(self):
         shape = (160, 240)

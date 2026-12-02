@@ -158,6 +158,68 @@ def reconcile_sam_candidates(fast_items, fast_subregions, sam_items, width, heig
     return items, subregions, len(replaced), added, large_added
 
 
+def collapse_complete_sheets(items, subregions, backgrounds, sam_items, width, height):
+    """Treat separate, fully outlined collage sheets as physical materials.
+
+    A carrier is not enough: a shared backing board can contain many genuine
+    stickers. Require two independent, nearly filled rectangular model masks
+    that together account for every small proposal, with several children on
+    each sheet. Preserve those children as editable split sources.
+    """
+    page_area = width * height
+    candidates = []
+    for mask in backgrounds:
+        box = mask_box(mask)
+        if box is None:
+            continue
+        x0, y0, x1, y1 = box
+        area = int(mask.sum())
+        box_area = (x1-x0)*(y1-y0)
+        if (not .16*page_area <= area <= .48*page_area
+                or area / box_area < .84
+                or x0 < width*.025 or y0 < height*.025
+                or x1 > width*.975 or y1 > height*.975):
+            continue
+        candidate = {"segmentation": mask, "bbox_xyxy": box, "area": area,
+                     "source": "fastsam-carrier"}
+        # SAM16 may recover the complete physical sheet where FastSAM's
+        # carrier spills onto a neighbouring print. Use its actual mask.
+        for sam in sam_items:
+            sx0, sy0, sx1, sy1 = sam["bbox_xyxy"]
+            sam_box_area = (sx1-sx0)*(sy1-sy0)
+            if (sam["area"] < page_area*.16 or sam["area"]/sam_box_area < .84
+                    or page_edge_artifact(sam,width,height)):
+                continue
+            shared = overlap_count(candidate, sam)
+            iou = shared / max(1, area+sam["area"]-shared)
+            if iou >= .65:
+                candidate = {**sam, "source": "sam2-auto"}
+                break
+        candidates.append(candidate)
+    selected = []
+    for candidate in sorted(candidates, key=lambda item: -item["area"]):
+        if any(overlap_count(candidate, previous)/candidate["area"] >= .7
+               for previous in selected):
+            continue
+        selected.append(candidate)
+    if len(selected) != 2 or overlap_count(*selected)/min(item["area"] for item in selected) > .08:
+        return items, subregions, backgrounds
+    children = [[], []]
+    for item, nested in zip(items, subregions):
+        ratios = [overlap_count(item, sheet)/max(1,item["area"]) for sheet in selected]
+        owner = int(np.argmax(ratios))
+        if ratios[owner] < .75:
+            return items, subregions, backgrounds
+        children[owner].append({"segmentation":item["segmentation"],
+                                "subregions":nested})
+    if min(map(len,children)) < 3:
+        return items, subregions, backgrounds
+    for sheet in selected:
+        sheet["defer_split_sources"] = True
+    paired = sorted(zip(selected, children), key=lambda pair:pair[0]["bbox_xyxy"][0])
+    return [sheet for sheet, _ in paired], [group for _, group in paired], []
+
+
 def _sam_automatic_candidates(sam_model, image):
     height, width = image.shape[:2]
     generator = SAM2AutomaticMaskGenerator(
@@ -469,4 +531,8 @@ class FastSamHybrid:
             [child if isinstance(child, dict) else {"segmentation": child}
              for child in original_subregions.get(id(item), [])]
             for item in joined]
+        joined, joined_subregions, backgrounds = collapse_complete_sheets(
+            joined, joined_subregions, backgrounds, sam_items, width, height)
+        timings["completeSheets"] = len(joined) == 2 and not backgrounds and all(
+            item.get("defer_split_sources") for item in joined)
         return joined, backgrounds, joined_subregions, ["fastsam"] * len(backgrounds)
