@@ -8,7 +8,7 @@
 
 ## 自动同步
 
-`scripts/sync-compute-release.mjs` 读取线上 `/version.json`，获取已经发布的准确 SHA。默认跟随 main 站点，只接受本仓库 `test` 历史里的提交；设置 `SHIYE_RELEASE_CHANNEL=dev` 时跟随 dev 站点及 `dev` 分支。它创建不可变 checkout、安装锁定依赖、构建资源并与线上清单逐项内容摘要核对，预检字体与图包。通过后发送排空信号，停止接收新 MQTT 消息，等待已有计算结束，再原子切换 `current` 链接并重启服务。MQTT 持久会话及原任务领取协议恢复后续任务；不扫描空闲数据库。
+`scripts/sync-compute-release.mjs` 读取线上 `/version.json`，获取已经发布的准确 SHA。默认跟随 main 站点，只接受本仓库 `main` 历史里的提交；设置 `SHIYE_RELEASE_CHANNEL=dev` 时跟随 dev 站点及 `dev` 分支。它创建不可变 checkout、安装锁定依赖、构建资源并与线上清单逐项内容摘要核对，预检字体与图包。通过后发送排空信号，停止接收新 MQTT 消息，等待已有计算结束，再原子切换 `current` 链接并重启服务。MQTT 持久会话及原任务领取协议恢复后续任务；不扫描空闲数据库。
 
 计算服务配置 `SHIYE_RUNTIME_STATUS`，每两秒仅写本机运行状态。同步器使用同一路径和 `SHIYE_RELEASE_ROOT`，由用户服务 timer 每两分钟检查线上发布版本。没有新版本不会安装依赖、重启或查询 CloudBase 数据库。同步失败保留旧版本；若已进入排空则重启原服务以恢复接收。
 
