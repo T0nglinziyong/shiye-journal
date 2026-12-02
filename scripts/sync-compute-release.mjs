@@ -13,7 +13,7 @@ if(!['main','dev'].includes(channel))throw Error('未知的计算服务发布通
 const appURL=channel==='dev'?
   'https://shiye-journal-dev-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com':
   'https://shiyejournal.vip';
-const historyBranch=channel==='dev'?'dev':'test';
+const historyBranch=channel;
 await mkdir(base,{recursive:true});
 const lock=join(base,'.sync-lock');
 try{await mkdir(lock);}catch(e){if(e.code==='EEXIST')process.exit(0);throw e;}
