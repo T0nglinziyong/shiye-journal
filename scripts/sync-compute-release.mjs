@@ -37,8 +37,8 @@ try{
   for(;;){const s=await status();if(s.draining&&!s.busy)break;if(Date.now()>until)throw Error('计算任务尚未结束，保留当前版本');await delay(2000);}
   const link=join(base,'current'),temp=link+'.next';previous=await readlink(link);await rm(temp,{force:true});await symlink(release,temp);await rename(temp,link);switched=true;
   await run('systemctl',['--user','restart','shiye-compute.service']);
-  const healthDeadline=Date.now()+30000;
-  for(;;){await delay(1000);const s=await status();if(s.root===release&&!s.draining&&s.pid!==current.pid)break;if(Date.now()>healthDeadline)throw Error('新版本计算服务未就绪');}
+  const healthDeadline=Date.now()+90000;
+  for(;;){await delay(1000);const s=await status();if(s.root===release&&!s.draining&&s.pid!==current.pid&&s.readySamLanes===2)break;if(Date.now()>healthDeadline)throw Error('新版本常驻分割模型未就绪');}
   drained=false;switched=false;
   await writeFile(join(base,'release.json'),JSON.stringify({commit,resourceVersion:local.version,updatedAt:new Date().toISOString()}));
   console.log('已同步 App 发布版本：'+commit);

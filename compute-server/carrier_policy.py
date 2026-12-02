@@ -5,18 +5,39 @@ worker's policy here so deployment does not depend on that research heuristic.
 """
 
 import numpy as np
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+_overlaps = ContextVar("proposal_overlaps", default=None)
+
+
+@contextmanager
+def cached_proposal_overlaps():
+    """Reuse exact pixel intersections within one immutable proposal pass."""
+    token = _overlaps.set({})
+    try:
+        yield
+    finally:
+        _overlaps.reset(token)
 
 
 def overlap_count(inner, outer):
     """Count shared mask pixels only where both bounding boxes can overlap."""
+    cache = _overlaps.get()
+    if cache is not None:
+        key = (min(id(inner), id(outer)), max(id(inner), id(outer)))
+        shared = cache.get(key)
+        if shared is not None:
+            return shared
     ax0, ay0, ax1, ay1 = inner["bbox_xyxy"]
     bx0, by0, bx1, by1 = outer["bbox_xyxy"]
     x0, y0, x1, y1 = max(ax0, bx0), max(ay0, by0), min(ax1, bx1), min(ay1, by1)
-    if x1 <= x0 or y1 <= y0:
-        return 0
-    return int(np.count_nonzero(
+    shared = 0 if x1 <= x0 or y1 <= y0 else int(np.count_nonzero(
         inner["segmentation"][y0:y1, x0:x1] & outer["segmentation"][y0:y1, x0:x1]
     ))
+    if cache is not None:
+        cache[key] = shared
+    return shared
 
 
 def inside(inner, outer):

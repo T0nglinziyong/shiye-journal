@@ -2,7 +2,7 @@ export function createJobLanePool({slots,claim,process,notifyFailed,onError}){
   const pendingHints=new Set(),claimingHints=new Set(),processingJobs=new Set(),activeLanes=new Set();
   const takeHint=()=>{
     const id=pendingHints.values().next().value;
-    if(id)pendingHints.delete(id);
+    if(pendingHints.size)pendingHints.delete(id);
     return id||null;
   };
   const drain=()=>{
@@ -28,6 +28,9 @@ export function createJobLanePool({slots,claim,process,notifyFailed,onError}){
           if(requested)continue;
           return;
         }
+        // A fair database claim may choose an older job than the arriving
+        // hint. Its later MQTT event must not cause an extra claim round trip.
+        pendingHints.delete(job.id);
         processingJobs.add(job.id);
         try{await process(job,slots[index]);}
         finally{processingJobs.delete(job.id);}

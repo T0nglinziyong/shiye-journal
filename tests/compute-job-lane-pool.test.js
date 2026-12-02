@@ -36,3 +36,15 @@ test('one notification starts one lane, and two jobs use both lanes without dupl
   await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(claims.length,count);
 });
+
+test('a reconnect hint drains queued jobs and a fair claim consumes its later notification',async()=>{
+  const queued=['old-a','old-b'],started=[],claims=[];
+  const pool=createJobLanePool({slots:['gpu-0'],
+    claim:async()=>{claims.push(null);return queued.length?{id:queued.shift(),failed_ids:[]}:null;},
+    process:async job=>{started.push(job.id);if(job.id==='old-a')pool.hint('old-b');},
+    notifyFailed:async()=>{},onError:error=>{throw error;}});
+  pool.hint(null);
+  await waitFor(()=>started.length===2&&!pool.busy);
+  assert.deepEqual(started,['old-a','old-b']);
+  assert.deepEqual(claims,[null,null,null]);
+});

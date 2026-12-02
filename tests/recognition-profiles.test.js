@@ -28,13 +28,24 @@ test('validated recognition modes and defaults match the final automatic pipelin
   assert.equal(defaults.recognition,'auto');
   assert.equal(defaults.candidateDiscovery,'unified');
   assert.equal(defaults.recognitionPixels,900);
-  assert.equal(defaults.balanceLight,false);
-  assert.equal(defaults.recognitionDenoise,false);
-  assert.equal(defaults.recognitionLocalContrast,false);
+  assert.equal(defaults.balanceLight,true);
+  assert.equal(defaults.recognitionDenoise,true);
+  assert.equal(defaults.recognitionLocalContrast,true);
   assert.equal(defaults.recognitionChromaEdges,true);
-  assert.equal(defaults.recognitionFillMaskHoles,false);
-  assert.equal(defaults.recognitionShapeRegularization,false);
-  assert.equal(defaults.recognitionApertures,false);
+  assert.equal(defaults.recognitionFillMaskHoles,true);
+  assert.equal(defaults.recognitionShapeRegularization,true);
+  assert.equal(defaults.recognitionApertures,true);
+  assert.equal(normalizePreferences(migrateStoredPreferences({})).recognitionApertures,true);
+  assert.equal(normalizePreferences(migrateStoredPreferences({})).balanceLight,true);
+  assert.equal(normalizePreferences(migrateStoredPreferences({recognitionDefaultsVersion:5,
+    balanceLight:false,recognitionDenoise:false,recognitionLocalContrast:false,
+    recognitionFillMaskHoles:false,recognitionShapeRegularization:false,
+    recognitionApertures:false})).recognitionApertures,false);
+  const existing=normalizePreferences(migrateStoredPreferences({recognitionDefaultsVersion:5,
+    recognitionDenoise:true}));
+  assert.equal(existing.balanceLight,false);
+  assert.equal(existing.recognitionDenoise,true);
+  assert.equal(existing.recognitionApertures,false);
 
   const custom=normalizePreferences({
     recognition:'grabcut',candidateDiscovery:'physical',recognitionPixels:1600,balanceLight:true,
@@ -71,7 +82,7 @@ test('validated recognition modes and defaults match the final automatic pipelin
     recognitionFillMaskHoles:true,recognitionShapeRegularization:true,recognitionApertures:true,
     paperSize:'letter'});
   assert.equal(previousDefaults.paperSize,'letter');
-  assert.equal(previousDefaults.recognitionDefaultsVersion,5);
+  assert.equal(previousDefaults.recognitionDefaultsVersion,6);
   assert.equal(previousDefaults.recognitionFillMaskHoles,false);
   assert.equal(previousDefaults.recognitionShapeRegularization,false);
   assert.equal(previousDefaults.recognitionApertures,false);

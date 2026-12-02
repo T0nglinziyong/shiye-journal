@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {samInputSize,samInputBox} from '../src/sam-input.js';
 import {mergeSamRegions} from '../src/sam-region-merge.js';
-import {mergeSharedCarriers} from '../src/sam-postprocess.js';
+import {mergeSharedCarriers,expandSavedRegions} from '../src/sam-postprocess.js';
+
+test('nested SAM position remains available for splitting without duplicate default cards',()=>{
+  const child={mask:{width:1,height:1,alpha:Uint8Array.of(255)}};
+  const parent={deferSplitSources:true,splitSources:[child]};
+  assert.deepEqual(expandSavedRegions(parent),[parent]);
+});
 
 test('SAM input preserves A4 orientation and maps manual boxes',()=>{
   assert.deepEqual(samInputSize(4096,2897),{width:1024,height:724});
@@ -89,4 +95,18 @@ test('automatic carrier grouping uses child structure rather than paper brightne
   const distinct=[child(12,13,12),child(24,13,10)];
   assert.deepEqual(mergeSharedCarriers(distinct,[background(10)]),distinct,
     'large pieces on a shared carrier remain separate');
+});
+
+test('SAM2 carrier groups dense collage pieces while an untrusted carrier does not',()=>{
+  const frame={segmentationFrameWidth:100,segmentationFrameHeight:100,segmentationMethod:'fastsam-sam2-small'};
+  const child=(x,y)=>({...frame,x:x/100,y:y/100,w:.22,h:.22,pixels:484,
+    mask:{width:22,height:22,alpha:new Uint8Array(484).fill(255)}});
+  const raw=[child(20,20),child(45,20),child(20,45),child(45,45)];
+  const carrier={...frame,x:.1,y:.1,w:.7,h:.7,pixels:4900,
+    mask:{width:70,height:70,alpha:new Uint8Array(4900).fill(255)}};
+  assert.equal(mergeSharedCarriers(raw,[carrier]).length,4);
+  const merged=mergeSharedCarriers(raw,[{...carrier,carrierModel:'sam2-auto'}]);
+  assert.equal(merged.length,1);
+  assert.equal(merged[0].mergeBasis,'sam-background');
+  assert.equal(merged[0].pixels,4900);
 });

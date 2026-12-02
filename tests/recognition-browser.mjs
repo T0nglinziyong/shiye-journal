@@ -32,9 +32,9 @@ try{
     select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   assert.deepEqual(defaults.discoveries,['legacy','physical','unified']);assert.equal(defaults.discovery,'unified');
   assert.equal(defaults.method,'auto');assert.equal(defaults.pixels,900);
-  assert.equal(defaults.light,false);assert.equal(defaults.denoise,false);assert.equal(defaults.contrast,false);assert.equal(defaults.chroma,false);
+  assert.equal(defaults.light,true);assert.equal(defaults.denoise,true);assert.equal(defaults.contrast,true);assert.equal(defaults.chroma,false);
   assert.equal(defaults.oldEdge,false);assert.equal(defaults.oldCurve,false);
-  for(const id of switches)assert.equal(await evaluate(`document.querySelector("#${id}").checked`),false,id+' defaults off');
+  for(const id of switches)assert.equal(await evaluate(`document.querySelector("#${id}").checked`),true,id+' defaults on');
 
   await evaluate(`(()=>{
     document.querySelector('#setting-recognition').value='hybrid';

@@ -1,21 +1,17 @@
 import {recognitionModeAllowed,recognitionPixelsAllowed,candidateDiscoveryAllowed} from './recognition-profiles.js';
 import {seriesCoverMode} from './series-cover-layout.js';
-const KEY='shiye-ui-preferences-v1',RECOGNITION_DEFAULTS_VERSION=5;
+const KEY='shiye-ui-preferences-v1',RECOGNITION_DEFAULTS_VERSION=6;
 const defaults={
   paperSize:'a4',orientation:'auto',wholePaper:true,autoOrganize:true,autoOrganizeWorks:true,
   recognition:'auto',candidateDiscovery:'unified',recognitionPixels:900,materialColorMode:'auto',
-  // Real-case default: whole-page box discovery is most stable on the raw
-  // rectified RGB. Optional raster preprocessing remains user-selectable for
-  // boundary segmentation, but is disabled by default.
-  balanceLight:false,
-  recognitionDenoise:false,
-  recognitionLocalContrast:false,
+  // New accounts start with the complete recognition pipeline enabled.
+  balanceLight:true,
+  recognitionDenoise:true,
+  recognitionLocalContrast:true,
   recognitionChromaEdges:true,
-  // Preserve model masks by default. Users can explicitly enable optional
-  // finishing for a batch after inspecting the raw segmentation result.
-  recognitionFillMaskHoles:false,
-  recognitionShapeRegularization:false,
-  recognitionApertures:false,
+  recognitionFillMaskHoles:true,
+  recognitionShapeRegularization:true,
+  recognitionApertures:true,
   samPointsPerSide:24,samCropNLayers:1,samGranularity:'balanced',
   customPaperWidth:210,customPaperHeight:297,display:'grid',backdrop:'auto',maxPageItems:40,seriesCoverLayout:'auto',
   markTapeUsedWithProject:false,matchDeductStockDefault:true
@@ -36,13 +32,13 @@ export function normalizePreferences(value={}){
     candidateDiscovery:candidateDiscoveryAllowed(value?.candidateDiscovery)?value.candidateDiscovery:'unified',
     materialColorMode:value?.materialColorMode==='original'?'original':'auto',
     recognitionPixels:recognitionPixelsAllowed(value?.recognitionPixels)?Number(value.recognitionPixels):900,
-    balanceLight:value?.balanceLight===true,
-    recognitionDenoise:value?.recognitionDenoise===true,
-    recognitionLocalContrast:value?.recognitionLocalContrast===true,
+    balanceLight:value?.balanceLight!==false,
+    recognitionDenoise:value?.recognitionDenoise!==false,
+    recognitionLocalContrast:value?.recognitionLocalContrast!==false,
     recognitionChromaEdges:value?.recognitionChromaEdges!==false,
-    recognitionFillMaskHoles:value?.recognitionFillMaskHoles===true,
-    recognitionShapeRegularization:value?.recognitionShapeRegularization===true,
-    recognitionApertures:value?.recognitionApertures===true,
+    recognitionFillMaskHoles:value?.recognitionFillMaskHoles!==false,
+    recognitionShapeRegularization:value?.recognitionShapeRegularization!==false,
+    recognitionApertures:value?.recognitionApertures!==false,
     samPointsPerSide:[8,12,16,24,32].includes(Number(value?.samPointsPerSide))?Number(value.samPointsPerSide):24,
     samCropNLayers:[0,1,2].includes(Number(value?.samCropNLayers))?Number(value.samCropNLayers):1,
     samGranularity:['coarse','balanced','fine'].includes(value?.samGranularity)?value.samGranularity:'balanced',
@@ -54,17 +50,35 @@ export function normalizePreferences(value={}){
   };
 }
 export function migrateStoredPreferences(value={}){
+  if(!Object.keys(value||{}).length)return {recognitionDefaultsVersion:RECOGNITION_DEFAULTS_VERSION};
   if(value?.recognitionDefaultsVersion===RECOGNITION_DEFAULTS_VERSION)return value;
+  if(value?.recognitionDefaultsVersion===5){
+    // Version 5 used false for absent switches. Only fresh accounts receive
+    // the new all-on defaults; preserve existing accounts' saved choices.
+    return {...value,balanceLight:value.balanceLight===true,
+      recognitionDenoise:value.recognitionDenoise===true,
+      recognitionLocalContrast:value.recognitionLocalContrast===true,
+      recognitionFillMaskHoles:value.recognitionFillMaskHoles===true,
+      recognitionShapeRegularization:value.recognitionShapeRegularization===true,
+      recognitionApertures:value.recognitionApertures===true,
+      recognitionDefaultsVersion:RECOGNITION_DEFAULTS_VERSION};
+  }
   if(value?.recognitionDefaultsVersion===4){
     // Version 4 enabled contour edits by default. Reset those automatic
     // settings once so existing accounts receive the raw-mask default too.
-    return {...value,recognitionFillMaskHoles:false,recognitionShapeRegularization:false,
+    return {...value,balanceLight:value.balanceLight===true,
+      recognitionDenoise:value.recognitionDenoise===true,
+      recognitionLocalContrast:value.recognitionLocalContrast===true,
+      recognitionFillMaskHoles:false,recognitionShapeRegularization:false,
       recognitionApertures:false,recognitionDefaultsVersion:RECOGNITION_DEFAULTS_VERSION};
   }
   if(value?.recognitionDefaultsVersion>=2){
     // The former automatic mode used legacy/physical candidate discovery.
     // Upgrade that automatic choice once; explicitly selected mask methods stay put.
-    return {...value,candidateDiscovery:value.recognition==='auto'&&
+    return {...value,balanceLight:value.balanceLight===true,
+      recognitionDenoise:value.recognitionDenoise===true,
+      recognitionLocalContrast:value.recognitionLocalContrast===true,
+      candidateDiscovery:value.recognition==='auto'&&
       ['legacy','physical'].includes(value.candidateDiscovery)
       ?'unified':value.candidateDiscovery,recognitionFillMaskHoles:false,
       recognitionShapeRegularization:false,recognitionApertures:false,

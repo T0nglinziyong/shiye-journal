@@ -261,6 +261,7 @@ async function processJob(job,samDaemon){
     !Number.isInteger(job.attempts)||job.attempts<1||job.attempts>3)throw Error('Claimed job invalid');
   const temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
   const started=performance.now(),stages={};
+  if(Number.isFinite(Number(job.queued_ms)))stages.queueMs=Number(job.queued_ms);
   try{
     if(job.kind==='material-feature-index'){
       if(job.model!=='sift-v2'||!Array.isArray(job.parameters?.assetIds)||
@@ -273,7 +274,8 @@ async function processJob(job,samDaemon){
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Index completion not committed');
       await notify(job.id);
-      console.log('Indexed material features',job.id,indexed,'image embeddings',embedded);
+      console.log('Indexed material features',job.id,indexed,'image embeddings',embedded,
+        'timing',JSON.stringify({queueMs:stages.queueMs,totalMs:Math.round(performance.now()-started)}));
       return;
     }
     const input=path.join(temp,'input.png'),output=path.join(temp,'output');
@@ -290,7 +292,9 @@ async function processJob(job,samDaemon){
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Job completion not committed');
       await notify(job.id);
-      console.log('Completed journal match',job.id,'candidates',manifest.matches.length);
+      console.log('Completed journal match',job.id,'candidates',manifest.matches.length,
+        'timing',JSON.stringify({queueMs:stages.queueMs,downloadMs:stages.downloadMs,
+          totalMs:Math.round(performance.now()-started)}));
       return;
     }
     const orientationPreparation=orientationDaemon&&job.kind==='material-recognition'
@@ -335,7 +339,10 @@ async function processJob(job,samDaemon){
   }finally{await rm(temp,{recursive:true,force:true});}
 }
 const lanes=createJobLanePool({slots:samDaemons,
-  claim:requested=>rpc('shiye_claim_compute_job_v1',{p_worker_id:workerID,p_id:requested}),
+  // Notifications wake the pool; PostgreSQL chooses the next job fairly.
+  // Claiming the hinted ID directly lets one account with many fast uploads
+  // occupy both resident GPU processes while other accounts wait.
+  claim:()=>rpc('shiye_claim_compute_job_v1',{p_worker_id:workerID,p_id:null}),
   process:(job,daemon)=>processJob(job,daemon),
   notifyFailed:id=>uuid.test(id)?notify(id):Promise.resolve(),
   onError:error=>console.error('Compute lane stopped:',error.message)});
@@ -362,6 +369,9 @@ const client=mqtt.connect('mqtts://g9eb1e1c.ala.cn-hangzhou.emqxsl.cn:8883',{
 client.on('connect',()=>client.subscribe(topic,{qos:1},error=>{
   if(error)console.error('MQTT subscribe failed:',error.message);
   else{console.log('拾页计算服务器 connected; waiting for MQTT jobs');
+    // One bounded recovery drain on startup/reconnect covers jobs submitted
+    // while this process was offline, without polling the database while idle.
+    lanes.hint(null);
     void creative?.recover().catch(error=>console.warn('Creative recovery unavailable:',error.message));}
 }));
 client.on('message',(incoming,bytes)=>{
@@ -381,7 +391,9 @@ async function runtimeStatus(){
   if(!statusPath)return;
   await mkdir(path.dirname(statusPath),{recursive:true});
   const temp=statusPath+'.tmp';
-  await writeFile(temp,JSON.stringify({pid:process.pid,root:path.resolve(root,'..'),updatedAt:Date.now(),draining,busy:lanes.busy||Boolean(creative?.busy)}),{mode:0o600});
+  await writeFile(temp,JSON.stringify({pid:process.pid,root:path.resolve(root,'..'),updatedAt:Date.now(),draining,
+    readySamLanes:samDaemons.filter(daemon=>daemon.isReady).length,
+    busy:lanes.busy||Boolean(creative?.busy)}),{mode:0o600});
   await rename(temp,statusPath);
 }
 const statusTimer=setInterval(()=>void runtimeStatus().catch(()=>{}),2000);statusTimer.unref();

@@ -7,6 +7,7 @@ import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 
 export function expandSavedRegions(region,depth=0){
   if(depth>4)return [region];
+  if(region.deferSplitSources)return [region];
   const sources=splitSources(region);
   if(sources.length>1)return sources.flatMap(source=>expandSavedRegions(source,depth+1));
   if(sources.length===1){
@@ -77,7 +78,8 @@ export function mergeSharedCarriers(raw,backgrounds){
       background.segmentationFrameHeight)<.65&&
     maskPixels(background)/Math.max(1,background.segmentationFrameWidth*
       background.segmentationFrameHeight)>.002)
-    .sort((a,b)=>maskPixels(a)-maskPixels(b));
+    .sort((a,b)=>(b.carrierModel==='sam2-auto')-(a.carrierModel==='sam2-auto')||
+      maskPixels(b)-maskPixels(a));
   const used=new Set(),merged=[];
   for(const background of candidates){
     const group=raw.flatMap((region,index)=>{
@@ -92,8 +94,9 @@ export function mergeSharedCarriers(raw,backgrounds){
     const backgroundPixels=maskPixels(background);
     if(!backgroundPixels)continue;
     const childPixels=group.map(index=>maskPixels(raw[index]));
-    if(Math.max(...childPixels)>backgroundPixels*.18||
-       childPixels.reduce((sum,value)=>sum+value,0)>backgroundPixels*.35)continue;
+    if(background.carrierModel!=='sam2-auto'&&
+       (Math.max(...childPixels)>backgroundPixels*.18||
+        childPixels.reduce((sum,value)=>sum+value,0)>backgroundPixels*.35))continue;
     let result;
     try{result=mergeSamRegions(raw,group,[background]);}catch{continue;}
     if(result.mergeBasis!=='sam-background')continue;

@@ -2,6 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 import os
 import sys
@@ -14,7 +15,9 @@ if sam_root.exists():
     sys.path.insert(0, str(sam_root))
 try:
     from fastsam_hybrid import (_clean_isolated_noise, _prefer_regular_overlaps,
-                                _proposals)
+                                _proposals, _extract_fast_masks, _refinement_choice,
+                                _select_fast_proposals,_retain_original_proposals,
+                                _sam_auto_candidates, _combine_sam_fast_candidates)
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2"):
         raise unittest.SkipTest(f"FastSAM runtime unavailable: {error.name}") from error
@@ -41,6 +44,61 @@ class FakeTensor:
 
 
 class FastSamPolicyTests(unittest.TestCase):
+    def test_cropped_component_cleanup_keeps_the_exact_full_frame_mask(self):
+        mask=np.zeros((150, 200),dtype=bool)
+        mask[45:75,90:145]=True
+        mask[12:14,10:12]=True
+        result=SimpleNamespace(masks=SimpleNamespace(data=FakeTensor(mask[None])),
+                               boxes=SimpleNamespace(conf=FakeTensor(np.array([.9]))))
+        items=_extract_fast_masks(result,np.zeros((150,200,3),dtype=np.uint8))
+        expected=_clean_isolated_noise(mask)
+        self.assertEqual(len(items),1)
+        self.assertTrue(np.array_equal(items[0]['segmentation'],expected))
+        self.assertEqual(items[0]['bbox_xyxy'],[90,45,145,75])
+
+    def test_sam_auto_keeps_material_and_filters_page_backing(self):
+        shape=(100,100)
+        material=np.zeros(shape,dtype=bool);material[20:70,20:70]=True
+        side_sheet=np.zeros(shape,dtype=bool);side_sheet[20:80,68:]=True
+        edge=np.zeros(shape,dtype=bool);edge[:65,:65]=True
+        loose=np.zeros(shape,dtype=bool)
+        loose[12:72,12:32]=True;loose[52:72,12:72]=True
+        proposals=[{"segmentation":mask,"predicted_iou":.95}
+                   for mask in (edge,loose,material,side_sheet)]
+        with patch('fastsam_hybrid.SAM2AutomaticMaskGenerator') as generator:
+            generator.return_value.generate.return_value=proposals
+            selected=_sam_auto_candidates(object(),np.zeros((*shape,3),dtype=np.uint8))
+        self.assertEqual(len(selected),2)
+        self.assertTrue(any(np.array_equal(item['segmentation'],material) for item in selected))
+        self.assertTrue(any(np.array_equal(item['segmentation'],side_sheet) for item in selected))
+
+    def test_sam_auto_position_precedes_duplicate_fastsam(self):
+        shape=(100,100)
+        sam=np.zeros(shape,dtype=bool);sam[20:50,20:50]=True
+        fast=sam.copy();fast[20:23,20:50]=False
+        extra=np.zeros(shape,dtype=bool);extra[60:75,60:75]=True
+        items,children=_combine_sam_fast_candidates(
+            [candidate(sam)],[candidate(fast),candidate(extra)],[[candidate(extra)],[]])
+        self.assertEqual(len(items),2)
+        self.assertTrue(np.array_equal(items[0]['segmentation'],sam))
+        self.assertEqual(len(children[0]),1)
+
+    def test_preprocessing_cannot_remove_an_original_small_object(self):
+        shape = (100, 100)
+        bell = np.zeros(shape, dtype=bool);bell[45:52, 12:32] = True
+        room = np.zeros(shape, dtype=bool);room[15:70, 50:90] = True
+        extra = np.zeros(shape, dtype=bool);extra[72:83, 55:70] = True
+        original = [candidate(bell), candidate(room)]
+        enhanced = [candidate(room), candidate(extra)]
+        items, backgrounds, children = _retain_original_proposals(
+            original, [], [[], []], enhanced, [], [[], []])
+        self.assertEqual(len(items), 3)
+        self.assertIs(items[0], original[0])
+        self.assertIs(items[1], original[1])
+        self.assertIs(items[2], enhanced[1])
+        self.assertEqual(backgrounds, [])
+        self.assertEqual(len(children), 3)
+
     def test_large_page_corner_leak_does_not_hide_nested_material(self):
         shape = (200, 300)
         backing = np.zeros(shape, dtype=bool)
@@ -83,6 +141,47 @@ class FastSamPolicyTests(unittest.TestCase):
         kept = _prefer_regular_overlaps([candidate(ragged, .95), candidate(full, .65)])
         self.assertEqual(len(kept), 1)
         self.assertTrue(np.array_equal(kept[0]["segmentation"], full))
+
+    def test_primary_selection_keeps_separate_pieces_and_nested_split_options(self):
+        left = np.zeros((100, 120), dtype=bool)
+        left[10:70, 10:55] = True
+        nested = np.zeros_like(left)
+        nested[22:48, 20:40] = True
+        right = np.zeros_like(left)
+        right[25:80, 70:110] = True
+        selected = _select_fast_proposals([
+            candidate(nested), candidate(left), candidate(right)])
+        self.assertEqual(len(selected), 2)
+        self.assertTrue(any(np.array_equal(item['segmentation'], left) for item in selected))
+        self.assertTrue(any(np.array_equal(item['segmentation'], right) for item in selected))
+
+    def test_sam_hole_does_not_block_better_outer_boundary(self):
+        original = np.zeros((100, 100), dtype=bool)
+        original[20:60, 20:60] = True
+        refined = original.copy()
+        refined[31:45, 31:45] = False
+        choice = _refinement_choice(original, [(refined.astype(np.float32) * 2 - 1, .96)])
+        self.assertIsNotNone(choice)
+        self.assertTrue(np.array_equal(choice[0], refined))
+
+    def test_sam_bleed_into_neighbor_is_rejected(self):
+        original = np.zeros((100, 100), dtype=bool)
+        original[20:60, 20:60] = True
+        leaked = original.copy()
+        leaked[60:70, 20:60] = True
+        self.assertIsNone(_refinement_choice(
+            original, [(leaked.astype(np.float32) * 2 - 1, .98)]))
+
+    def test_sam_can_complete_a_partial_narrow_label(self):
+        original = np.zeros((120, 100), dtype=bool)
+        original[20:100, 44:51] = True
+        original[20:100:3, 44:49] = False
+        complete = np.zeros_like(original)
+        complete[19:101, 43:52] = True
+        choice = _refinement_choice(
+            original, [(complete.astype(np.float32) * 2 - 1, .95)])
+        self.assertIsNotNone(choice)
+        self.assertTrue(np.array_equal(choice[0], complete))
 
     def test_two_large_sheets_survive_and_inverse_background_does_not(self):
         shape = (140, 200)
