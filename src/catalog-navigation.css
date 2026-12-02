@@ -27,6 +27,13 @@
 .catalog-toolbar .swift-tabs{display:flex;align-items:center;overflow:visible;min-width:0}
 .catalog-toolbar .catalog-tab-actions{margin-left:auto;flex:none;display:flex;align-items:center}
 .catalog-toolbar .catalog-tab-actions .library-select-toggle{margin:0;min-height:34px;padding:7px 13px}
+/* The same select/finish control is used by the library, series and detail routes. */
+#view .library-select-toggle,
+#view .library-select-toggle:hover{
+  background:#e3e9df;color:#405640;border:1px solid #d6dfd2;
+  box-shadow:none
+}
+#view .library-select-toggle:focus-visible{outline:2px solid #52634b;outline-offset:2px}
 #view .catalog-toolbar .shiye-search>input{
   box-sizing:border-box;width:100%;height:40px;min-height:40px;padding:9px 13px 9px 36px;
   border:1px solid #e3e5dc;border-radius:10px;background:#fff;color:#303b32;font-size:14px
@@ -94,6 +101,40 @@
   /* Series and All Materials reserve the same search, filter and pager rows. */
   #view .catalog-toolbar .four-filter-controls>.catalog-page-summary{
     display:flex;flex:1 0 100%;width:100%;margin-top:2px
+  }
+  /* Series only: keep sorting, page navigation and the result count together. */
+  #view .catalog-toolbar .swift-series-controls>.four-filter-controls{
+    flex-wrap:nowrap;overflow:visible;gap:4px
+  }
+  #view .catalog-toolbar .swift-series-controls>.four-filter-controls>.catalog-page-summary{
+    flex:0 0 auto;width:auto;margin:0 0 0 auto;min-width:0;gap:0
+  }
+  #view .swift-series-controls .catalog-page-summary .catalog-total{display:inline;font-size:12px;margin-left:3px}
+  #view .swift-series-controls .catalog-page-controls{gap:2px}
+  #view .swift-series-controls .catalog-page-controls input{width:39px}
+  #view .swift-series-controls .catalog-page-controls button{width:29px}
+}
+@media(max-width:375px){
+  #view .catalog-toolbar .swift-series-controls .filter-control{padding-inline:4px;gap:3px;font-size:11px}
+  #view .swift-series-controls .catalog-page-controls input{width:34px}
+  #view .swift-series-controls .catalog-page-controls button{width:25px}
+}
+/* A calm, non-blocking scan shows that the current photo is still being
+   processed. The text status remains the authoritative progress message. */
+#view .import-inspect .photo-preview.is-scanning{position:relative;isolation:isolate}
+#view .import-inspect .photo-preview.is-scanning::after{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:22%;z-index:16;
+  pointer-events:none;background:linear-gradient(to right,transparent,
+    rgba(232,247,228,.12) 55%,rgba(174,221,170,.24) 94%,rgba(77,132,91,.78) 100%);
+  animation:shiye-photo-scan 2.7s linear infinite
+}
+@keyframes shiye-photo-scan{
+  from{transform:translateX(-100%)}
+  to{transform:translateX(455%)}
+}
+@media(prefers-reduced-motion:reduce){
+  #view .import-inspect .photo-preview.is-scanning::after{
+    animation:none;left:0;top:0;bottom:0;width:3px;background:#4d845b
   }
 }
 /* A route change must not replay a cover fade on images already in memory. */

@@ -942,7 +942,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
         <ReactFilterMenu heading="排序顺序" glyph="↕" toggle
           options={[["desc","降序"],["asc","升序"]]} value={ascending?'asc':'desc'}
           onChange={value=>changeFilter('seriesAscending',setAscending)(value==='asc')}/>
-        <div className="catalog-page-summary">{limit?<div className="catalog-page-controls" data-page-key="series">
+        <div className="catalog-page-summary" aria-label={`共 ${filtered.length} 个系列`}>{limit?<div className="catalog-page-controls" data-page-key="series">
           <input type="number" min="1" max={range.count} key={range.current}
             aria-label="输入页码" defaultValue={range.current}
             onChange={event=>{setCatalogDataPage('series',Number(event.target.value));setRevision(value=>value+1);}}/>
@@ -2240,7 +2240,7 @@ export function ImportSimplePage({state,onAction}){
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
       {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
-      <div className="photo-preparation-content"><h3>选择画面内容</h3>
+      <div className="photo-preparation-content"><h3>检查照片</h3>
         <p className="import-demo-note">{state.importMode==='material'
           ?'将素材平铺在白纸上，留出空隙，拍下纸张四角。'
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
@@ -2499,6 +2499,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const canEditRegions=!!(state.correctedURL||state.importURL);
   const source=manual?state.correctedURL||state.importURL:previewing?state.paperPreviewURL||state.correctedURL:
     state.editingPaperCorners?state.importURL:state.correctedURL||state.importURL;
+  const scanning=!!source&&!previewing&&!manual&&(
+    matching?!activeMatch?.matchResult&&(busy||['indexing','matching'].includes(activeMatch?.matchStatus)):
+    busy&&!candidates.length
+  );
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
@@ -2509,7 +2513,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
       <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
-        <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'选择画面内容'}</h3>
+        <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'检查照片'}</h3>
           <div className="import-view-actions">
             {!snapshot?<div className="import-view-switch" aria-label="切换分割视图">
               <button type="button" className={state.importSamDisplayMode!=='regions'?'active':''} disabled={!showRegions} aria-pressed={state.importSamDisplayMode!=='regions'} onClick={()=>onSamViewChange('boxes')}>候选框</button>
@@ -2517,7 +2521,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             </div>:null}
           </div></div>
         {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
-        <div className="photo-preview" id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
+        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
           {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
           {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.textBoxes.map((item,index)=><rect key={`text-${index}`} className="text" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}

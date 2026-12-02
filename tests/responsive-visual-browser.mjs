@@ -111,6 +111,20 @@ async function verifyMobileNavigation(){
   assert.ok(Math.abs(box.navBottom-box.viewport)<=1.1,JSON.stringify(box));
   assert.ok(box.space>=box.navHeight+25,'Catalog bottom content needs nav clearance: '+JSON.stringify(box));
 }
+async function verifySeriesToolbar(width){
+  const layout=await evaluate('(()=>{const sort=document.querySelector(".swift-series-controls .four-filter-controls>button"),'+
+    'pager=document.querySelector(".swift-series-controls .catalog-page-summary"),'+
+    'toggle=document.querySelector(".catalog-tab-actions .library-select-toggle");'+
+    'return {sortTop:sort?.getBoundingClientRect().top,pagerTop:pager?.getBoundingClientRect().top,'+
+    'toggleBackground:toggle?getComputedStyle(toggle).backgroundColor:null,'+
+    'countVisible:!!document.querySelector(".swift-series-controls .catalog-total")&&'+
+    'getComputedStyle(document.querySelector(".swift-series-controls .catalog-total")).display!=="none"};})()');
+  if(width<700)assert.ok(Math.abs(layout.sortTop-layout.pagerTop)<=2,
+    'Series page controls must share the sorting row: '+JSON.stringify(layout));
+  assert.ok(layout.countVisible,'Series result count must remain visible beside page controls');
+  assert.equal(layout.toggleBackground,'rgb(227, 233, 223)',
+    'Selection control background must be consistent: '+JSON.stringify(layout));
+}
 
 try{
   await wait('.series-grid');
@@ -121,10 +135,12 @@ try{
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
     await choose('.catalog-tab-actions','选择');
+    await verifySeriesToolbar(width);
     const regularTray=await verifyTray(5);
     const regularWidth=regularTray[0].width;
     await screenshot('series-selection',width,height);
     await choose('.catalog-tab-actions','完成');
+    await verifySeriesToolbar(width);
 
     await click('.swift-tabs button:nth-child(2)','.asset-grid');
     await choose('.catalog-tab-actions','选择');
