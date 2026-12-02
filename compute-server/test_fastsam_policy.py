@@ -13,7 +13,9 @@ if sam_root.exists():
     sys.path.insert(0, str(sam_root))
 try:
     from fastsam_hybrid import (_possible_composite_carrier, _proposals,
-                                reconcile_sam_candidates, collapse_complete_sheets)
+                                reconcile_sam_candidates, collapse_complete_sheets,
+                                _carrier_prompt_boxes)
+    from mask_alpha import remove_isolated_noise
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2", "sam2"):
         raise unittest.SkipTest(f"FastSAM runtime unavailable: {error.name}") from error
@@ -153,7 +155,8 @@ class FastSamPolicyTests(unittest.TestCase):
                   for start in (25, 150) for y in (27, 59, 91)]
         items, children, backgrounds = collapse_complete_sheets(
             pieces, [[] for _ in pieces],
-            [left['segmentation'], right['segmentation']], [], 240, 160)
+            [left['segmentation'], right['segmentation']],
+            [left, right], 240, 160)
         self.assertEqual([item['bbox_xyxy'] for item in items],
                          [left['bbox_xyxy'], right['bbox_xyxy']])
         self.assertEqual([len(group) for group in children], [3, 3])
@@ -170,6 +173,59 @@ class FastSamPolicyTests(unittest.TestCase):
             pieces, [[] for _ in pieces], backgrounds, [], 240, 160)
         self.assertIs(items, pieces)
         self.assertIs(kept, backgrounds)
+
+    def test_single_complete_sheet_preserves_unrelated_material(self):
+        shape = (160, 240)
+        sheet = self.item(shape, 20, 20, 90, 125)
+        pieces = [self.item(shape, 25, y, 43, y+24)
+                  for y in (27, 59, 91)]
+        outside = self.item(shape, 160, 35, 195, 90)
+        items, children, backgrounds = collapse_complete_sheets(
+            [*pieces, outside], [[] for _ in range(4)],
+            [sheet['segmentation']], [sheet], 240, 160)
+        self.assertEqual([item['bbox_xyxy'] for item in items],
+                         [sheet['bbox_xyxy'], outside['bbox_xyxy']])
+        self.assertEqual([len(group) for group in children], [3, 0])
+        self.assertEqual(backgrounds, [])
+
+    def test_three_complete_sheets_are_not_limited_to_two(self):
+        shape = (160, 360)
+        sheets = [self.item(shape, x, 20, x+80, 140)
+                  for x in (20, 140, 260)]
+        pieces = [self.item(shape, x+5, y, x+25, y+25)
+                  for x in (20, 140, 260) for y in (28, 62, 96)]
+        items, children, backgrounds = collapse_complete_sheets(
+            pieces, [[] for _ in pieces],
+            [sheet['segmentation'] for sheet in sheets], sheets, 360, 160)
+        self.assertEqual([item['bbox_xyxy'] for item in items],
+                         [sheet['bbox_xyxy'] for sheet in sheets])
+        self.assertEqual([len(group) for group in children], [3, 3, 3])
+        self.assertEqual(backgrounds, [])
+
+    def test_output_mask_drops_tiny_island_but_keeps_substantial_component(self):
+        mask = np.zeros((160, 240), dtype=bool)
+        mask[20:120, 20:100] = True
+        mask[130:150, 140:180] = True
+        mask[5:8, 200:204] = True
+        clean = remove_isolated_noise(mask)
+        self.assertTrue(clean[50, 50])
+        self.assertTrue(clean[135, 150])
+        self.assertFalse(clean[6, 202])
+        self.assertFalse(np.any(clean & ~mask))
+
+    def test_fast_carrier_is_only_a_prompt_until_sam_confirms_it(self):
+        shape = (160, 240)
+        sheet = self.item(shape, 20, 20, 90, 125)
+        pieces = [self.item(shape, 25, y, 43, y+24)
+                  for y in (27, 59, 91)]
+        backgrounds = [sheet['segmentation']]
+        self.assertEqual(_carrier_prompt_boxes(backgrounds, [], 240, 160),
+                         [sheet['bbox_xyxy']])
+        items, _, kept = collapse_complete_sheets(
+            pieces, [[] for _ in pieces], backgrounds, [], 240, 160)
+        self.assertIs(items, pieces)
+        self.assertIs(kept, backgrounds)
+        self.assertEqual(_carrier_prompt_boxes(backgrounds, [sheet], 240, 160), [])
 
     def test_fast_proposals_never_add_pixels(self):
         shape = (160, 240)
