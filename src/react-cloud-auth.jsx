@@ -24,8 +24,11 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         await onLogin(form.elements.identifier.value,form.elements.password.value);
         form.elements.password.value='';
       }else if(mode==='signup'){
-        if(signupSent)await onConfirmSignup(form.elements.identifier.value,form.elements.code.value,
-          form.elements.username.value);
+        if(signupSent){
+          const confirmed=await onConfirmSignup(form.elements.identifier.value,form.elements.code.value,
+            form.elements.username.value);
+          if(confirmed===false)setSignupSent(false);
+        }
         else setSignupSent(await onSignup(form.elements.identifier.value,form.elements.password.value,
           form.elements.username.value));
         if(form.elements.password)form.elements.password.value='';
@@ -53,9 +56,9 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
           <input name="identifier" type={mode==='email'||mode==='reset'||mode==='signup'?'email':mode==='phone'?'tel':'text'}
             autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'||mode==='signup'?'email':'username'} required
             onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/></label>
-        {mode==='signup'?<label>用户名（5–24 位，以字母开头，注册后不可更改）<input name="username" type="text" autoComplete="username"
-          minLength="5" maxLength="24" pattern="[A-Za-z][A-Za-z0-9_-]{4,23}" required
-          readOnly={signupSent} title="5–24 位，以字母开头，只含字母、数字、- 或 _"/></label>:null}
+        {mode==='signup'?<label>用户名（6–25 位，以小写字母开头，注册后不可更改）<input name="username" type="text" autoComplete="username"
+          minLength="6" maxLength="25" pattern="[a-z][a-z0-9_-]{5,24}" required
+          readOnly={signupSent} title="6–25 位，以小写字母开头，只含小写字母、数字、- 或 _"/></label>:null}
         {mode==='password'?<label>密码<input name="password" type="password"
           autoComplete="current-password" required/></label>:null}
         {(mode==='email'||mode==='phone')&&codeSent?<label>验证码<input name="code"

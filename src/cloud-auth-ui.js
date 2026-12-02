@@ -112,8 +112,14 @@ export async function startCloudSession(onReady){
       await confirmEmailSignup(signupChallenge.verify,code);
       signupChallenge=null;
       await enter();
+      return true;
     }catch(error){showGate({visible:true,retryReady:await hasSession(),
-      status:error.message||'注册验证失败'});}
+      status:error.message||'注册验证失败'});
+      if(error.message?.startsWith('用户名需为')){
+        signupChallenge=null;
+        return false;
+      }
+    }
   }
   async function resetPassword(email){
     resetChallenge=null;
