@@ -16,8 +16,8 @@ const required=['SHIYE_CLOUDBASE_ENV_ID','SHIYE_CLOUDBASE_SERVICE_KEY',
   'SHIYE_EMQX_GPU_USERNAME','SHIYE_EMQX_GPU_PASSWORD','SHIYE_GPU_WORKER_TOKEN'];
 for(const key of required)if(!env[key])throw Error('Missing worker configuration: '+key);
 const workerID='shiye-compute-01',topic='shiye-job';
-// MQTT wakes the worker. An active client retries a lost publish; idle GPU
-// operation never claims or scans the metered CloudBase database.
+// MQTT wakes the worker. An active client retries a lost publish; a low-rate
+// queue reconciliation recovers jobs whose notifications were lost.
 const gateway=`https://${env.SHIYE_CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com`;
 const root=path.dirname(fileURLToPath(import.meta.url));
 const samRoot=env.SHIYE_SAM_ROOT||path.resolve(root,'../../sam2.1-local');
@@ -370,7 +370,7 @@ client.on('connect',()=>client.subscribe(topic,{qos:1},error=>{
   if(error)console.error('MQTT subscribe failed:',error.message);
   else{console.log('拾页计算服务器 connected; waiting for MQTT jobs');
     // One bounded recovery drain on startup/reconnect covers jobs submitted
-    // while this process was offline, without polling the database while idle.
+    // while this process was offline.
     lanes.hint(null);
     void creative?.recover().catch(error=>console.warn('Creative recovery unavailable:',error.message));}
 }));
@@ -388,7 +388,7 @@ client.on('error',error=>console.error('MQTT connection unavailable:',error.mess
 // queue, so an idle lane must occasionally reconcile it without a hint.
 const queueRecoveryTimer=setInterval(()=>{
   if(!draining&&!shuttingDown&&client.connected&&!lanes.busy)lanes.hint(null);
-},20_000);
+},60_000);
 queueRecoveryTimer.unref();
 let shuttingDown=false;
 let draining=false;
