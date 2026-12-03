@@ -1,6 +1,6 @@
 import {project,uid} from './domain.js';
 
-export const WORK_TABS=[['all','全部作品'],['draft','草稿'],['trash','最近删除']];
+export const WORK_TABS=[['all','手帐'],['draft','草稿'],['trash','最近删除']];
 
 export function workInTab(work,tab){
   if(tab==='trash'||tab==='templates'||tab==='bookshelf')return false;

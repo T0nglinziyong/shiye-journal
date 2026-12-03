@@ -7,6 +7,7 @@ import {CloudAccountMenu} from './react-cloud-auth.jsx';
 import {recordRuntimeIssue} from './runtime-diagnostics.js';
 import {keepMobileNavAtScreenBottom} from './mobile-nav-position.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
+const creationPreview=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW==='1';
 
 // The shell and every route are React roots. The canvas and image loader own
 // only their resource nodes, not a fallback HTML page renderer.
@@ -61,7 +62,7 @@ function AppShell(){
     (shell.route==='import'&&route===(shell.importMode==='work'?'works':'library'));
   const navigate=route=>{
     setAddOpen(false);
-    if(publicSite&&route!=='library'||route==='data')shellActions.unavailable?.();
+    if(publicSite&&!creationPreview&&route!=='library'||route==='data')shellActions.unavailable?.();
     else shellActions.navigate?.(route);
   };
   const startImport=mode=>{setAddOpen(false);shellActions.startImport?.(mode);};
@@ -98,6 +99,7 @@ let retainedWorksParking=null;
 let retainedWorksScope=null;
 let retainedWorksContent=null;
 let retainedWorksKey=null;
+let routeRenderKey=null;
 
 function retainedWorksTree(mode){return <React.Activity mode={mode}>
   <RegionBoundary key={retainedWorksKey} route="works"
@@ -129,7 +131,8 @@ export function mountReactShell(){
   </section>));
 }
 
-export function renderReactPage(content,{preserveKey=null,retainWorks=false,accountScope=null}={}){
+export function renderReactPage(content,{preserveKey=null,retainWorks=false,accountScope=null,
+  remountOnKeyChange=false}={}){
   if(!root)mountReactShell();
   if(!React.isValidElement(content))throw Error('页面必须由 React 组件渲染');
   const view=document.querySelector('#view');
@@ -147,6 +150,7 @@ export function renderReactPage(content,{preserveKey=null,retainWorks=false,acco
   if(retainWorks){
     ensureRetainedWorks();
     flushSync(()=>routeRoot.render(null));
+    routeRenderKey=null;
     view.append(retainedWorksHost);
     retainedWorksContent=content;retainedWorksKey=preserveKey;
     flushSync(()=>retainedWorksRoot.render(retainedWorksTree('visible')));
@@ -156,6 +160,11 @@ export function renderReactPage(content,{preserveKey=null,retainWorks=false,acco
     if(retainedWorksContent)flushSync(()=>retainedWorksRoot.render(retainedWorksTree('hidden')));
     retainedWorksParking.append(retainedWorksHost);
   }
+  // Fabric wraps and manages canvas nodes outside React's ownership. Finish
+  // unmounting the previous page before mounting the next active journal page.
+  if(remountOnKeyChange&&routeRenderKey!==null&&routeRenderKey!==preserveKey)
+    flushSync(()=>routeRoot.render(null));
+  routeRenderKey=preserveKey;
   flushSync(()=>routeRoot.render(<RegionBoundary key={preserveKey||content.type?.name||'page'}
     route={currentShellState.route} onBack={()=>shellActions.navigate?.('library')}>{content}</RegionBoundary>));
 }

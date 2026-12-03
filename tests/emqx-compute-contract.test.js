@@ -67,3 +67,23 @@ test('worker completion notice uses the database owner and requires worker token
   assert.equal(published[0].topic,'shiye/users/'+other+'/sync');
   assert.equal(published[0].payload.jobId,id);
 });
+
+test('worker retries and final failures leave job-scoped reasons in CloudBase logs',async()=>{
+  const logs=[],published=[];
+  let state='queued';
+  const handler=createCloudBaseService({verifyUser:async()=>({userID:user}),
+    workerToken:'w'.repeat(40),logger:line=>logs.push(JSON.parse(line)),
+    jobLookup:async()=>({id,user_id:user,kind:'material-recognition',status:state,
+      attempts:2,error_code:'MODEL_NO_USABLE_MASKS'}),
+    realtimePublish:async(topic,payload)=>published.push({topic,payload})});
+  const request=event('/api/worker-notify','POST',{jobId:id,
+    failure:{stage:'result',code:'MODEL_NO_USABLE_MASKS',attempt:2}},'Bearer '+'w'.repeat(40));
+  assert.equal((await handler(request)).status,200);
+  assert.equal(published.length,0);
+  state='failed';
+  assert.equal((await handler(request)).status,200);
+  assert.equal(published.length,1);
+  assert.deepEqual(logs.filter(row=>row.type==='shiye_task_failure').map(row=>
+    [row.jobId,row.reason,row.stage,row.jobStatus]),
+  [[id,'MODEL_NO_USABLE_MASKS','result','queued'],[id,'MODEL_NO_USABLE_MASKS','result','failed']]);
+});

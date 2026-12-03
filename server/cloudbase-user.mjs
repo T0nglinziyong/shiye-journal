@@ -1,4 +1,5 @@
 const idPattern=/^[A-Za-z0-9_-]{1,64}$/;
+import {ServiceError} from './cloudbase/errors.mjs';
 
 export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
   if(!envId||!idPattern.test(envId)||!token)return null;
@@ -6,11 +7,13 @@ export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
   const headers={Authorization:`Bearer ${token}`,Accept:'application/json'};
   const profile=await fetcher(`${origin}/auth/v1/user/me`,{
     headers,signal:AbortSignal.timeout(15000),cache:'no-store'});
-  if(profile.status===401||profile.status===403)return null;
+  if(profile.status===401||profile.status===403)
+    throw new ServiceError(401,'SESSION_INVALID','登录令牌已失效，请重新登录');
   if(!profile.ok)throw Error('CloudBase authentication unavailable');
   const person=await profile.json();
   const userID=person?.sub||person?.user_id;
-  if(!idPattern.test(userID||'')||person.status!=='ACTIVE')return null;
+  if(!idPattern.test(userID||'')||person.status!=='ACTIVE')
+    throw new ServiceError(403,'ACCOUNT_INACTIVE','账号尚未激活或身份信息无效');
   const query=new URL(`${origin}/v1/rdb/rest/shiye_accounts`);
   query.searchParams.set('select','user_id,is_admin');
   query.searchParams.set('user_id',`eq.${userID}`);
@@ -29,7 +32,7 @@ export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
   if(!markerResponse.ok)throw Error('CloudBase reset marker unavailable');
   const rows=await account.json();
   const row=Array.isArray(rows)?rows.find(item=>item.user_id===userID):null;
-  if(!row)return null;
+  if(!row)throw new ServiceError(403,'ACCOUNT_NOT_READY','账号资料尚未初始化，请稍后重试');
   const markers=await markerResponse.json();
   return {userID,isAdmin:row.is_admin===true,resetId:markers?.[0]?.record?.resetId||null};
 }

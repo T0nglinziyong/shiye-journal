@@ -9,11 +9,11 @@ export function configureFabricEditorFrame(fabric,object){
   };
   const cornerHandle=(ctx,left,top,_style,target)=>{
     ctx.save();ctx.translate(left,top);ctx.rotate((target.angle||0)*Math.PI/180);
-    ctx.fillStyle='#fffefa';ctx.strokeStyle='#416c59';ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.roundRect(-9,-9,18,18,5);ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.arc(-1,-1,4,-Math.PI*.88,Math.PI*.45);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(1,2);ctx.lineTo(6,6);ctx.moveTo(2,6);
-    ctx.lineTo(6,6);ctx.lineTo(6,2);ctx.stroke();ctx.restore();
+    ctx.fillStyle='#fffefa';ctx.strokeStyle='#416c59';ctx.lineWidth=1.7;
+    ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,5,-Math.PI*.72,Math.PI*.55);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(5,2);ctx.lineTo(5,6);ctx.lineTo(1,6);ctx.stroke();
+    ctx.restore();
   };
   const scaleAndRotate=(event,transform,x,y)=>{
     const {target,ex,ey,theta,scaleX,scaleY}=transform;
@@ -35,9 +35,21 @@ export function configureFabricEditorFrame(fabric,object){
     return true;
   };
   const controls={},base=object.controls;
-  if(!object.lockScalingX&&!object.lockScalingY&&object.sceneType!=='material'&&!object.sceneContainsMaterial)
-    for(const side of ['ml','mr','mt','mb'])controls[side]=new fabric.Control({
-      ...base[side],render:edgeHandle(side==='mt'||side==='mb')});
+  if(!object.lockScalingX&&!object.lockScalingY&&!object.sceneContainsMaterial)
+    for(const side of ['ml','mr','mt','mb']){
+      const native=base[side];
+      controls[side]=new fabric.Control({...native,
+        ...(object.sceneTextNode&&['ml','mr'].includes(side)?{
+          actionHandler:(event,transform,x,y)=>{
+            const frameHeight=object.sceneTextFrameHeight||object.height;
+            const changed=native.actionHandler(event,transform,x,y);
+            // Textbox changes its measured height whenever a width drag wraps
+            // a line. Keep the visible grip stable until the scene reflow runs.
+            if(changed){object.set({height:frameHeight});object.setCoords();}
+            return changed;
+          }
+        }:{}),render:edgeHandle(side==='mt'||side==='mb')});
+    }
   controls.br=new fabric.Control({...base.br,actionName:'rotate',
     actionHandler:scaleAndRotate,cursorStyle:'crosshair',render:cornerHandle});
   object.controls=controls;

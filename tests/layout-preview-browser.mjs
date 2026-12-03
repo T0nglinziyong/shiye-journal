@@ -6,11 +6,11 @@ const directory=process.env.SHIYE_LAYOUT_SCREENSHOTS||'/tmp/shiye-layout-preview
 const b=await browserHarness('shiye-layout-test',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173'),{command,evaluate,click,wait,sleep}=b,report=[];
 const named=(scope,text)=>evaluate('[...document.querySelectorAll('+JSON.stringify(scope+' button')+')].find(b=>b.textContent==='+JSON.stringify(text)+').click()');
 async function capture(name,w,h){await sleep(80);const data=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(directory+'/'+w+'x'+h+'-'+name+'.png',Buffer.from(data.data,'base64'));assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'));report.push({name,w,h});}
-async function toggle(scope){
+async function toggle(scope,sortCount=6){
   if(scope==='.material-catalog-toolbar'){
     const button=scope+' .catalog-sort-pill',before=await evaluate('document.querySelector('+JSON.stringify(button)+').textContent');
     await click(button,'.catalog-control-popover');
-    assert.equal(await evaluate('document.querySelectorAll(".catalog-sort-options button").length'),6);
+    assert.equal(await evaluate('document.querySelectorAll(".catalog-sort-options button").length'),sortCount);
     await click(before.includes('↑')?'.catalog-sort-direction button:last-child':'.catalog-sort-direction button:first-child');
     assert.notEqual(await evaluate('document.querySelector('+JSON.stringify(button)+').textContent'),before);
     await click(button);
@@ -21,10 +21,10 @@ async function toggle(scope){
   assert.notEqual(await evaluate('document.querySelector('+JSON.stringify(selector+' span')+').textContent'),before);
   await click(selector);
 }
-async function styles(scope){
+async function styles(scope,min=2){
   const selector=scope==='.material-catalog-toolbar'?scope+' .catalog-pill':scope+' .filter-control';
   const values=await evaluate('[...document.querySelectorAll('+JSON.stringify(selector)+')].map(b=>{const s=getComputedStyle(b);return [s.borderRadius,s.height];})');
-  assert.ok(values.length>=2);assert.ok(values.every(v=>JSON.stringify(v)===JSON.stringify(values[0])),JSON.stringify(values));
+  assert.ok(values.length>=min);assert.ok(values.every(v=>JSON.stringify(v)===JSON.stringify(values[0])),JSON.stringify(values));
 }
 async function contained(selector,ratio){await wait(selector);const r=await evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+'),r=e.getBoundingClientRect(),h=e.parentElement.getBoundingClientRect(),s=getComputedStyle(e);return {ratio:r.width/r.height,width:r.width,height:r.height,inside:r.left>=h.left-1&&r.right<=h.right+1&&r.top>=h.top-1&&r.bottom<=h.bottom+1,css:{aspectRatio:s.aspectRatio,width:s.width,height:s.height,minHeight:s.minHeight,maxWidth:s.maxWidth,display:s.display},inline:e.getAttribute("style"),rect:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},parent:{left:h.left,right:h.right,top:h.top,bottom:h.bottom}};})()');const aspectError=ratio>=1?Math.abs(r.height-r.width/ratio):Math.abs(r.width-r.height*ratio);assert.ok(r.inside&&aspectError<1,JSON.stringify({r,aspectError}));}
 try{
@@ -52,7 +52,7 @@ try{
       const pixels=await evaluate('(()=>{const c=document.querySelector("#cutout-canvas"),x=c.getContext("2d");return [.25,.5,.9].map(p=>x.getImageData(Math.floor(c.width*p),Math.floor(c.height*.5),1,1).data[3]);})()');assert.ok(pixels[0]<255&&pixels[1]<255&&pixels[2]===255,JSON.stringify({name,pixels}));await click('#cutout-undo');
       await click('[data-cut-step="final"]');await evaluate('[...document.querySelectorAll(".cutout-advanced")].find(d=>d.textContent.includes("角度与摆正")).open=true');await click('#cutout-rotate');await contained('#cutout-canvas',await evaluate('(()=>{const c=document.querySelector("#cutout-canvas");return c.width/c.height;})()'));await capture(name+'-rotate',w,h);await click('#cutout-cancel');await click('[data-route="library"]','#view[data-rendered-route="series"],#view[data-rendered-route="library"]');if(!(await evaluate('!!document.querySelector(".asset-grid")')))await click('.swift-tabs button:nth-child(2)','.asset-grid');
     }
-    await click('[data-route="works"]','.works-grid');if(!(await evaluate('!!document.querySelector("[data-id=layout-tall-project]")')))await click('.swift-tabs button:nth-child(1)','.works-grid');if(await evaluate('[...document.querySelectorAll(".view-head .actions button")].some(b=>b.textContent.trim()==="完成")'))await named('.view-head .actions','完成');await styles('.filters');await toggle('.filters');await evaluate('document.querySelector("#work-search").value="完整作品";document.querySelector("#work-search").dispatchEvent(new Event("input"))');await capture('work-full-previews',w,h);
+    await click('[data-route="works"]','.works-grid');if(!(await evaluate('!!document.querySelector("[data-id=layout-tall-project]")')))await click('.swift-tabs button:nth-child(1)','.works-grid');if(await evaluate('[...document.querySelectorAll(".works-page .material-topbar-select button")].some(b=>b.textContent.trim()==="完成")'))await named('.works-page .material-topbar-select','完成');await styles('.material-catalog-toolbar',1);await toggle('.material-catalog-toolbar',3);await evaluate('document.querySelector("#work-search").value="完整作品";document.querySelector("#work-search").dispatchEvent(new Event("input"))');await capture('work-full-previews',w,h);
     for(const [name,ratio] of [['tall',80/2400],['wide',2400/80],['square',1]]){await wait('[data-id="layout-'+name+'-project"] .thumb-sheet');assert.ok(await evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[data-id="layout-'+name+'-project"] .thumb-sheet')+'),r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1;})()'));await evaluate('document.querySelector('+JSON.stringify('[data-id="layout-'+name+'-project"]')+').dispatchEvent(new KeyboardEvent("keydown",{key:"ContextMenu",bubbles:true}))');await click('#project-meta-preview','.preview-paper');await contained('.preview-paper',ratio);await capture(name+'-work-detail',w,h);await click('[data-act="preview-back"]','.works-grid');}
     await evaluate('document.querySelector("#work-search").value="";document.querySelector("#work-search").dispatchEvent(new Event("input",{bubbles:true}))');
     await wait('[data-id="layout-crop-project"]');await evaluate('document.querySelector("[data-id=layout-crop-project]").scrollIntoView({block:"center"})');

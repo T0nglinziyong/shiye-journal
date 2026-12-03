@@ -30,9 +30,18 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
   const tape=asset?.kind==='tape';
   useLayoutEffect(()=>{
     if(!tape)return;
-    const maxSize=priority?640:480,key=JSON.stringify([src,axis,crop,maxSize]);
     const original=image.current,view=canvas.current;
     if(!view)return;
+    // Private images replace the placeholder by changing the DOM image src.
+    // The React prop stays the placeholder, so caching by `src` can preserve
+    // a 1px blank crop even after the real image has loaded.
+    const actualSource=original?.currentSrc||original?.src||'';
+    if(!original?.complete||original.naturalWidth<=1||original.naturalHeight<=1||
+      actualSource.includes('#shiye-image=')){
+      setReady(false);
+      return;
+    }
+    const maxSize=priority?640:480,key=JSON.stringify([actualSource,axis,crop,maxSize]);
     const paint=flat=>{
       view.width=flat.canvas.width;view.height=flat.canvas.height;
       view.getContext('2d').drawImage(flat.canvas,0,0);
@@ -42,7 +51,6 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
     const cached=getFlatView(key);
     if(cached){paint(cached);return;}
     setReady(false);
-    if(!original?.complete||!original.naturalWidth)return;
     // A 480 px crop is cheap; paint it on the next frame so scrolling or tapping
     // cannot postpone a visible tape preview indefinitely.
     const frame=requestAnimationFrame(()=>{try{

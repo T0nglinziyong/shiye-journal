@@ -39,8 +39,8 @@ test('new blank or imported work shows local 480px snapshot independent of cloud
   assert.deepEqual(calls,['work-A']);
   assert.equal(await covers.ensure(original),preview);
   assert.deepEqual(calls,['work-A'],'one render per project revision');
-  assert.equal(saved.get('work-cover:480:work-A')?.updatedAt,original.updatedAt);
-  assert.equal(saved.get('work-cover:480:work-A')?.blob,preview);
+  assert.equal(saved.get('work-cover:480-front:work-A')?.updatedAt,original.updatedAt);
+  assert.equal(saved.get('work-cover:480-front:work-A')?.blob,preview);
 });
 test('return visits recover local complete cover after reload; new revision invalidates old thumbnail',async()=>{
   const records=new Map(),device={

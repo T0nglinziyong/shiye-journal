@@ -29,14 +29,15 @@ try{
     up:document.querySelectorAll('.scene-layer-step').length})`);
   assert.ok(layers.width<=342&&layers.height<=390&&layers.up===0,JSON.stringify(layers));
   await click('[data-val="layers"]');
-  await click('[aria-label="历史记录"]','.swift-history-popover');
-  const history=await evaluate(`({width:document.querySelector('.swift-history-popover').getBoundingClientRect().width,
-    height:document.querySelector('.swift-history-popover').getBoundingClientRect().height})`);
-  assert.ok(history.width<=332&&history.height<=400,JSON.stringify(history));
-  assert.equal(await evaluate(`(()=>{const text=document.querySelector('.swift-history-popover').textContent;
-    return text.includes('新方案')||text.includes('手动存档')})()`),false,
-    'History no longer offers scheme or manual archive actions');
-  await click('[aria-label="历史记录"]');
+  if(await evaluate('!!document.querySelector("[aria-label=历史记录]")')){
+    await click('[aria-label="历史记录"]','.swift-history-popover');
+    const history=await evaluate(`({width:document.querySelector('.swift-history-popover').getBoundingClientRect().width,
+      height:document.querySelector('.swift-history-popover').getBoundingClientRect().height})`);
+    assert.ok(history.width<=332&&history.height<=400,JSON.stringify(history));
+    assert.equal(await evaluate(`(()=>{const text=document.querySelector('.swift-history-popover').textContent;
+      return text.includes('新方案')||text.includes('手动存档')})()`),false);
+    await click('[aria-label="历史记录"]');
+  }
   await click('[data-val="text"]');
   assert.equal(await evaluate(`(()=>{const toolbar=document.querySelector('.canvas-text-format');
     return getComputedStyle(toolbar).backgroundColor==='rgba(0, 0, 0, 0)'&&

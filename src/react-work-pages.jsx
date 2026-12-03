@@ -4,6 +4,15 @@ import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {iconMarkup} from './icons.js';
 
+const COVER_STYLES=[
+  {name:'米白',color:'#fffaf0',pattern:'plain'},
+  {name:'鼠尾草',color:'#dce8d8',pattern:'plain'},
+  {name:'雾蓝',color:'#dce8ed',pattern:'plain'},
+  {name:'暖粉',color:'#f3e0df',pattern:'plain'},
+  {name:'方格',color:'#fffaf0',pattern:'grid'},
+  {name:'点阵',color:'#fffaf0',pattern:'dots'}
+];
+
 function PagePreview({page,revision,loadAsset}){
   const [preview,setPreview]=useState('');
   useEffect(()=>{
@@ -27,7 +36,8 @@ function PagePreview({page,revision,loadAsset}){
 }
 
 export function WorkPageOverview({project,loadAsset,onAction,onClose}){
-  const pages=workPages(project),[menu,setMenu]=useState(null),[target,setTarget]=useState(null);
+  const pages=workPages(project),[menu,setMenu]=useState(null),[target,setTarget]=useState(null),
+    [coverStylesOpen,setCoverStylesOpen]=useState(false);
   const touchDrag=useRef(null);
   const move=(id,index)=>{setTarget(null);if(id&&index>=0)onAction('work-page-move',id,index);};
   const touchMove=event=>{
@@ -56,7 +66,7 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
         <button type="button" className="work-page-select" aria-label={`打开第 ${index+1} 页`}
           onClick={()=>onAction('work-page-open',page.id)}>
           <PagePreview page={page} revision={project.updatedAt} loadAsset={loadAsset}/>
-          <span>第 {index+1} 页</span>
+          <span>{index===0?'封面':`第 ${index+1} 页`}</span>
         </button>
         <div className="work-page-tile-tools">
           <button type="button" className="work-page-drag" aria-label={`拖动第 ${index+1} 页排序`}
@@ -68,6 +78,9 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
             aria-expanded={menu===page.id} onClick={()=>setMenu(menu===page.id?null:page.id)}>⋯</button>
         </div>
         {menu===page.id?<div className="work-page-menu">
+          <button type="button" disabled={index===0} onClick={()=>{onAction('work-page-set-cover',page.id);setMenu(null);}}>设为封面</button>
+          <button type="button" disabled={index===0} onClick={()=>{onAction('work-page-add-before',page.id);setMenu(null);}}>在此页前插入</button>
+          <button type="button" onClick={()=>{onAction('work-page-add',page.id);setMenu(null);}}>在此页后插入</button>
           <button type="button" onClick={()=>{onAction('work-page-duplicate',page.id);setMenu(null);}}>复制此页</button>
           <button type="button" disabled={index===0} onClick={()=>{move(page.id,index-1);setMenu(null);}}>上移一页</button>
           <button type="button" disabled={index===pages.length-1} onClick={()=>{move(page.id,index+1);setMenu(null);}}>下移一页</button>
@@ -75,7 +88,14 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
             onClick={()=>{onAction('work-page-delete',page.id);setMenu(null);}}>删除此页</button>
         </div>:null}
       </div>)}</div>
-      <footer><button type="button" className="btn primary" onClick={()=>onAction('work-page-add',project.activeDraftID)}>
+      <footer>{coverStylesOpen?<div className="work-cover-styles" aria-label="封面样式">
+        <span>封面样式</span><div>{COVER_STYLES.map(style=><button type="button" key={style.name}
+          aria-label={`${style.name}封面`} title={style.name} style={{background:style.color}}
+          onClick={()=>{onAction('work-cover-style',pages[0].id,style);setCoverStylesOpen(false);}}>
+          {style.pattern==='grid'?'▦':style.pattern==='dots'?'⠿':''}</button>)}</div>
+      </div>:null}
+      <button type="button" className="btn" onClick={()=>setCoverStylesOpen(!coverStylesOpen)}>
+        更换封面样式</button><button type="button" className="btn primary" onClick={()=>onAction('work-page-add',project.activeDraftID)}>
         <span dangerouslySetInnerHTML={{__html:iconMarkup('plus')}}/>新增空白页</button></footer>
     </aside></>;
 }

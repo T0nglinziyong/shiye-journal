@@ -99,7 +99,8 @@ export const lookupCreativeJob=(id,token,options)=>lookupJob('shiye_creative_job
 async function lookupJob(table,id,token,{envId,userID,fetcher=fetch}={}){
   if(!/^[a-f0-9-]{36}$/i.test(id||'')||!token||!envId)return null;
   const url=new URL(`https://${envId}.api.tcloudbasegateway.com/v1/rdb/rest/${table}`);
-  url.searchParams.set('select','id,user_id,status');
+  url.searchParams.set('select',table==='shiye_compute_jobs'
+    ?'id,user_id,status,kind,attempts,error_code':'id,user_id,status,attempts,error_code');
   url.searchParams.set('id','eq.'+id);
   if(userID)url.searchParams.set('user_id','eq.'+userID);
   const response=await fetcher(url,{headers:{Authorization:'Bearer '+token,Accept:'application/json'},

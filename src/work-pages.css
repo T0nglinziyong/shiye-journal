@@ -1,12 +1,35 @@
 .work-card-more{border:0;background:transparent;color:#405544;font-size:18px;float:right;cursor:pointer}
+body.editing #filing-footer{display:none}
 .works-grid .work-card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
 .works-grid .work-card-meta span{float:none}
 .works-grid .work-card-meta span:first-child{white-space:nowrap}
-.mobile-editor-done{display:none}
+/* Two balanced icon groups keep the editable title centered at every width. */
+body.editing #view .swift-editor-head{position:relative;display:grid;align-items:center;
+  grid-template-columns:42px 42px minmax(0,1fr) 42px 42px;grid-template-rows:52px;
+  height:52px;min-height:52px;gap:2px;padding:0 12px}
+body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;
+  min-width:42px;height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
+body.editing #view .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1;min-width:0;width:100%;overflow:hidden}
+body.editing #view .swift-editor-head h1{display:block;width:100%;max-width:100%;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:16px;line-height:1.3}
+body.editing #view .swift-editor-head .actions{display:contents}
+body.editing #view .swift-editor-head .swift-auto-saved{display:none}
+body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:42px}
+body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:42px;
+  min-width:42px;height:42px;padding:0!important}
+body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
+  place-items:center;width:42px;height:42px;border:0;background:transparent;color:#425548;padding:5px}
+.editing .mobile-editor-more .shiye-icon{width:22px;height:22px}
+.editing .mobile-editor-more-menu{position:absolute;z-index:250;top:49px;right:8px;
+  display:grid;gap:2px;width:190px;padding:6px;background:#fffefa;border:1px solid #dce4da;
+  border-radius:12px;box-shadow:0 8px 24px #23352a33}
+.editing .mobile-editor-more-menu>button{min-height:38px;border:0;border-radius:7px;
+  background:transparent;color:#324638;text-align:left;padding:6px 10px;font-size:14px}
+.editing .mobile-editor-more-menu>button:hover{background:#edf2ea}
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
 .editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
 .editor-page-overview-trigger .shiye-icon{width:22px;height:22px}
-.work-pages-scrim{position:fixed;inset:112px 0 0;z-index:39;border:0;background:#19271b33;cursor:default}
+.work-pages-scrim{position:fixed;inset:112px 0 0;z-index:39;border:0;background:transparent;cursor:default}
 .work-pages-open .editor-stage{margin-left:264px;width:calc(100% - 264px)}
 .work-pages-panel{position:fixed;z-index:40;top:112px;bottom:0;left:0;display:flex;flex-direction:column;width:264px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#fffefa;border-right:1px solid #dfe4d9;box-shadow:6px 0 24px #1f30221b;color:#303b32}
 .work-pages-panel>header{display:flex;align-items:center;justify-content:space-between;min-height:62px;padding:0 16px;border-bottom:1px solid #e6e9e1}
@@ -34,9 +57,16 @@
 .work-page-menu button:hover{background:#eef2ea}
 .work-page-menu button:disabled{opacity:.38;cursor:default}
 .work-page-menu .danger{color:#a04545}
-.work-pages-panel>footer{padding:12px 14px 16px;border-top:1px solid #e6e9e1}
+.work-pages-panel>footer{display:grid;gap:8px;padding:12px 14px 16px;border-top:1px solid #e6e9e1}
 .work-pages-panel>footer button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px}
+.work-pages-panel>footer button:not(.primary){border:0;background:#e9eee3;color:#52634b;border-radius:10px}
 .work-pages-panel>footer .shiye-icon{width:17px;height:17px}
+.work-cover-styles{display:grid;gap:8px;padding:4px 2px 8px;color:#52634b;font-size:12px}
+.work-cover-styles>div{display:flex;justify-content:space-between;gap:6px}
+.work-cover-styles button{display:grid;place-items:center;width:31px;height:38px;border:1px solid #cbd6c9;border-radius:5px;color:#52634b;box-shadow:0 1px 3px #22332420;cursor:pointer}
+.work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
+.editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em;animation:shiye-page-counter 1.5s both}
+@keyframes shiye-page-counter{0%,65%{opacity:1}100%{opacity:0}}
 @media(min-width:701px){.work-pages-scrim{background:transparent;pointer-events:none}}
 @media(max-width:700px){
   .editing .swift-editor-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:48px 42px;height:90px!important;min-height:90px!important;gap:0 8px;padding:0 10px!important}
@@ -48,9 +78,47 @@
   .editing .swift-editor-head .actions>[data-act=editor-done]{display:none!important}
   .editing .swift-editor-workspace{height:calc(100dvh - 146px)!important}
   .work-pages-open .editor-stage{margin-left:0;width:100%}
-  .work-pages-scrim{inset:0}
+  .work-pages-scrim{inset:0;background:transparent}
   .work-pages-panel{top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;height:auto;max-height:70dvh;border:0;border-radius:18px 18px 0 0;box-shadow:0 -10px 32px #1f30222b}
   .work-pages-list{flex:0 1 auto;max-height:calc(70dvh - 122px);grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px}
   .work-page-preview{height:112px}.work-pages-panel>header{min-height:56px}
 }
 @media(max-width:390px){.work-pages-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Mobile journals keep the title and page actions in one compact app bar.
+   The drawing tools form one continuous horizontal strip, so the fit control
+   cannot float over the last visible tool. */
+@media(max-width:700px){
+  body.editing #view .swift-editor-head{grid-template-columns:42px 38px minmax(76px,1fr) 38px 38px;
+    grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 8px!important}
+  body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;min-width:42px;
+    height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
+  .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:20px;height:20px}
+  .editing .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1}
+  .editing .swift-editor-head h1{font-size:16px;line-height:1.2;justify-content:center;text-align:center}
+  .editing .swift-editor-head .actions{display:contents;overflow:visible}
+  .editing .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:38px}
+  .editing .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:38px;
+    min-width:38px;height:38px;padding:0!important}
+  .editing .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
+    place-items:center;width:38px;height:38px;border:0;background:transparent;color:#425548;padding:5px}
+  .editing .swift-editor-toolbar{height:52px;min-height:52px;max-height:52px;
+    overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:none}
+  .editing .swift-editor-toolbar::-webkit-scrollbar{display:none}
+  .editing .swift-editor-toolbar .editor-tools{flex:0 0 auto;width:max-content;max-width:none;
+    min-width:max-content;overflow:visible;padding-right:8px}
+  .editing .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;width:max-content;
+    min-width:max-content;max-width:none;padding-left:8px;overflow:visible}
+  .editing .swift-editor-workspace{height:calc(100dvh - 104px)!important}
+}
+
+/* Keep the drawing tools and contextual controls as two usable groups. */
+body.editing #view .swift-editor-toolbar .editor-tools{flex:0 1 auto;width:auto;
+  max-width:min(58vw,570px);min-width:0;overflow-x:auto}
+body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto;min-width:0}
+@media(max-width:700px){
+  body.editing #view .swift-editor-toolbar .editor-tools{flex:0 0 60vw;width:60vw;
+    max-width:60vw;min-width:0;overflow-x:auto}
+  body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;
+    min-width:0;width:auto;overflow:visible}
+}

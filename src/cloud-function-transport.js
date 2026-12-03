@@ -47,7 +47,7 @@ export function withRequestDeadline(task,{signal,timeoutMs=30000}={}){
   });
 }
 
-export function createCloudFunctionTransport({invoke,getSession,network=(...args)=>fetch(...args),
+export function createCloudFunctionTransport({invoke,getSession,refreshSession,network=(...args)=>fetch(...args),
   functionName='shiye-api',timeoutMs=30000}={}){
   if(typeof invoke!=='function'||typeof getSession!=='function')throw TypeError('CloudBase 调用器未配置');
   return async function request(input,init={}){
@@ -63,12 +63,24 @@ export function createCloudFunctionTransport({invoke,getSession,network=(...args
     return withRequestDeadline(async requestSignal=>{
       requestSignal.throwIfAborted();
       const headers=new Headers(init.headers||inputRequest?.headers);
+      const wakeRoute=['/api/job-submit','/api/creative-submit'].includes(url);
+      let refreshedOnce=false;
+      const freshToken=async()=>{
+        if(refreshedOnce||!wakeRoute||typeof refreshSession!=='function')return null;
+        refreshedOnce=true;
+        const refreshed=await refreshSession();
+        requestSignal.throwIfAborted();
+        return refreshed?.data?.session?.access_token||
+          (await getSession())?.data?.session?.access_token||null;
+      };
       let authorization=headers.get('Authorization');
       if(!authorization){
         const session=await getSession();
-        if(session?.error||!session?.data?.session?.access_token)
+        let token=session?.data?.session?.access_token;
+        if(!token){try{token=await freshToken();}catch{requestSignal.throwIfAborted();}}
+        if(!token)
           throw failed('登录会话已失效，请重新登录',401,'SHIYE_AUTH_REQUIRED');
-        authorization='Bearer '+session.data.session.access_token;
+        authorization='Bearer '+token;
       }
       if(!/^Bearer [A-Za-z0-9._~-]{20,8192}$/.test(authorization))
         throw failed('登录凭据无效',401,'SHIYE_AUTH_REQUIRED');
@@ -81,8 +93,13 @@ export function createCloudFunctionTransport({invoke,getSession,network=(...args
         if(!object(body))throw failed('业务请求必须是 JSON 对象',400,'SHIYE_API_BODY');
       }
       requestSignal.throwIfAborted();
-      const response=await invoke({name:functionName,data:{version:1,route:url,method,authorization,body},parse:true});
-      requestSignal.throwIfAborted();
+      const call=async credential=>{
+        const response=await invoke({name:functionName,data:{version:1,route:url,method,
+          authorization:credential,body},parse:true});
+        requestSignal.throwIfAborted();
+        return response;
+      };
+      let response=await call(authorization);
       if(response?.code!=null&&response.code!==0&&response.code!=='0'){
         const rawCode=String(response.code);
         const code=/^[A-Z][A-Z0-9_]{2,80}$/.test(rawCode)?rawCode:'SHIYE_FUNCTION_UNAVAILABLE';
@@ -96,6 +113,22 @@ export function createCloudFunctionTransport({invoke,getSession,network=(...args
       let result=response?.result;
       if(typeof result==='string'){
         try{result=JSON.parse(result);}catch{throw failed('CloudBase 返回内容无法解析',502,'SHIYE_API_RESPONSE');}
+      }
+      // A durable job may have been queued while this short-lived access token
+      // expired. Only idempotent wake-up routes get one refresh and one replay.
+      if(result?.status===401&&!headers.has('Authorization')&&wakeRoute&&!refreshedOnce){
+        try{
+          const next=await freshToken();
+          if(next&&next!==authorization.slice(7)&&/^[A-Za-z0-9._~-]{20,8192}$/.test(next)){
+            authorization='Bearer '+next;
+            response=await call(authorization);
+            result=response?.result;
+            if(typeof result==='string')result=JSON.parse(result);
+          }
+        }catch(error){
+          if(requestSignal.aborted)throw error;
+          // Keep the original 401 so the caller can show a sign-in instruction.
+        }
       }
       if(!object(result)||result.version!==1||!Number.isInteger(result.status)||
         result.status<200||result.status>599||!object(result.body))

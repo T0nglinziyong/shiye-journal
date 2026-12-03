@@ -48,12 +48,15 @@
 .catalog-sort-direction>div{display:flex;gap:5px}
 .catalog-reveal-marker{height:1px;width:100%;pointer-events:none}
 #view .detail-topline .detail-back{font-size:16px;color:#536e49}
+#view .detail-picture{min-width:0;overflow:hidden}
+#view .detail-picture>.tape-flat-preview{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;max-height:100%;padding:30px 16px 16px;object-fit:contain}
 .cloud-admin-panel .material-dialog-head{justify-content:flex-start}
 .cloud-admin-panel .material-dialog-head .material-back{display:inline-flex;align-items:center;flex:0 0 auto;min-height:36px;padding:6px 0;border:0;background:transparent;box-shadow:none;color:#536e49;font:inherit;font-size:16px;white-space:nowrap;cursor:pointer}
 .cloud-admin-panel .material-dialog-head h2{flex:1;margin:0}
 .cloud-admin-panel.similar-assets-dialog .material-dialog-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
 .cloud-admin-panel.similar-assets-dialog .material-dialog-head::after{content:'';grid-column:3}
 .cloud-admin-panel.similar-assets-dialog .material-dialog-head h2{grid-column:2;flex:none;text-align:center}
+.cloud-admin-panel.similar-assets-dialog .material-dialog-head .material-back{width:auto;min-width:0;padding:0 4px;border-radius:0;background:transparent;font-size:15px}
 @media(max-width:699px){
   #view:has(.material-catalog-toolbar){padding-top:0}
   #view .material-catalog-toolbar{top:59px}

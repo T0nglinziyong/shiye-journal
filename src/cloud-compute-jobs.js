@@ -16,7 +16,7 @@ function wakeComputeJob(jobId,label){
   // holding the photo workflow on another HTTP round trip; the waiter has a
   // bounded retry if this best-effort hint is lost.
   void cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId})})
-    .then(response=>{if(!response.ok)throw Error('唤醒请求未被接收');})
+    .then(response=>{if(!response.ok)throw Error('唤醒请求未被接收：HTTP '+response.status);})
     .catch(error=>console.warn(label+'实时唤醒暂不可用',error?.message));
 }
 
@@ -71,7 +71,7 @@ async function readJob(jobId){
 
 async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
   if(!uuid.test(jobId||''))throw Error('任务编号无效');
-  let wake=()=>{},timer,lastHintRetry=Date.now();
+  let wake=()=>{},timer,lastHintRetry=Date.now(),hintUnavailable=false,hintAuthRequired=false;
   const pause=ms=>new Promise((resolve,reject)=>{
     let done=false;
     const finish=error=>{if(done)return;done=true;clearTimeout(timer);wake=()=>{};
@@ -101,7 +101,8 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
         }
         throw error;
       }
-      onStatus(job.status);
+      onStatus(job.status==='queued'&&hintAuthRequired?'wake-auth-required':
+        job.status==='queued'&&hintUnavailable?'wake-failed':job.status);
       if(job.status==='completed')return decode(job);
       if(job.status==='failed')throw Error('模型识别失败：'+(job.error_code||'请稍后重试'));
       // Re-send a queued job's hint promptly. For an interrupted worker, start
@@ -110,8 +111,18 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
       if((job.status==='queued'||job.status==='running'&&Date.now()>=deadline-16*60_000)&&
         Date.now()-lastHintRetry>=10000){
         lastHintRetry=Date.now();
-        try{await cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId})});}
-        catch(error){console.warn('识别唤醒重试暂不可用',error?.message);}
+        try{
+          const response=await cloudApiRequest('/api/job-submit',{
+            method:'POST',body:JSON.stringify({jobId})});
+          if(!response.ok)throw Object.assign(Error('唤醒请求未被接收：HTTP '+response.status),
+            {status:response.status});
+          hintUnavailable=false;hintAuthRequired=false;
+        }catch(error){
+          hintUnavailable=true;
+          hintAuthRequired=Number(error?.status)===401;
+          onStatus(hintAuthRequired?'wake-auth-required':'wake-failed');
+          console.warn('识别唤醒重试暂不可用',error?.message);
+        }
       }
       // Long backoff is only a lost-notice safety net, not the source of truth.
       // MQTT is the primary wake-up path. A short bounded fallback prevents a

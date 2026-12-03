@@ -52,7 +52,7 @@ export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
     filters.sort==='usage'||filters.sort==='stock'?
       filters.ascending?`${filters.sort}-asc`:filters.sort:
     filters.ascending?'oldest':'newest';
-  return queryAssets(assets,{query:filters.query,kind:filters.kind,status:filters.status,
+  return queryAssets(assets,{query:filters.query,kind:filters.kind,statusFilter:filters.status,
     seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects});
 }
 import {queryAssets} from './asset-query.js';

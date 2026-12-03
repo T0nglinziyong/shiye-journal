@@ -1,6 +1,7 @@
 import {localDeviceRecords} from './local-device-records.js';
 import {isPartialWorkCover} from './work-cover-snapshot.js';
 import {scheduleForegroundIdle} from './foreground-idle.js';
+import {workPages} from './work-pages.js';
 
 // A missing remote cover must not leave a card blank while its upload waits.
 // Render a complete 480px scene locally, show the Blob immediately, and cache
@@ -12,10 +13,10 @@ export function createLocalWorkCovers({
 }){
   const entries=new Map(),jobs=new Map(),failures=new Map(),retryTimers=new Map(),partialAttempts=new Map();const maxMemory=24;
   const account=()=>String(state.accountId||'browser');
-  const key=p=>JSON.stringify([account(),p.id,p.updatedAt,p.activeDraftID]);
+  const key=p=>JSON.stringify([account(),p.id,p.updatedAt,workPages(p)[0]?.id]);
   const missing=p=>!!p&&!p.isSnapshot&&!p.isTemplate&&!!p.drafts?.length&&
-    !((p.drafts.find(d=>d.id===p.activeDraftID)||p.drafts[0])?.coverImageID||
-      (p.drafts.find(d=>d.id===p.activeDraftID)||p.drafts[0])?.coverBlobId||
+    !((workPages(p)[0]||p.drafts[0])?.coverImageID||
+      (workPages(p)[0]||p.drafts[0])?.coverBlobId||
       (p.coverStaticPath&&p.coverBaselineUpdatedAt===p.updatedAt));
   function remember(p,blob,owner=account()){
     if(!(blob instanceof Blob)||!blob.size)return null;
@@ -56,7 +57,7 @@ export function createLocalWorkCovers({
   async function hydrate(p,owner=account(),revision=p.updatedAt){
     const existing=entries.get(key(p));
     if(existing&&!isPartialWorkCover(existing.blob))return existing.blob;
-    const saved=await deviceRecords.get(owner,'work-cover:480:'+p.id).catch(()=>null);
+    const saved=await deviceRecords.get(owner,'work-cover:480-front:'+p.id).catch(()=>null);
     if(owner!==account()||p.updatedAt!==revision)return null;
     if(saved?.updatedAt===revision&&saved?.blob instanceof Blob&&saved.blob.size){
       remember(p,saved.blob,owner);return saved.blob;
@@ -85,7 +86,7 @@ export function createLocalWorkCovers({
       }
       // A failed thumbnail cache write does not undo the successfully rendered
       // cover or block the independently managed cloud upload.
-      void deviceRecords.put(owner,{id:'work-cover:480:'+p.id,updatedAt:revision,blob})
+      void deviceRecords.put(owner,{id:'work-cover:480-front:'+p.id,updatedAt:revision,blob})
         .catch(error=>onError('封面本地缓存暂不可用',p.id,error));
       return blob;
     })().catch(error=>{

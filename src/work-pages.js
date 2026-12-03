@@ -16,10 +16,11 @@ export function workPages(work){
 }
 
 export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}){
-  const ids=workPageIDs(work),source=work.drafts.find(page=>page.id===afterID)||workPages(work)[0];
+  const ids=workPageIDs(work),first=workPages(work)[0],
+    source=work.drafts.find(page=>page.id===afterID)||first;
   if(!source)throw Error('当前作品没有可编辑页面');
   if(ids.length>=100)throw Error('单个作品最多 100 页');
-  const page=duplicate?structuredClone(source):draft({mode:source.pageMode,ratio:source.pageRatio,style:source.style});
+  const page=duplicate?structuredClone(source):draft({mode:first.pageMode,ratio:first.pageRatio,style:source.style});
   page.id=uid();page.createdAt=new Date().toISOString();
   if(duplicate){
     const renew=nodes=>{for(const node of nodes||[]){node.id=uid();renew(node.children);}};

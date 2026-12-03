@@ -26,6 +26,18 @@ test('COS Works cover renders complete scene using only 480px material blobs',as
   assert.equal(closed.length,1);
 });
 
+test('the first page remains the cover after turning to another page',async()=>{
+  const project={id:'book',activeDraftID:'inside',pageDraftIDs:['front','inside'],drafts:[
+    {id:'front',sceneVersion:2,canvas:{width:400,height:600},layers:[]},
+    {id:'inside',sceneVersion:2,canvas:{width:400,height:600},layers:[]}]};
+  let rendered;
+  await renderWorkCoverSnapshot(project,{renderScene:async page=>{
+    rendered=page.id;
+    return {canvas:{toBlob:done=>done(new Blob(['cover']))}};
+  }});
+  assert.equal(rendered,'front');
+});
+
 test('missing referenced image leaves a visible partial cover without altering the Scene',async()=>{
   const project={id:'work-2',activeDraftID:'d',drafts:[{id:'d',sceneVersion:2,canvas:{width:600,height:800},layers:[{id:'m',type:'material',assetID:'missing'}]}]},
     initial=structuredClone(project);

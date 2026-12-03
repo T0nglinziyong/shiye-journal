@@ -2,7 +2,7 @@ name: Craft browser regression
 
 on:
   pull_request:
-    branches: [main, test, dev]
+    branches: [main, dev]
     paths:
       - 'creative-agent/library/**'
       - 'src/craft-*.js'

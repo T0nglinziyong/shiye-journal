@@ -40,4 +40,11 @@ export function registerImportActions(actions,{state,saveActiveImportRecord}){
     candidate.selected=!candidate.selected;
     return {notify:true,scope:'import',ids:[Number(index)],result:candidate.selected};
   });
+  actions.register('import/review/select-all',({record})=>{
+    const candidates=state.importRecords[Number(record)]?.selectedCandidates;
+    if(!candidates)throw Error('复核照片不存在');
+    const selected=candidates.some(candidate=>!candidate.selected);
+    for(const candidate of candidates)candidate.selected=selected;
+    return {notify:true,scope:'import',ids:[Number(record)],result:selected};
+  });
 }

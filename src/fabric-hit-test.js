@@ -26,6 +26,12 @@ export function selectableFabricObjectAt(canvas,object,point,viewport,{includeIn
   return false;
 }
 
+export function selectableTextFrameAt(canvas,point){
+  return canvas.getObjects().findLast(object=>object.sceneType==='text'&&
+    object.visible!==false&&object.selectable!==false&&object.evented!==false&&
+    object.containsPoint(new Point(point.x,point.y)))||null;
+}
+
 // Fabric normally chooses a higher stacked object even inside the active
 // frame. Our editor gives that whole frame ownership until it is deselected.
 export function installSelectionFramePriority(canvas){
@@ -41,6 +47,10 @@ export function installSelectionFramePriority(canvas){
       return {target:active,container:active,subTargets:[],currentTarget:active,
         currentContainer:active,currentSubTargets:[]};
     }
-    return findTarget(event);
+    const found=findTarget(event);
+    if(found?.target)return found;
+    const text=selectableTextFrameAt(canvas,canvas.getScenePoint(event));
+    return text?{target:text,container:text,subTargets:[],currentTarget:text,
+      currentContainer:text,currentSubTargets:[]}:found;
   };
 }

@@ -1,6 +1,6 @@
 # 拾页项目交接
 
-本仓库的 `test` 是独立维护的 PWA。以当前源码、数据合同和用户最新要求为准；不再以 Swift 项目作为实现或验收基线。开始工作先读 `README.md`、`ARCHITECTURE.md`、`DATA_LOADING_ARCHITECTURE.md`、`DEPLOYMENT.md` 和 `DEVELOPMENT_WORKFLOW.md`。
+本仓库的 `dev` 是独立维护的 PWA。以当前源码、数据合同和用户最新要求为准；不再以 Swift 项目作为实现或验收基线。开始工作先读 `README.md`、`ARCHITECTURE.md`、`DATA_LOADING_ARCHITECTURE.md`、`DEPLOYMENT.md` 和 `DEVELOPMENT_WORKFLOW.md`。
 
 ## 当前格式优先
 
@@ -14,7 +14,7 @@
 
 新增或修改涉及页面布局的功能前，先检查应用内已有的同类页面、组件和样式，以现有布局和视觉规范为基线。功能相似的页面应共用同一套页面框架、卡片组件、响应式网格和图片展示规则；各功能通过数据、文案、状态和操作回调作为输入区分，不复制一份 JSX 或 CSS 分别维护。确实需要不同交互时，只增加局部变体，并说明其必要性。修改其中一条流程时同步检查所有共用流程，尤其核对手机、iPad 和桌面上的列数、封面完整性、文字溢出与操作位置；为共用布局添加能覆盖这些流程的回归验证。
 
-普通开发在长期 `test` 或由其派生的短期分支；从已验收的 `test` 准确提交创建临时 `dev` 分支，推送到独立预览站审核公开版界面。获得用户发布批准后，以 `dev` 为 PR 来源合入长期 `main`，正式站验收完成后删除 `dev`；下一轮发布重新创建。仅 `test`、`main` 长期维护。不要以 `test` 为发布 PR 来源，避免 GitHub 合并后误删长期分支。`test` 保留完整功能，`dev` 与 `main` 都使用公开版构建。不得将测试通过等同于发布批准，不得自动把 `dev` 合入 `main`。修改后运行 `npm test && npm run test:ui`，并按影响范围检查手机、iPad 横竖屏及桌面浏览器。模拟视口不能代替实体 Safari / Pencil 验收。发布严格遵循 `DEVELOPMENT_WORKFLOW.md`；核对远端准确 SHA、CloudBase 测试项目和准确的部署 SHA。
+普通开发在长期 `dev` 或由其派生的短期分支；经 PR 合入 `dev` 后，按用户指定模式手动发布 dev 站：完整功能内测版，或与 main 相同的公开版预览。获得用户发布批准后，以 `dev` 为 PR 来源合入长期 `main`，保留 `dev` 继续开发。仅 `dev`、`main` 长期维护；`main` 始终使用公开版构建，作品和搭配显示开发中提示。不得将测试通过等同于发布批准，不得自动把 `dev` 合入 `main`。修改后运行 `npm test && npm run test:ui`，并按影响范围检查手机、iPad 横竖屏及桌面浏览器。模拟视口不能代替实体 Safari / Pencil 验收。发布严格遵循 `DEVELOPMENT_WORKFLOW.md`；核对远端准确 SHA、CloudBase 测试项目和准确的部署 SHA。
 
 制作、修正或匹配手帐模板时，动手前先读 `docs/TEMPLATE_CREATION_WORKFLOW.md` 和目标模板现有定义与验收记录；再对照未经裁剪的真实案例量测，按该文档分别验收结构、替换结果和视觉效果。后续实践发现可复用的偏差时，更新规范及对应回归测试。
 

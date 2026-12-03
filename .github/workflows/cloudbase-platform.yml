@@ -2,9 +2,9 @@ name: CloudBase platform contracts
 
 on:
   pull_request:
-    branches: [test]
+    branches: [main, dev]
   push:
-    branches: [test]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:

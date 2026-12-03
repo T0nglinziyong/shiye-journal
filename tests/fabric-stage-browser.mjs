@@ -147,8 +147,8 @@ try{
   assert.deepEqual(groupHit,{visible:true,masked:false},
     'Tapping a transparent part of a group frame must not select the group');
   assert.deepEqual(await evaluate('Object.keys(window.__fabricCanvas.getActiveObject().controls).sort()'),
-    ['br'],
-    'A real material keeps its calibrated size and retains the bottom-right rotate control');
+    ['br','mb','ml','mr','mt'],
+    'A material exposes four side stretch controls and a bottom-right rotate control');
   await evaluate(`(()=>{
     const canvas=window.__fabricCanvas;
     const material=canvas.getObjects().find(object=>object.sceneID==='paper-material');
@@ -237,11 +237,14 @@ try{
   assert.equal(await evaluate('JSON.stringify(window.__fabricFixture.draft.layers[0].children[0])'),
     beforeCancel,'Leaving the lasso tool mid-drag must roll back the preview');
   const textPoint=await evaluate(`(()=>{const canvas=window.__fabricCanvas,
+    object=canvas.getObjects().find(item=>item.sceneID==='paper-text'),
     r=document.querySelector('.upper-canvas').getBoundingClientRect();
     for(let y=505;y<675;y+=4)for(let x=60;x<480;x+=4){
       const clientX=r.left+r.width*x/600,clientY=r.top+r.height*y/800;
-      const painted=(dx,dy)=>canvas.findTarget(new PointerEvent('pointerdown',{
-        clientX:clientX+dx,clientY:clientY+dy,pointerType:'mouse'}))?.target?.sceneID==='paper-text';
+      const painted=(dx,dy)=>{const e=new PointerEvent('pointerdown',{
+        clientX:clientX+dx,clientY:clientY+dy,pointerType:'mouse'}),
+        v=canvas.getViewportPoint(e),s=canvas.getScenePoint(e);
+        return object.containsPoint(s)&&!canvas.isTargetTransparent(object,v.x,v.y);};
       if([[0,0],[-3,0],[3,0],[0,-3],[0,3]].every(([dx,dy])=>painted(dx,dy)))
         return {x:clientX,y:clientY};
     }
@@ -249,13 +252,26 @@ try{
   })()`);
   assert.ok(textPoint,'text must expose a painted pixel for selection');
   const textX=textPoint.x,textY=textPoint.y;
+  const emptyFrame=await evaluate(`(()=>{const canvas=window.__fabricCanvas,
+    object=canvas.getObjects().find(item=>item.sceneID==='paper-text'),
+    r=document.querySelector('.upper-canvas').getBoundingClientRect();
+    for(let y=630;y<660;y+=4)for(let x=180;x<420;x+=4){
+      const p={x:r.left+r.width*x/600,y:r.top+r.height*y/800};
+      const e=new PointerEvent('pointerdown',{clientX:p.x,clientY:p.y,pointerType:'mouse'});
+      const v=canvas.getViewportPoint(e),s=canvas.getScenePoint(e);
+      if(object.containsPoint(s)&&canvas.isTargetTransparent(object,v.x,v.y))return p;
+    }
+    return null;
+  })()`);
+  assert.ok(emptyFrame,'text frame exposes a transparent selection area');
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...emptyFrame});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...emptyFrame});
+  assert.equal(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneID'),'paper-text',
+    'clicking an unselected empty text frame selects the text object');
+  assert.equal(await evaluate('!!window.__fabricCanvas.getActiveObject()?.isEditing'),false,
+    'clicking the empty text frame keeps object selection instead of typing');
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x:textX,y:textY,clickCount:1});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:textX,y:textY,clickCount:1});
-  const firstTextSelection=await evaluate(`({active:window.__fabricCanvas.getActiveObject()?.sceneID,
-    events:document.querySelector('#events').textContent})`);
-  assert.equal(firstTextSelection.active,'paper-text',JSON.stringify(firstTextSelection));
-  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x:textX,y:textY,clickCount:2});
-  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:textX,y:textY,clickCount:2});
   assert.equal(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneID'),'paper-text');
   assert.equal(await evaluate('!!window.__fabricCanvas.getActiveObject()?.isEditing'),true);
   await command('Input.insertText',{text:'新'});
@@ -444,7 +460,7 @@ try{
     'An undecoded top-level image must never acquire a nested selection proxy');
   await sleep(600);
   assert.deepEqual(await evaluate(`(()=>{const o=window.__fabricCanvas.getActiveObject();return {id:o?.sceneID,proxy:!!o?.sceneSelectionProxy,edges:!!o?.controls.mr};})()`),
-    {id:'delayed-top-level',proxy:false,edges:false},'Decoded real material stays selectable without scale controls');
+    {id:'delayed-top-level',proxy:false,edges:true},'Decoded real material exposes side stretch controls');
   await evaluate(`(()=>{const f=window.__fabricFixture;
     f.draft.layers.push({id:'progressive-material',type:'material',assetID:'fabric-progressive',
       x:430,y:740,width:100,height:100,zIndex:100});f.refresh();f.select(['progressive-material']);})()`);

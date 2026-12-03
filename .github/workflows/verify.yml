@@ -2,10 +2,19 @@ name: Verify Shiye
 
 on:
   push:
-    branches: [main, test, dev]
+    branches: [main, dev]
   pull_request:
-    branches: [main, test, dev]
+    branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      dev_mode:
+        description: 'Dev 站点发布模式：完整内测或正式版预览'
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - production-preview
 
 permissions:
   contents: read
@@ -126,6 +135,9 @@ jobs:
       - name: Public materials site smoke
         if: matrix.shard == 'ui'
         run: VITE_SHIYE_SITE_MODE=public npm run build:ui && node tests/public-site-ui.mjs
+      - name: Dev creation preview smoke
+        if: matrix.shard == 'ui'
+        run: VITE_SHIYE_SITE_MODE=public VITE_SHIYE_ENABLE_CREATION_PREVIEW=1 npm run build:ui && node tests/dev-creation-ui.mjs
       - name: Package local box acceptance harness
         if: github.event_name == 'pull_request' && matrix.shard == 'ui'
         run: |
@@ -166,38 +178,10 @@ jobs:
             test "$FULL_RESULT" = success
           fi
 
-  deploy-cloudbase-test:
-    name: Deploy CloudBase test
-    needs: verify
-    if: always() && needs.verify.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/test'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: cloudbase-test
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: test
-          persist-credentials: false
-      - name: Only release the tested branch head
-        env:
-          TESTED_SHA: ${{ github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$TESTED_SHA"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '22'
-      - name: Check deployment contract
-        run: node --test tests/cloudbase-test-release.test.js
-      - name: Release preview app and verify exact version
-        env:
-          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
-          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
-          SHIYE_RELEASE_SITE: preview
-        run: node scripts/cloudbase-test-release.mjs
-
   deploy-cloudbase-dev:
     name: Deploy CloudBase dev
     needs: verify
-    if: always() && needs.verify.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: always() && needs.verify.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-test
@@ -220,6 +204,7 @@ jobs:
           TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
           TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
           SHIYE_RELEASE_SITE: dev
+          SHIYE_DEV_MODE: ${{ inputs.dev_mode }}
         run: node scripts/cloudbase-test-release.mjs
 
   deploy-cloudbase-main:

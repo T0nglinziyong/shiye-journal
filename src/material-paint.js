@@ -8,7 +8,9 @@ export function materialImageBox(item,imageWidth,imageHeight){
  const sourceWidth=imageWidth*crop.width,sourceHeight=imageHeight*crop.height;
  if(!(sourceWidth>0&&sourceHeight>0&&item.width>0&&item.height>0))throw Error('素材图像尺寸无效');
  const scale=Math.min(item.width/sourceWidth,item.height/sourceHeight);
- return {width:sourceWidth*scale,height:sourceHeight*scale,scale};
+ const scaleX=item.manualVisualStretch?item.width/sourceWidth:scale;
+ const scaleY=item.manualVisualStretch?item.height/sourceHeight:scale;
+ return {width:sourceWidth*scaleX,height:sourceHeight*scaleY,scale,scaleX,scaleY};
 }
 export function paintMaterialImage(ctx,item,image,{createCanvas}={}){
  const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;

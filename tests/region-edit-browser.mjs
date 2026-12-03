@@ -38,9 +38,15 @@ try{
   await until(`document.querySelectorAll('.import-candidate-tile').length===3&&
     document.querySelector('.import-inspect')?.getAttribute('aria-busy')==='false'`,'initial segmentation missing');
   const jobs=await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length');
+  if(await evaluate(`!document.querySelector('.candidate-choice:nth-child(3) .import-candidate-tile').classList.contains('selected')`))
+    await click('.candidate-choice:nth-child(3) .import-candidate-tile');
+  assert.ok(await evaluate(`document.querySelector('.candidate-choice:nth-child(3) .import-candidate-tile').classList.contains('selected')`));
   await click('.import-primary-tools button:nth-child(3)','.import-region-tools');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),0,
+    'region edit must show edit targets rather than import choices');
   await click('.candidate-choice:nth-child(1) .import-candidate-tile');
   await click('.candidate-choice:nth-child(2) .import-candidate-tile');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),2);
   assert.ok(await evaluate(`document.querySelector('.import-region-tools button:nth-child(2)')?.classList.contains('primary')`));
   assert.equal(await evaluate(`document.querySelectorAll('.import-region-tools button').length`),4);
   assert.ok(await evaluate(`!document.body.textContent.includes('新增分割')`));
@@ -55,6 +61,14 @@ try{
   await click('.import-primary-tools button:nth-child(2)');
   await until(`document.querySelectorAll('.import-candidate-tile').length===2&&
     document.querySelector('.import-inspect')?.getAttribute('aria-busy')==='false'`,'merge not confirmed');
+  const mergedIndex=await evaluate(`[...document.querySelectorAll('.import-candidate-tile')]
+    .findIndex(tile=>tile.classList.contains('selected'))`);
+  assert.ok(mergedIndex>=0);
+  await click('.import-region-tools button:nth-child(1)');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),2,
+    'merging must preserve the untouched third import choice');
+  await click('.import-primary-tools button:nth-child(3)','.import-region-tools');
+  await click(`.candidate-choice:nth-child(${mergedIndex+1}) .import-candidate-tile`);
   assert.ok(await evaluate(`!!document.querySelector('.import-region-tools')`),'edit mode must remain open');
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobs);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.import-region-tools button:nth-child(3)')).backgroundColor`),'rgb(82, 99, 75)');
@@ -72,6 +86,25 @@ try{
     })&&getComputedStyle(tools).gridTemplateColumns.split(' ').length===4;})()`));
   await command('Emulation.clearDeviceMetricsOverride');
   await click('.import-region-tools button:nth-child(1)');
+  const imported=await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`);
+  await click('[data-act="manual-import-box"]','.manual-box-layer');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),0,
+    'manual box adjustment must start with no edit target selected');
+  await click('.candidate-choice:nth-child(2) .import-candidate-tile');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),1);
+  assert.ok(await evaluate(`document.querySelector('.manual-box-layer [data-box="1"]')?.classList.contains('active')`));
+  await evaluate(`(()=>{const layer=document.querySelector('.manual-box-layer'),r=layer.getBoundingClientRect();
+    layer.setPointerCapture=()=>{};
+    for(const [type,x,y] of [['pointerdown',.04,.04],['pointermove',.14,.14],['pointerup',.14,.14]])
+      layer.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,clientX:r.left+r.width*x,
+        clientY:r.top+r.height*y}));})()`);
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile').length`),4);
+  assert.ok(await evaluate(`document.querySelector('.candidate-choice:nth-child(4) .import-candidate-tile').classList.contains('selected')`));
+  await click('.import-primary-tools.import-mode-tools button:nth-child(4)');
+  await until(`!document.querySelector('.manual-box-layer')&&
+    document.querySelectorAll('.import-candidate-tile').length===4`,'manual box result missing');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),imported+1,
+    'a newly drawn box must be marked for import without deselecting untouched materials');
   await click('[data-act="preview-crop"]','.paper-handle');
   await evaluate(`document.querySelector('.paper-corner-overlay').scrollIntoView({block:'center'})`);
   const original=await evaluate(`JSON.stringify([...document.querySelectorAll('.paper-handle')].map(node=>node.style.cssText))`);
@@ -83,7 +116,7 @@ try{
   await click('[data-act="preview-crop"]','[data-act="cancel-paper-adjust"]');
   await click('[data-act="cancel-paper-adjust"]','[data-act="preview-crop"]');
   assert.equal(await evaluate(`document.querySelectorAll('.paper-handle').length`),0);
-  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobs);
+  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobs+1);
   await click('[data-act="preview-crop"]','.paper-handle');
   assert.equal(await evaluate(`JSON.stringify([...document.querySelectorAll('.paper-handle')].map(node=>node.style.cssText))`),original);
   await click('[data-act="cancel-paper-adjust"]');

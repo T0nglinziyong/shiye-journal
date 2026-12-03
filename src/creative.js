@@ -166,6 +166,7 @@ function process(d,item,asset,operations,mode,options){
   item.materialMask=mask;
   item.width=current.width*asset.physicalWidthMM*scale(d);item.height=current.height*asset.physicalHeightMM*scale(d);
   delete item.manualVisualResize;
+  delete item.manualVisualStretch;
   item.materialSteps=steps;item.operation=steps.at(-1)||{op:'whole'};baseline(item);
 }
 function addMaterials(d,assets,aliases,list){

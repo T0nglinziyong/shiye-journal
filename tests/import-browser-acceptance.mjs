@@ -72,6 +72,20 @@ try {
   assert.equal(reviewControls.selects,0);
   assert.equal(reviewControls.inputs.length,reviewControls.candidates);
   assert.ok(reviewControls.inputs.every(input=>input.type==='number'&&input.min==='1'&&input.max==='99999'&&input.value==='1'));
+  await click('.review-record-collapse');
+  assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),0);
+  assert.equal(await evaluate('document.querySelectorAll(".review-record .record-series-label").length'),0);
+  assert.equal(await evaluate('document.querySelector(".review-record-collapse").getAttribute("aria-expanded")'),'false');
+  await click('.review-record-select-all');
+  assert.equal(await evaluate('document.querySelector(".review-record-collapse").getAttribute("aria-expanded")'),'false');
+  assert.ok(await evaluate('document.querySelector(".review-record-head small").textContent.includes("0 种")'));
+  await click('.review-record-select-all');
+  await click('.review-record-collapse');
+  assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),reviewControls.candidates);
+  await click('.review-record-select-all');
+  assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate.selected").length'),0);
+  await click('.review-record-select-all');
+  assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate.selected").length'),reviewControls.candidates);
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);}
   assert.deepEqual(b.errors,[]);await writeFile(directory+'/report.json',JSON.stringify({privateFixture:!!photo,analysis,report,errors:b.errors},null,2));console.log('Import browser verification passed:',report.length,'screens',directory);
 }catch(e){console.error('Import diagnostic',await evaluate('({url:location.href,phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent,inspection:!!document.querySelector(".import-inspect"),preview:document.querySelector("#crop-preview")?.innerHTML?.slice(0,500),body:document.body.textContent?.slice(0,700)})'),b.errors);throw e;}finally{await b.close();}

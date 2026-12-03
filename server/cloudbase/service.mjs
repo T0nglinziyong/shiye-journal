@@ -43,6 +43,19 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
     if(windows.size>4096)windows.delete(windows.keys().next().value);
   }
   const log=record=>{try{logger(JSON.stringify(record));}catch{/* Logs do not own the request. */}};
+  const validJobBody=body=>/^[a-f0-9-]{36}$/i.test(body?.jobId||'')&&
+    Object.keys(body).every(key=>key==='jobId');
+  async function wakeLegacyJob(body,requestId){
+    if(!validJobBody(body))throw new ServiceError(400,'INVALID_JOB','任务编号无效');
+    // Older main builds cannot refresh an expired CloudBase session. A job ID
+    // is an unguessable wake capability only: this path reveals no job data,
+    // and it cannot create, edit, complete, or cancel a task.
+    accept({userID:'legacy-wake:'+body.jobId},'/api/job-submit');
+    const job=await jobLookup(body.jobId);
+    if(job?.status==='queued')
+      await realtimePublish('shiye-job',{type:'job_queued',jobId:body.jobId,eventId:requestId});
+    return {accepted:true};
+  }
   return async function handle(event){
     const requestId=randomUUID(),started=clock();let status=500,code='INTERNAL',route='unknown';
     try{
@@ -60,18 +73,48 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
         if(!expected.length||actual.length!==expected.length||!timingSafeEqual(actual,expected))
           throw new ServiceError(403,'WORKER_AUTH','计算服务器未获授权');
         const id=event.body?.jobId;
-        if(!/^[a-f0-9-]{36}$/i.test(id||'')||Object.keys(event.body).some(key=>key!=='jobId'))
+        if(!/^[a-f0-9-]{36}$/i.test(id||'')||Object.keys(event.body).some(key=>
+          !['jobId','failure'].includes(key)))
           throw new ServiceError(400,'INVALID_JOB','任务编号无效');
+        const failure=event.body.failure;
+        if(failure!==undefined&&(!object(failure)||
+          Object.keys(failure).some(key=>!['stage','code','attempt'].includes(key))||
+          !['download','model','result','upload','commit','index','creative'].includes(failure.stage)||
+          !/^[A-Z][A-Z0-9_]{2,79}$/.test(failure.code||'')||
+          !Number.isInteger(failure.attempt)||failure.attempt<1||failure.attempt>3))
+          throw new ServiceError(400,'INVALID_FAILURE','任务失败诊断无效');
         const job=await (creative?creativeJobLookup:jobLookup)(id);
-        if(!job||!(creative?['queued','running','completed','failed','cancelled']:['completed','failed']).includes(job.status))
+        if(!job||!(creative?['queued','running','completed','failed','cancelled']:
+          failure?['queued','failed']:['completed','failed']).includes(job.status))
           throw new ServiceError(409,'JOB_NOT_FINISHED','任务尚未完成');
+        const reason=job.error_code||failure?.code||'UNKNOWN';
+        if(failure||job.status==='failed')log({type:'shiye_task_failure',requestId,jobId:id,
+          task:creative?'creative':job.kind||'compute',jobStatus:job.status,
+          stage:failure?.stage||null,attempt:failure?.attempt||job.attempts||null,
+          reason:/^[A-Z][A-Z0-9_]{2,79}$/.test(reason)?reason:'UNKNOWN'});
+        if(job.status==='queued'){
+          status=200;code='OK';return {version:1,status,body:{accepted:true},requestId};
+        }
         const topic='shiye/users/'+encodeURIComponent(job.user_id)+'/sync';
         await realtimePublish(topic,{type:creative?'creative_changed':'job_'+job.status,jobId:id,eventId:requestId,
           emittedAt:new Date(clock()).toISOString()});
         status=200;code='OK';return {version:1,status,body:{accepted:true},requestId};
       }
-      const identity=await verifyUser(token);
-      if(!identity?.userID)throw new ServiceError(401,'AUTH_REQUIRED','登录失效或账号未获授权');
+      let identity;
+      try{identity=await verifyUser(token);}catch(error){
+        if(route==='/api/job-submit'&&error instanceof ServiceError&&error.status===401){
+          const body=await wakeLegacyJob(event.body,requestId);
+          status=200;code='OK';return {version:1,status,body,requestId};
+        }
+        throw error;
+      }
+      if(!identity?.userID){
+        if(route==='/api/job-submit'){
+          const body=await wakeLegacyJob(event.body,requestId);
+          status=200;code='OK';return {version:1,status,body,requestId};
+        }
+        throw new ServiceError(401,'AUTH_REQUIRED','登录失效或账号未获授权');
+      }
       accept(identity,route);
       let body;
       if(route==='/api/test-access'){
@@ -202,7 +245,10 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
     }finally{
       // Never log event, authorization, raw error messages, query text, object
       // keys or signed URLs. The request ID is enough to correlate diagnostics.
-      log({type:'shiye_api',requestId,route,status,code,
+      const jobId=['/api/job-submit','/api/creative-submit','/api/worker-notify',
+        '/api/creative-worker-notify'].includes(route)&&/^[a-f0-9-]{36}$/i.test(event?.body?.jobId||'')
+        ?event.body.jobId:null;
+      log({type:'shiye_api',requestId,route,status,code,jobId,
         durationMs:Math.max(0,Math.min(600000,clock()-started)),build:safeBuild(build)});
     }
   };

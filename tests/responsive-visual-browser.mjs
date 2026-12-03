@@ -154,10 +154,10 @@ try{
 
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
     await click('.swift-tabs button:nth-child(1)','.works-grid');
-    await choose('.view-head .actions','选择');
+    await choose('.works-page .material-topbar-select','选择');
     await verifyTray(5);
     await screenshot('works-selection',width,height);
-    await choose('.view-head .actions','完成');
+    await choose('.works-page .material-topbar-select','完成');
 
     await click('[data-route="library"]');
     if(!(await evaluate('!!document.querySelector(".series-grid")')))await click('.swift-tabs button:nth-child(1)','.series-grid');
@@ -167,7 +167,7 @@ try{
     await screenshot('asset-trash-selection',width,height);
     await click('[data-route="works"]','#view[data-rendered-route="works"]');
     await click('.swift-tabs button:nth-child(3)','.recently-deleted-grid');
-    await choose('.catalog-tab-actions','选择');
+    await choose('.material-topbar-select','选择');
     await verifyDeletedTray(width,regularWidth);
     await screenshot('work-trash-selection',width,height);
 

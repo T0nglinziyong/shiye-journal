@@ -57,11 +57,11 @@ async function upload(name,bytes,type){
     body:bytes,signal:AbortSignal.timeout(90000),redirect:'error'});
   if(!response.ok)throw Object.assign(Error('CloudBase upload failed: HTTP '+response.status),{status:response.status});
 }
-async function notify(jobId,route='/api/worker-notify'){
+async function notify(jobId,route='/api/worker-notify',failure=null){
   try{
     const response=await jsonRequest('/v1/functions/shiye-api',{
       version:1,route,method:'POST',
-      authorization:'Bearer '+env.SHIYE_GPU_WORKER_TOKEN,body:{jobId}
+      authorization:'Bearer '+env.SHIYE_GPU_WORKER_TOKEN,body:{jobId,...(failure?{failure}:{})}
     });
     const result=typeof response?.result==='string'?JSON.parse(response.result):(response?.result||response);
     if(result?.status!==200)throw Error('Notice was not accepted');
@@ -270,16 +270,19 @@ async function processJob(job){
     job.input_path!==prefix+(job.kind==='material-feature-index'?'index':'input.png')||
     !Number.isInteger(job.attempts)||job.attempts<1||job.attempts>3)throw Error('Claimed job invalid');
   const temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
-  const started=performance.now(),stages={};
+  const started=performance.now(),stages={};let stage='download';
   if(Number.isFinite(Number(job.queued_ms)))stages.queueMs=Number(job.queued_ms);
   try{
     if(job.kind==='material-feature-index'){
+      stage='index';
       if(job.model!=='sift-v2'||!Array.isArray(job.parameters?.assetIds)||
         job.parameters.assetIds.length<1||job.parameters.assetIds.length>20)throw Error('Invalid feature-index job');
       const {indexed,embedded}=await indexMissingMaterialFeatures(job.user_id,temp,
         job.parameters.assetIds,job.parameters.includeEmbedding!==false);
+      stage='upload';
       await upload(prefix+'result.json',Buffer.from(JSON.stringify({version:1,indexed,embedded,
         imageEmbeddingEnabled:Boolean(env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS)})),'application/json');
+      stage='commit';
       const finished=await rpc('shiye_finish_compute_job_v1',{
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Index completion not committed');
@@ -292,12 +295,15 @@ async function processJob(job){
     await writeFile(input,await download(job.input_path));
     stages.downloadMs=Math.round(performance.now()-started);
     if(job.kind==='journal-material-match'){
+      stage='model';
       const manifestPath=path.join(temp,'match-result.json');
       await matchFinishedJournal(job,input,manifestPath,temp);
       const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
       if(manifest.version!==1||!Array.isArray(manifest.matches)||manifest.matches.length>1000)
         throw Error('Journal matcher output invalid');
+      stage='upload';
       await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
+      stage='commit';
       const finished=await rpc('shiye_finish_compute_job_v1',{
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Job completion not committed');
@@ -311,6 +317,7 @@ async function processJob(job){
       ?orientationDaemon.prepare(input).catch(error=>{
           console.warn('Direction prepass unavailable:',error.message);return null;
         }):null;
+    stage='model';
     const modelResponse=await runFastOrLegacy(input,output,job);
     stages.modelMs=Math.round(performance.now()-started-stages.downloadMs);
     const materials=path.join(output,'materials');
@@ -322,15 +329,18 @@ async function processJob(job){
       catch(error){console.warn('Direction inference unavailable; using geometric alignment:',error.message);}
       stages.orientationMs=Math.round(performance.now()-orientationStarted);
     }
+    stage='result';
     const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
     if(![1,2].includes(manifest.version)||!manifest.objects.length||manifest.objects.length>250)
       throw Error('Model produced no usable masks or too many objects');
+    stage='upload';
     if(manifest.version===1)await boundedMap(manifest.objects,4,async item=>{
       if(!/^material-\d{3}\.png$/.test(item.file))throw Error('Output file invalid');
       await upload(prefix+item.file,await readFile(path.join(materials,item.file)),'image/png');
     });
     await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
     stages.uploadMs=Math.round(performance.now()-started-stages.downloadMs-stages.modelMs-(stages.orientationMs||0));
+    stage='commit';
     const finished=await rpc('shiye_finish_compute_job_v1',{
       p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
     if(finished?.status!=='completed')throw Error('Job completion not committed');
@@ -340,11 +350,21 @@ async function processJob(job){
       totalMs:Math.round(performance.now()-started)}));
   }catch(error){
     console.error('Job failed',job.id,error.message);
+    const message=String(error?.message||'');
+    const http=/CloudBase (?:request|download|upload) failed: HTTP (\d{3})/.exec(message);
+    const exit=/Pipeline exit (\d+)/.exec(message);
+    const reason=http?`CLOUDBASE_${stage.toUpperCase()}_HTTP_${http[1]}`:
+      /no usable masks/.test(message)?'MODEL_NO_USABLE_MASKS':
+      exit?`MODEL_PIPELINE_EXIT_${exit[1]}`:
+      /Unsupported|Invalid /.test(message)?'INVALID_JOB_INPUT':
+      /completion not committed/i.test(message)?'JOB_COMMIT_REJECTED':
+      error?.name==='TimeoutError'?'WORKER_TIMEOUT':'WORKER_UNEXPECTED';
     try{
       const state=await rpc('shiye_finish_compute_job_v1',{
-        p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_error_code:'COMPUTE_FAILED'});
-      if(state?.status==='failed')await notify(job.id);
-      else if(state?.status==='queued')setTimeout(()=>lanes.hint(job.id),job.attempts===1?31_000:91_000);
+        p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_error_code:reason});
+      if(['queued','failed'].includes(state?.status))await notify(job.id,'/api/worker-notify',
+        {stage,code:reason,attempt:job.attempts});
+      if(state?.status==='queued')setTimeout(()=>lanes.hint(job.id),job.attempts===1?31_000:91_000);
     }catch(finishError){console.error('Failed to update job',job.id,finishError.message);}
   }finally{await rm(temp,{recursive:true,force:true});}
 }

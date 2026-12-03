@@ -16,8 +16,13 @@ export const SITE_TARGETS = Object.freeze({
     mode:'test',deployPath:'/test',
     previousBranch:'feat/public-signup-site-split'},
   dev:{envId:TEST_ENV,app:DEV_APP,branch:'dev',url:DEV_URL,
-    mode:'public',deployPath:'/dev'},
+    mode:'public',creationPreview:'1',deployPath:'/dev'},
 });
+export function devReleaseTarget(mode) {
+  if (!['internal','production-preview'].includes(mode))
+    throw new Error('Dev release mode must be internal or production-preview.');
+  return {...SITE_TARGETS.dev,creationPreview:mode==='internal'?'1':'0'};
+}
 const HOST = 'tcb.tencentcloudapi.com';
 const VERSION = '2018-06-08';
 const RELEASE_KEYS = new Set(['Framework', 'NodeJsVersion', 'AppPath', 'BuildPath', 'StaticCmd', 'StaticEnv']);
@@ -68,6 +73,9 @@ export function makeReleaseRequest(version, sha, target=SITE_TARGETS.legacy) {
   }
   if (env.get('VITE_SHIYE_CLOUDBASE_ENV_ID') !== target.envId) throw new Error('Build points at another CloudBase environment.');
   if (target.mode) env.set('VITE_SHIYE_SITE_MODE',target.mode);
+  env.set('VITE_SHIYE_CLOUDBASE_FUNCTION_NAME',
+    ['test','dev'].includes(target.branch)?'shiye-api-preview':'shiye-api');
+  env.set('VITE_SHIYE_ENABLE_CREATION_PREVIEW',target.creationPreview||'0');
   env.set('SHIYE_BUILD_SHA', sha);
   env.set('SHIYE_BUILD_BRANCH', target.branch);
   config.StaticEnv = {Variables: [...env].map(([Key, Value]) => ({Key, Value}))};
@@ -130,7 +138,8 @@ export async function releaseTest({sha, secretId, secretKey, target=SITE_TARGETS
 }
 
 if (process.argv[1] && new URL(`file://${process.argv[1]}`).href === import.meta.url) {
-  const target=SITE_TARGETS[process.env.SHIYE_RELEASE_SITE||'legacy'];
+  const site=process.env.SHIYE_RELEASE_SITE||'legacy';
+  const target=site==='dev'?devReleaseTarget(process.env.SHIYE_DEV_MODE||'internal'):SITE_TARGETS[site];
   if(!target)throw Error('Unknown release site');
   releaseTest({sha: process.env.GITHUB_SHA, secretId: process.env.TCB_DEPLOY_SECRET_ID,
     secretKey: process.env.TCB_DEPLOY_SECRET_KEY,target}).catch(error => {

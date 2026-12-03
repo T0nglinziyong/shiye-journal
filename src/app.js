@@ -19,7 +19,7 @@ import {matchingCreationProject} from './matching-project.js';
 import {importDefaultTitle} from './import-default-names.js';
 // Production deployment refresh marker: 2026-10-04
 import {materialKindName} from './material-taxonomy.js';
-import {withCreativePresetAssets,isCreativePreset} from './creative-presets.js';
+import {isCreativePreset} from './creative-presets.js';
 import {advancedShapeControls,shapeRepeatCountPatch,validateShapeOptions} from './advanced-shape-options.js';
 import {applyInspectorVectorGeometry,applyInspectorVectorStyle} from './editor-vector-geometry.js';
 import {createElement} from 'react';
@@ -119,7 +119,6 @@ import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
 import {createAIRecorder,publicAIDiagnosticReport} from './ai-diagnostics.js';
 import {saveImportBatch,importPaperDimensions,reviewedImportCandidates,primeImportCandidateStorage} from './import-save.js';
-import {paperDimensions as presetPaperDimensions} from './paper-sizes.js';
 import {refineManualBoxes,hasManualForegroundEvidence,manualSegmentationMethod} from './manual-import-recognition.js';
 import {manualPhysicalRegion} from './manual-import-geometry.js';
 import {postprocessSamCandidates} from './sam-postprocess.js';
@@ -140,7 +139,7 @@ import {loadPreferences,savePreferences,migrateStoredPreferences} from './prefer
 import {cloudPreferencesRecord,cloudPreferencesFromMeta} from './cloud-preferences.js';
 import {cloudAISettingsRecord,cloudAISettingsFromMeta} from './cloud-ai-settings.js';
 import {cloudMatchingSettingsRecord,cloudMatchingSettingsFromMeta,applyMatchingDefaults} from './cloud-matching-settings.js';
-import {uid,canvasSize,draft,project,itemFromAsset,validatePhysicalDraft,textBlock,primitive,setDraftPaperSize} from './domain.js';
+import {uid,draft,project,itemFromAsset,validatePhysicalDraft,textBlock,primitive} from './domain.js';
 import {applyMatchingStage} from './matching-stage.js';
 import {detectPaperCandidates,reprocessPaperCandidates,cropBitmap,alignMaterialPreview,initialMaterialRotation} from './image.js';
 import {filterAutomaticMaterialBoxes} from './automatic-material-size-filter.js';
@@ -403,7 +402,7 @@ const renderLocalCoverBlob=project=>renderWorkCoverSnapshot(project,{
 });
 const localWorkCovers=createLocalWorkCovers({
   state,loadDocument:p=>db.completeProject(p),renderCover:renderLocalCoverBlob,
-  hasUsableCover:p=>{const draft=p.drafts?.find(item=>item.id===p.activeDraftID)||p.drafts?.[0];
+  hasUsableCover:p=>{const draft=workPages(p)[0]||p.drafts?.[0];
     const id=draft?.coverImageID||draft?.coverBlobId;
     const src=id?image(id):'';
     return !!src&&!src.startsWith('data:image/svg+xml,');},
@@ -467,9 +466,10 @@ const routeScroll=new Map();
 const mainNavigation=createMainNavigation();
 const mainRoute=name=>mainSection(name,state.importMode);
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
+const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW!=='1';
 const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
-  if(publicSite&&target!=='library')return;
+  if(materialsOnlySite&&target!=='library')return;
   if(target==='library'&&['series','library'].includes(state.route))return;
   if(target===state.route)return;
   if(mainRoute(state.route)===target){
@@ -542,7 +542,7 @@ window.addEventListener('scroll',scheduleNavigationSnapshot,{passive:true});
 window.addEventListener('pagehide',rememberNavigation);
 function validNavigation(snapshot){
   if(!snapshot||!navigationRoutes.has(snapshot.route))return false;
-  if(publicSite&&(previewOnlyRoutes.has(snapshot.route)||(snapshot.route==='settings'&&snapshot.settingsSection==='AI 与创作')))return false;
+  if(materialsOnlySite&&(previewOnlyRoutes.has(snapshot.route)||(snapshot.route==='settings'&&snapshot.settingsSection==='AI 与创作')))return false;
   if(snapshot.route==='assetDetail'&&!asset(snapshot.detailAssetID))return false;
   if(snapshot.route==='projectPreview'&&!state.projects.some(p=>p.id===snapshot.previewProjectID))return false;
   if(snapshot.route==='editor'){
@@ -623,7 +623,7 @@ function navigateBack(fallback='series'){
 }
 let editorOpenSequence=0,editorSessionBaseline=null;
 function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
-  if(publicSite&&previewOnlyRoutes.has(name))return;
+  if(materialsOnlySite&&previewOnlyRoutes.has(name))return;
   if(publicSite&&name==='settings'&&state.settingsSection==='AI 与创作')state.settingsSection=null;
   if(state.route==='editor'&&name!=='editor'&&state.cutSession){
     if(sceneEditSessionChanged(state.cutSession)){
@@ -661,8 +661,10 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
 actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
-if(priorRoute!=='editor'&&name==='editor')
+if(priorRoute!=='editor'&&name==='editor'){
+  state.pageFlipDirection=null;
   editorSessionBaseline=newEditorSession(state.activeProject,saveVersions);
+}
 render();
   // A return from Works/Settings must honor the last matching viewport even
   // if the currently selected series ID has since changed. Nested panes are
@@ -912,11 +914,12 @@ function render(){
       // data without rebuilding the route during ink or text input.
       onFabricChange:()=>saveProject(),
       onFabricIssue:error=>toast(error.message),
-      onFabricViewportChange:(scale,pan)=>{
+      onFabricViewportChange:((projectID,draftID)=>(scale,pan)=>{
+        if(state.route!=='editor'||state.activeProject?.id!==projectID||state.activeDraft!==draftID)return;
         state.zoom=scale;
         state.canvasViewports||=new Map();
-        state.canvasViewports.set(state.activeProject.id+':'+current().id,{...pan,scale});
-      },
+        state.canvasViewports.set(projectID+':'+draftID,{...pan,scale});
+      })(state.activeProject.id,current().id),
       format:fmt,hasAIReport:!!aiReport,onAction:handle,onInspectorChange:updateEditorInspector,
       onTitleCommit:title=>{const p=state.activeProject,next=title.trim()||'未命名手账';
         if(p&&next!==p.title){p.title=next;p.titleEvidence={source:'user',confidence:1};saveProject();}},
@@ -1093,13 +1096,16 @@ function render(){
     state.route==='library'?`${parity.libraryTab}:${state.seriesID||'all'}`:'',
     state.route==='works'?parity.workTab:'',
     state.route==='import'?state.importStep:'',
-    state.route==='editor'?state.activeProject?.id||'':'',
+    // Each page owns a Fabric canvas. Remount the editor when the active page
+    // changes so the previous canvas and its wrapper leave the DOM together.
+    state.route==='editor'?`${state.activeProject?.id||''}:${state.activeDraft||''}`:'',
     state.route==='settings'?state.settingsSection||'home':'',
     state.route==='assetDetail'?state.detailAssetID:'',
     state.route==='projectPreview'?state.previewProjectID:''].join(':');
   renderReactPage(createElement(AssetOrganizationContext.Provider,{value:assetOrganization},reactPage||unavailableRoute()),
     {preserveKey:routeIdentity,retainWorks:state.route==='works'&&
-      !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser'});
+      !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser',
+      remountOnKeyChange:state.route==='editor'});
   view.dataset.renderedRoute=state.route;
   view.dataset.renderedImportStep=state.route==='import'?state.importStep:'';
   view.dataset.renderedManualBox=state.route==='import'?String(!!state.showManualBox):'';
@@ -1339,15 +1345,13 @@ function updateEditorInspector(id,value){
   }
   else if(id==='paper-pattern'&&['plain','grid','lines','dots','columns'].includes(value)){applyScenePagePatch(d,{paperPattern:value},{policy:USER_SCENE_POLICY});changed=true;}
   else if(id==='paper-columns'&&typeof value==='boolean'){applyScenePagePatch(d,{paperColumns:value},{policy:USER_SCENE_POLICY});changed=true;}
-  else if(id==='page-ratio'){
-    if(presetPaperDimensions(value)){for(const page of workPages(state.activeProject))setDraftPaperSize(page,value);changed=true;}
-  }else if(id==='page-mode'&&['single','spread'].includes(value)){
-    if(d.matchingTwoPageWorkspace)d.inactivePageDimmed=value==='single';
-    else for(const page of workPages(state.activeProject)){page.pageMode=value;page.canvas=canvasSize(value,page.pageRatio);}
-    changed=true;
-  }
+  else if(id==='page-ratio'||id==='page-mode')return;
   else return;
   if(!changed)return;
+  if(entry?.kind==='text'&&['inspector-font','inspector-font-name'].includes(id)){
+    values.height=entry.value.height;
+    values.textLayout={...entry.value.textLayout,minimumHeight:entry.value.height};
+  }
   if(entry)applySceneWorldPatch(d,entry.value.id,values,{policy:USER_SCENE_POLICY,linked:'offset'});
   saveProject();if(!state.inspectorSession)render();
 }
@@ -1405,7 +1409,7 @@ const projectSaveFingerprints=new Map(),projectSceneFingerprints=new Map();
 function rememberProjectSaveBaseline(p){
   if(!p?.drafts?.some(d=>Array.isArray(d.layers)))return;
   projectSaveFingerprints.set(p.id,projectSemanticFingerprint(p));
-  const active=p.drafts.find(d=>d.id===p.activeDraftID)||p.drafts[0];
+  const active=workPages(p)[0]||p.drafts[0];
   projectSceneFingerprints.set(p.id,active?projectSemanticFingerprint({drafts:[active]}):null);
 }
 function projectHasSemanticChanges(p){
@@ -1438,7 +1442,7 @@ function saveSpecificProject(p){if(!p)return false;delete p.isTemplate;
   if(cloudEnabled)p.__cloudSessionId||=crypto.randomUUID();
   // Edits invalidate the previous scene's remote snapshot. A new 720px cover
   // can be drawn locally immediately; COS receives the next uploaded version.
-  const active=p.drafts?.find(d=>d.id===p.activeDraftID)||p.drafts?.[0];
+  const active=workPages(p)[0]||p.drafts?.[0];
   const sceneFingerprint=active?projectSemanticFingerprint({drafts:[active]}):null;
   if(active&&!p.isSnapshot&&projectSceneFingerprints.get(p.id)!==sceneFingerprint){delete active.coverImageID;delete active.coverSceneHash;}
   const now=new Date().toISOString();trackEditedScene(p,now);p.updatedAt=now;
@@ -1630,7 +1634,7 @@ async function runAppAction(action,id,value){try{
       if(!record.matchResult)continue;
       const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
       const deductStock=matchRecordDeductsStock(record,state.importBatchDeductStock);
-      if(!publicSite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
+      if(!materialsOnlySite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
         importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;
       let correctedPhoto;
@@ -1652,15 +1656,15 @@ async function runAppAction(action,id,value){try{
         if(deductStock)confirmedCount+=change.inventoryMatchUses.at(-1).quantity;
       }
     }
-    if(!publicSite&&!projects.length){toast('请先完成匹配，再保存作品');break;}
-    await db.transaction(publicSite?['assets','blobs']:['assets','projects','blobs'],tx=>{
+    if(!materialsOnlySite&&!projects.length){toast('请先完成匹配，再保存作品');break;}
+    await db.transaction(materialsOnlySite?['assets','blobs']:['assets','projects','blobs'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
         for(const project of projects)tx.objectStore('projects').put(project);
         for(const photo of photoBlobs)tx.objectStore('blobs').put(photo);
     });
     for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
     state.projects.push(...projects);
-    state.importSavedCount=publicSite?updates.size:projects.length;state.importMatchedStockCount=confirmedCount;
+    state.importSavedCount=materialsOnlySite?updates.size:projects.length;state.importMatchedStockCount=confirmedCount;
     state.importStep='done';state.importSaveProgress='';render();
     }finally{state.importSaving=false;if(state.importSaveProgress){state.importSaveProgress='';render();}}
     break;
@@ -1680,6 +1684,7 @@ async function runAppAction(action,id,value){try{
   case 'import-toggle-candidate':await actionStore.dispatch({type:'import/candidate/toggle',payload:{index:Number(id)}});break;
   case 'import-confirm-photo':await confirmImportPhoto();break;
   case 'review-toggle':await actionStore.dispatch({type:'import/review/toggle',payload:{record:Number(id),index:Number(value)}});break;
+  case 'review-select-all':await actionStore.dispatch({type:'import/review/select-all',payload:{record:Number(id)}});break;
   case 'review-promote':{
     const candidate=state.importRecords[Number(id)]?.selectedCandidates?.[Number(value)];
     if(candidate){candidate.journalKind='new';candidate.selected=true;render();}
@@ -1734,15 +1739,14 @@ async function runAppAction(action,id,value){try{
   case 'match-skip':await actionStore.dispatch({type:'matching/exclude',payload:{id}});break;
   case 'match-allow':await actionStore.dispatch({type:'matching/include',payload:{id}});break;
   case 'match-core':await actionStore.dispatch({type:'matching/priority',payload:{id}});break;
-  case 'match-generate':captureMatchingDirection();queueMatchingDefaultsSync();await matchingSession.generate();break;
-  case 'match-export-gpt':await exportOfflineCreation();break;
+  case 'match-generate':case 'match-export-gpt':case 'match-import-gpt':
+    toast('功能开发中，敬请期待');break;
   case 'match-rebuild':await matchingSession.rebuild(id);break;
   case 'view-reference-snapshot':state.previewProjectID=id;route('projectPreview');break;
   case 'snapshot-export-rebuild':await exportOfflineCreation({snapshot:state.projects.find(p=>p.id===state.previewProjectID)});break;
-  case 'match-import-gpt':openOfflineImportDialog();break;
   case 'basket':await actionStore.dispatch({type:'matching/basket',payload:{id}});break;
   case 'reset-match':if(!confirm('重新搭配？已有保存作品不会被删除。'))break;await matchingSession.reset(()=>{state.matchCore=null;state.basket=[];state.coreIDs=[];state.excludedAssetIDs=[];state.matchPlacements={};});render();break;
-  case 'create-from-basket':openManualCreationDialog();break;
+  case 'create-from-basket':captureMatchingDirection();await createFromBasket('stage');break;
   case 'new-project':{
     openOverlay(createElement(BlankProjectDialog,{defaultSize:state.preferences.paperSize||'a4',
       onClose:closeOverlay,onCreate:async({mode,ratio})=>{
@@ -1762,17 +1766,23 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject;if(!p||!workPageIDs(p).includes(id)||id===state.activeDraft)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    state.pageFlipDirection=workPageIDs(p).indexOf(id)>workPageIDs(p).indexOf(state.activeDraft)?'next':'previous';
     p.activeDraftID=id;state.activeDraft=id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);
     state.zoom=state.canvasViewports?.get(p.id+':'+id)?.scale||1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
-  case 'work-page-add':case 'work-page-duplicate':{
+  case 'work-page-add':case 'work-page-add-before':case 'work-page-duplicate':{
     const p=state.activeProject;if(!p)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    const page=addWorkPage(p,{afterID:id,duplicate:action==='work-page-duplicate'});
+    const ids=workPageIDs(p);
+    const beforeIndex=action==='work-page-add-before'?ids.indexOf(id):-1;
+    if(action==='work-page-add-before'&&beforeIndex<=0)break;
+    const page=addWorkPage(p,{afterID:beforeIndex>=0?ids[beforeIndex-1]:id,
+      duplicate:action==='work-page-duplicate'});
+    state.pageFlipDirection=action==='work-page-add-before'?'previous':'next';
     state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
@@ -1781,6 +1791,17 @@ async function runAppAction(action,id,value){try{
   case 'work-page-move':{
     const p=state.activeProject;if(!p)break;
     moveWorkPage(p,id,Number(value));saveProject();render();break;
+  }
+  case 'work-page-set-cover':{
+    const p=state.activeProject;if(!p)break;
+    moveWorkPage(p,id,0);saveProject();render();break;
+  }
+  case 'work-cover-style':{
+    const p=state.activeProject,cover=p?.drafts?.find(page=>page.id===workPageIDs(p)[0]);
+    if(!cover||id!==cover.id||!value||!['plain','grid','dots'].includes(value.pattern)||
+      !/^#[0-9a-f]{6}$/i.test(value.color))break;
+    cover.paperColor=value.color;cover.paperPattern=value.pattern;
+    saveProject();render();break;
   }
   case 'work-page-delete':{
     const p=state.activeProject;if(!p)break;
@@ -2104,7 +2125,11 @@ async function runAppAction(action,id,value){try{
     if(entry?.kind==='text'){
       if(entry.value[id]===next)break;
       assertSceneEditable(current(),entry.value.id);
-      checkpoint();applySceneNodePatch(current(),entry.value.id,{[id]:next,...(id==='style'?{fontName:null}:{})},{policy:USER_SCENE_POLICY});
+      const fontFrame=['fontName','style'].includes(id)?{
+        height:entry.value.height,
+        textLayout:{...entry.value.textLayout,minimumHeight:entry.value.height}
+      }:{};
+      checkpoint();applySceneNodePatch(current(),entry.value.id,{[id]:next,...(id==='style'?{fontName:null}:{}),...fontFrame},{policy:USER_SCENE_POLICY});
       saveProject();
     }else{
       state.textDefaults={style:'hand',fontSize:40,color:'#30463d',alignment:'left',...state.textDefaults,[id]:next};
@@ -2950,8 +2975,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
     else state[store]=rows[store];}
-  if(stores.includes('assets'))state.assets=publicSite?
-    state.assets.filter(entry=>!isCreativePreset(entry)):withCreativePresetAssets(state.assets);
+  if(stores.includes('assets'))state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
   const meta=rows.meta;
   // Authenticated account metadata synchronizes display and all AI settings,
   // including provider-specific keys. Never serialize credentials into task ZIPs.
@@ -3487,7 +3511,9 @@ async function prefetchImportRecord(rec,settings,revision,signal){
         const phase=status==='queued'?['任务已提交，等待计算服务器…','排队中']:
           status==='running'?['拾页计算服务器正在分割…','分割中']:
           status==='completed'?['正在下载分割结果…','下载结果中']:
-          status==='waiting-for-network'?['网络中断，等待恢复…','等待网络']:null;
+          status==='waiting-for-network'?['网络中断，等待恢复…','等待网络']:
+          status==='wake-failed'?['任务已排队，计算服务器通知暂不可用，正在重试…','等待通知']:
+          status==='wake-auth-required'?['登录已过期，任务已保存；请重新登录后继续','请重新登录']:null;
         if(phase&&rec.prefetchPhase!==phase[0])setImportPrefetchPhase(rec,...phase);
       }});
       mark('serverAndResultMs');
@@ -3775,7 +3801,10 @@ async function confirmImportRegionAction(){
     const regions=draft.regions.map((region,index)=>highlighted.has(index)
       ?{...region,maskAntialias:state.importShapeRegularization!==false}:region);
     if(await refreshImportCandidates(regions)===false)return;
-    state.importCandidateSelection=new Set(draft.highlight);
+    // refreshImportCandidates preserves the import choice for untouched regions.
+    // Editing targets are a separate selection; newly edited regions are added
+    // to the import choice without deselecting any existing materials.
+    state.importCandidateSelection=new Set([...state.importCandidateSelection,...draft.highlight]);
     state.importCandidateData.forEach((item,index)=>item.selected=state.importCandidateSelection.has(index));
     state.importSamMergeSelection=new Set(draft.highlight);
     state.importRegionDraft=null;
@@ -3873,6 +3902,9 @@ async function refreshImportCandidates(regions,{manual=false}={}){
       if(old)for(const key of ['title','selected','tags','seriesID','kind','role','reviewStatus','reviewStatusSource','dimensionSource','width','height','importQuantity']){
         if(old[key]!==undefined)regenerated[key]=structuredClone(old[key]);
       }
+      // A newly drawn or adjusted box represents a new user-confirmed cutout.
+      // Keep untouched choices as they were, but import this new result by default.
+      if(manual)regenerated.selected=true;
       created.push(regenerated);
       toast('正在提取素材 '+(++completed)+' / '+plans.length);
       return regenerated;
@@ -3915,7 +3947,9 @@ async function previewCrop(){
       const message=status==='queued'?'任务已提交，等待计算服务器…':
         status==='running'?'拾页计算服务器正在分割整页素材…':
         status==='completed'?'正在下载分割结果…':
-        status==='waiting-for-network'?'网络中断，等待恢复…':null;
+        status==='waiting-for-network'?'网络中断，等待恢复…':
+        status==='wake-failed'?'任务已排队，计算服务器通知暂不可用，正在重试…':
+        status==='wake-auth-required'?'登录已过期，任务已保存；请重新登录后继续':null;
       if(message&&state.importProcessing!==message){
         state.importProcessing=message;
         const label=view.querySelector('.import-processing');if(label)label.textContent=message;
@@ -4145,7 +4179,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
       const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
       const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
-        materialsOnly:publicSite});
+        materialsOnly:materialsOnlySite});
       mark('submitMs');
       record.matchJobId=jobId;
       const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{
@@ -4366,6 +4400,14 @@ setInterval(()=>{
     snapshotEditedScene('5-minutes');
 },30000);
 window.addEventListener('pagehide',()=>{snapshotEditedScene('pagehide');if(saveTimer)flushSave().catch(console.error);});
+// Redo remains available to keyboard users without adding a sixth app-bar item.
+document.addEventListener('keydown',event=>{
+  if(state.route!=='editor'||!(event.ctrlKey||event.metaKey)||event.altKey||
+    event.target?.closest?.('input,textarea,[contenteditable="true"]'))return;
+  if(event.key.toLowerCase()==='y'||event.shiftKey&&event.key.toLowerCase()==='z'){
+    event.preventDefault();void handle('redo');
+  }
+});
 window.addEventListener('beforeunload',event=>{
   if(saveTimer||savingProjects||dirtyProjects.size||pendingUnsavedInputs().length||
     settingsSession?.dirty||state.route==='import'&&state.importRecords.length||
@@ -4707,8 +4749,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
   const cached=await db.cachedCollections();if(cached){
     const {meta:cachedMeta,...collections}=cached;
     Object.assign(state,collections);state.accountId=accountId;
-    state.assets=publicSite?state.assets.filter(entry=>!isCreativePreset(entry)):
-      withCreativePresetAssets(state.assets);
+    state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);

@@ -6,6 +6,7 @@ import {worldBox} from '../src/scene-spatial.js';
 const base=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173';
 const browser=await browserHarness('shiye-fabric-product',base+'/');
 const {command,evaluate,click,wait,sleep}=browser;
+const redoShortcut=()=>command('Input.dispatchKeyEvent',{type:'keyDown',key:'y',code:'KeyY',modifiers:2});
 const paintedPixels=()=>evaluate(`(()=>{const canvas=document.querySelector('.lower-canvas');
   const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
   let count=0;for(let index=0;index<data.length;index+=4)
@@ -81,7 +82,7 @@ try{
   await click('[data-act="undo"]');
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='ink').length,0);
-  await click('[data-act="redo"]');
+  await redoShortcut();
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='ink').length,1);
   assert.ok(await paintedPixels()>20);
@@ -137,6 +138,8 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...existingTextPoint});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...existingTextPoint});
   await wait('.canvas-font-size-stepper input[aria-label="字号"]');
+  assert.notEqual(await evaluate('document.activeElement?.tagName'),'TEXTAREA',
+    'First tap selects the text frame without entering typing mode');
   await evaluate(`(()=>{const input=document.querySelector('.canvas-font-size-stepper input[aria-label="字号"]');
     input.focus();input.select();})()`);
   await command('Input.insertText',{text:'54'});
@@ -258,7 +261,7 @@ try{
       [shapes[0].id,shapes[1].id].includes(layer.id));
     return pair.length===2&&Math.abs((pair[0].x-pair[0].width/2)-(pair[1].x-pair[1].width/2))>1;
   });
-  await click('[data-act="redo"]');
+  await redoShortcut();
   await waitProjects(rows=>{
     const pair=(rows[0]?.drafts?.[0]?.layers||[]).filter(layer=>
       [shapes[0].id,shapes[1].id].includes(layer.id));
@@ -288,7 +291,7 @@ try{
     Math.abs((rows[0]?.drafts?.[0]?.layers||[]).find(item=>item.id===prior.id)?.x-prior.x)<1)))[0].drafts[0].layers;
   assert.ok(beforeMulti.every(prior=>Math.abs(afterUndo.find(item=>item.id===prior.id)?.x-prior.x)<1),
     'Undo must restore both objects from one multi-selection gesture');
-  await click('[data-act="redo"]');
+  await redoShortcut();
   const afterRedo=(await waitProjects(rows=>beforeMulti.every(prior=>
     (rows[0]?.drafts?.[0]?.layers||[]).find(item=>item.id===prior.id)?.x>prior.x+10)))[0].drafts[0].layers;
   assert.ok(beforeMulti.every(prior=>afterRedo.find(item=>item.id===prior.id)?.x>prior.x+10),

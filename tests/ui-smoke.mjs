@@ -21,10 +21,8 @@ await new Promise(resolve=>setTimeout(resolve,500));
 assert.match(window.document.querySelector('#view').textContent,/全部素材/);
 assert.ok(window.document.querySelector('.catalog-control-row input'));
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
-await waitFor(()=>window.document.querySelectorAll('[data-act="detail"]').length===27);
-await waitFor(()=>/27 项/.test(window.document.querySelector('.catalog-search-count')?.textContent||''));
-assert.ok([...window.document.querySelectorAll('.asset-grid [data-act="detail"] .chip')]
-  .every(chip=>chip.textContent==='预设'));
+await waitFor(()=>/0 项/.test(window.document.querySelector('.catalog-search-count')?.textContent||''));
+assert.equal(window.document.querySelectorAll('.asset-grid [data-act="detail"]').length,0);
 assert.equal(window.document.querySelector('.asset-grid > :first-child').dataset.act,'import');
 window.document.querySelector('.asset-grid > :first-child').click();
 assert.match(window.document.querySelector('.import-progress').textContent,/检查照片.*确认归类.*完成/);
@@ -47,7 +45,7 @@ await waitFor(()=>!!window.document.querySelector('[data-react-page="editor"] #c
 assert.ok(window.document.querySelector('[data-react-page="editor"] #canvas-page'),'React editor keeps the canvas engine mounted');
 assert.ok(window.document.querySelector('.swift-editor-toolbar'),'Fabric is the default creation canvas');
 assert.ok(window.document.body.classList.contains('editing'));
-assert.equal(window.document.querySelector('.swift-editor-head [data-act="editor-done"]')?.textContent,'完成',window.happyDOM.virtualConsolePrinter.readAsString());
+assert.ok(window.document.querySelector('.swift-editor-head .mobile-editor-more'),window.happyDOM.virtualConsolePrinter.readAsString());
 window.document.querySelector('.swift-editor-head [data-act="back-works"]').click();
 try{await waitFor(()=>window.document.querySelector('#view').dataset.renderedRoute==='works');}
 catch(error){console.error('Blank exit diagnostic',window.document.querySelector('#view')?.dataset.renderedRoute,window.document.querySelector('#toast')?.textContent,window.happyDOM.virtualConsolePrinter.readAsString());throw error;}
@@ -83,11 +81,10 @@ window.document.querySelector('#work-create').click();
 await waitFor(()=>!!window.document.querySelector('#blank-create-confirm'));
 window.document.querySelector('#blank-create-confirm').click();
 await waitFor(()=>window.document.body.classList.contains('editing'));
-await waitFor(()=>window.document.querySelector('.swift-editor-head [aria-label="历史记录"]'));
-window.document.querySelector('.swift-editor-head [aria-label="历史记录"]').click();
-await waitFor(()=>!!window.document.querySelector('[data-editor-ai]'));
-window.document.querySelector('[data-editor-ai]').click();
-assert.ok(window.document.querySelector('.inline-ai-panel'));
+await waitFor(()=>!!window.document.querySelector('.mobile-editor-more'));
+window.document.querySelector('.mobile-editor-more').click();
+await waitFor(()=>!!window.document.querySelector('.mobile-editor-more-menu'));
+assert.deepEqual([...window.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),['保存','导出']);
 assert.equal(window.document.querySelector('#modal').open,false);
 await window.happyDOM.abort();
-console.log('UI smoke: preset-only first-run library, works, navigation and editor rendered');
+console.log('UI smoke: empty first-run library, works, navigation and editor rendered');

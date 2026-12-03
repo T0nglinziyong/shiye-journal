@@ -54,14 +54,15 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   click('[data-route="matching"]');click('[data-route="works"]');click('[data-route="library"]');
   assert.ok($('.asset-grid .action-card'),'Returning to Materials preserves All Materials');
 
-  assert.equal(win.document.querySelectorAll('[data-act="detail"]').length,27);
+  assert.equal(win.document.querySelectorAll('[data-act="detail"]').length,0);
   click('[data-route="matching"]');assert.ok($('.matching-page'));
-  assert.equal($('[data-act="match-export-gpt"]').disabled,false,'empty editable task can export');
-  assert.equal($('[data-act="match-generate"]').disabled,false,'empty editable task can create');
+  assert.equal($('[data-act="match-export-gpt"]').disabled,true,'AI export is unavailable');
+  assert.equal($('[data-act="match-generate"]').disabled,true,'AI creation is unavailable');
+  assert.equal($('[data-act="create-from-basket"]').disabled,false,'manual creation can start with a blank page');
   click('[data-route="works"]');assert.ok($('.works-grid'));
-  assert.equal($('#work-kind').options.length,3);
-  assert.equal($('#work-status').options.length,4);
-  assert.equal($('#work-sort').options.length,6);
+  assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(button=>button.textContent),
+    ['手帐','草稿','最近删除']);
+  assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-sort-pill)'),null);
   await waitFor(()=>!!win.document.querySelector('.card[data-act="open-project"]'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));await waitFor(()=>!!win.document.querySelector('#project-meta-preview'));click('#project-meta-preview');assert.ok($('.project-preview-cover'));
   click('[data-act="project-meta"]');await waitFor(()=>!!win.document.querySelector('#project-meta-save'));assert.equal(win.document.querySelector('#project-meta-template'),null);
