@@ -42,6 +42,7 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(preview.StaticConfig.AppPath,'/test');
   assert.equal(preview.StaticConfig.StaticCmd.DeployCmd,'tcb hosting deploy ./dist /test');
   assert.equal(preview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'test');
+  assert.equal(preview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_CLOUDBASE_FUNCTION_NAME').Value,'shiye-api-preview');
   assert.equal(SITE_TARGETS.preview.url.endsWith('.webapps.tcloudbase.com'),true);
   assert.equal(SITE_TARGETS.preview.originUrl,undefined);
   assert.equal(makeReleaseRequest({...previewConfig,StaticConfig:{...previewConfig.StaticConfig,
@@ -53,6 +54,7 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(production.ServiceName,'shiye-journal-test');
   assert.equal(production.StaticConfig.CodeBranch,'main');
   assert.equal(production.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
+  assert.equal(production.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_CLOUDBASE_FUNCTION_NAME').Value,'shiye-api');
   assert.equal(production.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_ENABLE_CREATION_PREVIEW').Value,'0');
   assert.throws(()=>makeReleaseRequest({...current,StaticConfig:{...current.StaticConfig,
     CodeBranch:'unreviewed'}},sha,SITE_TARGETS.main));
@@ -64,6 +66,7 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(dev.StaticConfig.CodeBranch,'dev');
   assert.equal(dev.StaticConfig.AppPath,'/dev');
   assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
+  assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_CLOUDBASE_FUNCTION_NAME').Value,'shiye-api-preview');
   assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_ENABLE_CREATION_PREVIEW').Value,'1');
   assert.equal(SITE_TARGETS.dev.mode,SITE_TARGETS.main.mode);
   assert.equal(SITE_TARGETS.dev.url.endsWith('.webapps.tcloudbase.com'),true);
