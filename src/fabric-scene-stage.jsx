@@ -72,7 +72,7 @@ function showCoveredCutTarget(canvas,draft,tool,ids){
 
 // Fabric owns this canvas for the whole draft lifetime. React owns the host,
 // tool panels and route lifecycle; a pointer packet never crosses a JSX render.
-export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onIssue,onReady,
+export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onIssue,onReady,onInitialPaint,
   onSelectTextObject,
   tool='select',pen={widthMM:.5,color:'#2b5245'},marker={widthMM:2,color:'#f5cf45'},
   eraser={widthMM:4},selectionMode='contain',readOnly=false,sceneRevision=0,
@@ -84,7 +84,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
   const syncingSelection=useRef(false),selectionEpoch=useRef(0);
   const selectionKey=JSON.stringify(selectedIDs.length?selectedIDs:selectedID?[selectedID]:[]);
   const materialKey=materialAssetIDs(draft.layers).join('\0');
-  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,onSelectTextObject,tool,pen,marker,
+  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,onInitialPaint,onSelectTextObject,tool,pen,marker,
     eraser,selectionMode,selectionFilter,selectedID,selectedIDs,textDefaults,cutPreview,onCutPath,onCutTap,
     tapeAsset,tapeOptions,onTapePath};
 
@@ -1018,7 +1018,10 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             canvas.requestRenderAll();
           },
           isCurrent:node=>!disposed&&projected().some(item=>renderKey(item)===renderKey(node)&&snapshot(item)===snapshot(node))&&
-            (sceneVersions.get(renderKey(node))||0)===initialVersions.get(renderKey(node))});
+            (sceneVersions.get(renderKey(node))||0)===initialVersions.get(renderKey(node))})
+          .then(()=>{if(disposed)return;canvas.renderAll();requestAnimationFrame(()=>{
+            if(!disposed)callbacks.current.onInitialPaint?.(draft.id);
+          });});
         reconcileRef.current?.();
       }catch(error){if(!disposed)callbacks.current.onIssue?.(error);}
     };

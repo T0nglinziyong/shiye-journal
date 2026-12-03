@@ -644,6 +644,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
   viewInteractionRevision++;
   const fromSettings=state.route==='settings';
   if(state.route==='editor'&&name!=='editor'){
+    state.editorEntryPreview=null;
     view.flushInkCommit?.({renderUI:false,force:true});
     view.endTextEditing?.();
     if(editorSessionHasEdits(state.activeProject,editorSessionBaseline,saveVersions))
@@ -847,6 +848,8 @@ function render(){
     :state.route==='works'
       ?createElement(WorksPage,{state,projects:state.projects,isUntouchedLegacyExample,assets:state.assets,
         localCover:p=>localWorkCovers.peek(p),loadLocalCover:p=>localWorkCovers.cached(p),cloudEnabled,source:image,onAction:handle,
+        onPrefetchWork:id=>{const project=state.projects.find(item=>item.id===id);
+          if(project?.projectDocumentPath)void db.completeProject(project).catch(()=>{});},
         tab:parity.workTab,onTabChange:workTab,
         selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
         onEditWork:id=>{state.previewProjectID=id;openProjectMetadata();},viewState:parity,
@@ -1825,6 +1828,8 @@ async function runAppAction(action,id,value){try{
     p=state.projects.find(project=>project.id===id)||p;
     if(p.projectDocumentPath){toast('正在读取完整作品…');p=await db.completeProject(p);if(opening!==editorOpenSequence)break;if(!p)throw Error('作品完整数据尚未载入');state.projects=state.projects.map(old=>old.id===p.id?p:old);}
     state.pageOverviewOpen=false;rememberProjectSaveBaseline(p);
+    state.editorEntryPreview=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID?
+      {draftID:p.activeDraftID,src:value.entryPreview}:null;
     state.activeProject=p;state.activeDraft=p.activeDraftID;state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=state.canvasViewports?.get(p.id+':'+state.activeDraft)?.scale||1;route('editor');break;}
   case 'preview-back':navigateBack('works');break;case 'preview-continue':{await handle('open-project',state.previewProjectID);break;}
   case 'snapshot-favorite':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const next={...p,isFavorite:!p.isFavorite};await db.put('projects',next);Object.assign(p,next);

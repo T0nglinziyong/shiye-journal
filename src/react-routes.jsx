@@ -718,7 +718,7 @@ function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
 }
 
 export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExample,assets:initialAssets,localCover,loadLocalCover,cloudEnabled,source,onAction,onCardsChanged,tab,onTabChange,
-  selection,onSelectionToggle,viewState,onBatchAction,onBatchError,onEditWork}){
+  selection,onSelectionToggle,viewState,onBatchAction,onBatchError,onEditWork,onPrefetchWork}){
   const [revision,setRevision]=useState(0);
   const projects=state?.projects||initialProjects,assets=state?.assets||initialAssets;
   const [filters,setFilters]=useState(viewState.workFilters||{
@@ -733,6 +733,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       window.removeEventListener('shiye-selection-refresh',refresh);
     };
   },[]);
+  useEffect(()=>{void import('fabric').catch(()=>{});},[]);
   const asset=id=>assets.find(entry=>entry.id===id);
   const list=projects.filter(project=>!isUntouchedLegacyExample(project)&&workInTab(project,tab))
     .filter(project=>{
@@ -768,9 +769,6 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
     </div><div className="grid works-grid">
       {tab==='all'?<>
         <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
-          onClick={()=>onAction('import-work')}>
-          <div className="card-image">＋</div><div className="card-body"><h3>导入手账</h3><p>从照片识别素材并收进作品</p></div>
-        </button><button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('new-project')}>
           <div className="card-image">＋</div><div className="card-body"><h3>空白创作</h3><p>从一张空白页面开始</p></div>
         </button></>:null}
@@ -785,11 +783,17 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         return <PressCard key={project.id} className={`card ${choosing&&selection.selected.has(project.id)?'batch-selected':''}`}
           data-work-revision={revision} aria-pressed={choosing?selection.selected.has(project.id):undefined}
           data-act="open-project" data-id={project.id} data-react-action="true"
+          onPointerEnter={()=>onPrefetchWork?.(project.id)}
+          onTouchStart={()=>onPrefetchWork?.(project.id)}
+          onFocus={()=>onPrefetchWork?.(project.id)}
           holdDisabled={choosing} onHold={()=>onEditWork?.(project.id)}
-          onActivate={()=>{
+          onActivate={event=>{
             if(choosing){toggleSelected(selection,project.id);
               window.dispatchEvent(new Event('shiye-selection-refresh'));}
-            else onAction('open-project',project.id);
+            else{
+              const cover=event.currentTarget.querySelector('.work-reference');
+              onAction('open-project',project.id,{entryPreview:cover?.complete&&cover.naturalWidth>1?cover.currentSrc:null});
+            }
           }}>
           <div className="card-image"><div className="thumb-sheet" style={{width:'75%',background:draft?paperBackgroundCSS(draft):'#fff'}}>
             {staticCover?<img className="work-reference" loading={index<4?'eager':'lazy'} decoding="async"
@@ -1519,8 +1523,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   sceneRevision,onFabricSelection,onFabricBeforeChange,onFabricChange,onFabricIssue,
   onFabricViewportChange,loadFabricAsset,retainFabricAssets,materials=[]}){
   const [pageTurn,setPageTurn]=useState(null);
-  const turnBusy=useRef(false),turnTicket=useRef(0);
-  useEffect(()=>()=>{turnTicket.current++;},[]);
+  const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
+  const turnBusy=useRef(false),turnTicket=useRef(0),settleTimer=useRef(null);
+  useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);},[]);
   const project=state.activeProject;
   if(!project||!draft)return null;
   const selected=inspectorSelection(draft,state.selected);
@@ -1546,16 +1551,21 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     const ticket=++turnTicket.current;
     const complete=()=>{
       if(ticket!==turnTicket.current)return;
-      turnTicket.current++;
-      turnBusy.current=false;
-      if(next)onAction('work-page-open',next.id,{animated:true});
-      else onAction('work-page-add',draft.id,{animated:true});
-      setPageTurn(null);
+      setPageTurn(turn=>turn?.ticket===ticket?{...turn,phase:'settling'}:turn);
+      settleTimer.current=setTimeout(()=>{if(ticket===turnTicket.current){
+        turnTicket.current++;turnBusy.current=false;setPageTurn(null);
+      }},8000);
+      void Promise.resolve(next?onAction('work-page-open',next.id,{animated:true}):
+        onAction('work-page-add',draft.id,{animated:true})).catch(()=>{
+        if(ticket===turnTicket.current){clearTimeout(settleTimer.current);
+          turnTicket.current++;turnBusy.current=false;setPageTurn(null);}
+      });
     };
     try{
       const frames=await pageFlipFrames(draft,next,{width,loadAsset:loadFabricAsset,forward});
       if(ticket!==turnTicket.current)return;
-      setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,complete});
+      setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
+        fromID:draft.id,ticket,phase:'turning',complete});
     }catch(error){
       console.warn('页面翻页预览不可用，直接打开相邻页面',error);
       complete();
@@ -1691,11 +1701,21 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           selectedIDs={state.multiSelected||[]}
           assetURL={loadFabricAsset} retainAssets={retainFabricAssets} onSelection={onFabricSelection}
           onBeforeChange={onFabricBeforeChange} onChange={onFabricChange} onIssue={onFabricIssue}
+          onInitialPaint={readyID=>{
+            if(entryCover?.draftID===readyID)setEntryCover(null);
+            if(pageTurn?.phase==='settling'&&readyID!==pageTurn.fromID&&
+              pageTurn.ticket===turnTicket.current){
+              clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
+              setPageTurn(null);
+            }
+          }}
           onReady={canvas=>{if(canvas)editorFabricCanvases.set(draft.id,canvas);
             else editorFabricCanvases.delete(draft.id);}}/>
+        {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
+          draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport></div>
       {pageTurn?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
-        total={pageTurn.total} onDone={pageTurn.complete}/>:null}
+        total={pageTurn.total} settling={pageTurn.phase==='settling'} onDone={pageTurn.complete}/>:null}
       {!pageTurn&&state.pageFlipDirection?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>
         {pageIndex+1} / {pages.length}</span>:null}

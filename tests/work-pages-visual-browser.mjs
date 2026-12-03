@@ -22,9 +22,11 @@ try{
   await b.evaluate(`(async()=>{const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('shiye-pwa-full-v1',1);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');tx.objectStore('projects').put(${JSON.stringify(work)});tx.objectStore('projects').put(${JSON.stringify(spread)});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});db.close()})()`);
   await b.command('Page.reload');await b.wait('.series-grid');
   await mkdir('/tmp/shiye-work-pages',{recursive:true});
-  for(const [width,height] of [[320,640],[390,844],[1024,768]]){
+  for(const [width,height] of [[320,640],[390,844],[768,1024],[1024,768],[1366,900]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await b.click('[data-route="works"]','.works-grid');
+    assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
+      'work import entry stays hidden');
     const libraryShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/works-${width}.png`,Buffer.from(libraryShot.data,'base64'));
     await b.click('[data-id="visual-multipage"][data-act="open-project"]','#canvas-page');
