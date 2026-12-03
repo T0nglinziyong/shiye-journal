@@ -279,7 +279,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
         </article>;
       }):<p className="empty">没有最近删除的{kind==='asset'?'素材':'作品'}。</p>}
     </section><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    <p className="deleted-retention-note">最近删除保留 30 天，草稿删除后不保留恢复入口；已有作品仍可使用隐藏素材。云端无引用文件满 30 天并经再次核对后回收。</p>
+    <p className="deleted-retention-note">最近删除保留 30 天；已引用的作品仍可使用该素材。云端无引用文件满 30 天并经核对后回收。</p>
     <div className="swift-tray manage library-management-tray deleted-selection-tray"
       hidden={!choosing}><strong>已选 {selected.size} 项</strong>
       <button type="button" className="btn" data-trash-all disabled={busy}
@@ -1950,7 +1950,7 @@ export function SettingsRecognitionPage({preferences,onAction}){
     </SettingsGroup>
     <SettingsGroup title="5 · 高清输出与颜色" description="由识别 Mask 提取高清素材；颜色还原不改变数量、边界或实际尺寸。">
       <SettingsSelect id="setting-material-color" label="素材颜色" value={p.materialColorMode==='original'?'original':'auto'}
-        choices={[["auto","自动校正 A4 光照与色偏"],["original","保留照片颜色"]]}
+        choices={[["auto","自动校正光照与色偏"],["original","保留照片颜色"]]}
         help="优先保留印刷与纸张原色；纸面参考不可靠时不校正。"/>
     </SettingsGroup>
     <SettingsGroup title="6 · 自动整理" description="素材同步到 CloudBase 后由云函数分析分类、内容和标签。">

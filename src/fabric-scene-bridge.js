@@ -41,16 +41,32 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       fill:'black',stroke:null,fillRule:'evenodd',absolutePositioned:page});
   };
   class SceneTextbox extends fabric.Textbox{
+    onSelect(options){
+      // The first tap selects the frame. Editing needs a second tap on ink.
+      // Restoring selection after a toolbar update is not a new user tap.
+      this.sceneJustSelected=!!options?.e;
+      return super.onSelect(options);
+    }
     mouseUpHandler(options){
       const point=this.canvas?.getViewportPoint(options.e);
       // The frame is a transform target; only a painted glyph starts typing.
       // Keep Fabric's own selection and cursor behaviour once text is active.
-      if(!this.isEditing&&point&&this.canvas.isTargetTransparent(this,point.x,point.y)){
+      const selecting=this.sceneJustSelected;
+      this.sceneJustSelected=false;
+      if(!this.isEditing&&(selecting||point&&this.canvas.isTargetTransparent(this,point.x,point.y))){
         const editable=this.editable;
         this.editable=false;
         try{return super.mouseUpHandler(options);}finally{this.editable=editable;}
       }
-      return super.mouseUpHandler(options);
+      const result=super.mouseUpHandler(options);
+      // Fabric's internal `selected` flag can reset when a toolbar update
+      // reprojects the text. The active object and painted glyph still give a
+      // reliable explicit request to type on the second tap.
+      if(!this.isEditing&&this.editable&&point&&
+        this.canvas?.getActiveObject()===this&&
+        !this.canvas.isTargetTransparent(this,point.x,point.y))
+        this.enterEditing(options.e);
+      return result;
     }
     initHiddenTextarea(){
       super.initHiddenTextarea();
@@ -225,6 +241,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       });
       object.sceneTextFrameHeight=frameHeight;object.sceneNativeTextWidth=object.width;
       object.sceneTextNode=node;
+      object.set({perPixelTargetFind:false});
       // Use the saved text frame for controls and caching too. Fabric's native
       // single-line measurement otherwise clips canonical wrapped Chinese text.
       object.set({height:Math.max(frameHeight,object.height)});

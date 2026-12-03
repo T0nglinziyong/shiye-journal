@@ -29,7 +29,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
 .editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
 .editor-page-overview-trigger .shiye-icon{width:22px;height:22px}
-.work-pages-scrim{position:fixed;inset:112px 0 0;z-index:39;border:0;background:#19271b33;cursor:default}
+.work-pages-scrim{position:fixed;inset:112px 0 0;z-index:39;border:0;background:transparent;cursor:default}
 .work-pages-open .editor-stage{margin-left:264px;width:calc(100% - 264px)}
 .work-pages-panel{position:fixed;z-index:40;top:112px;bottom:0;left:0;display:flex;flex-direction:column;width:264px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#fffefa;border-right:1px solid #dfe4d9;box-shadow:6px 0 24px #1f30221b;color:#303b32}
 .work-pages-panel>header{display:flex;align-items:center;justify-content:space-between;min-height:62px;padding:0 16px;border-bottom:1px solid #e6e9e1}
@@ -78,7 +78,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
   .editing .swift-editor-head .actions>[data-act=editor-done]{display:none!important}
   .editing .swift-editor-workspace{height:calc(100dvh - 146px)!important}
   .work-pages-open .editor-stage{margin-left:0;width:100%}
-  .work-pages-scrim{inset:0}
+  .work-pages-scrim{inset:0;background:transparent}
   .work-pages-panel{top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;height:auto;max-height:70dvh;border:0;border-radius:18px 18px 0 0;box-shadow:0 -10px 32px #1f30222b}
   .work-pages-list{flex:0 1 auto;max-height:calc(70dvh - 122px);grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px}
   .work-page-preview{height:112px}.work-pages-panel>header{min-height:56px}
@@ -110,4 +110,15 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
   .editing .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;width:max-content;
     min-width:max-content;max-width:none;padding-left:8px;overflow:visible}
   .editing .swift-editor-workspace{height:calc(100dvh - 104px)!important}
+}
+
+/* Keep the drawing tools and contextual controls as two usable groups. */
+body.editing #view .swift-editor-toolbar .editor-tools{flex:0 1 auto;width:auto;
+  max-width:min(58vw,570px);min-width:0;overflow-x:auto}
+body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto;min-width:0}
+@media(max-width:700px){
+  body.editing #view .swift-editor-toolbar .editor-tools{flex:0 0 60vw;width:60vw;
+    max-width:60vw;min-width:0;overflow-x:auto}
+  body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;
+    min-width:0;width:auto;overflow:visible}
 }

@@ -8,5 +8,7 @@ export function cloudApiUrl(path){
   return path;
 }
 const request=createCloudFunctionTransport({invoke:invokeCloudFunction,
-  getSession:()=>cloudClient().auth.getSession()});
+  getSession:()=>cloudClient().auth.getSession(),
+  refreshSession:()=>cloudClient().auth.refreshSession(),
+  functionName:import.meta.env?.VITE_SHIYE_CLOUDBASE_FUNCTION_NAME||'shiye-api'});
 export const cloudApiRequest=(...args)=>request(...args);

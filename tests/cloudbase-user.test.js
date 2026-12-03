@@ -25,13 +25,14 @@ test('CloudBase COS authorization checks the live user, account and reset genera
 });
 
 test('CloudBase COS authorization rejects an inactive or unlisted user',async()=>{
-  const inactive=await verifyCloudBaseUser('token',{envId:'test-env',fetcher:async()=>
-    Response.json({sub:'123',status:'BLOCKED'})});
-  assert.equal(inactive,null);
-  const unlisted=await verifyCloudBaseUser('token',{envId:'test-env',fetcher:async url=>
+  await assert.rejects(verifyCloudBaseUser('token',{envId:'test-env',fetcher:async()=>
+    Response.json({sub:'123',status:'BLOCKED'})}),{code:'ACCOUNT_INACTIVE',status:403});
+  await assert.rejects(verifyCloudBaseUser('token',{envId:'test-env',fetcher:async url=>
     String(url).endsWith('/auth/v1/user/me')?
-      Response.json({sub:'123',status:'ACTIVE'}):Response.json([])});
-  assert.equal(unlisted,null);
+      Response.json({sub:'123',status:'ACTIVE'}):Response.json([])}),
+  {code:'ACCOUNT_NOT_READY',status:403});
+  await assert.rejects(verifyCloudBaseUser('token',{envId:'test-env',fetcher:async()=>
+    new Response(null,{status:401})}),{code:'SESSION_INVALID',status:401});
 });
 
 test('CloudBase account and reset checks start together after identity verification',async()=>{

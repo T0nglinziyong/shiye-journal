@@ -3511,7 +3511,9 @@ async function prefetchImportRecord(rec,settings,revision,signal){
         const phase=status==='queued'?['任务已提交，等待计算服务器…','排队中']:
           status==='running'?['拾页计算服务器正在分割…','分割中']:
           status==='completed'?['正在下载分割结果…','下载结果中']:
-          status==='waiting-for-network'?['网络中断，等待恢复…','等待网络']:null;
+          status==='waiting-for-network'?['网络中断，等待恢复…','等待网络']:
+          status==='wake-failed'?['任务已排队，计算服务器通知暂不可用，正在重试…','等待通知']:
+          status==='wake-auth-required'?['登录已过期，任务已保存；请重新登录后继续','请重新登录']:null;
         if(phase&&rec.prefetchPhase!==phase[0])setImportPrefetchPhase(rec,...phase);
       }});
       mark('serverAndResultMs');
@@ -3945,7 +3947,9 @@ async function previewCrop(){
       const message=status==='queued'?'任务已提交，等待计算服务器…':
         status==='running'?'拾页计算服务器正在分割整页素材…':
         status==='completed'?'正在下载分割结果…':
-        status==='waiting-for-network'?'网络中断，等待恢复…':null;
+        status==='waiting-for-network'?'网络中断，等待恢复…':
+        status==='wake-failed'?'任务已排队，计算服务器通知暂不可用，正在重试…':
+        status==='wake-auth-required'?'登录已过期，任务已保存；请重新登录后继续':null;
       if(message&&state.importProcessing!==message){
         state.importProcessing=message;
         const label=view.querySelector('.import-processing');if(label)label.textContent=message;
