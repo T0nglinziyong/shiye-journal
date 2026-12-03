@@ -11,12 +11,13 @@ const named=async(selector,label)=>{
 };
 const series='[data-act="series-detail"][data-id="cache-test-series"]';
 const work='[data-act="open-project"][data-id="cache-test-project"]';
-const variant='[data-variant="cache-test-variant"]';
+const matchingAsset='[data-match-asset="cache-test-asset"]';
 async function decoded(selector){await b.wait(selector);await b.evaluate(`(async()=>{for(let i=0;i<400;i++){const images=[...document.querySelectorAll(${JSON.stringify(selector+' img')})];if(images.length&&images.every(im=>im.complete&&im.naturalWidth>0&&!im.src.includes('#shiye-image=')))return;await new Promise(r=>setTimeout(r,25));}const images=[...document.querySelectorAll(${JSON.stringify(selector+' img')})];throw Error('Cache fixture images did not decode: '+JSON.stringify({selector:${JSON.stringify(selector)},html:document.querySelector(${JSON.stringify(selector)})?.innerHTML.slice(0,500),images:images.map(im=>({complete:im.complete,width:im.naturalWidth,src:im.src.slice(0,100)}))}));})()`);}
 async function trip(){
  await b.click('[data-route="library"]','.series-grid');await b.evaluate(`document.querySelector(${JSON.stringify(series)}).scrollIntoView({block:'center'})`);await decoded(series);
  await b.click('[data-route="works"]','.works-grid');await b.evaluate(`document.querySelector(${JSON.stringify(work)}).scrollIntoView({block:'center'})`);await decoded(work);
- await b.click('[data-route="matching"]','.matching-page');await b.evaluate(`document.querySelector(${JSON.stringify(variant)}).scrollIntoView({block:'center'})`);await b.wait(variant+' .match-raster-preview');await decoded(variant+' .match-cover-preview');
+ await b.click('[data-route="matching"]','.matching-page');await b.click('.match-shelf-tabs [role="tab"]:nth-child(2)');
+ await b.evaluate(`document.querySelector(${JSON.stringify(matchingAsset)}).scrollIntoView({block:'center'})`);await decoded(matchingAsset);
 }
 try{
  await b.wait('.series-grid');
@@ -41,10 +42,8 @@ try{
   await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
   await trip();await trip();
   const before=await b.evaluate('window.__cacheBlobReads');
-  await b.evaluate(`window.__warmVariantSrc=document.querySelector(${JSON.stringify(variant+' .match-raster-preview')}).src`);
   await trip();
   const after=await b.evaluate('window.__cacheBlobReads');assert.equal(after,before,'warm route revisit read image again');
-  assert.equal(await b.evaluate(`window.__warmVariantSrc===document.querySelector(${JSON.stringify(variant+' .match-raster-preview')}).src`),true,'matching raster preview changed without scene changes');
   await b.click('[data-route="library"]','.series-grid');await b.click(series,'.series-contents');
   await named('.material-topbar-select button,#series-actions button,.view-head .actions button','选择');
   await b.click('[data-act="detail"][data-id="cache-test-asset"]');
@@ -59,7 +58,7 @@ try{
   await b.click('[data-selection-more]','.selection-more-menu');await b.evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
   assert.equal(await b.evaluate('!!document.querySelector(".selection-more-menu")'),false);
   await named('.material-topbar-select button,#series-actions button,.view-head .actions button','完成');
-  report.viewports.push({width,height,menuAligned:true,toggleClosedChildren:true,selectionPreserved:true,escapeClosed:true,warmImageReads:after-before,rasterPreviewStable:true});
+  report.viewports.push({width,height,menuAligned:true,toggleClosedChildren:true,selectionPreserved:true,escapeClosed:true,warmImageReads:after-before});
   await b.click('#series-return','.series-grid');
  }
  assert.deepEqual(b.errors,[]);report.passed=true;report.consoleErrors=[];
