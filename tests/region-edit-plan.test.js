@@ -25,6 +25,15 @@ test('a mask union across empty paper needs no carrier-size warning',()=>{
   assert.equal(regionMergeWarning([first,second],[0]),false);
 });
 
+test('a tiny child does not block splitting the other valid collage sources',()=>{
+  const parent=region(0,0,20,20);
+  parent.splitSources=[region(2,2,4,4),region(12,12,4,4),region(19,19,1,1)];
+  const draft=planRegionSplit([parent],0);
+  assert.equal(draft?.kind,'split');
+  assert.equal(draft.regions.length,2);
+  assert.deepEqual(draft.regions.map(item=>item.pixels),[16,16]);
+});
+
 test('a disproportionately large detected material carrier still needs review',()=>{
   const first=region(3,3,2,2),second=region(14,3,2,2);
   assert.equal(regionMergeWarning([first,second],[0,1],[region(2,2,16,16)]),true);

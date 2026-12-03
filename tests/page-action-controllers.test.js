@@ -66,6 +66,18 @@ test('Import candidate selection publishes one event and preserves source record
   await assert.rejects(actions.dispatch({type:'import/candidate/toggle',payload:{index:99}}),/序号无效/);
   assert.equal(events.length,2);
 });
+test('Import review select-all changes only the requested photo',async()=>{
+  const state={importRecords:[
+    {selectedCandidates:[{selected:true},{selected:false},{selected:true}]},
+    {selectedCandidates:[{selected:false}]}
+  ]},actions=createActionStore(state);
+  registerImportActions(actions,{state,saveActiveImportRecord:()=>{}});
+  await actions.dispatch({type:'import/review/select-all',payload:{record:0}});
+  assert.deepEqual(state.importRecords[0].selectedCandidates.map(item=>item.selected),[true,true,true]);
+  assert.equal(state.importRecords[1].selectedCandidates[0].selected,false);
+  await actions.dispatch({type:'import/review/select-all',payload:{record:0}});
+  assert.deepEqual(state.importRecords[0].selectedCandidates.map(item=>item.selected),[false,false,false]);
+});
 test('Settings section transition is independent of DOM',async()=>{
   const state={},actions=createActionStore(state);
   registerSettingsActions(actions);
