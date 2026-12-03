@@ -770,7 +770,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       {tab==='all'?<>
         <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('new-project')}>
-          <div className="card-image">＋</div><div className="card-body"><h3>空白创作</h3><p>从一张空白页面开始</p></div>
+          <div className="card-image">＋</div><div className="card-body"><h3>新建手帐本</h3></div>
         </button></>:null}
       {tab!=='templates'&&visible.map((project,index)=>{
         const draft=workPages(project)[0]||project.drafts[0];
@@ -802,8 +802,8 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
-          </div></div><div className="card-body"><h3>{project.title}</h3><p className="work-card-meta"><span>⊙　{project.isDraft?'草稿':'可编辑作品'} · {workPages(project).length} 页</span><span>{new Date(project.updatedAt).toLocaleDateString()}</span></p>
-            <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>•••</button></div>
+          </div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
+            <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div></div>
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
@@ -1163,7 +1163,8 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const draggedTransform=(drag,event)=>{
     const dx=event.clientX-drag.cx,dy=event.clientY-drag.cy;
     return {id:drag.id,x:drag.x,y:drag.y,
-      scale:matchingScale(drag.scale*Math.hypot(dx,dy)/drag.startRadius),
+      scale:matchingScale(drag.scale*Math.hypot(dx,dy)/drag.startRadius,
+        selected.find(asset=>asset.id===drag.id),state.matchRatio),
       rotation:drag.rotation+(Math.atan2(dy,dx)-drag.startAngle)*180/Math.PI};
   };
   const pointerMove=event=>{
@@ -1222,11 +1223,11 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
           onClick={()=>setActiveMaterial(item.asset.id)}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setActiveMaterial(item.asset.id);}}}>
           <RouteImage asset={item.asset} source={source}/>
-          {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.4-5.7M20 4v6h-6"/></svg></button>:null}
+          {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 9.5a7.7 7.7 0 0 0-13.5-2.8M4.3 14.5a7.7 7.7 0 0 0 13.5 2.8M6.2 3.8v3.9h3.9M17.8 20.2v-3.9h-3.9"/></svg></button>:null}
         </div>)}
         {!selected.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
-      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
+      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale,state.matchRatio)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
         <div className="match-basket-actions"><button type="button" data-act="match-core" data-id={activeAsset.id} data-react-action="true" onClick={action('match-core',activeAsset.id)} aria-pressed={state.coreIDs.includes(activeAsset.id)}>{state.coreIDs.includes(activeAsset.id)?'★ 已标星':'☆ 标星'}</button>
           <button type="button" data-act="basket" data-id={activeAsset.id} data-react-action="true" onClick={()=>{setActiveMaterial(null);onAction('basket',activeAsset.id);}}>移出本页</button></div></div>:<p className="match-stage-hint">点选素材可标星或移除，拖动素材可调整位置。</p>}</div>
     </div></details>
@@ -1236,14 +1237,14 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
         {shelfTab==='all'?<div className="match-shelf-filters"><select aria-label="筛选系列" value={shelfSeries} onChange={event=>{setShelfSeries(event.target.value);setShelfLimit(80);}}><option value="all">全部系列</option><option value="none">系列外</option>{state.series.map(series=><option key={series.id} value={series.id}>{series.title}</option>)}</select>
           <select aria-label="筛选类型" value={shelfKind} onChange={event=>{setShelfKind(event.target.value);setShelfLimit(80);}}><option value="all">全部类型</option>{shelfKinds.map(kind=><option key={kind} value={kind}>{kindName(kind)}</option>)}</select></div>:null}
         {shelfTab==='recommend'?<div className="match-chips" data-match-scroll="chips">{recommendationFilters.map(filter=><button key={filter} className={normalizeRecommendationDirection(state.recommendFilter)===filter?'active':''} title={recommendationDescriptions[filter]} data-act="match-filter" data-val={filter} data-react-action="true" onClick={action('match-filter',null,filter)}>{filter}</button>)}</div>:null}
-        <div className="match-rec-grid" data-match-scroll="recommendations">{shelfRows.length?shelfRows.slice(0,shelfLimit).map(({asset,reasons})=>{
+        <div className="match-rec-grid" data-match-scroll="recommendations">{shelfRows.length?shelfRows.slice(0,shelfLimit).map(({asset})=>{
           const isExcluded=excluded.has(asset.id);
           const isUsed=state.basket.includes(asset.id);
           return <div key={asset.id} className={`match-rec ${shelfTab==='used'?'selectable':''} ${shelfTab==='used'&&activeMaterial===asset.id?'active':''}`} data-match-asset={asset.id}>
             {shelfTab==='used'?<button className="match-rec-select" type="button" aria-label={`在画布选中${asset.title}`} onClick={()=>setActiveMaterial(asset.id)}/>:null}
             <RouteImage asset={asset} source={source}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
             {materialSizeLabel(asset)?<small className="match-material-size">{materialSizeLabel(asset)}</small>:null}
-            {isExcluded?<small className="match-priority excluded">不可以使用</small>:null}{shelfTab==='recommend'?<small title={reasons.join('、')}>{reasons.slice(0,2).join(' · ')||'适合当前方向'}</small>:null}
+            {isExcluded?<small className="match-priority excluded">不可以使用</small>:null}
             <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeMaterial===asset.id)setActiveMaterial(null);onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'恢复推荐':'不使用'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
         }):<p className="match-shelf-empty">{query?'没有匹配的素材':shelfTab==='used'?'本页尚未选择素材':'这一方向暂时没有候选'}</p>}</div>
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
@@ -1501,12 +1502,24 @@ export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(d
 
 function EditorMobileMore({onAction}){
   const [open,setOpen]=useState(null);
+  const buttonRef=useRef(null),menuRef=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    const closeOutside=event=>{
+      if(!buttonRef.current?.contains(event.target)&&!menuRef.current?.contains(event.target))setOpen(null);
+    };
+    const closeEscape=event=>{if(event.key==='Escape')setOpen(null);};
+    document.addEventListener('pointerdown',closeOutside,true);
+    document.addEventListener('keydown',closeEscape);
+    return ()=>{document.removeEventListener('pointerdown',closeOutside,true);
+      document.removeEventListener('keydown',closeEscape);};
+  },[open]);
   const exportActions=[['export-png','导出 PNG'],['export-pdf','导出 PDF'],
     ['download-project-json','导出可编辑 JSON'],['export-scene-json','导出 Scene JSON']];
-  return <><button type="button" className="mobile-editor-more" aria-label="更多编辑操作"
+  return <><button ref={buttonRef} type="button" className="mobile-editor-more" aria-label="更多编辑操作"
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
-    {open?<div className="mobile-editor-more-menu">
+    {open?<div ref={menuRef} className="mobile-editor-more-menu">
       {open==='main'?<>
         <button type="button" onClick={()=>{setOpen(null);onAction('editor-done');}}>保存</button>
         <button type="button" onClick={()=>setOpen('export')}>导出</button>
@@ -1715,8 +1728,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport></div>
       {pageTurn?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
-        total={pageTurn.total} settling={pageTurn.phase==='settling'} onDone={pageTurn.complete}/>:null}
-      {!pageTurn&&state.pageFlipDirection?<span className="editor-page-counter" key={draft.id}
+        total={pageTurn.total} onDone={pageTurn.complete}/>:null}
+      {!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>
         {pageIndex+1} / {pages.length}</span>:null}
     </section></div>

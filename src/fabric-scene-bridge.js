@@ -49,24 +49,17 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     }
     mouseUpHandler(options){
       const point=this.canvas?.getViewportPoint(options.e);
-      // The frame is a transform target; only a painted glyph starts typing.
-      // Keep Fabric's own selection and cursor behaviour once text is active.
-      const selecting=this.sceneJustSelected;
+      // One tap selects the frame; a later tap on painted text edits it.
+      const shouldEdit=this.isEditing||!this.sceneJustSelected&&point&&
+        !this.canvas.isTargetTransparent(this,point.x,point.y);
       this.sceneJustSelected=false;
-      if(!this.isEditing&&(selecting||point&&this.canvas.isTargetTransparent(this,point.x,point.y))){
+      if(!shouldEdit){
         const editable=this.editable;
         this.editable=false;
         try{return super.mouseUpHandler(options);}finally{this.editable=editable;}
       }
-      const result=super.mouseUpHandler(options);
-      // Fabric's internal `selected` flag can reset when a toolbar update
-      // reprojects the text. The active object and painted glyph still give a
-      // reliable explicit request to type on the second tap.
-      if(!this.isEditing&&this.editable&&point&&
-        this.canvas?.getActiveObject()===this&&
-        !this.canvas.isTargetTransparent(this,point.x,point.y))
-        this.enterEditing(options.e);
-      return result;
+      if(this.canvas?.getActiveObject()===this)this.selected=true;
+      return super.mouseUpHandler(options);
     }
     initHiddenTextarea(){
       super.initHiddenTextarea();

@@ -2824,7 +2824,8 @@ async function createFromBasket(selectedTemplate=null){
     {requiredAssetIDs:p.requiredAssetIDs,choice:typeof selectedTemplate==='object'?selectedTemplate:null});
   else draft.items=[];
   await db.stageProject(p);
-  state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;resetEditorHistory(state);state.tool='select';
+  state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;
+  state.offlineEditingReturnID=p.id;resetEditorHistory(state);state.tool='select';
   route('editor');
   void matchingSession.persist().catch(error=>console.warn('搭配会话暂存失败',error));
   if(result?.remaining)toast(templateID&&templateID!=='stage'
