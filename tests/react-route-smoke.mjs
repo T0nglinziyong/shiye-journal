@@ -174,7 +174,7 @@ window.document.querySelector('.material-topbar-select .library-select-toggle').
 await waitFor(()=>!!window.document.querySelector('.library-management-tray:not([hidden])'));
 const trayButton=label=>[...window.document.querySelectorAll('.library-management-tray:not([hidden]) button')]
   .find(button=>button.textContent.trim()===label);
-trayButton('全选当前结果').click();
+trayButton('全选页面').click();
 await waitFor(()=>window.document.querySelector('.library-management-tray strong')?.textContent.includes('45'));
 trayButton('查看所选').click();
 await waitFor(()=>window.document.querySelectorAll('.selection-results [data-act="detail"]').length===40);

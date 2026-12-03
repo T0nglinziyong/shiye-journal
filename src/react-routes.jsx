@@ -284,7 +284,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
     <div className="swift-tray manage library-management-tray deleted-selection-tray"
       hidden={!choosing}><strong>已选 {selected.size} 项</strong>
       <button type="button" className="btn" data-trash-all disabled={busy}
-        onClick={()=>setSelected(new Set(records.map(entry=>entry.id)))}><span className="selection-action-label">全选当前结果</span></button>
+        onClick={()=>setSelected(new Set(records.map(entry=>entry.id)))}><span className="selection-action-label">全选页面</span></button>
       <button type="button" className="btn" data-trash-clear disabled={busy||!selected.size}
         onClick={()=>setSelected(new Set())}><span className="selection-action-label">清空选择</span></button>
       <button type="button" className="btn" data-trash-recover disabled={busy||!selected.size}
