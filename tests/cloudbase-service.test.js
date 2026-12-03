@@ -78,12 +78,35 @@ test('server-side raw error messages cannot leak credentials through API or logs
 });
 test('fresh signup without an account row is distinguishable from an expired session',async()=>{
  const id='11111111-1111-4111-8111-111111111111';
- for(const [code,status] of [['ACCOUNT_NOT_READY',403],['SESSION_INVALID',401]]){
+ for(const [code,status] of [['ACCOUNT_NOT_READY',403]]){
   const {handle,logs}=setup({verifyUser:async()=>{throw new ServiceError(status,code,'认证尚未就绪');}});
   const response=await handle(envelope({jobId:id},'/api/job-submit'));
   assert.equal(response.status,status);assert.equal(response.body.code,code);
   assert.ok(logs.some(row=>row.type==='shiye_api'&&row.jobId===id&&row.code===code));
  }
+});
+test('old main builds can wake a queued job after session expiry without reading job data',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',published=[];
+ const {handle,logs}=setup({verifyUser:async()=>{throw new ServiceError(401,'SESSION_INVALID','expired');},
+  jobLookup:async jobId=>jobId===id?{status:'queued',user_id:owner}:null,
+  realtimePublish:async(topic,payload)=>{published.push({topic,payload});return {accepted:true};}});
+ const result=await handle(envelope({jobId:id},'/api/job-submit'));
+ assert.equal(result.status,200);assert.deepEqual(result.body,{accepted:true});
+ assert.equal(published.length,1);assert.equal(published[0].topic,'shiye-job');
+ assert.equal(published[0].payload.jobId,id);
+ assert.ok(!JSON.stringify([result,logs]).includes(owner));
+ const unknown=await handle(envelope({jobId:'22222222-2222-4222-8222-222222222222'},'/api/job-submit'));
+ assert.equal(unknown.status,200);assert.deepEqual(unknown.body,result.body);
+ assert.equal(published.length,1);
+ assert.equal((await handle(envelope({},'/api/realtime-session','GET'))).status,401);
+ assert.equal((await handle({...envelope({jobId:id},'/api/job-submit'),authorization:''})).status,401);
+});
+test('inactive accounts cannot use the legacy wake path',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';let lookedUp=false;
+ const {handle}=setup({verifyUser:async()=>{throw new ServiceError(403,'ACCOUNT_INACTIVE','inactive');},
+  jobLookup:async()=>{lookedUp=true;return {status:'queued'};}});
+ const result=await handle(envelope({jobId:id},'/api/job-submit'));
+ assert.equal(result.status,403);assert.equal(lookedUp,false);
 });
 test('expired access token refreshes once before a queued-job wakeup',async()=>{
  let token='a'.repeat(40),refreshes=0,calls=0;

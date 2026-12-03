@@ -43,6 +43,19 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
     if(windows.size>4096)windows.delete(windows.keys().next().value);
   }
   const log=record=>{try{logger(JSON.stringify(record));}catch{/* Logs do not own the request. */}};
+  const validJobBody=body=>/^[a-f0-9-]{36}$/i.test(body?.jobId||'')&&
+    Object.keys(body).every(key=>key==='jobId');
+  async function wakeLegacyJob(body,requestId){
+    if(!validJobBody(body))throw new ServiceError(400,'INVALID_JOB','任务编号无效');
+    // Older main builds cannot refresh an expired CloudBase session. A job ID
+    // is an unguessable wake capability only: this path reveals no job data,
+    // and it cannot create, edit, complete, or cancel a task.
+    accept({userID:'legacy-wake:'+body.jobId},'/api/job-submit');
+    const job=await jobLookup(body.jobId);
+    if(job?.status==='queued')
+      await realtimePublish('shiye-job',{type:'job_queued',jobId:body.jobId,eventId:requestId});
+    return {accepted:true};
+  }
   return async function handle(event){
     const requestId=randomUUID(),started=clock();let status=500,code='INTERNAL',route='unknown';
     try{
@@ -87,8 +100,21 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
           emittedAt:new Date(clock()).toISOString()});
         status=200;code='OK';return {version:1,status,body:{accepted:true},requestId};
       }
-      const identity=await verifyUser(token);
-      if(!identity?.userID)throw new ServiceError(401,'AUTH_REQUIRED','登录失效或账号未获授权');
+      let identity;
+      try{identity=await verifyUser(token);}catch(error){
+        if(route==='/api/job-submit'&&error instanceof ServiceError&&error.status===401){
+          const body=await wakeLegacyJob(event.body,requestId);
+          status=200;code='OK';return {version:1,status,body,requestId};
+        }
+        throw error;
+      }
+      if(!identity?.userID){
+        if(route==='/api/job-submit'){
+          const body=await wakeLegacyJob(event.body,requestId);
+          status=200;code='OK';return {version:1,status,body,requestId};
+        }
+        throw new ServiceError(401,'AUTH_REQUIRED','登录失效或账号未获授权');
+      }
       accept(identity,route);
       let body;
       if(route==='/api/test-access'){
