@@ -210,6 +210,8 @@ function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelection
 const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
 const materialSortOptions=[['added','最近添加'],['updated','最近修改'],['name','名称'],
   ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
+const seriesSortOptions=[['created','最近创建'],['updated','最近修改'],['name','名称'],
+  ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
 
 export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover,cloudEnabled,onTabChange,
   onTrashChange,onError,onCardsChanged}){
@@ -721,8 +723,10 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   selection,onSelectionToggle,viewState,onBatchAction,onBatchError,onEditWork,onPrefetchWork}){
   const [revision,setRevision]=useState(0);
   const projects=state?.projects||initialProjects,assets=state?.assets||initialAssets;
-  const [filters,setFilters]=useState(viewState.workFilters||{
-    query:'',kind:'all',status:'all',sort:'access-desc'
+  const [filters,setFilters]=useState(()=>{
+    const saved=viewState.workFilters||{query:'',kind:'all',status:'all',sort:'created-desc'};
+    return {...saved,sort:saved.sort?.startsWith('access-')?
+      saved.sort.replace('access-','created-'):saved.sort||'created-desc'};
   });
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
@@ -742,9 +746,10 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       if(query&&!`${project.title} ${(project.styleTags||project.tags||[]).join(' ')}`.toLocaleLowerCase().includes(query))return false;
       return true;
     }).sort((a,b)=>{
-      const key=filters.sort.startsWith('name')?'title':filters.sort.startsWith('updated')?'updatedAt':'lastOpenedAt';
+      const key=filters.sort.startsWith('name')?'title':filters.sort.startsWith('updated')?'updatedAt':'createdAt';
       const value=key==='title'?a.title.localeCompare(b.title,'zh-CN'):
-        Date.parse(a[key]||a.updatedAt)-Date.parse(b[key]||b.updatedAt);
+        Date.parse(a[key]||(key==='createdAt'?a.drafts?.[0]?.createdAt:null)||a.updatedAt)-
+        Date.parse(b[key]||(key==='createdAt'?b.drafts?.[0]?.createdAt:null)||b.updatedAt);
       return filters.sort.endsWith('-asc')?value:-value;
     });
   const reveal=useCatalogReveal(`${state.accountId}:works:${tab}:${filters.query}:${filters.kind}:${filters.status}:${filters.sort}`,list.length);
@@ -755,7 +760,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   const change=(key,value)=>{
     const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
   };
-  const sorts=[['access','最近访问'],['updated','最近修改'],['name','名称']];
+  const sorts=[['created','最近创建'],['updated','最近修改'],['name','名称']];
   return <div className="works-page"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar tabs={WORK_TABS} active={tab} onChange={onTabChange}
       mode="work" selection={selection} onSelectionToggle={onSelectionToggle}/>
@@ -817,7 +822,8 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
-  const [sort,setSort]=useState(selection.seriesSort==='recent'?'updated':selection.seriesSort==='created'?'added':selection.seriesSort||'updated');
+  const [sort,setSort]=useState(['recent','added',undefined,null].includes(selection.seriesSort)?
+    'created':selection.seriesSort);
   const [ascending,setAscending]=useState(Boolean(selection.seriesAscending));
   const [,setRevision]=useState(0);
   useEffect(()=>{
@@ -849,8 +855,8 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
       (inventoryTotals.get(a.id)?.[sort]||0)-(inventoryTotals.get(b.id)?.[sort]||0):
       sort==='relevance'&&terms.length?relevanceScore(a)-relevanceScore(b):
       sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
-      (sort==='added'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
-        sort==='added'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
+      (sort==='created'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
+        sort==='created'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
     return (ascending?value:-value)||a.id.localeCompare(b.id);
   });
   const reveal=useCatalogReveal(`${account}:series:${query}:${sort}:${ascending}`,filtered.length);
@@ -870,7 +876,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
       addingSeries={addingSeries} onCancel={onAction}/>
     <CatalogControls id="series-search" placeholder="搜索系列" query={query} total={filtered.length}
       onQueryChange={changeFilter('seriesQuery',setQuery)}
-      filters={[]} sortOptions={materialSortOptions} sortValue={sort} ascending={ascending}
+      filters={[]} sortOptions={seriesSortOptions} sortValue={sort} ascending={ascending}
       onSortChange={changeFilter('seriesSort',setSort)}
       onAscendingChange={changeFilter('seriesAscending',setAscending)}/>
   </div>

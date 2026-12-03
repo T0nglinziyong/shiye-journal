@@ -521,7 +521,7 @@ function captureNavigation(scrollY=window.scrollY){return {
   catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
-  seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'recent',
+  seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'created',
   seriesAscending:!!parity.seriesAscending,seriesFilters:snapshotSeriesContentFilters(),
   selectionMode:parity.selectionMode,selected:[...parity.selected],
   showOnlySelected:parity.showOnlySelected,pages:snapshotCatalogPages(),scrollY
@@ -567,7 +567,7 @@ function applyNavigation(snapshot){
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','draft','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
-  parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'recent';
+  parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
   parity.seriesAscending=!!snapshot.seriesAscending;
   restoreSeriesContentFilters(snapshot.seriesFilters);
   parity.selectionMode=snapshot.selectionMode||null;
@@ -4731,7 +4731,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     mainNavigation.reset();
     matchingScrollMemory=null;
     parity.libraryTab='series';parity.workTab='all';parity.workFilters=null;
-    parity.seriesQuery='';parity.seriesSort='recent';parity.seriesAscending=false;
+    parity.seriesQuery='';parity.seriesSort='created';parity.seriesAscending=false;
     parity.selected.clear();parity.selectionMode=null;parity.showOnlySelected=false;
     clearCatalogPages();clearSeriesContentFilters();routeScroll.clear();
     state.route='series';state.query='';state.kind='all';state.status='all';state.sort='newest';

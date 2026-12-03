@@ -66,6 +66,20 @@ test('Fabric text edits round-trip through the existing Scene text record',async
   assert.equal(node.height,95);
 });
 
+test('long unbroken input stays inside a fixed text frame and can still be resized',async()=>{
+  const node={id:'text-wrap',type:'text',content:'文字',x:210,y:105,width:180,height:95,
+    fontSize:40,style:'serif',color:'#30463d'};
+  const object=await bridge.fromNode(node);
+  assert.equal(object.splitByGrapheme,true);
+  object.set({text:'这是一整行没有空格的中文文字和ExtraLongEnglishWord'});
+  object.initDimensions();
+  assert.equal(object.width,180,'typing must wrap without widening the frame');
+  object.set({width:240});
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
+  assert.equal(node.width,240,'a width grip remains effective after typing');
+  assert.equal(node.content,object.text);
+});
+
 test('text corner scaling updates typography while a side resize only reflows',async()=>{
   const node={id:'text-scale',type:'text',content:'你好 A',x:210,y:105,width:180,height:95,
     fontSize:40,fixedLineHeight:52,letterSpacing:2,style:'serif',color:'#30463d'};

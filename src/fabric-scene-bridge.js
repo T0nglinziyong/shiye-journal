@@ -41,6 +41,21 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       fill:'black',stroke:null,fillRule:'evenodd',absolutePositioned:page});
   };
   class SceneTextbox extends fabric.Textbox{
+    _calcTextareaPosition(){
+      const position=super._calcTextareaPosition();
+      if(typeof window==='undefined')return position;
+      // Fabric reports document coordinates for its absolute textarea. Keep
+      // the iOS keyboard target inside the visible viewport, even when the
+      // paper/caret is panned or the keyboard has reduced the visual viewport.
+      const viewport=window.visualViewport;
+      const left=Number.parseFloat(position.left)-window.scrollX;
+      const top=Number.parseFloat(position.top)-window.scrollY;
+      const minX=viewport?.offsetLeft||0,minY=viewport?.offsetTop||0;
+      const maxX=minX+(viewport?.width||window.innerWidth)-8;
+      const maxY=minY+(viewport?.height||window.innerHeight)-8;
+      return {...position,left:`${Math.max(minX,Math.min(maxX,left||0))}px`,
+        top:`${Math.max(minY,Math.min(maxY,top||0))}px`};
+    }
     onSelect(options){
       // The first tap selects the frame. Editing needs a second tap on ink.
       // Restoring selection after a toolbar update is not a new user tap.
@@ -63,8 +78,9 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     }
     initHiddenTextarea(){
       super.initHiddenTextarea();
-      // Fabric focuses its offscreen input when editing starts. Browsers may
-      // scroll the entire document to that 1px element and hide the page.
+      this.hiddenTextarea.style.position='fixed';
+      // Fabric focuses its hidden input when editing starts. A document-
+      // positioned input can scroll the whole editor horizontally on iOS.
       const focus=this.hiddenTextarea.focus.bind(this.hiddenTextarea);
       this.hiddenTextarea.focus=options=>focus({...options,preventScroll:true});
     }
@@ -221,7 +237,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       await prepareJournalFont(node);
       const frameHeight=positive(node.height,135),radians=finite(node.rotation)*Math.PI/180;
       object=new SceneTextbox(String(node.content||''),{
-        width:positive(node.width),fontSize:positive(node.fontSize,40),
+        width:positive(node.width),splitByGrapheme:true,fontSize:positive(node.fontSize,40),
         fontFamily:textFontFamily(node),
         fill:node.color||'#30463d',fontWeight:node.bold?'bold':'normal',
         fontStyle:node.italic?'italic':'normal',textAlign:node.alignment||'left',
@@ -361,7 +377,6 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       });
       node.layoutRotation=(node.layoutRotation||0)+matrixAngle(delta);
     }else{
-      const textChanged=node.type==='text'&&object.text!==node.content;
       const textFrame=node.type==='text'?
         (object.sceneTextFrameHeight||node.height)*object.scaleY:null;
       if(node.type==='text'){
@@ -373,7 +388,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       const previousWidth=node.width,previousHeight=node.height;
       node.width=node.type==='material'&&object.sceneMaterialScaleX?
         previousWidth*object.scaleX/object.sceneMaterialScaleX:
-        (node.type==='text'?(textChanged?node.width:node.width*object.width/(object.sceneNativeTextWidth||object.width)):node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX;
+        (node.type==='text'?node.width*object.width/(object.sceneNativeTextWidth||object.width):node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX;
       node.height=node.type==='text'?textFrame:
         node.type==='material'&&object.sceneMaterialScaleY?
           previousHeight*object.scaleY/object.sceneMaterialScaleY:

@@ -276,6 +276,21 @@ try{
   assert.equal(await evaluate('!!window.__fabricCanvas.getActiveObject()?.isEditing'),true);
   await command('Input.insertText',{text:'新'});
   assert.ok(await evaluate('window.__fabricFixture.draft.layers.find(node=>node.id==="paper-text").content.includes("新")'));
+  const typingFrame=await evaluate(`(()=>{const object=window.__fabricCanvas.getActiveObject(),input=object.hiddenTextarea;
+    const position=input.getBoundingClientRect();return {position:input.style.position,
+      left:position.left,top:position.top,width:object.width,frameWidth:window.__fabricFixture.draft.layers.find(node=>node.id==='paper-text').width};})()`);
+  assert.equal(typingFrame.position,'fixed','the iOS keyboard target must stay viewport-positioned');
+  assert.ok(typingFrame.left>=0&&typingFrame.top>=0&&typingFrame.left<1280&&typingFrame.top<1000,
+    'the hidden input must not pull the page toward an offscreen caret');
+  await evaluate('window.__typingPreviousContent=window.__fabricCanvas.getActiveObject().text');
+  await command('Input.insertText',{text:'这是一长串没有空格的中文文字ExtraLongEnglishWord'});
+  const typedWidth=await evaluate(`(()=>{const object=window.__fabricCanvas.getActiveObject();
+    return {fabric:object.width,scene:window.__fabricFixture.draft.layers.find(node=>node.id==='paper-text').width};})()`);
+  assert.ok(Math.abs(typedWidth.fabric-typingFrame.width)<.01&&Math.abs(typedWidth.scene-typingFrame.frameWidth)<.01,
+    'typing a long unbroken line must wrap instead of expanding the text frame');
+  await evaluate(`(()=>{const object=window.__fabricCanvas.getActiveObject(),input=object.hiddenTextarea;
+    input.value=window.__typingPreviousContent;input.selectionStart=input.selectionEnd=input.value.length;
+    input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const screenshot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-fabric-stage.png',Buffer.from(screenshot.data,'base64'));
   await evaluate(`(()=>{
