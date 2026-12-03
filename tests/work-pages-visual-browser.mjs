@@ -3,7 +3,6 @@ import {writeFile,mkdir} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 import {project} from '../src/domain.js';
 import {addWorkPage} from '../src/work-pages.js';
-import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const url=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5193';
 if(!['127.0.0.1','localhost'].includes(new URL(url).hostname))throw Error('只允许本机视觉验收');
@@ -17,11 +16,18 @@ spread.drafts[0].layers=[{id:'spread-first',type:'shape',kind:'rectangle',x:320,
     width:280,height:220,fill:'#d8e5d5',stroke:'#56705c',lineWidth:2,zIndex:1}];
 addWorkPage(spread);
 spread.activeDraftID=spread.drafts[0].id;
-const b=await browserHarness('shiye-work-pages-visual',url,async({command})=>{
-  await command('Page.addScriptToEvaluateOnNewDocument',{source:`(${installUiCloudBase.toString()})(window,{projects:${JSON.stringify([work,spread])}});`});
-});
+const b=await browserHarness('shiye-work-pages-visual',url);
 try{
-  await b.wait('[data-route="works"]');
+  await b.wait('.series-grid');
+  await b.evaluate(`(async()=>{const db=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('shiye-pwa-full-v1',1);
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');
+    for(const work of ${JSON.stringify([work,spread])})tx.objectStore('projects').put(work);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });db.close();})()`);
+  await b.command('Page.reload');
+  await b.wait('.series-grid');
   await mkdir('/tmp/shiye-work-pages',{recursive:true});
   for(const [width,height] of [[320,640],[390,844],[768,1024],[1024,768],[1366,900]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
