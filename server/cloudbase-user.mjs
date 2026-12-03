@@ -12,7 +12,12 @@ export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
   if(!profile.ok)throw Error('CloudBase authentication unavailable');
   const person=await profile.json();
   const userID=person?.sub||person?.user_id;
-  if(!idPattern.test(userID||'')||person.status!=='ACTIVE')
+  // CloudBase has returned more than one representation of an active user's
+  // status. The authenticated account-row lookup below is authoritative for
+  // access; reject only an explicitly inactive identity here.
+  const identityStatus=typeof person?.status==='string'?person.status.trim().toUpperCase():'';
+  if(!idPattern.test(userID||'')||
+    ['BLOCKED','INACTIVE','DISABLED','DELETED','BANNED','SUSPENDED'].includes(identityStatus))
     throw new ServiceError(403,'ACCOUNT_INACTIVE','账号尚未激活或身份信息无效');
   const query=new URL(`${origin}/v1/rdb/rest/shiye_accounts`);
   query.searchParams.set('select','user_id,is_admin');
