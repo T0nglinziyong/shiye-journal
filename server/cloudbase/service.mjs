@@ -34,7 +34,7 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
   // enforced in PostgreSQL by createSearchService; these are not a global quota.
   function accept(identity,route){
     const now=clock(),key=identity.userID+':'+route,limit=route==='/api/telemetry'?4:
-      route==='/api/realtime-notify'?10:route==='/api/job-submit'?15:
+      route==='/api/realtime-notify'?10:route==='/api/job-submit'?30:
       ['/api/classify-asset','/api/classify-project'].includes(route)?30:120;
     let window=windows.get(key);
     if(!window||window.until<=now){window={until:now+60000,count:0};windows.set(key,window);}
@@ -52,8 +52,11 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
     // and it cannot create, edit, complete, or cancel a task.
     accept({userID:'legacy-wake:'+body.jobId},'/api/job-submit');
     const job=await jobLookup(body.jobId);
-    if(job?.status==='queued')
-      await realtimePublish('shiye-job',{type:'job_queued',jobId:body.jobId,eventId:requestId});
+    if(job?.status==='queued'){
+      const notice=await realtimePublish('shiye-job',{type:'job_queued',jobId:body.jobId,eventId:requestId});
+      if(notice?.subscribersMatched===false)
+        throw new ServiceError(503,'WORKER_UNAVAILABLE','计算服务器暂未接入，任务已保存并将重试');
+    }
     return {accepted:true};
   }
   return async function handle(event){
@@ -188,8 +191,11 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
           throw new ServiceError(400,'INVALID_JOB','任务编号无效');
         const job=await jobLookup(id,token,identity.userID);
         if(!job)throw new ServiceError(404,'JOB_NOT_FOUND','任务不存在');
-        if(job.status==='queued'||job.status==='running')
-          await realtimePublish('shiye-job',{type:'job_queued',jobId:id,eventId:requestId});
+        if(job.status==='queued'||job.status==='running'){
+          const notice=await realtimePublish('shiye-job',{type:'job_queued',jobId:id,eventId:requestId});
+          if(notice?.subscribersMatched===false)
+            throw new ServiceError(503,'WORKER_UNAVAILABLE','计算服务器暂未接入，任务已保存并将重试');
+        }
         status=200;code='OK';body={id,status:job.status};
       }else if(route==='/api/storage-usage'){
 
