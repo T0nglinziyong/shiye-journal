@@ -32,6 +32,7 @@ try{
     await named('.library-management-tray:not([hidden])','更多操作');
     await named('.library-management-tray:not([hidden])','返回筛选');
     await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');
+    assert.equal(await evaluate('[...document.querySelectorAll(".asset-grid .chip")].some(chip=>chip.textContent==="预设")'),false);
     const assetActions=['全选当前结果','清空选择','查看所选','加入搭配','更多操作','删除素材'];assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);await click('.swift-tabs button:nth-child(1)','.series-grid');assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);assert.ok(await evaluate('document.querySelector(".library-management-tray:not([hidden]) strong").textContent.includes("1")'));
     await named('.view-head .actions','完成');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false,'系列页完成选择必须同时卸载素材底栏');await click('.swift-tabs button:nth-child(2)','.asset-grid');await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');await click('.swift-tabs button:nth-child(1)','.series-grid');assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);
     await click('[data-act="series-detail"][data-id="selection-s2"]','.series-contents');

@@ -19,7 +19,7 @@ import {matchingCreationProject} from './matching-project.js';
 import {importDefaultTitle} from './import-default-names.js';
 // Production deployment refresh marker: 2026-10-04
 import {materialKindName} from './material-taxonomy.js';
-import {withCreativePresetAssets,isCreativePreset} from './creative-presets.js';
+import {isCreativePreset} from './creative-presets.js';
 import {advancedShapeControls,shapeRepeatCountPatch,validateShapeOptions} from './advanced-shape-options.js';
 import {applyInspectorVectorGeometry,applyInspectorVectorStyle} from './editor-vector-geometry.js';
 import {createElement} from 'react';
@@ -2975,8 +2975,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
     else state[store]=rows[store];}
-  if(stores.includes('assets'))state.assets=publicSite?
-    state.assets.filter(entry=>!isCreativePreset(entry)):withCreativePresetAssets(state.assets);
+  if(stores.includes('assets'))state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
   const meta=rows.meta;
   // Authenticated account metadata synchronizes display and all AI settings,
   // including provider-specific keys. Never serialize credentials into task ZIPs.
@@ -4746,8 +4745,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
   const cached=await db.cachedCollections();if(cached){
     const {meta:cachedMeta,...collections}=cached;
     Object.assign(state,collections);state.accountId=accountId;
-    state.assets=publicSite?state.assets.filter(entry=>!isCreativePreset(entry)):
-      withCreativePresetAssets(state.assets);
+    state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);
