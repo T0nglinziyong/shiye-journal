@@ -57,6 +57,7 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:handle.x+24,y:handle.y+9,button:'left',clickCount:1});
   assert.notEqual(await evaluate('document.querySelector(".match-stage-selection small").textContent'),originalSize);
   assert.ok(await evaluate('!!document.querySelector(".match-stage-reset-size")'));
+  assert.ok(await evaluate('document.documentElement.scrollWidth-innerWidth<=1'));
   assert.ok(await evaluate('Math.abs(parseFloat(document.querySelector(".match-stage-item").style.transform.match(/rotate\\(([-.\\d]+)deg/)[1]))>1'));
   await click('.match-stage-reset-size');
   assert.equal(await evaluate('document.querySelector(".match-stage-selection small").textContent'),originalSize);
