@@ -113,10 +113,14 @@ try{
         await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:spreadPoint.y,id:4}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx,y:spreadPoint.y,id:4}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await b.sleep(120);
+        await b.wait('.work-page-flip-overlay');
+        assert.equal(await b.evaluate('document.querySelectorAll(".work-page-flip-leaf").length'),4);
+        for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
+        assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false);
       }
-      assert.deepEqual(await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,canvases:document.querySelectorAll(".lower-canvas").length,counter:document.querySelector(".editor-page-counter")?.textContent.trim()}))()'),
-        {pages:1,wraps:1,canvases:1,counter:'1 / 2'},'landscape return must restore a single page without a blank stacked canvas');
+      assert.deepEqual(await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,canvases:document.querySelectorAll(".lower-canvas").length}))()'),
+        {pages:1,wraps:1,canvases:1},'landscape return must restore a single page without a blank stacked canvas');
+      assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),false);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
