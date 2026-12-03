@@ -147,8 +147,8 @@ try{
   assert.deepEqual(groupHit,{visible:true,masked:false},
     'Tapping a transparent part of a group frame must not select the group');
   assert.deepEqual(await evaluate('Object.keys(window.__fabricCanvas.getActiveObject().controls).sort()'),
-    ['br','mb','ml','mr','mt'],
-    'A material exposes four side stretch controls and a bottom-right rotate control');
+    ['br','mr','mt'],
+    'A material exposes top and right stretch controls and a bottom-right rotate control');
   await evaluate(`(()=>{
     const canvas=window.__fabricCanvas;
     const material=canvas.getObjects().find(object=>object.sceneID==='paper-material');
@@ -410,7 +410,7 @@ try{
     await sleep(25);
   }
   assert.deepEqual(await evaluate('Object.keys(window.__fabricCanvas.getActiveObject().controls).sort()'),
-    ['br','mb','ml','mr','mt'],'A group of editable objects retains scale and rotate controls');
+    ['br','mr','mt'],'A group of editable objects retains top/right stretch and rotate controls');
   const groupStart=await evaluate(`(()=>{const rect=document.querySelector('.upper-canvas').getBoundingClientRect();
     return {x:rect.left+190*rect.width/620,y:rect.top+160*rect.height/800}})()`);
   const beforeGroupMove=await evaluate(`(()=>{const children=window.__fabricFixture.draft.layers[0].children;
