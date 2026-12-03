@@ -19,7 +19,7 @@ import cv2
 from PIL import Image
 import torch
 
-from manual_prompt_policy import select_manual_prompt_mask
+from manual_prompt_policy import select_manual_prompt_prediction
 
 
 def preprocess_image(image, options):
@@ -160,15 +160,13 @@ def main():
                         evicted.reset_predictor()
                 else:
                     prompt_cache.move_to_end(key)
-                masks, scores, _ = predictor.predict(box=np.asarray(box, dtype=np.float32),
-                                                     multimask_output=True, return_logits=True)
-                mask, best = select_manual_prompt_mask(
-                    masks, scores, box, largest_connected_component)
+                mask, soft_logits, score = select_manual_prompt_prediction(
+                    predictor.predict, box, image, largest_connected_component)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)
-                candidates = [{"segmentation": mask, "soft_logits": masks[best],
-                               "predicted_iou": float(scores[best]),
+                candidates = [{"segmentation": mask, "soft_logits": soft_logits,
+                               "predicted_iou": score,
                                "container_id": None, "source_file": "prompt"}]
                 groups = [candidates] if np.any(mask) else []
             elif hybrid:
