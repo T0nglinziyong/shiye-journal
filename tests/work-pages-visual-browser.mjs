@@ -42,7 +42,27 @@ try{
     }
     const geometry=await b.evaluate('(()=>{const p=document.querySelector(".work-pages-panel").getBoundingClientRect(),e=document.querySelector(".swift-editor-head").getBoundingClientRect();return {panel:p.toJSON(),head:e.toJSON(),viewport:innerWidth,scroll:document.documentElement.scrollWidth}})()');
     assert.ok(geometry.panel.width<=width&&geometry.scroll<=width+1,JSON.stringify(geometry));
-    await b.click('.work-pages-close');await b.click('[data-act="back-works"]','.works-grid');
+    await b.click('.work-pages-close');
+    if(width===390){
+      const swipe=async()=>{
+        const point=await b.evaluate('(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect();return {x:r.left+r.width*.72,y:r.top+r.height*.55}})()');
+        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:2}]});
+        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x-110,y:point.y,id:2}]});
+        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await b.sleep(120);
+      };
+      await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      await swipe();
+      assert.equal(await b.evaluate('document.querySelector(".editor-page-counter")?.textContent.trim()'),'2 / 2');
+      await swipe();
+      assert.equal(await b.evaluate('document.querySelector(".editor-page-counter")?.textContent.trim()'),'3 / 3');
+      const position=await b.evaluate('(()=>{const r=document.querySelector(".editor-page-counter").getBoundingClientRect();return {left:r.left,bottom:innerHeight-r.bottom}})()');
+      assert.ok(position.left<80&&position.bottom<90,`page number should appear at bottom left: ${JSON.stringify(position)}`);
+      await b.sleep(1700);
+      assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".editor-page-counter")).opacity'),'0');
+      await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
+    }
+    await b.click('[data-act="back-works"]','.works-grid');
   }
   assert.deepEqual(b.errors,[]);
   console.log('Multipage visual browser: mobile and desktop screenshots in /tmp/shiye-work-pages');

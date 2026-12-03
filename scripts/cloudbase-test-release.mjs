@@ -68,6 +68,7 @@ export function makeReleaseRequest(version, sha, target=SITE_TARGETS.legacy) {
   }
   if (env.get('VITE_SHIYE_CLOUDBASE_ENV_ID') !== target.envId) throw new Error('Build points at another CloudBase environment.');
   if (target.mode) env.set('VITE_SHIYE_SITE_MODE',target.mode);
+  env.set('VITE_SHIYE_ENABLE_CREATION_PREVIEW',target.branch==='dev'?'1':'0');
   env.set('SHIYE_BUILD_SHA', sha);
   env.set('SHIYE_BUILD_BRANCH', target.branch);
   config.StaticEnv = {Variables: [...env].map(([Key, Value]) => ({Key, Value}))};

@@ -24,6 +24,7 @@
 - 云存储：先执行 `deploy/cloudbase/004-private-storage.sql` 创建 `shiye-private` 和 `shiye-presets` 两个私有桶及 RLS 策略。将 70 张预设图迁入 `shiye-presets/journal-presets/source/`，将账号对象迁入 `shiye-private/<user-id>/`，逐件下载核对 SHA-256，再改数据库引用。旧 COS 对象在新站和各设备完成验收前保留，不作为新站读取回退。
 - 引用切换：完成对象复制核对后执行 `deploy/cloudbase/005-switch-object-references.sql`；该事务更新 blob provider 和同步修订，并阻止旧客户端重新提交 COS blob 引用。执行后分别核对 70 个预设、全部私有对象及 `shiye_records` 中没有 COS blob 引用。
 - `.github/workflows/verify.yml` 在 `test`、`dev`、`main` push 检查通过后分别定向 `shiye-journal-preview`、`shiye-journal-dev`、`shiye-journal-test`。GitHub 环境 `cloudbase-test` 允许 `test`、`dev` 且持有限权 CAM 凭据；`cloudbase-production` 仅允许 `main`。脚本读取当前成功构建配置，指定准确 Git SHA，并核对相应网站的 `/version.json`；目标应用、域名或凭据未就绪时不能宣称已部署。测试构建 `npm run test:ui` 使用模拟 CloudBase 会话，产物仅供测试，绝不能发布。
+- 本轮仅在 `dev` 额外设置 `VITE_SHIYE_ENABLE_CREATION_PREVIEW=1`，以公开站配置验收手帐和搭配；`main` 与 `test` 均为 `0`。`dev` 的 AI 创作入口显示开发中，手动创作直接进入编辑画布。该开关不随 `dev` 自动晋升到正式站。
 - 后端：`node scripts/build-cloudbase-functions.mjs` 产生 `.cloudbase-build/functions/shiye-api`。使用具备云函数权限的 CloudBase 会话单独更新现有 `shiye-api` 代码并核对线上文件；网站自动发布的限权 CAM 凭据只允许云应用发布，不能用于云函数更新。函数保持 `index.main`、Node.js 20.19、`256 MB`、`60 秒` 及原环境变量。
 - 云函数独立配置 `SHIYE_CLOUDBASE_ENV_ID`。图片由浏览器凭 CloudBase 登录会话直连云存储，旧 COS 签名配置不再是网站上传的依赖。
 - 在 CloudBase 网关允许测试站 Web 来源；私有桶通过账号 RLS 授权，无需为新站签发旧 COS URL。

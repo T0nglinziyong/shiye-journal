@@ -34,9 +34,24 @@
 .work-page-menu button:hover{background:#eef2ea}
 .work-page-menu button:disabled{opacity:.38;cursor:default}
 .work-page-menu .danger{color:#a04545}
-.work-pages-panel>footer{padding:12px 14px 16px;border-top:1px solid #e6e9e1}
+.work-pages-panel>footer{display:grid;gap:8px;padding:12px 14px 16px;border-top:1px solid #e6e9e1}
 .work-pages-panel>footer button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px}
+.work-pages-panel>footer button:not(.primary){border:0;background:#e9eee3;color:#52634b;border-radius:10px}
 .work-pages-panel>footer .shiye-icon{width:17px;height:17px}
+.work-cover-styles{display:grid;gap:8px;padding:4px 2px 8px;color:#52634b;font-size:12px}
+.work-cover-styles>div{display:flex;justify-content:space-between;gap:6px}
+.work-cover-styles button{display:grid;place-items:center;width:31px;height:38px;border:1px solid #cbd6c9;border-radius:5px;color:#52634b;box-shadow:0 1px 3px #22332420;cursor:pointer}
+.work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
+.editor-page-turn{display:flex;align-items:center;gap:2px;color:#425548;white-space:nowrap}
+.editor-page-turn button{width:30px;height:36px;border:0;background:transparent;color:inherit;font-size:24px;cursor:pointer}
+.editor-page-turn button:disabled{opacity:.35;cursor:default}
+.editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em;animation:shiye-page-counter 1.5s both}
+@keyframes shiye-page-counter{0%,65%{opacity:1}100%{opacity:0}}
+.swift-editor-workspace .page-wrap.page-flip-next{transform-origin:left center;animation:shiye-page-next .32s ease-out both}
+.swift-editor-workspace .page-wrap.page-flip-previous{transform-origin:right center;animation:shiye-page-previous .32s ease-out both}
+@keyframes shiye-page-next{from{opacity:.55;transform:perspective(1100px) rotateY(-12deg) translateX(18px)}to{opacity:1;transform:perspective(1100px) rotateY(0) translateX(0)}}
+@keyframes shiye-page-previous{from{opacity:.55;transform:perspective(1100px) rotateY(12deg) translateX(-18px)}to{opacity:1;transform:perspective(1100px) rotateY(0) translateX(0)}}
+@media(prefers-reduced-motion:reduce){.swift-editor-workspace .page-wrap.page-flip-next,.swift-editor-workspace .page-wrap.page-flip-previous{animation:none}}
 @media(min-width:701px){.work-pages-scrim{background:transparent;pointer-events:none}}
 @media(max-width:700px){
   .editing .swift-editor-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:48px 42px;height:90px!important;min-height:90px!important;gap:0 8px;padding:0 10px!important}

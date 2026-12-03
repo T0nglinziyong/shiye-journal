@@ -37,6 +37,7 @@ import {useFloatingPanel} from './use-floating-panel.js';
 import {FabricPageViewport} from './fabric-page-viewport.jsx';
 import {iconMarkup} from './icons.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
+const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW!=='1';
 import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
 import {selectableFabricObjectAt} from './fabric-hit-test.js';
@@ -243,13 +244,13 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
       onClick={()=>{setChoosing(value=>!value);setSelected(new Set());}}>
       {choosing?'完成':'选择'}
     </button>;
-  return <><div className="catalog-toolbar material-catalog-toolbar">{kind==='asset'?<div className="material-topbar"><CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}/><div className="material-topbar-select">{selectAction}</div></div>:<><PageHeading title="我的作品"/><CatalogTabs tabs={tabs} active="trash" onChange={onTabChange} actions={selectAction}/></>}
+  return <><div className="catalog-toolbar material-catalog-toolbar"><div className="material-topbar"><CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}/><div className="material-topbar-select">{selectAction}</div></div>
     <div className="filters deleted-toolbar"><span className="catalog-total">{records.length} 项</span></div></div>
     <section className={`grid recently-deleted-grid ${choosing?'selecting':''}`}
       data-kind={kind} aria-label="最近删除">
       {visible.length?visible.map(entry=>{
         const record=entry.item;
-        const draft=record.drafts?.find(item=>item.id===record.activeDraftID)||record.drafts?.[0];
+        const draft=workPages(record)[0]||record.drafts?.[0];
         const staticCover=record.coverStaticPath&&record.updatedAt===record.coverBaselineUpdatedAt
           ?record.coverStaticPath:null;
         const src=record.isSnapshot?source(record.snapshotBlobId):staticCover;
@@ -737,10 +738,6 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       if(selection.selectionMode==='work'&&selection.showOnlySelected&&!selection.selected.has(project.id))return false;
       const query=filters.query.trim().toLocaleLowerCase();
       if(query&&!`${project.title} ${(project.styleTags||project.tags||[]).join(' ')}`.toLocaleLowerCase().includes(query))return false;
-      if(filters.kind!=='all'&&(filters.kind==='created'?(project.source==='imported'):(project.source!=='imported')))return false;
-      if(filters.status==='favorite')return project.isSnapshot&&!!project.isFavorite;
-      if(filters.status==='used')return !!project.isUsed;
-      if(filters.status==='unused')return !project.isUsed;
       return true;
     }).sort((a,b)=>{
       const key=filters.sort.startsWith('name')?'title':filters.sort.startsWith('updated')?'updatedAt':'lastOpenedAt';
@@ -756,50 +753,18 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   const change=(key,value)=>{
     const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
   };
-  const sorts=[['access-desc','最近访问 · 降序'],['access-asc','最近访问 · 升序'],
-    ['updated-desc','最近修改 · 降序'],['updated-asc','最近修改 · 升序'],
-    ['name-asc','名称 · 升序'],['name-desc','名称 · 降序']];
-  return <div className="works-page"><div className="catalog-toolbar"><PageHeading title="我的作品" actions={<>
-    <SelectionToggle mode="work" selection={selection} onToggle={onSelectionToggle}/></>}/>
-    <CatalogTabs tabs={WORK_TABS} active={tab} onChange={onTabChange}/>
+  const sorts=[['access','最近访问'],['updated','最近修改'],['name','名称']];
+  return <div className="works-page"><div className="catalog-toolbar material-catalog-toolbar">
+    <MaterialTopbar tabs={WORK_TABS} active={tab} onChange={onTabChange}
+      mode="work" selection={selection} onSelectionToggle={onSelectionToggle}/>
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
-    <div className="filters"><input type="search" id="work-search" value={filters.query}
-      onChange={event=>change('query',event.target.value)}
-      placeholder={tab==='templates'?'搜索模板名称或标签':'搜索作品名称或标签'}/>
-      <select id="work-kind" hidden value={filters.kind} onChange={event=>change('kind',event.target.value)}>{tab==='templates'?<>
-        <option value="all">全部类型</option><option value="preset">预设模板</option>
-        <option value="user">我的模板</option></>:<>
-        <option value="all">全部类型</option><option value="created">手动创作</option>
-        <option value="imported">导入作品</option></>}</select>
-      <select id="work-status" hidden value={filters.status} onChange={event=>change('status',event.target.value)}>{tab==='templates'?<>
-        <option value="all">全部状态</option><option value="with-case">有对应案例</option>
-        <option value="without-case">暂无案例</option></>:<>
-        <option value="all">全部状态</option><option value="used">已使用</option>
-        <option value="unused">未使用</option><option value="favorite">已收藏</option></>}</select>
-      <select id="work-sort" hidden value={filters.sort} onChange={event=>change('sort',event.target.value)}>{(tab==='templates'?[['default-desc','默认顺序 · 降序'],
-        ['default-asc','默认顺序 · 升序'],['name-asc','名称 · 升序'],
-        ['name-desc','名称 · 降序']]:sorts).map(([value,label])=><option key={value}
-          value={value}>{label}</option>)}</select>
-      <select id="work-sort-basis" hidden value={sortBasis} onChange={event=>change('sort',event.target.value+'-'+sortOrder)}>
-        <option value="access">最近访问</option><option value="updated">最近修改</option><option value="name">名称</option></select>
-      <select id="work-sort-order" hidden value={sortOrder} onChange={event=>change('sort',sortBasis+'-'+event.target.value)}>
-        <option value="desc">降序</option><option value="asc">升序</option></select>
-      <div className="four-filter-controls">
-        <ReactFilterMenu heading="类型" glyph="▦" value={filters.kind}
-          options={[["all","全部类型"],["created","手动创作"],["imported","导入作品"]]}
-          onChange={value=>change('kind',value)}/>
-        <ReactFilterMenu heading="状态" glyph="☷" value={filters.status}
-          options={[["all","全部状态"],["used","已使用"],["unused","未使用"],["favorite","已收藏"]]}
-          onChange={value=>change('status',value)}/>
-        <ReactFilterMenu heading="排序依据" glyph="≡" value={sortBasis}
-          options={[["access","最近访问"],["updated","最近修改"],["name","名称"]]}
-          onChange={value=>change('sort',value+'-'+sortOrder)}/>
-        <ReactFilterMenu heading="排序顺序" glyph="↕" toggle value={sortOrder}
-          options={[["desc","降序"],["asc","升序"]]}
-          onChange={value=>change('sort',sortBasis+'-'+value)}/>
-        <span className="catalog-total">{list.length} 项</span>
-      </div></div></div><div className="grid works-grid">
+    <CatalogControls id="work-search" placeholder="搜索手帐名称或标签" query={filters.query}
+      onQueryChange={value=>change('query',value)} total={list.length} showFilter={false}
+      sortOptions={sorts} sortValue={sortBasis} ascending={sortOrder==='asc'}
+      onSortChange={value=>change('sort',value+'-'+sortOrder)}
+      onAscendingChange={value=>change('sort',sortBasis+'-'+(value?'asc':'desc'))}/>
+    </div><div className="grid works-grid">
       {tab==='all'?<>
         <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('import-work')}>
@@ -809,7 +774,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           <div className="card-image">＋</div><div className="card-body"><h3>空白创作</h3><p>从一张空白页面开始</p></div>
         </button></>:null}
       {tab!=='templates'&&visible.map((project,index)=>{
-        const draft=project.drafts.find(d=>d.id===project.activeDraftID)||project.drafts[0];
+        const draft=workPages(project)[0]||project.drafts[0];
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
           project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,project.activeDraftID]);
@@ -1248,7 +1213,7 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
     <section className="panel match-action"><h2>开始创作</h2>
-      <div className="match-generate"><button className="btn primary" data-act="match-generate" data-react-action="true" onClick={action('match-generate')} disabled={!canStartCreation(state.matchCreationMode,scope.candidateAssetIDs.length)}>进行AI创作</button><button className="btn" data-act="match-export-gpt" data-react-action="true" onClick={action('match-export-gpt')} disabled={!canStartCreation(state.matchCreationMode,scope.candidateAssetIDs.length)}>导出给网页版 AI</button>
+      <div className="match-generate"><button className="btn primary" data-act="match-generate" data-react-action="true" onClick={action('match-generate')}>进行AI创作</button><button className="btn" data-act="match-export-gpt" data-react-action="true" onClick={action('match-export-gpt')}>导出给网页版 AI</button>
         <button className="btn" data-act="match-import-gpt" data-react-action="true" onClick={action('match-import-gpt')}>导入 AI 结果</button><button className="btn" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')} disabled={!selected.length}>不使用 AI，手动创作</button></div></section>
     <MatchingSessionPanel session={session} state={state} source={source} onAction={onAction}/>
   </div>;
@@ -1278,16 +1243,16 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
     </select></label>
     <label className="editor-inspector-check"><input id="paper-columns" type="checkbox"
       checked={draft.paperColumns===true} onChange={event=>onChange('paper-columns',event.target.checked)}/>双栏线</label>
-    <label>纸张规格<select id="page-ratio" defaultValue={draft.pageRatio}
-      onChange={event=>onChange('page-ratio',event.target.value)}>
+    <label>纸张规格<select id="page-ratio" value={draft.pageRatio} disabled
+      title="手帐尺寸在创建后固定">
       <PaperSizeOptions includeCustom={false}/>
       {['portrait','square','landscape'].map(id=><option key={id} value={id}>旧版比例 · {id.toUpperCase()}</option>)}
       {draft.pageRatio?.startsWith('custom:')?<option value={draft.pageRatio}>自定义 {draft.pageRatio.slice(7)} mm</option>:null}
     </select></label>
-    <label>页面模式<select id="page-mode" defaultValue={draft.matchingTwoPageWorkspace?(draft.inactivePageDimmed?'single':'spread'):draft.pageMode||'single'}
-      onChange={event=>onChange('page-mode',event.target.value)}>
+    <label>页面模式<select id="page-mode" value={draft.pageMode||'single'} disabled
+      title="单双页在创建后固定">
       <option value="single">单页</option><option value="spread">双页</option>
-    </select></label>
+    </select></label><p className="muted">单双页与尺寸在创建后固定，新增页面沿用相同规格。</p>
   </div>;
   const item=selected.value;
   const parent=selected.parents?.at(-1);
@@ -1525,6 +1490,7 @@ function FabricSelectedActions({bounds,draft,onAction,mode='object',canUngroup=f
 // Fabric owns the single editable canvas; React owns its surrounding controls.
 const editorFabricCanvases=new Map();
 let editorFittedViewportHeight=0;
+let editorPageSwipe=null;
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
 export function EditorPage({state,draft,editorEntry,asset,source,format,
@@ -1547,6 +1513,26 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
   const pages=workPages(project);
+  const pageIndex=Math.max(0,pages.findIndex(page=>page.id===draft.id));
+  const pageSwipeStart=event=>{
+    editorPageSwipe=null;
+    if(window.innerWidth>700||event.touches.length!==1||state.tool!=='select'||state.zoom>1.05||
+      state.selected||state.multiSelected?.length||state.pageOverviewOpen||state.cutSession||
+      state.inspectorSession||!event.target.closest('.page-wrap'))return;
+    const touch=event.touches[0];
+    editorPageSwipe={x:touch.clientX,y:touch.clientY,id:touch.identifier};
+  };
+  const pageSwipeEnd=event=>{
+    const start=editorPageSwipe;editorPageSwipe=null;
+    if(!start||event.touches.length)return;
+    const touch=[...event.changedTouches].find(item=>item.identifier===start.id);
+    if(!touch)return;
+    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+    if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
+    const next=pages[pageIndex+(dx<0?1:-1)];
+    if(next)onAction('work-page-open',next.id);
+    else if(dx<0)onAction('work-page-add',draft.id);
+  };
   const tapCutPreview=event=>{
     if(state.cutPreview?.spec.operation!=='split')return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1572,14 +1558,21 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     <div className="actions">
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         <button type="button" className="editor-page-overview-trigger" title="页面总览"
-          aria-label={`页面总览，第 ${Math.max(1,pages.findIndex(page=>page.id===draft.id)+1)} / ${pages.length} 页`}
+          aria-label={`页面总览，第 ${pageIndex+1} / ${pages.length} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('work-pages-toggle')}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
-        <FabricHeaderMenu kind="history" project={project} onAction={onAction} onAIOpen={onAIOpen}/>
+        <div className="editor-page-turn" aria-label="手帐翻页">
+          <button type="button" aria-label="上一页" disabled={pageIndex===0}
+            onClick={()=>onAction('work-page-open',pages[pageIndex-1]?.id)}>‹</button>
+          <button type="button" aria-label={pageIndex===pages.length-1?'新增下一页':'下一页'}
+            onClick={()=>onAction(pageIndex===pages.length-1?'work-page-add':'work-page-open',
+              pageIndex===pages.length-1?draft.id:pages[pageIndex+1]?.id)}>›</button>
+        </div>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
         <button className="btn" data-act="redo" aria-label="重做">↷</button>
+        <button type="button" className="btn" data-editor-ai="true" onClick={onAIOpen}>AI</button>
         <button className="btn primary" data-act="editor-done">完成</button>
-        <FabricHeaderMenu kind="export" project={project} onAction={onAction}/>
+        <FabricHeaderMenu onAction={onAction}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
@@ -1596,12 +1589,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     {state.pageOverviewOpen?<WorkPageOverview project={project} loadAsset={loadFabricAsset}
       onAction={onAction} onClose={()=>onAction('work-pages-toggle')}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
-      data-react-page="editor"><section className="editor-stage"><div className="object-toolbar">
+      data-react-page="editor"><section className="editor-stage"
+      onTouchStartCapture={pageSwipeStart} onTouchEndCapture={pageSwipeEnd}
+      onTouchCancelCapture={()=>{editorPageSwipe=null;}}><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className="page-wrap" key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
+    </div><div className={`page-wrap ${state.pageFlipDirection?'page-flip-'+state.pageFlipDirection:''}`}
+      key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         const canvas=editorFabricCanvases.get(draft.id);
@@ -1669,6 +1665,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           onReady={canvas=>{if(canvas)editorFabricCanvases.set(draft.id,canvas);
             else editorFabricCanvases.delete(draft.id);}}/>
       </div></FabricPageViewport></div>
+      {state.pageFlipDirection?<span className="editor-page-counter" key={draft.id}
+        aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>
+        {pageIndex+1} / {pages.length}</span>:null}
     </section></div>
     {state.fabricInspectorOpen?<FloatingInspectorPanel selected={selected} draft={draft}
       asset={asset} format={format} materials={materials} onChange={onInspectorChange}
@@ -2143,20 +2142,20 @@ export function ImportSimplePage({state,onAction}){
   const button=(name,label,value,kind='btn')=><button className={kind} data-act={name} data-val={value}
     data-react-action="true" onClick={()=>onAction(name,null,value)}>{label}</button>;
   const isDone=state.importStep==='done';
-  const kind=state.importMode==='match'&&publicSite?'素材':
+  const kind=state.importMode==='match'&&materialsOnlySite?'素材':
     ['work','match'].includes(state.importMode)?'作品':state.importMode==='snapshot'?'快照':'素材';
   const destination=state.importReturnRoute==='library'||state.importMode==='material'||
-    state.importMode==='match'&&publicSite?'素材库':'作品';
+    state.importMode==='match'&&materialsOnlySite?'素材库':'作品';
   const cloudClassificationPending=state.importMode==='material'&&state.preferences.autoOrganize;
   return <><ImportNavigation state={state} onAction={onAction}/>{isDone?<section className="import-done" aria-labelledby="import-done-title"><div className="import-done-card">
     <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{state.importMode==='match'?'使用完成':'导入完成'}</h1>
     <p className="import-done-count">{state.importMode==='match'?'已核对':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
-    <p className="import-done-message">{state.importMode==='match'?publicSite?
+    <p className="import-done-message">{state.importMode==='match'?materialsOnlySite?
       `已记录素材使用；${state.importMatchedStockCount||0} 次库存扣减。`:
       `已保存可编辑作品；${state.importMatchedStockCount||0} 次库存扣减。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
-      {state.importMode==='match'&&!publicSite?button('import-open-works','查看作品',null,'btn primary'):null}
+      {state.importMode==='match'&&!materialsOnlySite?button('import-open-works','查看作品',null,'btn primary'):null}
       {button('import-continue','继续导入',null,state.importMode==='match'?'btn':'btn primary')}</div>
   </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
@@ -2314,7 +2313,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
                 onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
           })}</div>
-          {!publicSite&&result?<details className="journal-match-work-settings"><summary>作品页面与笔迹</summary>
+          {!materialsOnlySite&&result?<details className="journal-match-work-settings"><summary>作品页面与笔迹</summary>
             <label>作品名称<input defaultValue={record.workTitle||`照片 ${ri+1} · 手账`}
               onChange={event=>{record.workTitle=event.target.value;}}/></label>
             {result.width/result.height>1.1?<>

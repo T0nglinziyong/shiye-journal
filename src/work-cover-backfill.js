@@ -4,9 +4,10 @@
 // large-project summaries without recovering the complete document first.
 // Durable stageProject + revision CAS own all actual writes and conflicts.
 import {scheduleForegroundIdle} from './foreground-idle.js';
+import {workPages} from './work-pages.js';
 export function needsWorkCover(project){
   if(!project||project.isSnapshot||project.isTemplate||!project.drafts?.length)return false;
-  const draft=project.drafts.find(row=>row.id===project.activeDraftID)||project.drafts[0];
+  const draft=workPages(project)[0]||project.drafts[0];
   const remoteCover=draft?.coverImageID;
   // Historical 360px COS project snapshots must be upgraded in the
   // background, never mistaken for a current 480px cover.
