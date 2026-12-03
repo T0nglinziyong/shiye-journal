@@ -67,38 +67,34 @@ try{
     assert.ok(geometry.panel.width<=width&&geometry.scroll<=width+1,JSON.stringify(geometry));
     await b.click('.work-pages-close');
     if(width===390){
-      const swipe=async()=>{
-        const point=await b.evaluate('(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*.72,y:document.querySelector(".editor-page-counter")?r.top+r.height*.55:Math.max(s.top+20,r.top-45)}})()');
+      const swipe=async(forward,expected)=>{
+        const point=await b.evaluate(`(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*${forward?.72:.28},y:Math.max(s.top+20,r.top-45)}})()`);
+        const dx=forward?-110:110;
         await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:2}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x-110,y:point.y,id:2}]});
+        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await b.sleep(120);
+        await b.wait('.work-page-flip-overlay');
+        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length}})()');
+        assert.equal(during.text,expected);
+        assert.ok(during.left<80&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
+        assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
+        for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
+        assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
+        assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),false,'page number must hide after the turn');
       };
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-      await swipe();
-      assert.equal(await b.evaluate('document.querySelector(".editor-page-counter")?.textContent.trim()'),'2 / 2');
-      await swipe();
-      assert.equal(await b.evaluate('document.querySelector(".editor-page-counter")?.textContent.trim()'),'3 / 3');
-      const backPoint=await b.evaluate('(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect();return {x:r.left+r.width*.28,y:r.top+r.height*.5}})()');
-      const swipeBack=async()=>{
-        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...backPoint,id:3}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:backPoint.x+110,y:backPoint.y,id:3}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await b.sleep(120);
-      };
-      await swipeBack();await swipeBack();
+      await swipe(true,'1 / 2');
+      await swipe(true,'2 / 3');
+      await swipe(false,'3 / 3');
+      await swipe(false,'2 / 3');
       const returned=await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,stage:document.querySelector(".editor-stage").getBoundingClientRect().toJSON(),wrapsRect:[...document.querySelectorAll(".page-wrap")].map(x=>x.getBoundingClientRect().toJSON()),counter:document.querySelector(".editor-page-counter")?.textContent.trim()}))()');
       assert.equal(returned.pages,1,'returning to an earlier page must remove old Fabric canvases');
       assert.equal(returned.wraps,1,'returning to an earlier page must remove old page wrappers');
-      assert.equal(returned.counter,'1 / 3');
+      assert.equal(returned.counter,undefined);
       assert.ok(returned.wrapsRect[0].bottom<=returned.stage.bottom+1,
         'the only page must remain inside the editor viewport');
       const returnShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/return-390.png',Buffer.from(returnShot.data,'base64'));
-      const position=await b.evaluate('(()=>{const r=document.querySelector(".editor-page-counter").getBoundingClientRect();return {left:r.left,bottom:innerHeight-r.bottom}})()');
-      assert.ok(position.left<80&&position.bottom<90,`page number should appear at bottom left: ${JSON.stringify(position)}`);
-      await b.sleep(1700);
-      assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".editor-page-counter")).opacity'),'0');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
     await b.click('[data-act="back-works"]','.works-grid');
@@ -117,10 +113,14 @@ try{
         await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:spreadPoint.y,id:4}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx,y:spreadPoint.y,id:4}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await b.sleep(120);
+        await b.wait('.work-page-flip-overlay');
+        assert.equal(await b.evaluate('document.querySelectorAll(".work-page-flip-leaf").length'),4);
+        for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
+        assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false);
       }
-      assert.deepEqual(await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,canvases:document.querySelectorAll(".lower-canvas").length,counter:document.querySelector(".editor-page-counter")?.textContent.trim()}))()'),
-        {pages:1,wraps:1,canvases:1,counter:'1 / 2'},'landscape return must restore a single page without a blank stacked canvas');
+      assert.deepEqual(await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,canvases:document.querySelectorAll(".lower-canvas").length}))()'),
+        {pages:1,wraps:1,canvases:1},'landscape return must restore a single page without a blank stacked canvas');
+      assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),false);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
