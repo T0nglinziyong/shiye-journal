@@ -2642,12 +2642,17 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 种已选素材`}</small>}</div>
             <div className="review-record-actions">
               {!snapshot?<button type="button" className="review-record-select-all" disabled={!candidates.length||!!state.importSaving}
-                onClick={action('review-select-all',String(ri))}>{allSelected?'取消全选':'全选'}</button>:null}
+                onClick={action('review-select-all',String(ri))}>
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><rect x="2.75" y="2.75" width="14.5" height="14.5" rx="4" stroke="currentColor" strokeWidth="1.5"/>
+                  {allSelected?<path d="m6.4 10 2.35 2.4 4.85-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>:null}</svg>
+                {allSelected?'取消全选':'全选'}</button>:null}
               <button type="button" className="review-record-collapse" aria-expanded={!collapsed}
                 aria-label={`${collapsed?'展开':'折叠'}照片 ${ri+1}`}
                 onClick={()=>setCollapsedRecords(current=>{
                   const next=new Set(current);next.has(ri)?next.delete(ri):next.add(ri);return next;
-                })}>{collapsed?'展开':'折叠'} {collapsed?'⌄':'⌃'}</button>
+                })}>{collapsed?'展开':'折叠'}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                  <path d={collapsed?'m5.5 7.5 4.5 4.5 4.5-4.5':'m5.5 12.5 4.5-4.5 4.5 4.5'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg></button>
             </div>
           </div>
           {!collapsed?<>
