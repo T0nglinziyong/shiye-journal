@@ -37,7 +37,7 @@ CloudBase Auth 管理身份，PostgreSQL/RLS/事务 RPC 管理元数据和同步
 先备份并隔离运行 `node scripts/test-creative-jobs-db.mjs`，再执行增量 `010-creative-jobs.sql`、`011-creative-retention.sql`，更新 `shiye-api` 代码并保留原环境变量。计算服务增加受保护的 `SHIYE_CREATIVE_API_KEY`，使用现有单一 MQTT 客户端；无需前端模型密钥。`SHIYE_CREATIVE_DNS=google-doh` 仅在主机访问模型域名的系统 DNS 异常时使用，正常情况省略。systemd 的停止超时至少 25 秒，服务退出时释放创作租约。现有每天 03:00 清理任务处理已结束超过一天的中间文件，未接回结果保留。详见 [部署与验收记录](docs/CREATIVE_HARNESS.md)。
 
 ## 发布门槛
-1. 短期分支经 PR 合入长期 `dev`，完成检查；用户指定 dev 的内测或公开版预览模式后手动发布并核对 `/version.json`。获得上线指令后，以 `dev` 为 PR 来源合入 `main`；正式站构建成功后核对准确 SHA 和公开版入口。保留 `dev` 继续开发；不要因 PR 合并删除长期分支。
+1. 短期分支经 PR 合入长期 `dev`，完成检查；用户指定 dev 的内测或公开版预览模式后手动发布并核对 `/version.json`。获得上线指令后，从准确的 dev SHA 建短期发布分支，并以发布分支为 PR 来源合入 `main`；正式站构建成功后核对准确 SHA 和公开版入口。仓库会自动删除已合并 PR 的来源分支，不能直接以长期 `dev` 为来源。
 2. `npm ci && npm test && npm run build && npm run test:ui`，且 `node scripts/audit-cloudbase-platform.mjs` 通过。CI 若失败、被阻断或没有执行步骤，不能标记全量已验收。
 3. 真机：登录恢复、迁移后的原图及预设图读取、新图片上传、原图/缩略图、离线队列、跨设备修改、413 与 403，以及应用诊断报告 v3。
 4. 账号容量菜单依赖只读迁移 `deploy/cloudbase/006-account-usage.sql`；它可独立于搜索迁移执行。数据库增量迁移 `001-platform-search.sql`、可选 `002-platform-vector.sql` 及 `006-account-usage.sql` 必须先在隔离库测试并备份线上资料后才执行；静态站构建不会自动运行 SQL。未执行 `006` 时账号容量会明确提示缺少迁移。
