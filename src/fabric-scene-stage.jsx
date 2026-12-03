@@ -17,7 +17,7 @@ import {fabricPointer,installFabricPointer} from './fabric-pointer.js';
 import {createFabricSelectionPreview} from './fabric-selection-preview.js';
 import {createFabricLayoutPreview} from './fabric-layout-preview.js';
 import {configureFabricEditorFrame} from './fabric-editor-frame.js';
-import {selectableFabricObjectAt,installSelectionFramePriority} from './fabric-hit-test.js';
+import {selectableFabricObjectAt,selectableTextFrameAt,installSelectionFramePriority} from './fabric-hit-test.js';
 import {createTapeStrip,paintTapeStrip,tapeDimensions} from './tape-strip.js';
 import {sourceOutline,localPointToScene} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
@@ -73,6 +73,7 @@ function showCoveredCutTarget(canvas,draft,tool,ids){
 // Fabric owns this canvas for the whole draft lifetime. React owns the host,
 // tool panels and route lifecycle; a pointer packet never crosses a JSX render.
 export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onIssue,onReady,
+  onSelectTextObject,
   tool='select',pen={widthMM:.5,color:'#2b5245'},marker={widthMM:2,color:'#f5cf45'},
   eraser={widthMM:4},selectionMode='contain',readOnly=false,sceneRevision=0,
   selectedID=null,selectedIDs=[],selectionFilter=null,textDefaults=null,cutPreview=null,onCutPath=null,onCutTap=null,
@@ -83,7 +84,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
   const syncingSelection=useRef(false),selectionEpoch=useRef(0);
   const selectionKey=JSON.stringify(selectedIDs.length?selectedIDs:selectedID?[selectedID]:[]);
   const materialKey=materialAssetIDs(draft.layers).join('\0');
-  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,tool,pen,marker,
+  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,onSelectTextObject,tool,pen,marker,
     eraser,selectionMode,selectionFilter,selectedID,selectedIDs,textDefaults,cutPreview,onCutPath,onCutTap,
     tapeAsset,tapeOptions,onTapePath};
 
@@ -602,12 +603,12 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             const scenePoint=new fabric.Point(point.x,point.y),active=canvas.getActiveObject();
             const hit=active?.visible!==false&&active?.selectable!==false&&active?.containsPoint(scenePoint)?active:
               canvas.getObjects().findLast(object=>selectableFabricObjectAt(canvas,object,
-                scenePoint,fabricPointer(canvas,event).viewport));
+                scenePoint,fabricPointer(canvas,event).viewport))||
+              selectableTextFrameAt(canvas,scenePoint);
             if(hit){
               canvas.setActiveObject(hit);
               if(hit.sceneType==='text'){
-                if(event.pointerType==='touch')pendingTouchText={id:hit.sceneID,object:hit,ended:false};
-                else{hit.enterEditing?.();hit.hiddenTextarea?.focus();}
+                callbacks.current.onSelectTextObject?.(hit.sceneID);
               }
               canvas.requestRenderAll();
               return;

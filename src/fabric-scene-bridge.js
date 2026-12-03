@@ -41,6 +41,17 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       fill:'black',stroke:null,fillRule:'evenodd',absolutePositioned:page});
   };
   class SceneTextbox extends fabric.Textbox{
+    mouseUpHandler(options){
+      const point=this.canvas?.getViewportPoint(options.e);
+      // The frame is a transform target; only a painted glyph starts typing.
+      // Keep Fabric's own selection and cursor behaviour once text is active.
+      if(!this.isEditing&&point&&this.canvas.isTargetTransparent(this,point.x,point.y)){
+        const editable=this.editable;
+        this.editable=false;
+        try{return super.mouseUpHandler(options);}finally{this.editable=editable;}
+      }
+      return super.mouseUpHandler(options);
+    }
     initHiddenTextarea(){
       super.initHiddenTextarea();
       // Fabric focuses its offscreen input when editing starts. Browsers may
@@ -274,16 +285,17 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       const box=materialImageBox(node,naturalWidth,naturalHeight);
       object.set({cropX:finite(crop.x)*naturalWidth,cropY:finite(crop.y)*naturalHeight,
         width:positive(crop.width)*naturalWidth,height:positive(crop.height)*naturalHeight,
-        scaleX:box.scale,scaleY:box.scale,
+        scaleX:box.scaleX,scaleY:box.scaleY,
         originX:'center',originY:'center',left:finite(node.x),top:finite(node.y),
         flipX:!!node.isFlippedHorizontally,
         lockSkewingX:true,lockSkewingY:true,lockScalingX:false,lockScalingY:false});
-      object.sceneMaterialScale=box.scale;
+      object.sceneMaterialScaleX=box.scaleX;
+      object.sceneMaterialScaleY=box.scaleY;
       const material=node.materialMask&&maskGeometry(materialMaskGeometry(node.materialMask));
       const vector=node.vectorMask&&maskGeometry(node.vectorMask);
       if(material||vector)object.clipPath=clipPath(material&&vector?
         geometryIntersection(material,vector):material||vector,
-        node.width/box.scale,node.height/box.scale);
+        node.width/box.scaleX,node.height/box.scaleY);
       }
     }else throw Error('不支持的 Scene 图层：'+node.type);
     if(node.type==='shape'&&node.vectorMask)object.clipPath=clipPath(maskGeometry(node.vectorMask),
@@ -349,16 +361,18 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         node.y=center.y+Math.cos(angle)*offset;
       }else{node.x=center.x;node.y=center.y;if(node.type==='shape'&&object.scenePaintInsets){const p=object.scenePaintInsets,a=finite(object.angle)*Math.PI/180,dx=(p.right-p.left)*object.scaleX/2,dy=(p.bottom-p.top)*object.scaleY/2;node.x-=dx*Math.cos(a)-dy*Math.sin(a);node.y-=dx*Math.sin(a)+dy*Math.cos(a);}}
       const previousWidth=node.width,previousHeight=node.height;
-      node.width=node.type==='material'&&object.sceneMaterialScale?
-        previousWidth*object.scaleX/object.sceneMaterialScale:
+      node.width=node.type==='material'&&object.sceneMaterialScaleX?
+        previousWidth*object.scaleX/object.sceneMaterialScaleX:
         (node.type==='text'?(textChanged?node.width:node.width*object.width/(object.sceneNativeTextWidth||object.width)):node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX;
       node.height=node.type==='text'?textFrame:
-        node.type==='material'&&object.sceneMaterialScale?
-          previousHeight*object.scaleY/object.sceneMaterialScale:
+        node.type==='material'&&object.sceneMaterialScaleY?
+          previousHeight*object.scaleY/object.sceneMaterialScaleY:
           (node.type==='shape'?object.sceneFrameHeight:object.height)*object.scaleY;
       node.rotation=object.angle||0;
       if(node.type==='material'&&
         (Math.abs(node.width-previousWidth)>1e-5||Math.abs(node.height-previousHeight)>1e-5)){
+        const sx=node.width/previousWidth,sy=node.height/previousHeight;
+        if(Math.abs(sx-sy)>.002)node.manualVisualStretch=true;
         // Visual permission and provenance are applied by the shared kernel.
       }
       if(node.type==='text'){

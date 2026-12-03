@@ -8,6 +8,7 @@ import {createFabricSceneBridge} from '../src/fabric-scene-bridge.js';
 import {renderSceneCanvas} from '../src/scene-renderer.js';
 import {configureShape,shapeSVG} from '../src/editor-tools-model.js';
 import {materialImageBox} from '../src/material-paint.js';
+import {applySceneNodePatch} from '../src/scene-edit-kernel.js';
 
 const bridge=createFabricSceneBridge(fabric);
 
@@ -78,6 +79,11 @@ test('text corner scaling updates typography while a side resize only reflows',a
   assert.equal(node.fontSize,80);
   assert.equal(node.fixedLineHeight,104);
   assert.equal(node.letterSpacing,4);
+  const scaledHeight=node.height;
+  applySceneNodePatch(testPage(node),node.id,{fontName:'sans-serif',height:scaledHeight,
+    textLayout:{...node.textLayout,minimumHeight:scaledHeight}},{policy:USER_SCENE_POLICY});
+  assert.equal(node.fontSize,80);
+  assert.ok(node.height>=scaledHeight,'changing font keeps the scaled text frame');
 });
 
 test('Fabric text keeps its paper-space frame center after rotation and grows on input',async()=>{
@@ -150,6 +156,22 @@ test('a horizontal photo with swapped physical axes is shown without squeezing',
  projected.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
  assert.equal(node.width,74);assert.equal(node.height,300);
  assert.equal(node.manualVisualResize,true);
+});
+
+test('a side grip stretches only its material axis and the saved scene paints that stretch',async()=>{
+ const image=createCanvas(80,40);image.getContext('2d').fillRect(0,0,80,40);
+ const node={id:'stretch',type:'material',assetID:'asset-stretch',x:120,y:100,
+   width:160,height:80,rotation:0,opacity:1};
+ const projected=createFabricSceneBridge(fabric,{assetURL:()=>image.toDataURL()});
+ const object=await projected.fromNode(node);
+ assert.ok(object.controls.ml&&object.controls.mr&&object.controls.mt&&object.controls.mb);
+ object.set({scaleX:object.scaleX*1.5});
+ projected.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+ assert.equal(node.width,240);assert.equal(node.height,80);
+ assert.equal(node.manualVisualStretch,true);
+ const saved=await projected.fromNode(node);
+ assert.ok(Math.abs(saved.getScaledWidth()-240)<.01);
+ assert.ok(Math.abs(saved.getScaledHeight()-80)<.01);
 });
 
 test('Fabric ink projection retains its editable stroke identity',async()=>{
@@ -250,7 +272,7 @@ test('Fabric material corner resizes proportionally and rotates without changing
   assert.equal(object.lockScalingX,false);
   assert.equal(object.lockScalingY,false);
   assert.equal(object.controls.br.visible,true);
-  assert.deepEqual(Object.keys(object.controls).sort(),['br']);
+  assert.deepEqual(Object.keys(object.controls).sort(),['br','mb','ml','mr','mt']);
   const startScale=object.scaleX;
   assert.equal(object.controls.br.actionHandler({},
     {target:object,ex:220,ey:140,theta:0,scaleX:object.scaleX,scaleY:object.scaleY},230,170),true);

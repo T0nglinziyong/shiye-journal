@@ -37,7 +37,7 @@ export function assertPolicyOwnership(node,policy=AI_SCENE_POLICY){
 export function assertPolicyPatch(before,after,{policy=AI_SCENE_POLICY,confirmation}={}){
  assertPolicyOwnership(before,policy);
  if(before.id!==after.id||before.type!==after.type)throw Error('编辑不能改变图层身份或类型');
- if(policy.actor==='ai')for(const key of ['manualVisualResize','manualVisualCopy','manualGeometryOverride','userOverrideFlags'])
+ if(policy.actor==='ai')for(const key of ['manualVisualResize','manualVisualStretch','manualVisualCopy','manualGeometryOverride','userOverrideFlags'])
   if(JSON.stringify(before[key])!==JSON.stringify(after[key]))throw Object.assign(Error('AI 不能声明人工编辑权限：'+key),{code:'EDIT_POLICY_DENIED'});
  if(before.type==='material'&&(Math.abs(before.width-after.width)>1e-6||Math.abs(before.height-after.height)>1e-6)){
   // Dedicated craft algorithms validate their geometry separately. This

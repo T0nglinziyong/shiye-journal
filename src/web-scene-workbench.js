@@ -90,7 +90,7 @@ export function validateWebScene(page,source,assets,{final=true,requireCurrentSc
   }
   for(const item of d.items){
     const old=original.get(item.id)?.node,asset=frozen.find(a=>a.id===item.assetID);
-    for(const k of ['manualVisualResize','manualVisualCopy'])if(item[k]&&(!old?.[k]||!same(materialGeometry(old),materialGeometry(item))))throw Error('AI 不可借手工标记改变真实素材尺寸或复制来源：'+item.id);
+    for(const k of ['manualVisualResize','manualVisualStretch','manualVisualCopy'])if(item[k]&&(!old?.[k]||!same(materialGeometry(old),materialGeometry(item))))throw Error('AI 不可借手工标记改变真实素材尺寸或复制来源：'+item.id);
     const expected=asset?.blobId||null,staticPath=asset?.staticPath||null;
     // Bundled static images are identified by their immutable path. A Scene
     // need not claim a cloud Blob that does not exist for that same image.

@@ -19,7 +19,7 @@ import {matchingCreationProject} from './matching-project.js';
 import {importDefaultTitle} from './import-default-names.js';
 // Production deployment refresh marker: 2026-10-04
 import {materialKindName} from './material-taxonomy.js';
-import {withCreativePresetAssets,isCreativePreset} from './creative-presets.js';
+import {isCreativePreset} from './creative-presets.js';
 import {advancedShapeControls,shapeRepeatCountPatch,validateShapeOptions} from './advanced-shape-options.js';
 import {applyInspectorVectorGeometry,applyInspectorVectorStyle} from './editor-vector-geometry.js';
 import {createElement} from 'react';
@@ -1104,7 +1104,8 @@ function render(){
     state.route==='projectPreview'?state.previewProjectID:''].join(':');
   renderReactPage(createElement(AssetOrganizationContext.Provider,{value:assetOrganization},reactPage||unavailableRoute()),
     {preserveKey:routeIdentity,retainWorks:state.route==='works'&&
-      !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser'});
+      !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser',
+      remountOnKeyChange:state.route==='editor'});
   view.dataset.renderedRoute=state.route;
   view.dataset.renderedImportStep=state.route==='import'?state.importStep:'';
   view.dataset.renderedManualBox=state.route==='import'?String(!!state.showManualBox):'';
@@ -1347,6 +1348,10 @@ function updateEditorInspector(id,value){
   else if(id==='page-ratio'||id==='page-mode')return;
   else return;
   if(!changed)return;
+  if(entry?.kind==='text'&&['inspector-font','inspector-font-name'].includes(id)){
+    values.height=entry.value.height;
+    values.textLayout={...entry.value.textLayout,minimumHeight:entry.value.height};
+  }
   if(entry)applySceneWorldPatch(d,entry.value.id,values,{policy:USER_SCENE_POLICY,linked:'offset'});
   saveProject();if(!state.inspectorSession)render();
 }
@@ -2120,7 +2125,11 @@ async function runAppAction(action,id,value){try{
     if(entry?.kind==='text'){
       if(entry.value[id]===next)break;
       assertSceneEditable(current(),entry.value.id);
-      checkpoint();applySceneNodePatch(current(),entry.value.id,{[id]:next,...(id==='style'?{fontName:null}:{})},{policy:USER_SCENE_POLICY});
+      const fontFrame=['fontName','style'].includes(id)?{
+        height:entry.value.height,
+        textLayout:{...entry.value.textLayout,minimumHeight:entry.value.height}
+      }:{};
+      checkpoint();applySceneNodePatch(current(),entry.value.id,{[id]:next,...(id==='style'?{fontName:null}:{}),...fontFrame},{policy:USER_SCENE_POLICY});
       saveProject();
     }else{
       state.textDefaults={style:'hand',fontSize:40,color:'#30463d',alignment:'left',...state.textDefaults,[id]:next};
@@ -2966,8 +2975,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
     else state[store]=rows[store];}
-  if(stores.includes('assets'))state.assets=publicSite?
-    state.assets.filter(entry=>!isCreativePreset(entry)):withCreativePresetAssets(state.assets);
+  if(stores.includes('assets'))state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
   const meta=rows.meta;
   // Authenticated account metadata synchronizes display and all AI settings,
   // including provider-specific keys. Never serialize credentials into task ZIPs.
@@ -4737,8 +4745,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
   const cached=await db.cachedCollections();if(cached){
     const {meta:cachedMeta,...collections}=cached;
     Object.assign(state,collections);state.accountId=accountId;
-    state.assets=publicSite?state.assets.filter(entry=>!isCreativePreset(entry)):
-      withCreativePresetAssets(state.assets);
+    state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);

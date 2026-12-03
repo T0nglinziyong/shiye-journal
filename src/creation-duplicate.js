@@ -29,7 +29,7 @@ export function duplicateCreationNode(doc,item,assets,{finishNode,assetFor}){
    n.generationBaseline={...n.generationBaseline,rotation:n.rotation};
   }else{
    n.id=next;n.agentKey=next;
-   for(const key of ['key','aiManaged','userOverrideFlags','lastTransform','manualVisualCopy','manualVisualResize','manualGeometryOverride','creativePieceID'])delete n[key];
+   for(const key of ['key','aiManaged','userOverrideFlags','lastTransform','manualVisualCopy','manualVisualResize','manualVisualStretch','manualGeometryOverride','creativePieceID'])delete n[key];
    if(n.creativeGroupID)n.creativeGroupID=ids.get(n.creativeGroupID)||undefined;
    if(n.lettering?.slots)n.lettering.slots=n.lettering.slots.map(id=>ids.get(id)||id);
    for(const channel of ['place','size']){

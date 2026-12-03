@@ -21,10 +21,8 @@ await new Promise(resolve=>setTimeout(resolve,500));
 assert.match(window.document.querySelector('#view').textContent,/全部素材/);
 assert.ok(window.document.querySelector('.catalog-control-row input'));
 window.document.querySelector('.swift-tabs button:nth-child(2)').click();
-await waitFor(()=>window.document.querySelectorAll('[data-act="detail"]').length===27);
-await waitFor(()=>/27 项/.test(window.document.querySelector('.catalog-search-count')?.textContent||''));
-assert.ok([...window.document.querySelectorAll('.asset-grid [data-act="detail"] .chip')]
-  .every(chip=>chip.textContent==='预设'));
+await waitFor(()=>/0 项/.test(window.document.querySelector('.catalog-search-count')?.textContent||''));
+assert.equal(window.document.querySelectorAll('.asset-grid [data-act="detail"]').length,0);
 assert.equal(window.document.querySelector('.asset-grid > :first-child').dataset.act,'import');
 window.document.querySelector('.asset-grid > :first-child').click();
 assert.match(window.document.querySelector('.import-progress').textContent,/检查照片.*确认归类.*完成/);
@@ -89,4 +87,4 @@ await waitFor(()=>!!window.document.querySelector('.mobile-editor-more-menu'));
 assert.deepEqual([...window.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),['保存','导出']);
 assert.equal(window.document.querySelector('#modal').open,false);
 await window.happyDOM.abort();
-console.log('UI smoke: preset-only first-run library, works, navigation and editor rendered');
+console.log('UI smoke: empty first-run library, works, navigation and editor rendered');

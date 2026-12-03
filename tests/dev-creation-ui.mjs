@@ -40,8 +40,7 @@ assert.ok(win.document.querySelector('[data-act="open-project"]'));
 $('[data-route="matching"]').click();
 await waitFor(()=>!!win.document.querySelector('.matching-page'));
 for(const action of ['match-generate','match-export-gpt','match-import-gpt']){
-  $(`[data-act="${action}"]`).click();
-  assert.equal($('#toast').textContent,'功能开发中，敬请期待');
+  assert.equal($(`[data-act="${action}"]`).disabled,true);
 }
 assert.equal(win.document.querySelector('.manual-layout-dialog'),null);
 win.document.querySelector('.match-shelf-tabs [role="tab"]:nth-child(2)').click();
@@ -54,5 +53,5 @@ await waitUpTo(()=>!$('[data-act="create-from-basket"]').disabled,'Manual creati
 $('[data-act="create-from-basket"]').click();
 await waitUpTo(()=>!!win.document.querySelector('#canvas-page'),'Manual creation did not open editor');
 assert.equal(win.document.querySelector('.manual-layout-dialog'),null);
-console.log('Dev creation preview: works and matching available, AI entries show development message, manual creation opens without templates');
+console.log('Dev creation preview: works and matching available, AI entries disabled, manual creation opens without templates');
 await win.happyDOM.abort();process.exit(0);
