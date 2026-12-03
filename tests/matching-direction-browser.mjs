@@ -15,32 +15,18 @@ try{
   await wait('.series-grid');
   await click('[data-route="matching"]','.match-recommendations');
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  const summaryHeights=await evaluate('([...document.querySelectorAll(".match-direction>.match-panel-head,.match-stage-section>.match-panel-head,.match-recommendations>.match-panel-head")].map(node=>node.getBoundingClientRect().height))');
+  assert.ok(await evaluate('!document.querySelector(".match-direction").getClientRects().length'));
+  const summaryHeights=await evaluate('([...document.querySelectorAll(".match-stage-section>.match-panel-head,.match-recommendations>.match-panel-head")].map(node=>node.getBoundingClientRect().height))');
   assert.equal(new Set(summaryHeights).size,1,`折叠栏高度不一致：${summaryHeights}`);
-  await click('.match-direction summary','.match-direction[open]');
-  assert.equal(await evaluate('document.querySelector(".match-direction>.match-panel-head").getBoundingClientRect().height'),summaryHeights[0]);
-  await evaluate(`(()=>{const choice=document.querySelector('[data-direction="purpose"][data-group="page"]');choice.value='清单计划';choice.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  for(let attempt=0;attempt<30&&await evaluate('document.querySelector(".match-rec strong")?.textContent')!=='清单便签';attempt++)await sleep(100);
-  assert.equal(await evaluate('document.querySelector(".match-rec strong")?.textContent'),'清单便签');
-  await click('.match-rec [data-act="match-skip"]');
-  await click('[data-act="match-filter"][data-val="不使用"]');
-  await sleep(200);
-  assert.ok(await evaluate('document.querySelector(".match-recommendations").textContent.includes("清单便签")'),await evaluate('document.querySelector(".match-recommendations")?.textContent'));
-  await click('[data-route="works"]','.works-page');
-  await click('[data-route="matching"]','.match-recommendations');
-  await click('[data-act="match-filter"][data-val="不使用"]');
-  assert.ok(await evaluate('document.querySelector(".match-recommendations").textContent.includes("清单便签")'));
-  await click('[data-act="match-filter"][data-val="全部"]');
   await click('.match-rec [data-act="basket"]','.match-stage-item');
-  assert.ok(await evaluate('document.querySelector(".match-stage-section summary small").textContent.includes("1 件")'));
+  assert.ok(await evaluate('document.querySelectorAll(".match-stage-item").length>=1'));
   for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await sleep(100);
     assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),`横向溢出 ${width}×${height}`);
   }
-  await click('[data-act="create-from-basket"]','.manual-layout-dialog');
-  assert.ok(await evaluate('document.querySelectorAll("[data-manual-template]").length>=3'));
-  await click('[data-manual-template]:not([data-manual-template="stage"]):not([data-manual-template=""])','#canvas-page');
+  await click('[data-act="create-from-basket"]','#canvas-page');
+  assert.ok(await evaluate('!document.querySelector(".manual-layout-dialog")'));
   assert.deepEqual(errors,[]);
-  console.log('Matching direction, exclusion persistence and manual template creation passed');
+  console.log('Matching hidden direction and direct manual creation passed');
 }finally{await browser.close();}

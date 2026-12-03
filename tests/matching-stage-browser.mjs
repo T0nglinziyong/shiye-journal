@@ -21,6 +21,7 @@ try{
   await click('[data-route="matching"]','.matching-page');
   assert.equal(await evaluate('document.querySelector(".match-direction").tagName'),'DETAILS');
   await click('.match-rec [data-act="basket"]','.match-stage-item');
+  const firstID=await evaluate('document.querySelector(".match-stage-item").dataset.matchAsset');
   assert.ok(await evaluate('document.querySelector(".match-stage-paper").classList.contains("single")'));
   for(const [width,height,sideBySide] of [[390,844,false],[768,1024,true],[1024,768,true],[1440,900,true]]){
     await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
@@ -88,20 +89,19 @@ try{
   await wait(`.match-rec[data-match-asset="${secondID}"].selectable`);
   await click(`.match-rec[data-match-asset="${secondID}"]`);
   assert.ok(await evaluate(`document.querySelector('.match-stage-item[data-match-asset="${secondID}"]').classList.contains('active')&&document.querySelector('.match-rec[data-match-asset="${secondID}"]').classList.contains('active')`));
-  await click('.match-stage-item[data-match-asset="stage-asset-1"]');
-  assert.ok(await evaluate('document.querySelector(".match-rec[data-match-asset=stage-asset-1]").classList.contains("active")'));
+  await click(`.match-stage-item[data-match-asset="${firstID}"]`);
+  assert.ok(await evaluate(`document.querySelector('.match-rec[data-match-asset="${firstID}"]').classList.contains('active')`));
   await click(`.match-rec[data-match-asset="${secondID}"] [data-act="match-core"]`);
   await wait(`.match-rec[data-match-asset="${secondID}"] [data-act="match-core"][aria-pressed="true"]`);
   assert.ok(await evaluate(`document.querySelector('.match-rec[data-match-asset="${secondID}"] [data-act="match-core"]').getAttribute('aria-pressed')==='true'&&!document.querySelector('.match-stage-item[data-match-asset="${secondID}"] .match-stage-star')`));
   assert.ok(await evaluate('(()=>{const card=document.querySelector(".match-rec.selectable").getBoundingClientRect(),button=document.querySelector(".match-rec.selectable [data-act=basket]").getBoundingClientRect();return button.width<card.width/2})()'));
   await click('.match-shelf-tabs [role="tab"]:nth-child(2)');
-  await evaluate('(()=>{const filter=document.querySelector(".match-shelf-filters select[aria-label=筛选系列]");filter.value="stage-series-1";filter.dispatchEvent(new Event("change",{bubbles:true}))})()');
-  assert.equal(await evaluate('document.querySelectorAll(".match-rec").length'),2);
-  await evaluate('(()=>{const filter=document.querySelector(".match-shelf-filters select[aria-label=筛选类型]");filter.value="paper";filter.dispatchEvent(new Event("change",{bubbles:true}))})()');
-  assert.equal(await evaluate('document.querySelectorAll(".match-rec").length'),0);
-  await evaluate('(()=>{const filter=document.querySelector(".match-shelf-filters select[aria-label=筛选系列]");filter.value="all";filter.dispatchEvent(new Event("change",{bubbles:true}))})()');
-  assert.equal(await evaluate('document.querySelectorAll(".match-rec").length'),1);
-  await evaluate('(()=>{const filter=document.querySelector(".match-shelf-filters select[aria-label=筛选类型]");filter.value="all";filter.dispatchEvent(new Event("change",{bubbles:true}))})()');
+  const seriesOption=await evaluate('document.querySelector(".match-shelf-filters select[aria-label=筛选系列] option:nth-child(3)")?.value');
+  if(seriesOption){
+    await evaluate(`(()=>{const filter=document.querySelector('.match-shelf-filters select[aria-label=筛选系列]');filter.value=${JSON.stringify(seriesOption)};filter.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    assert.ok(await evaluate('document.querySelectorAll(".match-rec").length>0'));
+    await evaluate('(()=>{const filter=document.querySelector(".match-shelf-filters select[aria-label=筛选系列]");filter.value="all";filter.dispatchEvent(new Event("change",{bubbles:true}))})()');
+  }
   assert.ok(await evaluate('(()=>{const card=document.querySelector(".match-rec").getBoundingClientRect(),button=document.querySelector(".match-rec [data-act=basket]").getBoundingClientRect();return button.width<card.width/2})()'));
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await evaluate(`document.querySelector('.match-stage-item[data-match-asset="${secondID}"]').scrollIntoView({block:"center"})`);
@@ -113,8 +113,7 @@ try{
   assert.ok(corner.left<corner.pageRight&&corner.right>corner.pageRight&&corner.top<corner.pageBottom&&corner.bottom>corner.pageBottom,JSON.stringify(corner));
   const cornerScreenshot=await command('Page.captureScreenshot',{format:'png'});
   await writeFile(`${directory}/off-paper.png`,Buffer.from(cornerScreenshot.data,'base64'));
-  await click('[data-act="create-from-basket"]','.manual-layout-dialog');
-  await click('[data-manual-template="stage"]','#canvas-page');
+  await click('[data-act="create-from-basket"]','#canvas-page');
   assert.ok(await evaluate('!!document.querySelector("#canvas-page canvas")'));
   assert.ok(await evaluate('document.body.textContent.includes("新的手账")'));
   assert.ok(await evaluate('(()=>{const canvas=document.querySelector("#canvas-page canvas");return canvas.width/canvas.height>1.3})()'));

@@ -39,7 +39,7 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW!=='1';
 import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
-import {selectableFabricObjectAt} from './fabric-hit-test.js';
+import {selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
 import {SceneCover} from './scene-cover.jsx';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {selectionGroupID} from './scene-selection-actions.js';
@@ -68,7 +68,7 @@ import {OrganizationBadge} from './react-organization.jsx';
 import {materialKinds,materialRoleName,materialKindDetails,tagGroups} from './material-taxonomy.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
-import {matchingStageItems,matchingPageSize,keepCornerVisible} from './matching-stage.js';
+import {matchingStageItems,matchingPageSize,keepCornerVisible,matchingScale,matchingSizeLabel} from './matching-stage.js';
 import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
@@ -1070,7 +1070,7 @@ export function MatchingSessionPanel({session,state,source,onAction}){
     document.addEventListener('keydown',key);
     return ()=>{document.removeEventListener('keydown',key);document.querySelector(`[data-act="match-open-result"][data-id="${CSS.escape(preview.id)}"]`)?.focus();};
   },[preview?.id,session]);
-  return <section className="panel match-previews" data-match-scroll="previews">
+  return <section className="panel match-previews" data-match-scroll="previews" hidden>
     {preview?createPortal(<div className="creative-live-view" role="dialog" aria-modal="true" aria-label="创作画面">
       <header><button className="btn" onClick={()=>session.closePreview()}>返回搭配</button><span>{session.progress(preview)}</span></header>
       <CreativeLiveCanvas variant={preview} session={session}/>
@@ -1105,6 +1105,7 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const [shelfSeries,setShelfSeries]=useState(state.matchView?.shelfSeries??'all');
   const [shelfKind,setShelfKind]=useState(state.matchView?.shelfKind??'all');
   const [activeMaterial,setActiveMaterial]=useState(state.matchView?.activeMaterial??null);
+  const [livePlacement,setLivePlacement]=useState(null);
   useEffect(()=>{state.matchView={shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeMaterial};},[shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeMaterial]);
   const stageRef=useRef(null),dragRef=useRef(null);
   useEffect(()=>{
@@ -1116,8 +1117,9 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const action=(name,id,value)=>()=>onAction(name,id,value);
   const {selected,excluded,scope,filtered,styles,chosenPurposes,guidance}=matchingViewModel(state);
   const pageSize=matchingPageSize(state.matchRatio);
-  const stageItems=matchingStageItems(selected,state.matchPlacements,state.matchRatio);
+  const stageItems=matchingStageItems(selected,livePlacement?{...state.matchPlacements,[livePlacement.id]:livePlacement}:state.matchPlacements,state.matchRatio);
   const activeAsset=selected.find(asset=>asset.id===activeMaterial);
+  const activeItem=stageItems.find(item=>item.asset.id===activeMaterial);
   const query=shelfQuery.trim().toLocaleLowerCase();
   const shelfKinds=[...new Set(state.assets.filter(asset=>!asset.isProjectInternal).map(asset=>asset.kind).filter(Boolean))].sort((a,b)=>kindName(a).localeCompare(kindName(b),'zh-CN'));
   const shelfRows=(shelfTab==='recommend'?filtered:shelfTab==='used'?selected.map(asset=>({asset,reasons:[]})):
@@ -1131,15 +1133,39 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
     if(!rect)return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current={id:item.asset.id,element:event.currentTarget,startX:event.clientX,startY:event.clientY,
-      x:item.x,y:item.y,width:item.width,height:item.height,rect};
+      x:item.x,y:item.y,width:item.width,height:item.height,scale:item.scale,rotation:item.rotation,rect,mode:'move'};
+  };
+  const transformDown=(event,item)=>{
+    if(event.button!==0&&event.pointerType==='mouse')return;
+    event.preventDefault();event.stopPropagation();
+    setActiveMaterial(item.asset.id);
+    const rect=stageRef.current?.getBoundingClientRect();
+    if(!rect)return;
+    const element=event.currentTarget.parentElement;
+    element.setPointerCapture(event.pointerId);
+    const cx=rect.left+item.x*rect.width,cy=rect.top+item.y*rect.height;
+    dragRef.current={id:item.asset.id,element,mode:'transform',x:item.x,y:item.y,
+      scale:item.scale,rotation:item.rotation,cx,cy,
+      startRadius:Math.max(1,Math.hypot(event.clientX-cx,event.clientY-cy)),
+      startAngle:Math.atan2(event.clientY-cy,event.clientX-cx)};
   };
   const draggedPosition=(drag,event)=>{
     return {x:keepCornerVisible(drag.x+(event.clientX-drag.startX)/drag.rect.width,drag.width),
       y:keepCornerVisible(drag.y+(event.clientY-drag.startY)/drag.rect.height,drag.height)};
   };
+  const draggedTransform=(drag,event)=>{
+    const dx=event.clientX-drag.cx,dy=event.clientY-drag.cy;
+    return {id:drag.id,x:drag.x,y:drag.y,
+      scale:matchingScale(drag.scale*Math.hypot(dx,dy)/drag.startRadius),
+      rotation:drag.rotation+(Math.atan2(dy,dx)-drag.startAngle)*180/Math.PI};
+  };
   const pointerMove=event=>{
     const drag=dragRef.current;
     if(!drag||drag.element!==event.currentTarget)return;
+    if(drag.mode==='transform'){
+      setLivePlacement(draggedTransform(drag,event));
+      return;
+    }
     const {x,y}=draggedPosition(drag,event);
     drag.element.style.left=`${x*100}%`;drag.element.style.top=`${y*100}%`;
   };
@@ -1147,17 +1173,21 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
     const drag=dragRef.current;
     if(!drag||drag.element!==event.currentTarget)return;
     dragRef.current=null;
+    if(drag.mode==='transform'){
+      const next=draggedTransform(drag,event);
+      setLivePlacement(null);
+      change('matchPlacements',{...state.matchPlacements,[drag.id]:{x:next.x,y:next.y,scale:next.scale,rotation:next.rotation}});
+      return;
+    }
     const {x,y}=draggedPosition(drag,event);
     if(x!==drag.x||y!==drag.y){
-      change('matchPlacements',{
-        ...Object.fromEntries(stageItems.map(item=>[item.asset.id,{x:item.x,y:item.y}])),
-        [drag.id]:{x,y}});
+      change('matchPlacements',{...state.matchPlacements,[drag.id]:{...state.matchPlacements?.[drag.id],x,y}});
     }
   };
   return <div className="matching-page" data-react-page="matching">
     <div className="view-head unified-page-heading"><div className="unified-heading-copy"><span className="eyebrow">FROM YOUR DESK TO YOUR PAGES</span><h1>素材搭配</h1></div>
       <div className="actions"><button className="btn" data-act="reset-match" data-react-action="true" onClick={action('reset-match')}>↶　重新搭配</button></div></div>
-    <details className="panel match-direction"><summary className="match-panel-head"><span className="match-panel-title"><h2>确定方向</h2></span><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
+    <details className="panel match-direction" hidden><summary className="match-panel-head"><span className="match-panel-title"><h2>确定方向</h2></span><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
       <div className="match-direction-body">
       <div className="match-creative-controls">
         <DirectionGroup groups={styleGroups} values={styles} type="style" onChange={change}/>
@@ -1180,18 +1210,18 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
         <span className="match-stage-gutter" aria-hidden="true"/>
         {stageItems.map(item=><div key={item.asset.id} className={`match-stage-item ${activeMaterial===item.asset.id?'active':''}`}
           data-match-asset={item.asset.id} role="button" tabIndex={0} aria-label={`选择并拖动${item.asset.title}`}
-          style={{left:`${item.x*100}%`,top:`${item.y*100}%`,width:`${item.width*100}%`,height:`${item.height*100}%`}}
+          style={{left:`${item.x*100}%`,top:`${item.y*100}%`,width:`${item.width*100}%`,height:`${item.height*100}%`,transform:`translate(-50%,-50%) rotate(${item.rotation}deg)`}}
           onPointerDown={event=>pointerDown(event,item)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}
           onClick={()=>setActiveMaterial(item.asset.id)}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setActiveMaterial(item.asset.id);}}}>
           <RouteImage asset={item.asset} source={source}/>
+          {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.4-5.7M20 4v6h-6"/></svg></button>:null}
         </div>)}
         {!selected.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
-      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong>{activeAsset.title}</strong><small>{materialSizeLabel(activeAsset)||'尺寸待确认'}</small></span>
+      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
         <div className="match-basket-actions"><button type="button" data-act="match-core" data-id={activeAsset.id} data-react-action="true" onClick={action('match-core',activeAsset.id)} aria-pressed={state.coreIDs.includes(activeAsset.id)}>{state.coreIDs.includes(activeAsset.id)?'★ 已标星':'☆ 标星'}</button>
           <button type="button" data-act="basket" data-id={activeAsset.id} data-react-action="true" onClick={()=>{setActiveMaterial(null);onAction('basket',activeAsset.id);}}>移出本页</button></div></div>:<p className="match-stage-hint">点选素材可标星或移除，拖动素材可调整位置。</p>}</div>
-      <p className="muted match-stage-count">必须 {scope.required.length} · 优先 {scope.preferred.length} · {(state.aiSettings.autoIncludeRecommendations||state.aiSettings.autoUsePresets)?'可选推荐 '+scope.available.length:'可选推荐未开启'}</p>
     </div></details>
       <details className="panel match-recommendations" open><summary className="match-panel-head"><h2>素材架</h2><small>{shelfRows.length} 件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary><div className="match-fold-body">
         <div className="match-shelf-tabs" role="tablist" aria-label="素材来源">{[['recommend','智能搭配'],['all','全部素材'],['used','已使用素材']].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={shelfTab===id} onClick={()=>{setShelfTab(id);setShelfLimit(80);}}>{label}</button>)}</div>
@@ -1212,8 +1242,8 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
     <section className="panel match-action"><h2>开始创作</h2>
-      <div className="match-generate"><button className="btn primary" data-act="match-generate" data-react-action="true" onClick={action('match-generate')}>进行AI创作</button><button className="btn" data-act="match-export-gpt" data-react-action="true" onClick={action('match-export-gpt')}>导出给网页版 AI</button>
-        <button className="btn" data-act="match-import-gpt" data-react-action="true" onClick={action('match-import-gpt')}>导入 AI 结果</button><button className="btn" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')} disabled={!selected.length}>不使用 AI，手动创作</button></div></section>
+      <div className="match-generate"><button className="btn" data-act="match-generate" data-react-action="true" disabled>进行AI创作</button><button className="btn" data-act="match-export-gpt" data-react-action="true" disabled>导出给网页版 AI</button>
+        <button className="btn" data-act="match-import-gpt" data-react-action="true" disabled>导入 AI 结果</button><button className="btn primary" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')}>手动创作</button></div></section>
     <MatchingSessionPanel session={session} state={state} source={source} onAction={onAction}/>
   </div>;
 }
@@ -1600,7 +1630,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         // The active frame's transparent interior is a drag target only after
         // selection; it must never turn an empty tap into a new selection.
         const hit=[...canvas.getObjects()].reverse().find(object=>
-          selectableFabricObjectAt(canvas,object,point,viewport));
+          selectableFabricObjectAt(canvas,object,point,viewport))||
+          selectableTextFrameAt(canvas,point);
         if(hit&&event.pointerType==='touch'&&['pen','highlighter','eraser','lasso'].includes(state.tool)){
           onAction('fabric-select-layer',hit.sceneID);
           return;
@@ -1616,6 +1647,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         width:draft.canvas.width,height:draft.canvas.height,transform:`scale(${scale})`,transformOrigin:'left top'}}>
         <FabricSceneStage draft={draft} sceneRevision={sceneRevision} tool={state.tool}
           selectedID={state.selected}
+          onSelectTextObject={id=>{onAction('fabric-select-layer',id);}}
           tapeAsset={materials.find(asset=>asset.id===state.tapeAssetID)||null}
           tapeOptions={state.tapeOptions||null}
           onTapePath={points=>onAction('fabric-place-tape',points)}

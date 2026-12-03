@@ -34,7 +34,7 @@ export function replaceSceneMaterial(draft,id,assetID,assets){
     throw Error('新素材已被本页取用；请先处理其现有片段');
   const scale=draft.canvas.height/draft.physicalPageHeightMM;
   for(const key of ['cropRect','materialMask','materialSteps','operation','craftDisplaySlices',
-    'materialRelation','craftProvenance','manualVisualResize','manualVisualCopy','vectorMask'])delete node[key];
+    'materialRelation','craftProvenance','manualVisualResize','manualVisualStretch','manualVisualCopy','vectorMask'])delete node[key];
   node.assetID=asset.id;
   if(asset.blobId)node.sourceBlobId=asset.blobId;else delete node.sourceBlobId;
   if(asset.staticPath)node.sourceStaticPath=asset.staticPath;else delete node.sourceStaticPath;
@@ -92,7 +92,7 @@ export function reuseSceneLayout(draft,layout,materialMap,assets,prefix){
       if(asset.blobId)next.sourceBlobId=asset.blobId;else delete next.sourceBlobId;
       if(asset.staticPath)next.sourceStaticPath=asset.staticPath;else delete next.sourceStaticPath;
       for(const field of ['cropRect','materialMask','materialSteps','craftDisplaySlices',
-        'craftProvenance','materialRelation','manualVisualResize','manualVisualCopy','vectorMask','creativePieceID'])delete next[field];
+        'craftProvenance','materialRelation','manualVisualResize','manualVisualStretch','manualVisualCopy','vectorMask','creativePieceID'])delete next[field];
       next.materialUnitIndex=0;next.userOverrideFlags=[];baseline(next);
     }else if(node.type==='ink'){
       next.points=node.points.map(point=>({...point,x:point.x*sx,y:point.y*sy}));

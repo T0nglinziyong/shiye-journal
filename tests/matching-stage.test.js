@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {draft} from '../src/domain.js';
-import {matchingStageItems,matchingPageSize,applyMatchingStage} from '../src/matching-stage.js';
+import {matchingStageItems,matchingPageSize,applyMatchingStage,matchingSizeLabel} from '../src/matching-stage.js';
 import {drawPaper} from '../src/paper-rendering.js';
 import {createCanvas} from 'canvas';
 
@@ -64,4 +64,18 @@ test('single mode dims the second sheet without changing workspace dimensions',(
   page.inactivePageDimmed=false;
   drawPaper(ctx,page);
   assert.deepEqual([...ctx.getImageData(page.canvas.width-100,500,1,1).data],left);
+});
+
+test('matching resize and rotation keep physical dimensions through editor handoff',()=>{
+  const asset={id:'sticker',physicalWidthMM:51.6,physicalHeightMM:50.8};
+  const positions={sticker:{x:.45,y:.55,scale:1.5,rotation:32}};
+  const stage=matchingStageItems([asset],positions,'a4')[0];
+  assert.equal(matchingSizeLabel(asset,stage.scale),'77.4 × 76.2 mm');
+  assert.equal(matchingSizeLabel(asset,1),'51.6 × 50.8 mm');
+  assert.equal(stage.width,51.6*1.5/420);
+  const page=draft({mode:'spread',ratio:'a4'});
+  applyMatchingStage(page,[asset],['sticker'],positions);
+  assert.equal(page.items[0].rotation,32);
+  assert.ok(Math.abs(page.items[0].width/page.items[0].height-51.6/50.8)<1e-10);
+  assert.equal(page.items[0].generationBaseline.width,page.items[0].width);
 });
