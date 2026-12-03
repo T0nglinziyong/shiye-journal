@@ -19,6 +19,8 @@ import cv2
 from PIL import Image
 import torch
 
+from manual_prompt_policy import select_manual_prompt_mask
+
 
 def preprocess_image(image, options):
     if not isinstance(options, dict) or any(type(options.get(name)) is not bool for name in
@@ -160,8 +162,8 @@ def main():
                     prompt_cache.move_to_end(key)
                 masks, scores, _ = predictor.predict(box=np.asarray(box, dtype=np.float32),
                                                      multimask_output=True, return_logits=True)
-                best = int(np.argmax(scores))
-                mask, _, _ = largest_connected_component(masks[best] > 0)
+                mask, best = select_manual_prompt_mask(
+                    masks, scores, box, largest_connected_component)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)
