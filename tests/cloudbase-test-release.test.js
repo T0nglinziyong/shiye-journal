@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {makeReleaseRequest, releaseTest, SITE_TARGETS, TEST_ENV} from '../scripts/cloudbase-test-release.mjs';
+import {makeReleaseRequest, releaseTest, SITE_TARGETS, devReleaseTarget, TEST_ENV} from '../scripts/cloudbase-test-release.mjs';
 
 const sha = 'a'.repeat(40);
 const current = {Status: 'SUCCESS', StaticConfig: {
@@ -68,7 +68,10 @@ test('separate release targets pin their branch, app and site mode',()=>{
   assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
   assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_CLOUDBASE_FUNCTION_NAME').Value,'shiye-api-preview');
   assert.equal(dev.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_ENABLE_CREATION_PREVIEW').Value,'1');
-  assert.equal(SITE_TARGETS.dev.mode,SITE_TARGETS.main.mode);
+  const publicPreview=makeReleaseRequest(devConfig,sha,devReleaseTarget('production-preview'));
+  assert.equal(publicPreview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_SITE_MODE').Value,'public');
+  assert.equal(publicPreview.StaticConfig.StaticEnv.Variables.find(x=>x.Key==='VITE_SHIYE_ENABLE_CREATION_PREVIEW').Value,'0');
+  assert.throws(()=>devReleaseTarget('unknown'));
   assert.equal(SITE_TARGETS.dev.url.endsWith('.webapps.tcloudbase.com'),true);
   assert.throws(()=>makeReleaseRequest(previewConfig,sha,SITE_TARGETS.dev));
 });
