@@ -762,7 +762,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
     <CatalogControls id="work-search" placeholder="搜索手帐名称或标签" query={filters.query}
-      onQueryChange={value=>change('query',value)} total={list.length} showFilter={false}
+      onQueryChange={value=>change('query',value)} total={list.length}
       sortOptions={sorts} sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>change('sort',value+'-'+sortOrder)}
       onAscendingChange={value=>change('sort',sortBasis+'-'+(value?'asc':'desc'))}/>
