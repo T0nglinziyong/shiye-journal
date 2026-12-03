@@ -36,8 +36,20 @@ export function configureFabricEditorFrame(fabric,object){
   };
   const controls={},base=object.controls;
   if(!object.lockScalingX&&!object.lockScalingY&&!object.sceneContainsMaterial)
-    for(const side of ['ml','mr','mt','mb'])controls[side]=new fabric.Control({
-      ...base[side],render:edgeHandle(side==='mt'||side==='mb')});
+    for(const side of ['ml','mr','mt','mb']){
+      const native=base[side];
+      controls[side]=new fabric.Control({...native,
+        ...(object.sceneTextNode&&['ml','mr'].includes(side)?{
+          actionHandler:(event,transform,x,y)=>{
+            const frameHeight=object.sceneTextFrameHeight||object.height;
+            const changed=native.actionHandler(event,transform,x,y);
+            // Textbox changes its measured height whenever a width drag wraps
+            // a line. Keep the visible grip stable until the scene reflow runs.
+            if(changed){object.set({height:frameHeight});object.setCoords();}
+            return changed;
+          }
+        }:{}),render:edgeHandle(side==='mt'||side==='mb')});
+    }
   controls.br=new fabric.Control({...base.br,actionName:'rotate',
     actionHandler:scaleAndRotate,cursorStyle:'crosshair',render:cornerHandle});
   object.controls=controls;

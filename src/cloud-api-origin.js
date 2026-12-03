@@ -8,5 +8,6 @@ export function cloudApiUrl(path){
   return path;
 }
 const request=createCloudFunctionTransport({invoke:invokeCloudFunction,
-  getSession:()=>cloudClient().auth.getSession()});
+  getSession:()=>cloudClient().auth.getSession(),
+  refreshSession:()=>cloudClient().auth.refreshSession()});
 export const cloudApiRequest=(...args)=>request(...args);

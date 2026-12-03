@@ -40,7 +40,7 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
   const [recordPhotos,setRecordPhotos]=useState({});
   useEffect(()=>{let active=true;const ids=[...new Set(history.map(item=>
     item.photoBlobId||item.correctedPhotoBlobId).filter(Boolean))].slice(0,30);
-    for(const id of ids)if(!source(id))void loadPhoto?.(id).then(url=>{
+    for(const id of ids)void loadPhoto?.(id).then(url=>{
       if(active&&url)setRecordPhotos(old=>({...old,[id]:url}));
     }).catch(()=>{});
     return ()=>{active=false;};
@@ -59,7 +59,7 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
       quantity,at:new Date(at).toISOString(),note,photo});onClose();
   }catch(cause){setError(cause.message||'保存失败');}finally{setSaving(false);}};
   const photoFor=item=>item.photoBlobId||item.correctedPhotoBlobId;
-  const photoView=item=>{const id=photoFor(item),url=id&&(source(id)||recordPhotos[id]);return url?<img src={url} alt="关联照片"/>:null;};
+  const photoView=item=>{const id=photoFor(item),url=id&&(recordPhotos[id]||source(id));return url?<img src={url} alt="关联照片"/>:null;};
   return createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
     <section className="cloud-admin-panel asset-inventory-dialog" role="dialog" aria-modal="true" aria-label={heading}>

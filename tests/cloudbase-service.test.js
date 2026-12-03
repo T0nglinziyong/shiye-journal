@@ -76,6 +76,33 @@ test('server-side raw error messages cannot leak credentials through API or logs
  const result=await handle(envelope({}));
  assert.equal(result.status,503);assert.ok(!JSON.stringify([result,logs]).includes(secret));
 });
+test('fresh signup without an account row is distinguishable from an expired session',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ for(const [code,status] of [['ACCOUNT_NOT_READY',403],['SESSION_INVALID',401]]){
+  const {handle,logs}=setup({verifyUser:async()=>{throw new ServiceError(status,code,'认证尚未就绪');}});
+  const response=await handle(envelope({jobId:id},'/api/job-submit'));
+  assert.equal(response.status,status);assert.equal(response.body.code,code);
+  assert.ok(logs.some(row=>row.type==='shiye_api'&&row.jobId===id&&row.code===code));
+ }
+});
+test('expired access token refreshes once before a queued-job wakeup',async()=>{
+ let token='a'.repeat(40),refreshes=0,calls=0;
+ const transport=createCloudFunctionTransport({getSession:async()=>({data:{session:{access_token:token}}}),
+  refreshSession:async()=>{refreshes++;token='b'.repeat(40);return {data:{session:{access_token:token}}};},
+  invoke:async({data})=>{calls++;return {result:{version:1,status:data.authorization==='Bearer '+token&&
+    token.startsWith('b')?200:401,body:{accepted:true}}};}});
+ const response=await transport('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:'1'})});
+ assert.equal(response.status,200);assert.equal(refreshes,1);assert.equal(calls,2);
+});
+test('missing cached session refreshes before the wakeup request',async()=>{
+ let refreshes=0,calls=0;
+ const transport=createCloudFunctionTransport({getSession:async()=>({data:{session:null}}),
+  refreshSession:async()=>{refreshes++;return {data:{session:{access_token:'b'.repeat(40)}}};},
+  invoke:async({data})=>{calls++;assert.equal(data.authorization,'Bearer '+'b'.repeat(40));
+    return {result:{version:1,status:200,body:{accepted:true}}};}});
+ const response=await transport('/api/job-submit',{method:'POST',body:JSON.stringify({jobId:'1'})});
+ assert.equal(response.status,200);assert.equal(refreshes,1);assert.equal(calls,1);
+});
 test('cross-invocation burst windows are shared and bounded',async()=>{
  const windows=new Map();
  const a=setup({windows}),b=setup({windows});

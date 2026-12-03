@@ -138,6 +138,8 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...existingTextPoint});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...existingTextPoint});
   await wait('.canvas-font-size-stepper input[aria-label="字号"]');
+  assert.notEqual(await evaluate('document.activeElement?.tagName'),'TEXTAREA',
+    'First tap selects the text frame without entering typing mode');
   await evaluate(`(()=>{const input=document.querySelector('.canvas-font-size-stepper input[aria-label="字号"]');
     input.focus();input.select();})()`);
   await command('Input.insertText',{text:'54'});
