@@ -874,7 +874,7 @@ function render(){
     ?createElement(MatchingPage,{state,source:image,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='editor'&&state.activeProject&&current()
-    ?EditorPage({state,draft:current(),editorEntry,asset,source:image,
+    ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
       // A Date string can repeat for two edits in one millisecond. The local
       // save generation keeps Fabric's Scene projection in step with history.
       sceneRevision:state.activeProject.updatedAt+':'+(saveVersions.get(state.activeProject.id)||0)+
@@ -1766,7 +1766,8 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject;if(!p||!workPageIDs(p).includes(id)||id===state.activeDraft)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    state.pageFlipDirection=workPageIDs(p).indexOf(id)>workPageIDs(p).indexOf(state.activeDraft)?'next':'previous';
+    state.pageFlipDirection=value?.animated?null:
+      workPageIDs(p).indexOf(id)>workPageIDs(p).indexOf(state.activeDraft)?'next':'previous';
     p.activeDraftID=id;state.activeDraft=id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);
     state.zoom=state.canvasViewports?.get(p.id+':'+id)?.scale||1;
@@ -1782,7 +1783,7 @@ async function runAppAction(action,id,value){try{
     if(action==='work-page-add-before'&&beforeIndex<=0)break;
     const page=addWorkPage(p,{afterID:beforeIndex>=0?ids[beforeIndex-1]:id,
       duplicate:action==='work-page-duplicate'});
-    state.pageFlipDirection=action==='work-page-add-before'?'previous':'next';
+    state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
     state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;

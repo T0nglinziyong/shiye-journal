@@ -46,6 +46,7 @@ import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
+import {WorkPageFlip,pageFlipFrames} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {searchableSeries,seriesInventoryTotals} from './library-model.js';
 import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
@@ -1517,6 +1518,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   onAction,onInspectorChange,onTitleCommit,
   sceneRevision,onFabricSelection,onFabricBeforeChange,onFabricChange,onFabricIssue,
   onFabricViewportChange,loadFabricAsset,retainFabricAssets,materials=[]}){
+  const [pageTurn,setPageTurn]=useState(null);
+  const turnBusy=useRef(false),turnTicket=useRef(0);
+  useEffect(()=>()=>{turnTicket.current++;},[]);
   const project=state.activeProject;
   if(!project||!draft)return null;
   const selected=inspectorSelection(draft,state.selected);
@@ -1534,6 +1538,29 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
   const pages=workPages(project);
   const pageIndex=Math.max(0,pages.findIndex(page=>page.id===draft.id));
+  const openAdjacentPage=async(forward)=>{
+    if(turnBusy.current)return;
+    const next=pages[pageIndex+(forward?1:-1)];
+    if(!next&&!forward)return;
+    turnBusy.current=true;
+    const ticket=++turnTicket.current;
+    const complete=()=>{
+      if(ticket!==turnTicket.current)return;
+      turnTicket.current++;
+      turnBusy.current=false;
+      if(next)onAction('work-page-open',next.id,{animated:true});
+      else onAction('work-page-add',draft.id,{animated:true});
+      setPageTurn(null);
+    };
+    try{
+      const frames=await pageFlipFrames(draft,next,{width,loadAsset:loadFabricAsset,forward});
+      if(ticket!==turnTicket.current)return;
+      setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,complete});
+    }catch(error){
+      console.warn('页面翻页预览不可用，直接打开相邻页面',error);
+      complete();
+    }
+  };
   const canTransformSelected=event=>{
     if(!state.selected&&(state.multiSelected||[]).length<2)return false;
     const canvas=editorFabricCanvases.get(draft.id);
@@ -1550,7 +1577,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   };
   const pageSwipeStart=event=>{
     editorPageSwipe=null;
-    if(window.innerWidth>700||event.touches.length!==1||state.tool!=='select'||state.zoom>1.05||
+    if(event.touches.length!==1||state.tool!=='select'||state.zoom>1.05||
       state.pageOverviewOpen||state.cutSession||state.inspectorSession)return;
     const touch=event.touches[0];
     if(event.target.closest('#canvas-page')&&canTransformSelected({clientX:touch.clientX,
@@ -1564,9 +1591,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     if(!touch)return;
     const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
     if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
-    const next=pages[pageIndex+(dx<0?1:-1)];
-    if(next)onAction('work-page-open',next.id);
-    else if(dx<0)onAction('work-page-add',draft.id);
+    void openAdjacentPage(dx<0);
   };
   const tapCutPreview=event=>{
     if(state.cutPreview?.spec.operation!=='split')return;
@@ -1669,7 +1694,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           onReady={canvas=>{if(canvas)editorFabricCanvases.set(draft.id,canvas);
             else editorFabricCanvases.delete(draft.id);}}/>
       </div></FabricPageViewport></div>
-      {state.pageFlipDirection?<span className="editor-page-counter" key={draft.id}
+      {pageTurn?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
+        total={pageTurn.total} onDone={pageTurn.complete}/>:null}
+      {!pageTurn&&state.pageFlipDirection?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>
         {pageIndex+1} / {pages.length}</span>:null}
     </section></div>

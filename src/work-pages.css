@@ -1,3 +1,4 @@
+@import '@openpageflip/core/styles.css';
 .work-card-more{border:0;background:transparent;color:#405544;font-size:18px;float:right;cursor:pointer}
 body.editing #filing-footer{display:none}
 .works-grid .work-card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
@@ -66,6 +67,11 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-cover-styles button{display:grid;place-items:center;width:31px;height:38px;border:1px solid #cbd6c9;border-radius:5px;color:#52634b;box-shadow:0 1px 3px #22332420;cursor:pointer}
 .work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
 .editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em;animation:shiye-page-counter 1.5s both}
+.work-page-flip-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:hidden;touch-action:none;background:#f7f7f2}
+.work-page-flip-book{position:relative;flex:none;filter:drop-shadow(0 5px 8px #283b3030)}
+.work-page-flip-leaf{background:#fff;overflow:hidden;backface-visibility:hidden}
+.work-page-flip-leaf img{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none}
+.work-page-flip-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
 @keyframes shiye-page-counter{0%,65%{opacity:1}100%{opacity:0}}
 @media(min-width:701px){.work-pages-scrim{background:transparent;pointer-events:none}}
 @media(max-width:700px){
