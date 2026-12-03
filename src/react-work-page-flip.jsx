@@ -1,4 +1,4 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useLayoutEffect,useRef} from 'react';
 import {createBook} from '@openpageflip/core';
 import {draft as newDraft} from './domain.js';
 import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
@@ -28,6 +28,14 @@ function leafImage(canvas,left,spread){
   return leaf.toDataURL('image/png');
 }
 
+async function decodeLeaves(sources){
+  await Promise.all(sources.map(async source=>{
+    const image=new Image();
+    image.src=source;
+    try{await image.decode();}catch{/* A failed preview still falls back to the live page. */}
+  }));
+}
+
 // Only two adjacent logical pages are ever present in a turn. The live Fabric
 // canvas stays mounted underneath and is swapped after the animation settles.
 export async function pageFlipFrames(from,to,{width,loadAsset,forward=true}={}){
@@ -40,17 +48,20 @@ export async function pageFlipFrames(from,to,{width,loadAsset,forward=true}={}){
     [leafImage(first,true,true),leafImage(first,false,true),
       leafImage(second,true,true),leafImage(second,false,true)]:
     [leafImage(first,false,false),leafImage(second,false,false)];
+  // The overlay is mounted only after its first frame can paint. Otherwise a
+  // freshly decoded data URL may briefly reveal the empty book background.
+  await decodeLeaves(leaves);
   return {
     leaves:forward?leaves:spread?[...leaves.slice(2),...leaves.slice(0,2)]:leaves.reverse(),
     spread,width,height:Math.round(first.height),forward
   };
 }
 
-export function WorkPageFlip({frames,number,total,onDone}){
+export function WorkPageFlip({frames,number,total,onDone,settling=false}){
   const host=useRef(null);
   const finish=useRef(onDone);
   finish.current=onDone;
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const element=host.current;
     if(!element)return;
     let active=true,book,timer;
@@ -88,6 +99,6 @@ export function WorkPageFlip({frames,number,total,onDone}){
     <div ref={host} className='work-page-flip-book' style={{
       width:frames.width,height:frames.height
     }}/>
-    <span className='work-page-flip-counter'>{number} / {total}</span>
+    {!settling?<span className='work-page-flip-counter'>{number} / {total}</span>:null}
   </div>;
 }
