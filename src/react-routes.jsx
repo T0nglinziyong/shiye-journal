@@ -630,7 +630,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
   const kinds=materialKinds.map(([id])=>id);
   const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
     ['used','已使用'],['unused','未使用'],['inStock','有余量'],['outOfStock','无余量'],
-    ['inside','系列中'],['outside','系列外'],...(!publicSite?[['preset','预设']]:[])];
+    ['inside','系列中'],['outside','系列外']];
   const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
     state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
     state.sort.startsWith('stock')?'stock':'added';
@@ -931,7 +931,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
   const kinds=materialKinds;
   const statuses=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['unready','未整理'],
     ['used','已使用'],['unused','未使用'],['inStock','有余量'],['outOfStock','无余量'],
-    ['inside','系列中'],['outside','系列外'],...(!publicSite?[['preset','预设']]:[])];
+    ['inside','系列中'],['outside','系列外']];
   return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar back title={series.title} onBack={()=>onAction('series-return')}
       onEdit={onEditSeries} selection={selection} onSelectionToggle={onSelectionToggle}
