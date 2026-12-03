@@ -36,6 +36,8 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
       case 'used':return usageByCount?materialUsageCount(asset,projects)>0:asset.usageStatus==='used';
       case 'unused':return (usageByCount?materialUsageCount(asset,projects)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
+      case 'inStock':return stockCount(asset)>0;
+      case 'outOfStock':return stockCount(asset)===0;
       case 'preset':return !!asset.isCreativePreset;
       case 'favorite':return !!asset.isFavorite;
       case 'inside':return !!asset.seriesID;

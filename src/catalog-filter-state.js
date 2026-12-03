@@ -1,6 +1,7 @@
 const exclusiveStatusGroups=[
   ['ready','pendingReview','unready'],
   ['used','unused'],
+  ['inStock','outOfStock'],
   ['inside','outside']
 ];
 

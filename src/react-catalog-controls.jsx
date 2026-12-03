@@ -72,8 +72,8 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
       {open==='filter'?<><header><strong>筛选</strong><button type="button" onClick={async()=>{
         for(const group of filters)if(group.value!==group.options[0][0])await group.onChange(group.options[0][0]);
       }}>重置</button></header>
-        {filters.map(group=><div className="catalog-filter-group" key={group.label}><div className="catalog-filter-label">{group.label}</div>
-          <div className="catalog-filter-options">{group.options.map(([value,label])=>{
+        {filters.map(group=><div className="catalog-filter-group" key={group.label}>{group.hideLabel?null:<div className="catalog-filter-label">{group.label}</div>}
+          <div className="catalog-filter-options" role="group" aria-label={group.label}>{group.options.map(([value,label])=>{
             const choices=catalogFilterChoices(group.value||group.options[0]?.[0]);
             const selected=choices.includes(value);
             return <button type="button" className={selected?'selected':''} key={value}

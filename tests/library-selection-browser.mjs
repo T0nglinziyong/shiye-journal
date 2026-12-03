@@ -67,6 +67,15 @@ try{
     await openSeries();await click('.swift-tabs button:nth-child(2)','.asset-grid');if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');await named('.library-management-tray:not([hidden])','加入搭配');assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] h3 .basket-card-check")'));await capture('basket-title-check',w,h);
     await click('[data-route="matching"]','.matching-page');await openSeries();await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] .basket-card-check")'));assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);
     await click('.catalog-pill:not(.catalog-sort-pill)','.catalog-control-popover');
+    assert.deepEqual((await labels('.catalog-filter-group:nth-of-type(2)')).slice(0,10),
+      ['全部状态','已收藏','已整理','未整理','已使用','未使用','有余量','无余量','系列中','系列外']);
+    await named('.catalog-filter-group:nth-of-type(2)','有余量');
+    assert.equal(await evaluate('document.querySelector("[data-id=selection-a][data-act=detail]")?.hidden'),false);
+    await named('.catalog-filter-group:nth-of-type(2)','无余量');
+    assert.equal(await evaluate('!!document.querySelector("[data-id=selection-a][data-act=detail]")'),false);
+    assert.ok(await evaluate('!!document.querySelector(".catalog-control-popover .catalog-filter-options[aria-label=状态]")'));
+    assert.equal(await evaluate('document.querySelectorAll(".catalog-control-popover .catalog-filter-label").length'),0);
+    await named('.catalog-filter-group:nth-of-type(2)','全部状态');
     assert.ok((await labels('.catalog-filter-group:nth-of-type(2)')).includes('系列外'));
     await named('.catalog-filter-group:nth-of-type(2)','系列外');
     assert.equal(await evaluate('!document.querySelector("[data-id=selection-a][data-act=detail]")||document.querySelector("[data-id=selection-a][data-act=detail]").hidden'),true);

@@ -31,6 +31,19 @@ test('public used filter follows actual usage count instead of a manual flag',()
   assert.deepEqual(queryAssets(assets,{status:'unused',usageByCount:true}).map(row=>row.id),['old']);
 });
 
+test('remaining stock filters use the displayed balance and combine with other facets',()=>{
+  const assets=[
+    {id:'available',seriesID:'s',stockCount:2,isFavorite:true,usageStatus:'used'},
+    {id:'empty',seriesID:'s',stockCount:0,isFavorite:true,usageStatus:'used'},
+    {id:'legacy',seriesID:'s',isFavorite:true,usageStatus:'used'},
+    {id:'other',seriesID:'s',stockCount:0,usageStatus:'unused'}
+  ];
+  assert.deepEqual(queryAssets(assets,{statusFilter:'inStock'}).map(row=>row.id).sort(),['available','legacy']);
+  assert.deepEqual(queryAssets(assets,{statusFilter:'outOfStock'}).map(row=>row.id).sort(),['empty','other']);
+  assert.deepEqual(queryAssets(assets,{statusFilter:'favorite|used|outOfStock'}).map(row=>row.id),['empty']);
+  assert.deepEqual(seriesMembers('s',assets,{status:'favorite|used|outOfStock'}).map(row=>row.id),['empty']);
+});
+
 test('search index invalidates for an in-place edit without a timestamp change',()=>{
   const asset={id:'a',title:'蓝色',tags:['纸'],createdAt:'2026-01-02'};
   assert.equal(queryAssets([asset],{query:'蓝色'}).length,1);

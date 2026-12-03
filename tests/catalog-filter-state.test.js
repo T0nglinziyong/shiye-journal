@@ -7,6 +7,8 @@ test('status choices exclude opposite values but keep independent facets',()=>{
   assert.equal(toggleCatalogFilter('used','unused',{status:true}),'unused');
   assert.equal(toggleCatalogFilter('unused','ready',{status:true}),'unused|ready');
   assert.equal(toggleCatalogFilter('unused|ready','pendingReview',{status:true}),'unused|pendingReview');
+  assert.equal(toggleCatalogFilter('used|inStock','outOfStock',{status:true}),'used|outOfStock');
+  assert.equal(toggleCatalogFilter('outOfStock','inStock',{status:true}),'inStock');
   assert.equal(toggleCatalogFilter('unused|pendingReview','all',{status:true}),'all');
   assert.equal(normalizeStatusFilter('ready|pendingReview|used|unused|inside|outside'),
     'pendingReview|unused|outside');

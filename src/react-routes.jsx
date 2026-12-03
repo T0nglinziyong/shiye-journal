@@ -628,8 +628,9 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     state.series.find(entry=>entry.id===state.addingToSeries):null;
   const choosing=!!addingSeries;
   const kinds=materialKinds.map(([id])=>id);
-  const status=[['all','全部状态'],...(!publicSite?[['preset','预设']]:[]),['ready','已整理'],['pendingReview','未整理'],['used','已使用'],
-    ['unused','未使用'],['inside','系列中'],['outside','系列外'],['favorite','已收藏']];
+  const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
+    ['used','已使用'],['unused','未使用'],['inStock','有余量'],['outOfStock','无余量'],
+    ['inside','系列中'],['outside','系列外'],...(!publicSite?[['preset','预设']]:[])];
   const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
     state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
     state.sort.startsWith('stock')?'stock':'added';
@@ -646,8 +647,8 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
       onQueryChange={value=>{setQuery(value);change('query',value);}}
       filters={[
-        {label:'类型',multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
-        {label:'状态',multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
+        {label:'类型',hideLabel:true,multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
+        {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
       ]} sortOptions={materialSortOptions}
       sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>changeSort(value,sortOrder)}
@@ -928,8 +929,9 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
   const change=(key,value)=>{filter[key]=value;
     setRevision(revision=>revision+1);};
   const kinds=materialKinds;
-  const statuses=[['all','全部状态'],...(!publicSite?[['preset','预设']]:[]),['ready','已整理'],['unready','未整理'],['used','已使用'],
-    ['unused','未使用'],['favorite','已收藏'],['inside','系列中'],['outside','系列外']];
+  const statuses=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['unready','未整理'],
+    ['used','已使用'],['unused','未使用'],['inStock','有余量'],['outOfStock','无余量'],
+    ['inside','系列中'],['outside','系列外'],...(!publicSite?[['preset','预设']]:[])];
   return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar back title={series.title} onBack={()=>onAction('series-return')}
       onEdit={onEditSeries} selection={selection} onSelectionToggle={onSelectionToggle}
@@ -937,8 +939,8 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
     <CatalogControls id="series-search" placeholder="搜索此系列" query={filter.query} total={sourceItems.length}
       onQueryChange={value=>change('query',value)}
       filters={[
-        {label:'类型',multiple:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
-        {label:'状态',multiple:true,value:filter.status,options:statuses,onChange:value=>change('status',value)}
+        {label:'类型',hideLabel:true,multiple:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
+        {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(filter.status),options:statuses,onChange:value=>change('status',value)}
       ]} sortOptions={materialSortOptions} sortValue={filter.sort==='recent'?'added':filter.sort}
       ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
       onAscendingChange={value=>change('ascending',value)}/>
