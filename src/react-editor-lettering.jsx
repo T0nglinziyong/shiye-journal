@@ -2,8 +2,8 @@ import React,{useState} from 'react';
 import './editor-lettering.css';
 import {letteringEditorState} from './editor-lettering.js';
 import {letteringCharacters} from './scene-lettering.js';
-import {journalBundledFonts} from './journal-font-catalog.js';
-const fonts=[...journalBundledFonts.map(({family,label})=>['font:'+family,label]),['hand','系统手写'],['serif','宋体'],['sans','黑体'],['rounded','圆体']];
+import {journalSelectableFonts} from './journal-font-catalog.js';
+const fonts=[...journalSelectableFonts.map(({family,label})=>['font:'+family,label]),['hand','系统手写'],['serif','宋体'],['sans','黑体'],['rounded','圆体']];
 const fontStyle=value=>value.startsWith('font:')?{fontFamily:value.slice(5)}:{fontPreset:value};
 export function NewLetteringForm({page,defaults,onCreate}){
  const [content,setContent]=useState(''),[font,setFont]=useState(defaults?.fontName?'font:'+defaults.fontName:'font:BaiLuBangBang'),[error,setError]=useState('');

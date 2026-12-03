@@ -78,7 +78,7 @@ export function BlankProjectDialog({defaultSize,onClose,onCreate}){
     setBusy(true);setError('');
     try{await onCreate({mode,ratio});onClose();}catch(cause){setError(cause.message||'创建草稿失败');setBusy(false);}
   };
-  return <Dialog title="空白创作" onClose={onClose} closeId="blank-create-cancel"><h2>空白创作</h2>
+  return <Dialog title="新建手帐本" onClose={onClose} closeId="blank-create-cancel"><h2>新建手帐本</h2>
     <div className="stack"><label>页面数<select id="blank-page-count" value={mode} onChange={e=>setMode(e.target.value)}>
       <option value="single">单页</option><option value="spread">双页</option></select></label>
       <label>纸张尺寸<select id="blank-paper-size" value={size} onChange={e=>setSize(e.target.value)}>

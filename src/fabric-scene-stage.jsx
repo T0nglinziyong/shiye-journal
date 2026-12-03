@@ -601,14 +601,20 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             const current=callbacks.current.draft,point=pointer(event);
             if(point.x<0||point.y<0||point.x>current.canvas.width||point.y>current.canvas.height)return;
             const scenePoint=new fabric.Point(point.x,point.y),active=canvas.getActiveObject();
+            const viewport=fabricPointer(canvas,event).viewport;
             const hit=active?.visible!==false&&active?.selectable!==false&&active?.containsPoint(scenePoint)?active:
               canvas.getObjects().findLast(object=>selectableFabricObjectAt(canvas,object,
-                scenePoint,fabricPointer(canvas,event).viewport))||
+                scenePoint,viewport))||
               selectableTextFrameAt(canvas,scenePoint);
             if(hit){
+              const alreadySelected=active===hit;
               canvas.setActiveObject(hit);
               if(hit.sceneType==='text'){
                 callbacks.current.onSelectTextObject?.(hit.sceneID);
+                if(alreadySelected&&!canvas.isTargetTransparent(hit,viewport.x,viewport.y)){
+                  hit.enterEditing?.(event);hit.setCursorByClick?.(event);
+                  hit.hiddenTextarea?.focus({preventScroll:true});
+                }
               }
               canvas.requestRenderAll();
               return;

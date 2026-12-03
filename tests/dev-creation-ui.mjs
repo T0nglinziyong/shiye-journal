@@ -35,7 +35,7 @@ $('[data-route="works"]').click();
 await waitFor(()=>!!win.document.querySelector('.works-page'));
 assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(node=>node.textContent),
   ['手帐','草稿','最近删除']);
-assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-sort-pill)'),null);
+assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-sort-pill)')?.disabled,true);
 assert.ok(win.document.querySelector('[data-act="open-project"]'));
 $('[data-route="matching"]').click();
 await waitFor(()=>!!win.document.querySelector('.matching-page'));

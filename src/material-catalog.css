@@ -26,6 +26,7 @@
 #view .catalog-pill:hover,#view .catalog-pill:focus-visible{border-color:#71845d}
 #view .catalog-pill.is-open,#view .catalog-pill.has-active{background:#687a55;border-color:#687a55;color:white}
 #view .catalog-pill:disabled{background:#f6f5f0;border-color:#e6e5df;color:#a6aaa0;cursor:not-allowed;opacity:.75}
+#view .catalog-pill:not(.catalog-sort-pill):disabled{background:#52634b;border-color:#52634b;color:#fff;opacity:1}
 #view .catalog-sort-pill{color:#1e281f}
 #view .catalog-sort-pill>span:last-child{font-size:20px;line-height:1}
 .catalog-control-popover{z-index:75;box-sizing:border-box;max-height:calc(100dvh - 140px);overflow:auto;padding:18px 20px;border:1px solid #e6d9c7;border-radius:18px;background:#fffaf5;box-shadow:0 14px 38px #483e2c29;color:#1e281f}

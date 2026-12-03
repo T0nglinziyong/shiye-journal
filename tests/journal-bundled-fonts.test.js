@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {journalBundledFonts} from '../src/journal-font-catalog.js';
+import {journalBundledFonts,journalFontChoices,journalSelectableFonts} from '../src/journal-font-catalog.js';
 import {journalFontFamily,configureJournalFontLoader,prepareJournalFont} from '../src/journal-fonts.js';
 import {offlineBundledFonts} from '../src/offline-bundled-fonts.mjs';
 import {loadOfflineCanvas} from '../src/offline-node-preview.mjs';
@@ -10,6 +10,12 @@ import {localGlyphOutline} from '../src/creation-font-resolver.mjs';
 import {geometryArea} from '../src/craft-topology.js';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
+test('font picker shows concise names and excludes fonts awaiting commercial license confirmation',()=>{
+ assert.ok(journalBundledFonts.some(font=>font.family==='Like JianJian'));
+ assert.ok(!journalSelectableFonts.some(font=>font.family==='Like JianJian'));
+ assert.ok(!journalFontChoices.some(([family])=>family==='Like JianJian'));
+ assert.ok(journalFontChoices.every(([,label])=>!label.includes('·')));
+});
 test('font discovery and renderer identity do not depend on the launch directory',()=>{
  const fonts=new URL('../src/offline-bundled-fonts.mjs',import.meta.url).href,renderer=new URL('../src/offline-node-preview.mjs',import.meta.url).href;
  const script=`const {offlineBundledFonts}=await import(${JSON.stringify(fonts)});const {loadOfflineCanvas}=await import(${JSON.stringify(renderer)});const c=await loadOfflineCanvas();console.log(JSON.stringify({count:offlineBundledFonts().length,backend:c.rendererBackend}));`;

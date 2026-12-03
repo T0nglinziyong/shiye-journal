@@ -57,7 +57,7 @@ export async function pageFlipFrames(from,to,{width,loadAsset,forward=true}={}){
   };
 }
 
-export function WorkPageFlip({frames,number,total,onDone,settling=false}){
+export function WorkPageFlip({frames,number,total,onDone}){
   const host=useRef(null);
   const finish=useRef(onDone);
   finish.current=onDone;
@@ -99,6 +99,6 @@ export function WorkPageFlip({frames,number,total,onDone,settling=false}){
     <div ref={host} className='work-page-flip-book' style={{
       width:frames.width,height:frames.height
     }}/>
-    {!settling?<span className='work-page-flip-counter'>{number} / {total}</span>:null}
+    <span className='work-page-flip-counter'>{number} / {total}</span>
   </div>;
 }

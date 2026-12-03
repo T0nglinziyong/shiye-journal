@@ -1,15 +1,16 @@
 @import '@openpageflip/core/styles.css';
-.work-card-more{border:0;background:transparent;color:#405544;font-size:18px;float:right;cursor:pointer}
+.work-card-title-row{display:flex;align-items:center;gap:6px;min-width:0}
+.work-card-title-row h3{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-card-more{display:grid;place-items:center;flex:none;width:28px;height:28px;margin:-4px -5px -4px 0;padding:0;border:0;border-radius:7px;background:transparent;color:#405544;font-size:18px;cursor:pointer}
+.work-card-more:hover,.work-card-more:focus-visible{background:#e9eee3}
 body.editing #filing-footer{display:none}
-.works-grid .work-card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
-.works-grid .work-card-meta span{float:none}
-.works-grid .work-card-meta span:first-child{white-space:nowrap}
 /* Two balanced icon groups keep the editable title centered at every width. */
 body.editing #view .swift-editor-head{position:relative;display:grid;align-items:center;
   grid-template-columns:42px 42px minmax(0,1fr) 42px 42px;grid-template-rows:52px;
   height:52px;min-height:52px;gap:2px;padding:0 12px}
 body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;
   min-width:42px;height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
+body.editing #view .swift-editor-head>[data-act=back-works]>.shiye-icon{width:24px;height:24px;flex-basis:24px}
 body.editing #view .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1;min-width:0;width:100%;overflow:hidden}
 body.editing #view .swift-editor-head h1{display:block;width:100%;max-width:100%;min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:16px;line-height:1.3}
@@ -66,14 +67,13 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-cover-styles>div{display:flex;justify-content:space-between;gap:6px}
 .work-cover-styles button{display:grid;place-items:center;width:31px;height:38px;border:1px solid #cbd6c9;border-radius:5px;color:#52634b;box-shadow:0 1px 3px #22332420;cursor:pointer}
 .work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
-.editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em;animation:shiye-page-counter 1.5s both}
+.editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
 .work-page-flip-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:hidden;touch-action:none;background:#f7f7f2}
 .work-page-flip-book{position:relative;flex:none;filter:drop-shadow(0 5px 8px #283b3030)}
 .work-page-flip-leaf{background:#fff;overflow:hidden;backface-visibility:hidden}
 .work-page-flip-leaf img{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none}
 .fabric-scene-scale .editor-entry-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .work-page-flip-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
-@keyframes shiye-page-counter{0%,65%{opacity:1}100%{opacity:0}}
 @media(min-width:701px){.work-pages-scrim{background:transparent;pointer-events:none}}
 @media(max-width:700px){
   .editing .swift-editor-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:48px 42px;height:90px!important;min-height:90px!important;gap:0 8px;padding:0 10px!important}
@@ -100,7 +100,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
     grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 8px!important}
   body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;min-width:42px;
     height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
-  .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:20px;height:20px}
+  .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:24px;height:24px;flex-basis:24px}
   .editing .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1}
   .editing .swift-editor-head h1{font-size:16px;line-height:1.2;justify-content:center;text-align:center}
   .editing .swift-editor-head .actions{display:contents;overflow:visible}

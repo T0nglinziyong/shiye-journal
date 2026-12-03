@@ -62,7 +62,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   click('[data-route="works"]');assert.ok($('.works-grid'));
   assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(button=>button.textContent),
     ['手帐','草稿','最近删除']);
-  assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-sort-pill)'),null);
+  assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-sort-pill)')?.disabled,true);
   await waitFor(()=>!!win.document.querySelector('.card[data-act="open-project"]'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));await waitFor(()=>!!win.document.querySelector('#project-meta-preview'));click('#project-meta-preview');assert.ok($('.project-preview-cover'));
   click('[data-act="project-meta"]');await waitFor(()=>!!win.document.querySelector('#project-meta-save'));assert.equal(win.document.querySelector('#project-meta-template'),null);

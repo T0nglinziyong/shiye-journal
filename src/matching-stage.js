@@ -4,10 +4,18 @@ import {itemFromAsset} from './domain.js';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const inside=(value,size)=>size>=1?.5:clamp(value,size/2,1-size/2);
 export const keepCornerVisible=(value,size)=>clamp(value,-size/2+.01,1+size/2-.01);
-export const matchingScale=value=>clamp(Number.isFinite(Number(value))&&Number(value)>0?Number(value):1,.2,4);
-export function matchingSizeLabel(asset,scale=1){
-  const width=Number(asset?.physicalWidthMM)*matchingScale(scale);
-  const height=Number(asset?.physicalHeightMM)*matchingScale(scale);
+export const matchingScale=(value,asset,ratio='a4')=>{
+  const requested=Number.isFinite(Number(value))&&Number(value)>0?Number(value):1;
+  const shortest=Math.min(Number(asset?.physicalWidthMM),Number(asset?.physicalHeightMM));
+  if(!(shortest>0))return clamp(requested,.1,10);
+  const paper=paperDimensions(ratio)||paperDimensions('a4');
+  const minimum=Math.min(10,Math.max(.1,2/shortest));
+  const maximum=Math.max(.1,Math.min(10,Math.max(paper.width,paper.height)/shortest));
+  return clamp(requested,Math.min(minimum,maximum),maximum);
+};
+export function matchingSizeLabel(asset,scale=1,ratio='a4'){
+  const width=Number(asset?.physicalWidthMM)*matchingScale(scale,asset,ratio);
+  const height=Number(asset?.physicalHeightMM)*matchingScale(scale,asset,ratio);
   if(!(width>0&&height>0))return '';
   const mm=value=>Number(value.toFixed(1)).toString();
   return `${mm(width)} × ${mm(height)} mm`;
@@ -22,7 +30,7 @@ export function matchingStageItems(assets,positions,ratio){
   const page=matchingPageSize(ratio),placed=[];
   return assets.map(asset=>{
     const stored=positions?.[asset.id];
-    const scale=matchingScale(stored?.scale);
+    const scale=matchingScale(stored?.scale,asset,ratio);
     const rotation=Number.isFinite(Number(stored?.rotation))?Number(stored.rotation):0;
     const width=(asset.physicalWidthMM||35)*scale/page.width;
     const height=(asset.physicalHeightMM||35)*scale/page.height;

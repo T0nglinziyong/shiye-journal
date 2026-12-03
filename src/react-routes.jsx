@@ -210,6 +210,8 @@ function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelection
 const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
 const materialSortOptions=[['added','最近添加'],['updated','最近修改'],['name','名称'],
   ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
+const seriesSortOptions=[['created','最近创建'],['updated','最近修改'],['name','名称'],
+  ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
 
 export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover,cloudEnabled,onTabChange,
   onTrashChange,onError,onCardsChanged}){
@@ -284,7 +286,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
     <div className="swift-tray manage library-management-tray deleted-selection-tray"
       hidden={!choosing}><strong>已选 {selected.size} 项</strong>
       <button type="button" className="btn" data-trash-all disabled={busy}
-        onClick={()=>setSelected(new Set(records.map(entry=>entry.id)))}><span className="selection-action-label">全选当前结果</span></button>
+        onClick={()=>setSelected(new Set(records.map(entry=>entry.id)))}><span className="selection-action-label">全选页面</span></button>
       <button type="button" className="btn" data-trash-clear disabled={busy||!selected.size}
         onClick={()=>setSelected(new Set())}><span className="selection-action-label">清空选择</span></button>
       <button type="button" className="btn" data-trash-recover disabled={busy||!selected.size}
@@ -721,8 +723,10 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   selection,onSelectionToggle,viewState,onBatchAction,onBatchError,onEditWork,onPrefetchWork}){
   const [revision,setRevision]=useState(0);
   const projects=state?.projects||initialProjects,assets=state?.assets||initialAssets;
-  const [filters,setFilters]=useState(viewState.workFilters||{
-    query:'',kind:'all',status:'all',sort:'access-desc'
+  const [filters,setFilters]=useState(()=>{
+    const saved=viewState.workFilters||{query:'',kind:'all',status:'all',sort:'created-desc'};
+    return {...saved,sort:saved.sort?.startsWith('access-')?
+      saved.sort.replace('access-','created-'):saved.sort||'created-desc'};
   });
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
@@ -742,9 +746,10 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       if(query&&!`${project.title} ${(project.styleTags||project.tags||[]).join(' ')}`.toLocaleLowerCase().includes(query))return false;
       return true;
     }).sort((a,b)=>{
-      const key=filters.sort.startsWith('name')?'title':filters.sort.startsWith('updated')?'updatedAt':'lastOpenedAt';
+      const key=filters.sort.startsWith('name')?'title':filters.sort.startsWith('updated')?'updatedAt':'createdAt';
       const value=key==='title'?a.title.localeCompare(b.title,'zh-CN'):
-        Date.parse(a[key]||a.updatedAt)-Date.parse(b[key]||b.updatedAt);
+        Date.parse(a[key]||(key==='createdAt'?a.drafts?.[0]?.createdAt:null)||a.updatedAt)-
+        Date.parse(b[key]||(key==='createdAt'?b.drafts?.[0]?.createdAt:null)||b.updatedAt);
       return filters.sort.endsWith('-asc')?value:-value;
     });
   const reveal=useCatalogReveal(`${state.accountId}:works:${tab}:${filters.query}:${filters.kind}:${filters.status}:${filters.sort}`,list.length);
@@ -755,14 +760,14 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   const change=(key,value)=>{
     const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
   };
-  const sorts=[['access','最近访问'],['updated','最近修改'],['name','名称']];
+  const sorts=[['created','最近创建'],['updated','最近修改'],['name','名称']];
   return <div className="works-page"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar tabs={WORK_TABS} active={tab} onChange={onTabChange}
       mode="work" selection={selection} onSelectionToggle={onSelectionToggle}/>
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
     <CatalogControls id="work-search" placeholder="搜索手帐名称或标签" query={filters.query}
-      onQueryChange={value=>change('query',value)} total={list.length} showFilter={false}
+      onQueryChange={value=>change('query',value)} total={list.length}
       sortOptions={sorts} sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>change('sort',value+'-'+sortOrder)}
       onAscendingChange={value=>change('sort',sortBasis+'-'+(value?'asc':'desc'))}/>
@@ -770,7 +775,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       {tab==='all'?<>
         <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('new-project')}>
-          <div className="card-image">＋</div><div className="card-body"><h3>空白创作</h3><p>从一张空白页面开始</p></div>
+          <div className="card-image">＋</div><div className="card-body"><h3>新建手帐本</h3></div>
         </button></>:null}
       {tab!=='templates'&&visible.map((project,index)=>{
         const draft=workPages(project)[0]||project.drafts[0];
@@ -802,8 +807,8 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
-          </div></div><div className="card-body"><h3>{project.title}</h3><p className="work-card-meta"><span>⊙　{project.isDraft?'草稿':'可编辑作品'} · {workPages(project).length} 页</span><span>{new Date(project.updatedAt).toLocaleDateString()}</span></p>
-            <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>•••</button></div>
+          </div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
+            <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div></div>
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
@@ -817,7 +822,8 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
-  const [sort,setSort]=useState(selection.seriesSort==='recent'?'updated':selection.seriesSort==='created'?'added':selection.seriesSort||'updated');
+  const [sort,setSort]=useState(['recent','added',undefined,null].includes(selection.seriesSort)?
+    'created':selection.seriesSort);
   const [ascending,setAscending]=useState(Boolean(selection.seriesAscending));
   const [,setRevision]=useState(0);
   useEffect(()=>{
@@ -849,8 +855,8 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
       (inventoryTotals.get(a.id)?.[sort]||0)-(inventoryTotals.get(b.id)?.[sort]||0):
       sort==='relevance'&&terms.length?relevanceScore(a)-relevanceScore(b):
       sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
-      (sort==='added'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
-        sort==='added'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
+      (sort==='created'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
+        sort==='created'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
     return (ascending?value:-value)||a.id.localeCompare(b.id);
   });
   const reveal=useCatalogReveal(`${account}:series:${query}:${sort}:${ascending}`,filtered.length);
@@ -870,7 +876,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
       addingSeries={addingSeries} onCancel={onAction}/>
     <CatalogControls id="series-search" placeholder="搜索系列" query={query} total={filtered.length}
       onQueryChange={changeFilter('seriesQuery',setQuery)}
-      filters={[]} sortOptions={materialSortOptions} sortValue={sort} ascending={ascending}
+      filters={[]} sortOptions={seriesSortOptions} sortValue={sort} ascending={ascending}
       onSortChange={changeFilter('seriesSort',setSort)}
       onAscendingChange={changeFilter('seriesAscending',setAscending)}/>
   </div>
@@ -1163,7 +1169,8 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const draggedTransform=(drag,event)=>{
     const dx=event.clientX-drag.cx,dy=event.clientY-drag.cy;
     return {id:drag.id,x:drag.x,y:drag.y,
-      scale:matchingScale(drag.scale*Math.hypot(dx,dy)/drag.startRadius),
+      scale:matchingScale(drag.scale*Math.hypot(dx,dy)/drag.startRadius,
+        selected.find(asset=>asset.id===drag.id),state.matchRatio),
       rotation:drag.rotation+(Math.atan2(dy,dx)-drag.startAngle)*180/Math.PI};
   };
   const pointerMove=event=>{
@@ -1222,11 +1229,11 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
           onClick={()=>setActiveMaterial(item.asset.id)}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setActiveMaterial(item.asset.id);}}}>
           <RouteImage asset={item.asset} source={source}/>
-          {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.4-5.7M20 4v6h-6"/></svg></button>:null}
+          {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 9.5a7.7 7.7 0 0 0-13.5-2.8M4.3 14.5a7.7 7.7 0 0 0 13.5 2.8M6.2 3.8v3.9h3.9M17.8 20.2v-3.9h-3.9"/></svg></button>:null}
         </div>)}
         {!selected.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
-      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
+      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale,state.matchRatio)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
         <div className="match-basket-actions"><button type="button" data-act="match-core" data-id={activeAsset.id} data-react-action="true" onClick={action('match-core',activeAsset.id)} aria-pressed={state.coreIDs.includes(activeAsset.id)}>{state.coreIDs.includes(activeAsset.id)?'★ 已标星':'☆ 标星'}</button>
           <button type="button" data-act="basket" data-id={activeAsset.id} data-react-action="true" onClick={()=>{setActiveMaterial(null);onAction('basket',activeAsset.id);}}>移出本页</button></div></div>:<p className="match-stage-hint">点选素材可标星或移除，拖动素材可调整位置。</p>}</div>
     </div></details>
@@ -1236,14 +1243,14 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
         {shelfTab==='all'?<div className="match-shelf-filters"><select aria-label="筛选系列" value={shelfSeries} onChange={event=>{setShelfSeries(event.target.value);setShelfLimit(80);}}><option value="all">全部系列</option><option value="none">系列外</option>{state.series.map(series=><option key={series.id} value={series.id}>{series.title}</option>)}</select>
           <select aria-label="筛选类型" value={shelfKind} onChange={event=>{setShelfKind(event.target.value);setShelfLimit(80);}}><option value="all">全部类型</option>{shelfKinds.map(kind=><option key={kind} value={kind}>{kindName(kind)}</option>)}</select></div>:null}
         {shelfTab==='recommend'?<div className="match-chips" data-match-scroll="chips">{recommendationFilters.map(filter=><button key={filter} className={normalizeRecommendationDirection(state.recommendFilter)===filter?'active':''} title={recommendationDescriptions[filter]} data-act="match-filter" data-val={filter} data-react-action="true" onClick={action('match-filter',null,filter)}>{filter}</button>)}</div>:null}
-        <div className="match-rec-grid" data-match-scroll="recommendations">{shelfRows.length?shelfRows.slice(0,shelfLimit).map(({asset,reasons})=>{
+        <div className="match-rec-grid" data-match-scroll="recommendations">{shelfRows.length?shelfRows.slice(0,shelfLimit).map(({asset})=>{
           const isExcluded=excluded.has(asset.id);
           const isUsed=state.basket.includes(asset.id);
           return <div key={asset.id} className={`match-rec ${shelfTab==='used'?'selectable':''} ${shelfTab==='used'&&activeMaterial===asset.id?'active':''}`} data-match-asset={asset.id}>
             {shelfTab==='used'?<button className="match-rec-select" type="button" aria-label={`在画布选中${asset.title}`} onClick={()=>setActiveMaterial(asset.id)}/>:null}
             <RouteImage asset={asset} source={source}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
             {materialSizeLabel(asset)?<small className="match-material-size">{materialSizeLabel(asset)}</small>:null}
-            {isExcluded?<small className="match-priority excluded">不可以使用</small>:null}{shelfTab==='recommend'?<small title={reasons.join('、')}>{reasons.slice(0,2).join(' · ')||'适合当前方向'}</small>:null}
+            {isExcluded?<small className="match-priority excluded">不可以使用</small>:null}
             <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeMaterial===asset.id)setActiveMaterial(null);onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'恢复推荐':'不使用'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
         }):<p className="match-shelf-empty">{query?'没有匹配的素材':shelfTab==='used'?'本页尚未选择素材':'这一方向暂时没有候选'}</p>}</div>
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
@@ -1501,12 +1508,24 @@ export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(d
 
 function EditorMobileMore({onAction}){
   const [open,setOpen]=useState(null);
+  const buttonRef=useRef(null),menuRef=useRef(null);
+  useEffect(()=>{
+    if(!open)return;
+    const closeOutside=event=>{
+      if(!buttonRef.current?.contains(event.target)&&!menuRef.current?.contains(event.target))setOpen(null);
+    };
+    const closeEscape=event=>{if(event.key==='Escape')setOpen(null);};
+    document.addEventListener('pointerdown',closeOutside,true);
+    document.addEventListener('keydown',closeEscape);
+    return ()=>{document.removeEventListener('pointerdown',closeOutside,true);
+      document.removeEventListener('keydown',closeEscape);};
+  },[open]);
   const exportActions=[['export-png','导出 PNG'],['export-pdf','导出 PDF'],
     ['download-project-json','导出可编辑 JSON'],['export-scene-json','导出 Scene JSON']];
-  return <><button type="button" className="mobile-editor-more" aria-label="更多编辑操作"
+  return <><button ref={buttonRef} type="button" className="mobile-editor-more" aria-label="更多编辑操作"
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
-    {open?<div className="mobile-editor-more-menu">
+    {open?<div ref={menuRef} className="mobile-editor-more-menu">
       {open==='main'?<>
         <button type="button" onClick={()=>{setOpen(null);onAction('editor-done');}}>保存</button>
         <button type="button" onClick={()=>setOpen('export')}>导出</button>
@@ -1715,8 +1734,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport></div>
       {pageTurn?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
-        total={pageTurn.total} settling={pageTurn.phase==='settling'} onDone={pageTurn.complete}/>:null}
-      {!pageTurn&&state.pageFlipDirection?<span className="editor-page-counter" key={draft.id}
+        total={pageTurn.total} onDone={pageTurn.complete}/>:null}
+      {!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>
         {pageIndex+1} / {pages.length}</span>:null}
     </section></div>

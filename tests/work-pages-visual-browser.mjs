@@ -6,21 +6,28 @@ import {addWorkPage} from '../src/work-pages.js';
 
 const url=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5193';
 if(!['127.0.0.1','localhost'].includes(new URL(url).hostname))throw Error('只允许本机视觉验收');
+const work=project('夏日片段',{mode:'single',ratio:'a5'});work.id='visual-multipage';work.isDraft=false;
+work.drafts[0].layers=[{id:'visual-first',type:'shape',kind:'rectangle',x:350,y:330,
+    width:360,height:400,fill:'#d8e5d5',stroke:'#56705c',lineWidth:2,zIndex:1}];
+addWorkPage(work);work.drafts[1].layers=[{id:'visual-second',type:'shape',kind:'circle',x:350,y:500,
+    width:300,height:300,fill:'#d8dce8',stroke:'#576780',lineWidth:2,zIndex:1}];
+const spread=project('横向双页',{mode:'spread',ratio:'a5'});spread.id='visual-landscape';spread.isDraft=false;
+spread.drafts[0].layers=[{id:'spread-first',type:'shape',kind:'rectangle',x:320,y:310,
+    width:280,height:220,fill:'#d8e5d5',stroke:'#56705c',lineWidth:2,zIndex:1}];
+addWorkPage(spread);
+spread.activeDraftID=spread.drafts[0].id;
 const b=await browserHarness('shiye-work-pages-visual',url);
 try{
   await b.wait('.series-grid');
-  const work=project('夏日片段',{mode:'single',ratio:'a5'});work.id='visual-multipage';work.isDraft=false;
-  work.drafts[0].layers=[{id:'visual-first',type:'shape',kind:'rectangle',x:350,y:330,
-    width:360,height:400,fill:'#d8e5d5',stroke:'#56705c',lineWidth:2,zIndex:1}];
-  addWorkPage(work);work.drafts[1].layers=[{id:'visual-second',type:'shape',kind:'circle',x:350,y:500,
-    width:300,height:300,fill:'#d8dce8',stroke:'#576780',lineWidth:2,zIndex:1}];
-  const spread=project('横向双页',{mode:'spread',ratio:'a5'});spread.id='visual-landscape';spread.isDraft=false;
-  spread.drafts[0].layers=[{id:'spread-first',type:'shape',kind:'rectangle',x:320,y:310,
-    width:280,height:220,fill:'#d8e5d5',stroke:'#56705c',lineWidth:2,zIndex:1}];
-  addWorkPage(spread);
-  spread.activeDraftID=spread.drafts[0].id;
-  await b.evaluate(`(async()=>{const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('shiye-pwa-full-v1',1);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');tx.objectStore('projects').put(${JSON.stringify(work)});tx.objectStore('projects').put(${JSON.stringify(spread)});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});db.close()})()`);
-  await b.command('Page.reload');await b.wait('.series-grid');
+  await b.evaluate(`(async()=>{const db=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('shiye-pwa-full-v1',1);
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');
+    for(const work of ${JSON.stringify([work,spread])})tx.objectStore('projects').put(work);
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });db.close();})()`);
+  await b.command('Page.reload');
+  await b.wait('.series-grid');
   await mkdir('/tmp/shiye-work-pages',{recursive:true});
   for(const [width,height] of [[320,640],[390,844],[768,1024],[1024,768],[1366,900]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
@@ -82,7 +89,7 @@ try{
         assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
         for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
         assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
-        assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),false,'page number must hide after the turn');
+        assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,'page number must remain visible after the turn');
       };
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
       await swipe(true,'1 / 2');
@@ -92,7 +99,7 @@ try{
       const returned=await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,stage:document.querySelector(".editor-stage").getBoundingClientRect().toJSON(),wrapsRect:[...document.querySelectorAll(".page-wrap")].map(x=>x.getBoundingClientRect().toJSON()),counter:document.querySelector(".editor-page-counter")?.textContent.trim()}))()');
       assert.equal(returned.pages,1,'returning to an earlier page must remove old Fabric canvases');
       assert.equal(returned.wraps,1,'returning to an earlier page must remove old page wrappers');
-      assert.equal(returned.counter,undefined);
+      assert.equal(returned.counter,'1 / 3');
       assert.ok(returned.wrapsRect[0].bottom<=returned.stage.bottom+1,
         'the only page must remain inside the editor viewport');
       const returnShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
@@ -122,7 +129,7 @@ try{
       }
       assert.deepEqual(await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,canvases:document.querySelectorAll(".lower-canvas").length}))()'),
         {pages:1,wraps:1,canvases:1},'landscape return must restore a single page without a blank stacked canvas');
-      assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),false);
+      assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));

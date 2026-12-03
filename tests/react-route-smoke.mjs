@@ -36,13 +36,28 @@ opened.onupgradeneeded=()=>{
 };
 const database=await new Promise((resolve,reject)=>{opened.onsuccess=()=>resolve(opened.result);opened.onerror=()=>reject(opened.error);});
 const tx=database.transaction(['assets','series','projects'],'readwrite');
-tx.objectStore('series').put({id:'series-1',title:'测试系列'});
+const newerSeries={id:'series-1',title:'测试系列',createdAt:'2026-12-03T00:00:00.000Z',updatedAt:'2026-12-03T00:00:00.000Z'};
+const olderSeries={id:'series-older',title:'旧系列',createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-12-04T00:00:00.000Z'};
+tx.objectStore('series').put(newerSeries);
+tx.objectStore('series').put(olderSeries);
 const image='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>';
 const work=project('缓存作品');
 work.isDraft=false;
+work.createdAt='2026-12-03T00:00:00.000Z';
+work.updatedAt='2026-12-03T00:00:00.000Z';
+work.lastOpenedAt='2026-12-02T00:00:00.000Z';
 work.coverStaticPath=image;
 work.coverBaselineUpdatedAt=work.updatedAt;
 tx.objectStore('projects').put(work);
+const olderWork=project('旧手帐');
+olderWork.isDraft=false;
+delete olderWork.createdAt;
+olderWork.drafts[0].createdAt='2026-01-01T00:00:00.000Z';
+olderWork.updatedAt='2026-12-04T00:00:00.000Z';
+olderWork.lastOpenedAt='2026-12-04T00:00:00.000Z';
+olderWork.coverStaticPath=image;
+olderWork.coverBaselineUpdatedAt=olderWork.updatedAt;
+tx.objectStore('projects').put(olderWork);
 for(let index=1;index<=45;index++)tx.objectStore('assets').put({
   id:`asset-${index}`,blobId:`image-${index}`,title:`素材 ${index}`,
   staticPath:image,seriesID:'series-1',kind:'sticker',reviewStatus:'ready',
@@ -50,13 +65,16 @@ for(let index=1;index<=45;index++)tx.objectStore('assets').put({
 });
 await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
 database.close();
-installUiCloudBase(window,{series:[{id:'series-1',title:'测试系列'}],projects:[work],
+installUiCloudBase(window,{series:[newerSeries,olderSeries],projects:[work,olderWork],
   assets:Array.from({length:45},(_,i)=>({id:`asset-${i+1}`,blobId:`image-${i+1}`,
     title:`素材 ${i+1}`,staticPath:image,seriesID:'series-1',kind:'sticker',
     reviewStatus:'ready',physicalWidthMM:20,physicalHeightMM:20,tags:[]}))});
 
 window.eval(await builtApp(root,html,window));
 await waitFor(()=>!!window.document.querySelector('[data-act="series-detail"][data-id="series-1"]'));
+assert.equal(window.document.querySelector('.series-grid [data-act="series-detail"]')?.dataset.id,'series-1',
+  'series must sort by creation, even when the older series was modified more recently');
+assert.match(window.document.querySelector('.series-grid')?.parentElement?.querySelector('.catalog-sort-pill')?.textContent||'',/最近创建/);
 window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
 await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
 assert.equal(window.document.querySelector('.series-detail-cover'),null);
@@ -113,6 +131,9 @@ assert.ok(window.document.querySelector('.match-stage-section').compareDocumentP
   window.document.querySelector('.match-recommendations'))&window.Node.DOCUMENT_POSITION_FOLLOWING);
 window.document.querySelector('.main-nav [data-route="works"]').click();
 await waitFor(()=>!!window.document.querySelector('.works-page'));
+assert.equal(window.document.querySelector('.works-grid [data-act="open-project"]')?.dataset.id,work.id,
+  'works must sort by creation, even when the older work was opened and modified more recently');
+assert.match(window.document.querySelector('.works-page .catalog-sort-pill')?.textContent||'',/最近创建/);
 window.document.querySelector('.main-nav [data-route="matching"]').click();
 await waitFor(()=>!!window.document.querySelector('.matching-page'));
 assert.equal(window.document.querySelector('.match-preset-toggle'),null);
@@ -174,7 +195,7 @@ window.document.querySelector('.material-topbar-select .library-select-toggle').
 await waitFor(()=>!!window.document.querySelector('.library-management-tray:not([hidden])'));
 const trayButton=label=>[...window.document.querySelectorAll('.library-management-tray:not([hidden]) button')]
   .find(button=>button.textContent.trim()===label);
-trayButton('全选当前结果').click();
+trayButton('全选页面').click();
 await waitFor(()=>window.document.querySelector('.library-management-tray strong')?.textContent.includes('45'));
 trayButton('查看所选').click();
 await waitFor(()=>window.document.querySelectorAll('.selection-results [data-act="detail"]').length===40);
