@@ -22,12 +22,12 @@ function cacheFlatView(key,value){
     flatViews.delete(first);
   }
 }
-export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,onFlatCrop}){
+export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,onFlatCrop,flattenTape=false}){
   const image=useRef(null),canvas=useRef(null),[ready,setReady]=useState(false);
   const [loaded,setLoaded]=useState(0);
   const crop=JSON.stringify(asset?.tapeFlatCrop??null),axis=asset?.tapeAxis==='y'?'y':
     asset?.tapeAxis==='x'?'x':Number(asset?.physicalWidthMM)>=Number(asset?.physicalHeightMM)?'x':'y';
-  const tape=asset?.kind==='tape';
+  const tape=flattenTape&&asset?.kind==='tape';
   useLayoutEffect(()=>{
     if(!tape)return;
     const original=image.current,view=canvas.current;

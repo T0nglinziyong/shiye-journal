@@ -34,6 +34,16 @@ test('CloudBase COS authorization rejects an inactive or unlisted user',async()=
   await assert.rejects(verifyCloudBaseUser('token',{envId:'test-env',fetcher:async()=>
     new Response(null,{status:401})}),{code:'SESSION_INVALID',status:401});
 });
+test('active accounts remain usable when CloudBase omits or varies the profile status',async()=>{
+ for(const status of [undefined,'active','NORMAL']){
+  const fetcher=async url=>{
+   if(String(url).endsWith('/auth/v1/user/me'))return Response.json({sub:'123',...(status?{status}:{})});
+   if(String(url).includes('/shiye_accounts'))return Response.json([{user_id:'123',is_admin:false}]);
+   return Response.json([]);
+  };
+  assert.equal((await verifyCloudBaseUser('token',{envId:'test-env',fetcher})).userID,'123');
+ }
+});
 
 test('CloudBase account and reset checks start together after identity verification',async()=>{
   const started=[];let releaseAccount,releaseMarker;

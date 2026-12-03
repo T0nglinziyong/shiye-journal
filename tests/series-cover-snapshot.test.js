@@ -7,6 +7,7 @@ test('series snapshot identity changes with its selected picture, not its title'
   const series={id:'s',title:'old',coverAssetIDs:['a']},assets=[{id:'a',seriesID:'s',blobId:'image-1',updatedAt:'t1'}];
   const first=seriesCoverSignature(series,assets);
   assert.equal(seriesCoverSignature({...series,title:'new'},assets),first);
+  assert.equal(seriesCoverSignature(series,[{...assets[0],updatedAt:'t2',title:'已整理',styleTags:['新标签']}]),first);
   assert.notEqual(seriesCoverSignature(series,[{...assets[0],blobId:'image-2'}]),first);
   assert.notEqual(seriesCoverSignature({...series,coverAssetIDs:['b']},[...assets,{id:'b',seriesID:'s',blobId:'other'}]),first);
 });

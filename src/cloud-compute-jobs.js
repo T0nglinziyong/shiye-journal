@@ -71,7 +71,8 @@ async function readJob(jobId){
 
 async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
   if(!uuid.test(jobId||''))throw Error('任务编号无效');
-  let wake=()=>{},timer,lastHintRetry=Date.now(),hintUnavailable=false,hintAuthRequired=false;
+  let wake=()=>{},timer,lastHintRetry=Date.now(),hintRetries=0,
+    hintUnavailable=false,hintAuthRequired=false;
   const pause=ms=>new Promise((resolve,reject)=>{
     let done=false;
     const finish=error=>{if(done)return;done=true;clearTimeout(timer);wake=()=>{};
@@ -109,8 +110,9 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
       // re-sending near the 15-minute lease expiry so the client can recover
       // without an idle database scan on the GPU host.
       if((job.status==='queued'||job.status==='running'&&Date.now()>=deadline-16*60_000)&&
-        Date.now()-lastHintRetry>=10000){
+        Date.now()-lastHintRetry>=(hintRetries===0?3000:10000)){
         lastHintRetry=Date.now();
+        hintRetries++;
         try{
           const response=await cloudApiRequest('/api/job-submit',{
             method:'POST',body:JSON.stringify({jobId})});

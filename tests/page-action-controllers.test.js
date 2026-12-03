@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createActionStore} from '../src/ui-action-store.js';
 import {createPageControllerHost} from '../src/page-controller-host.js';
-import {registerLibraryActions} from '../src/page-controllers/library-controller.js';
+import {createLibraryController,registerLibraryActions} from '../src/page-controllers/library-controller.js';
 import {registerImportActions} from '../src/page-controllers/import-controller.js';
 import {registerSettingsActions} from '../src/page-controllers/settings-controller.js';
 import {registerEditorActions} from '../src/page-controllers/editor-controller.js';
@@ -118,4 +118,16 @@ test('works background updates keep the mounted list but a tab switch remounts',
   assert.equal(controller.patch(),true);assert.equal(updates,1);
   parity.workTab='templates';
   assert.equal(controller.patch(),false);assert.equal(updates,1);
+});
+test('library organization refreshes cards in place during material selection',()=>{
+  const parity={libraryTab:'all',selectionMode:'asset'};
+  const state={seriesID:'all',addingToSeries:null};
+  const view={dataset:{renderedRoute:'library',renderedLibraryTab:'all',
+    renderedSeriesID:'all',renderedAddingSeries:''}};
+  let updates=0;
+  const controller=createLibraryController({view,state,parity,onCatalogChanged:()=>updates++});
+  assert.equal(controller.patch(),true);
+  assert.equal(updates,1);
+  parity.libraryTab='pending';
+  assert.equal(controller.patch(),false);
 });

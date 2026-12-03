@@ -99,7 +99,27 @@ test('old main builds can wake a queued job after session expiry without reading
  assert.equal(unknown.status,200);assert.deepEqual(unknown.body,result.body);
  assert.equal(published.length,1);
  assert.equal((await handle(envelope({},'/api/realtime-session','GET'))).status,401);
- assert.equal((await handle({...envelope({jobId:id},'/api/job-submit'),authorization:''})).status,401);
+ assert.deepEqual((await handle({...envelope({jobId:id},'/api/job-submit'),authorization:''})).body,{accepted:true});
+ assert.equal((await handle({...envelope({jobId:id},'/api/creative-submit'),authorization:''})).status,401);
+});
+test('a queued job stays saved and reports an absent compute subscriber for retry',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const options={jobLookup:async()=>({id,user_id:owner,status:'queued'}),
+  realtimePublish:async()=>({accepted:true,subscribersMatched:false})};
+ const {handle}=setup(options);
+ const response=await handle(envelope({jobId:id},'/api/job-submit'));
+ assert.equal(response.status,503);
+ assert.equal(response.body.code,'WORKER_UNAVAILABLE');
+ const legacy=setup({...options,
+  verifyUser:async()=>{throw new ServiceError(401,'SESSION_INVALID','expired');}});
+ assert.equal((await legacy.handle(envelope({jobId:id},'/api/job-submit'))).status,503);
+});
+test('three concurrent photos can each retry their wake hint without sharing a 15/minute cap',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const {handle}=setup({jobLookup:async()=>({id,user_id:owner,status:'queued'}),
+  realtimePublish:async()=>({accepted:true,subscribersMatched:true})});
+ for(let attempt=0;attempt<21;attempt++)
+  assert.equal((await handle(envelope({jobId:id},'/api/job-submit'))).status,200);
 });
 test('inactive accounts cannot use the legacy wake path',async()=>{
  const id='11111111-1111-4111-8111-111111111111';let lookedUp=false;
