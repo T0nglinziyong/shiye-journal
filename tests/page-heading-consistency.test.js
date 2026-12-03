@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 
 const load=name=>readFile(new URL('../src/'+name,import.meta.url),'utf8');
 
-test('materials use compact tabs while matching and works retain their heading structure',async()=>{
+test('materials and works use compact tabs while matching retains its heading',async()=>{
  const [react,css]=await Promise.all([
    load('react-routes.jsx'),load('page-heading.css')
  ]);
@@ -12,7 +12,7 @@ test('materials use compact tabs while matching and works retain their heading s
  assert.match(react,/unified-heading-copy/);
  assert.match(react,/FROM YOUR DESK TO YOUR PAGES/);
  assert.match(react,/<MaterialTopbar tabs=\{materialTabs\}/);
- assert.match(react,/<PageHeading title="我的作品" actions=\{/);
+ assert.match(react,/<MaterialTopbar tabs=\{WORK_TABS\} active=\{tab\}/);
  assert.match(react,/<h1>素材搭配<\/h1>/);
  assert.match(css,/\.unified-page-heading \.unified-heading-copy h1/);
  assert.match(css,/--shiye-heading-title-size:32px/);

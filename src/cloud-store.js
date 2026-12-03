@@ -1119,8 +1119,9 @@ async function encode(store,record,{makePreview=true}={}){
     const summary=inline?structuredClone(record):{...projectSummary(record,path,encoding),projectDocumentProvider:provider};
     // Store a separate small WebP even when the editable project fits inline.
     // The scene digest avoids re-rendering when only metadata changes.
-    const active=record.drafts?.find(d=>d.id===record.activeDraftID)||record.drafts?.[0];
-    const cover=summary.drafts?.find(d=>d.id===record.activeDraftID)||summary.drafts?.[0];
+    const coverPageID=record.pageDraftIDs?.find(id=>record.drafts?.some(d=>d.id===id))||record.activeDraftID;
+    const active=record.drafts?.find(d=>d.id===coverPageID)||record.drafts?.[0];
+    const cover=summary.drafts?.find(d=>d.id===coverPageID)||summary.drafts?.[0];
     if(makePreview&&active&&cover&&!record.isSnapshot){
       const {coverImageID,coverSceneHash,...scene}=active;
       const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(scene)));
@@ -1276,7 +1277,8 @@ function cloudTransaction(names,fn,operationID=crypto.randomUUID(),baseRevisionO
     // than waiting for a full collection reload (which recreated every card).
     if(typeof window!=='undefined')for(const op of operations){
       if(op.store!=='projects'||op.action!=='put'||op.item.isSnapshot)continue;
-      const cover=op.item.drafts?.find(d=>d.id===op.item.activeDraftID)||op.item.drafts?.[0];
+      const coverPageID=op.item.pageDraftIDs?.find(id=>op.item.drafts?.some(d=>d.id===id))||op.item.activeDraftID;
+      const cover=op.item.drafts?.find(d=>d.id===coverPageID)||op.item.drafts?.[0];
       if(!cover?.coverImageID)continue;
       window.dispatchEvent(new CustomEvent('shiye-project-cover-ready',{detail:{
         projectID:op.item.id,updatedAt:op.item.updatedAt,draftID:cover.id,

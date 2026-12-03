@@ -33,7 +33,7 @@ export function useCatalogReveal(key,total){
 }
 
 export function CatalogControls({id,placeholder,query,onQueryChange,total,filters=[],sortOptions=[],sortValue,onSortChange,
-  ascending=false,onAscendingChange}){
+  ascending=false,onAscendingChange,showFilter=true}){
   const [open,setOpen]=useState(null),filterButton=useRef(null),sortButton=useRef(null);
   const [position,setPosition]=useState({left:0,top:0,width:320});
   const active=filters.reduce((count,group)=>count+catalogFilterChoices(group.value)
@@ -61,9 +61,9 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
     <label className="catalog-search" htmlFor={id}><SearchIcon/><input id={id} type="search" value={query}
       placeholder={placeholder} aria-label={placeholder} onChange={event=>onQueryChange(event.target.value)}/>
       <span className="catalog-search-count">{total} 项</span></label>
-    <button ref={filterButton} type="button" disabled={!filters.length} className={`catalog-pill ${open==='filter'?'is-open':''} ${active?'has-active':''}`}
+    {showFilter?<button ref={filterButton} type="button" disabled={!filters.length} className={`catalog-pill ${open==='filter'?'is-open':''} ${active?'has-active':''}`}
       aria-haspopup="dialog" aria-expanded={open==='filter'} onClick={()=>setOpen(open==='filter'?null:'filter')}>
-      <FilterIcon/>筛选{active?` ${active}`:''}</button>
+      <FilterIcon/>筛选{active?` ${active}`:''}</button>:null}
     <button ref={sortButton} type="button" className={`catalog-pill catalog-sort-pill ${open==='sort'?'is-open':''}`}
       aria-haspopup="dialog" aria-expanded={open==='sort'} onClick={()=>setOpen(open==='sort'?null:'sort')}>
       <span>{sortLabel}</span><span aria-hidden="true">{ascending?'↑':'↓'}</span></button>

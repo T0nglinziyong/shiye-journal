@@ -126,6 +126,9 @@ jobs:
       - name: Public materials site smoke
         if: matrix.shard == 'ui'
         run: VITE_SHIYE_SITE_MODE=public npm run build:ui && node tests/public-site-ui.mjs
+      - name: Dev creation preview smoke
+        if: matrix.shard == 'ui'
+        run: VITE_SHIYE_SITE_MODE=public VITE_SHIYE_ENABLE_CREATION_PREVIEW=1 npm run build:ui && node tests/dev-creation-ui.mjs
       - name: Package local box acceptance harness
         if: github.event_name == 'pull_request' && matrix.shard == 'ui'
         run: |

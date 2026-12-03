@@ -1,6 +1,7 @@
 // A saved editable scene can always generate its own small cover without
 // opening the editor or fetching high-resolution material originals.
 import {prepareProjectScene} from './scene-v2.js';
+import {workPages} from './work-pages.js';
 const partialCover=Symbol('partial-work-cover');
 export const isPartialWorkCover=blob=>!!blob?.[partialCover];
 function missingMaterialImage(){
@@ -18,7 +19,7 @@ export async function renderWorkCoverSnapshot(project,{
 }={}){
   if(project.isSnapshot)return getSnapshot(project.snapshotBlobId);
   prepareProjectScene(project);
-  const draft=project.drafts?.find(d=>d.id===project.activeDraftID)||project.drafts?.[0];
+  const draft=workPages(project)[0]||project.drafts?.[0];
   if(!draft?.canvas?.width||!draft?.canvas?.height)throw Error('作品缺少完整画布，无法生成封面');
   const bitmaps=new Map();
   let degraded=false;

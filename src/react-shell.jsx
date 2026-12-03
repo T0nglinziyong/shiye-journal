@@ -7,6 +7,7 @@ import {CloudAccountMenu} from './react-cloud-auth.jsx';
 import {recordRuntimeIssue} from './runtime-diagnostics.js';
 import {keepMobileNavAtScreenBottom} from './mobile-nav-position.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
+const creationPreview=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW==='1';
 
 // The shell and every route are React roots. The canvas and image loader own
 // only their resource nodes, not a fallback HTML page renderer.
@@ -61,7 +62,7 @@ function AppShell(){
     (shell.route==='import'&&route===(shell.importMode==='work'?'works':'library'));
   const navigate=route=>{
     setAddOpen(false);
-    if(publicSite&&route!=='library'||route==='data')shellActions.unavailable?.();
+    if(publicSite&&!creationPreview&&route!=='library'||route==='data')shellActions.unavailable?.();
     else shellActions.navigate?.(route);
   };
   const startImport=mode=>{setAddOpen(false);shellActions.startImport?.(mode);};

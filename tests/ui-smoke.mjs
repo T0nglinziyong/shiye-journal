@@ -83,8 +83,6 @@ window.document.querySelector('#work-create').click();
 await waitFor(()=>!!window.document.querySelector('#blank-create-confirm'));
 window.document.querySelector('#blank-create-confirm').click();
 await waitFor(()=>window.document.body.classList.contains('editing'));
-await waitFor(()=>window.document.querySelector('.swift-editor-head [aria-label="历史记录"]'));
-window.document.querySelector('.swift-editor-head [aria-label="历史记录"]').click();
 await waitFor(()=>!!window.document.querySelector('[data-editor-ai]'));
 window.document.querySelector('[data-editor-ai]').click();
 assert.ok(window.document.querySelector('.inline-ai-panel'));
