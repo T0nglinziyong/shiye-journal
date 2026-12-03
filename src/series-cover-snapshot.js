@@ -11,7 +11,10 @@ function accountScope(account){
   live.clear();scope=account;
 }
 export function seriesCoverSignature(series,assets){
-  return JSON.stringify([SERIES_COVER_VERSION,series.coverLayout||'auto',seriesCovers(series,assets).map(a=>[a.id,a.blobId,a.staticPath,a.updatedAt||'',a.kind,a.tapeAxis,a.tapeFlatCrop,a.physicalWidthMM,a.physicalHeightMM])]);
+  // Classification changes updatedAt, titles and tags without changing pixels.
+  // Keeping that timestamp here discarded the visible cover after every AI
+  // result, making the series page flash while an identical cover regenerated.
+  return JSON.stringify([SERIES_COVER_VERSION,series.coverLayout||'auto',seriesCovers(series,assets).map(a=>[a.id,a.blobId,a.staticPath,a.kind,a.tapeAxis,a.tapeFlatCrop,a.physicalWidthMM,a.physicalHeightMM])]);
 }
 export function peekSeriesCoverSnapshot({series,assets,account='browser'}){
   accountScope(account);

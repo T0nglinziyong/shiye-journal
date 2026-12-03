@@ -1144,7 +1144,7 @@ function render(){
   }
 }
 function updateLibraryResults(){
-  if(state.route!=='library'||view.querySelector('.series-contents'))return;
+  if(state.route!=='library')return;
   window.dispatchEvent(new Event('shiye-library-refresh'));
   view.catalogRefresh=updateLibraryResults;
 }
