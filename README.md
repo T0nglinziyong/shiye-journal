@@ -8,10 +8,10 @@
 
 正式开发规则见 [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md)。长期只维护两个发布分支：
 
-- `test`：下一版本与集成测试；CloudBase 预览应用 `shiye-journal-preview` 已建成，文件独立发布在 `/test`，仅白名单账号可登录。`test.shiyejournal.vip` 尚未绑定：当前个人套餐的一个自定义域名名额已由主站占用，预览构建成功不等于域名已上线。
-- `main`：稳定版本；双站切换完成后由 GitHub Actions 发布现有 CloudBase 应用至 `https://shiyejournal.vip/`，公开站只呈现素材功能。两站规划为同一 CloudBase 账号和数据环境，发布前先完成预览、权限及限额验收。
+- `dev`：持续开发；手动选择完整功能内测版或公开版预览，发布至独立 CloudBase dev 站。
+- `main`：稳定版本；由 GitHub Actions 发布至 `https://shiyejournal.vip/`，作品和搭配入口暂显示“功能开发中，敬请期待”。
 
-普通开发遵循 `feature/* → test → main`；其他分支不自动部署。除紧急 hotfix 外，不直接在 `main` 开发功能；hotfix 合入 `main` 后必须回灌 `test`。
+普通开发遵循 `feature/* → dev → main`；dev 站由用户选择发布模式，main 只发布公开版。除紧急 hotfix 外，不直接在 `main` 开发功能；hotfix 合入 `main` 后必须回灌 `dev`。
 
 ## 当前能力
 

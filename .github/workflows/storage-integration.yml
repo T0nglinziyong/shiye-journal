@@ -1,7 +1,7 @@
 name: Storage integration in Chromium
 on:
   pull_request:
-    branches: [test]
+    branches: [main, dev]
     paths:
       - 'src/backup-*.js'
       - 'src/cloud-store.js'

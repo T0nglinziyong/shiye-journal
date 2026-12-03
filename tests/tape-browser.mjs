@@ -109,7 +109,33 @@ try{
   await command('Page.reload');await wait('.series-grid');
   await click('[data-route="library"]','.swift-tabs');
   await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  const tapeCover=await evaluate(`(async()=>{
+    const card=document.querySelector('[data-id="demo-repeat-tape"]');
+    for(let attempt=0;attempt<40;attempt++){
+      const canvas=card?.querySelector('.tape-flat-preview');
+      if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden'){
+        const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        if(pixels.some((value,index)=>index%4===3&&value>100))return true;
+      }
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    return false;
+  })()`);
+  assert.ok(tapeCover,'A tape thumbnail must replace its private-image placeholder with visible pixels');
   await click('[data-id="demo-repeat-tape"][data-act="detail"]','.detail-page');
+  const detailTape=await evaluate(`(async()=>{
+    for(let attempt=0;attempt<40;attempt++){
+      const picture=document.querySelector('.detail-picture');
+      const canvas=picture?.querySelector('.tape-flat-preview');
+      if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden'){
+        const parent=picture.getBoundingClientRect(),cover=canvas.getBoundingClientRect();
+        return cover.width<=parent.width+1&&cover.height<=parent.height+1;
+      }
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    return false;
+  })()`);
+  assert.ok(detailTape,'Tape detail preview must remain inside its image frame');
   assert.equal(await evaluate('!!document.querySelector("[data-act=detail-tape]")'),false);
   await click('[data-act="detail-edit"]','[aria-label="编辑素材"]');
   assert.ok(await evaluate('!!document.querySelector("#asset-usageStatus")'),

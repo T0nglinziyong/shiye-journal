@@ -2,7 +2,7 @@ name: Interface browser regression
 
 on:
   push:
-    branches: [main, test, dev]
+    branches: [main, dev]
     paths:
       - 'creative-agent/library/**'
       - 'src/**'
@@ -14,7 +14,7 @@ on:
       - 'index.html'
       - '.github/workflows/interface-browser.yml'
   pull_request:
-    branches: [main, test, dev]
+    branches: [main, dev]
     paths:
       - 'creative-agent/library/**'
       - 'src/**'
