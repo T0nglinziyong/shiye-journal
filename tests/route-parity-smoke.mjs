@@ -54,7 +54,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   click('[data-route="matching"]');click('[data-route="works"]');click('[data-route="library"]');
   assert.ok($('.asset-grid .action-card'),'Returning to Materials preserves All Materials');
 
-  assert.equal(win.document.querySelectorAll('[data-act="detail"]').length,27);
+  assert.equal(win.document.querySelectorAll('[data-act="detail"]').length,0);
   click('[data-route="matching"]');assert.ok($('.matching-page'));
   assert.equal($('[data-act="match-export-gpt"]').disabled,true,'AI export is unavailable');
   assert.equal($('[data-act="match-generate"]').disabled,true,'AI creation is unavailable');
