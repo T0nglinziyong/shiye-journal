@@ -135,7 +135,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
       </div>
       <div className="material-editor"><div className="material-editor-preview" ref={previewRef}
         style={{'--asset-edit-rotation':`${Number.isFinite(previewRotation)?previewRotation:0}deg`}}>
-        {src&&!(form.kind==='tape'&&tab===1)?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority
+        {src&&!(form.kind==='tape'&&tab===1)?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority flattenTape
           onFlatCrop={crop=>{if(form.flatCropMode==='auto')setAutoCrop(old=>
             JSON.stringify(old)===JSON.stringify(crop)?old:crop);}}/>:!src?<span>无预览</span>:null}
         {src&&form.kind==='tape'&&tab===1?<div className="tape-source-guide" aria-label="原图取样边界预览">
