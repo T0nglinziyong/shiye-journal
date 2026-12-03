@@ -11,17 +11,20 @@ const candidateBoxes=candidates=>candidates.map((candidate,sourceIndex)=>{
     {...candidate,sourceIndex,rotation:candidate.rotation||0};
 });
 
-export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,onDone,onError}){
+export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,onDone,onError,
+  selectedIndex=null,onSelectionChange=()=>{},onBoxesChange=()=>{}}){
   const [boxes,setBoxes]=useState(()=>candidateBoxes(state.importCandidates||[]).map(box=>
     allowRotation?box:{...box,rotation:0,orientedBox:null}));
   const boxesRef=useRef(boxes);boxesRef.current=boxes;
-  const [selected,setSelected]=useState(null),selectedRef=useRef(null);
+  useEffect(()=>onBoxesChange(boxes),[boxes,onBoxesChange]);
+  const selected=selectedIndex,selectedRef=useRef(selectedIndex);
+  selectedRef.current=selectedIndex;
   const [rect,setRect]=useState({left:0,top:0,width:1,height:1}),
     [busy,setBusy]=useState(false);
   const overlay=useRef(null),drag=useRef(null);
   const source=state.correctedBitmap||state.importBitmap;
   const paper=state.correctedBitmap?{x:0,y:0,w:1,h:1}:state.importBox;
-  const select=index=>{selectedRef.current=index;setSelected(index);};
+  const select=index=>{selectedRef.current=index;onSelectionChange(index);};
   const update=next=>{boxesRef.current=next;setBoxes(next);};
   const removeSelected=()=>{
     if(selectedRef.current==null)return;

@@ -185,3 +185,10 @@ body[data-backdrop="white"] .asset-grid .card-image{background:#fff}body[data-ba
 
 .series-cover{position:relative}
 .series-cover img.series-cover-snapshot{display:block;position:absolute;inset:0;z-index:1;flex:none;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;object-fit:cover}
+
+.review-record-head>div:first-of-type{min-width:0;flex:1}
+.review-record-head .review-record-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}
+#view .review-record-head .review-record-actions button{min-height:36px;padding:5px 9px;border:1px solid #d3ddce;border-radius:9px;background:#edf1e8;color:#435c43;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+#view .review-record-head .review-record-actions button:disabled{opacity:.5;cursor:default}
+@media(max-width:480px){.review-record-head .review-record-actions{gap:4px}#view .review-record-head .review-record-actions button{padding:5px 7px;font-size:12px}}
+.candidate-new-box{display:grid;place-items:center;width:100%;height:100%;background:#edf1e8;color:#52634b;font-size:13px}

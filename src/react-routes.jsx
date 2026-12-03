@@ -2359,6 +2359,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const [,setRevision]=useState(0);
   const [matchPicker,setMatchPicker]=useState(null);
   const [matchSearch,setMatchSearch]=useState('');
+  const [manualSelectedIndex,setManualSelectedIndex]=useState(null);
+  const [manualBoxes,setManualBoxes]=useState(null);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
@@ -2367,6 +2369,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   useEffect(()=>{setMatchPicker(null);setMatchSearch('');},[state.importIndex]);
   const previewRef=useRef(null);
   const snapshot=state.importMode==='snapshot',previewing=!!state.showCorrectionPreview,manual=!!state.showManualBox;
+  useEffect(()=>{setManualSelectedIndex(null);setManualBoxes(null);},[manual,state.importIndex]);
   const work=state.importMode==='work';
   const matching=state.importMode==='match';
   const activeMatch=state.importRecords[state.importIndex];
@@ -2408,6 +2411,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     pickerSuggestions.length?pickerSuggestions.slice(0,8):availableMatchAssets.slice(0,12))
     .filter(asset=>!occupiedMatchIds.has(asset.id)&&!activeMatch?.matchAddedAssetIds?.has(asset.id)):[];
   const candidates=state.importCandidates||[];
+  const shownCandidates=manual&&manualBoxes?manualBoxes:candidates;
   const draft=state.importRegionDraft;
   const selected=[...(state.importSamMergeSelection||[])];
   const canSplit=selected.length===1&&!!planRegionSplit(candidates,selected[0]);
@@ -2456,7 +2460,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           mode={draft?'regions':state.importSamDisplayMode||'boxes'} selected={draft?new Set(draft.highlight||[]):state.importSamMerging?state.importSamMergeSelection:null}
           onRegionClick={state.importSamMerging&&!draft&&!busy?onSamRegionClick:null}/>:!manual&&!previewing&&!busy&&state.importFile&&(state.editingPaperCorners||!state.correctedURL)?<PaperCorrection key={`${state.importIndex}-${state.importURL}`} state={state} previewRef={previewRef} onChange={onPaperChange}/>:null}</div>
         {manual?<ManualBoxEditor state={state} previewRef={previewRef} allowRotation={!sam} onCancel={onManualCancel}
-          onDone={onManualDone} onError={onManualError}/>:<>
+          onDone={onManualDone} onError={onManualError} selectedIndex={manualSelectedIndex}
+          onSelectionChange={setManualSelectedIndex} onBoxesChange={setManualBoxes}/>:<>
           {state.importSamMerging?<small className="import-action-hint" role="status">{draft?.message||'点选区域后选择合并或拆分。'}</small>:null}
           <div className={`import-photo-tools import-primary-tools ${previewing||state.editingPaperCorners||state.importSamMerging||snapshot?'import-mode-tools':''} ${state.importSamMerging&&!draft?'import-region-tools':''}`}>
             {previewing?<>{button('readjust-paper','返回调整')}{button('apply-paper-preview','使用矫正结果')}</>:
@@ -2531,16 +2536,23 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             </button>)}</div>
             {!pickerOptions.length?<p>没有找到素材，请换一个关键词。</p>:null}
           </div>:null}
-        </>:!snapshot?<><hr/><h3>候选素材 · {candidates.length}</h3>
+        </>:!snapshot?<><hr/><h3>候选素材 · {shownCandidates.length}</h3>
           {!publicSite?button('recognition-diagnostics','导出识别诊断',false,'btn mini'):null}
-          <div className="import-candidate-grid">{candidates.map((candidate,index)=><div key={index} className="candidate-choice"><ImportMaterialChoice
-            image={<img src={state.importCandidateURLs?.[index]||''} alt=""/>} title={`素材 ${index+1}`}
-            size={state.importCandidateData?.[index]?.width&&state.importCandidateData?.[index]?.height?
-              `${format(state.importCandidateData[index].width)} × ${format(state.importCandidateData[index].height)} mm`:'尺寸待检查'}
-            selected={!!(state.importSamMerging?state.importSamMergeSelection:state.importCandidateSelection)?.has(index)}
-            action="import-toggle-candidate" id={index} disabled={!!draft}
-            onClick={()=>state.importSamMerging?onSamRegionClick(index):onAction('import-toggle-candidate',String(index))}/>
-            {!publicSite?<button className="btn mini" data-import-check={index} disabled={busy||!!draft} onClick={()=>onCheckCandidate(index)}>检查边缘</button>:null}</div>)}</div></>:null}</div>
+          <div className="import-candidate-grid">{shownCandidates.map((candidate,index)=>{
+            const sourceIndex=manual?candidate.sourceIndex:index;
+            const data=Number.isInteger(sourceIndex)?state.importCandidateData?.[sourceIndex]:null;
+            const preview=Number.isInteger(sourceIndex)?state.importCandidateURLs?.[sourceIndex]:null;
+            return <div key={manual?candidate.sourceIndex??`new-${index}`:index} className="candidate-choice"><ImportMaterialChoice
+            image={preview?<img src={preview} alt=""/>:<span className="candidate-new-box">新框</span>}
+            title={`${Number.isInteger(sourceIndex)?'素材':'新素材'} ${index+1}`}
+            size={data?.width&&data?.height?`${format(data.width)} × ${format(data.height)} mm`:
+              manual?'完成框选后生成预览':'尺寸待检查'}
+            selected={state.importSamMerging?!!state.importSamMergeSelection?.has(index):
+              manual?manualSelectedIndex===index:!!state.importCandidateSelection?.has(index)}
+            action={!manual&&!state.importSamMerging?'import-toggle-candidate':undefined} id={index} disabled={!!draft}
+            onClick={()=>state.importSamMerging?onSamRegionClick(index):
+              manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
+            {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查边缘</button>:null}</div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
     </section></>;
@@ -2564,6 +2576,7 @@ function ReviewSeriesSelect({value='',recordIndex=null,seriesOptions,onSeriesCha
 export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTitleChange,
   onEditCandidate,onImportQuantityChange,onCheckCandidate,onError}){
   const [dialog,setDialog]=useState(null);
+  const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
   const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
@@ -2622,11 +2635,22 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
         const columns=record.workPaperColumns===true||pattern==='columns';
         const candidates=record.selectedCandidates||[];
+        const collapsed=collapsedRecords.has(ri);
+        const allSelected=candidates.length>0&&candidates.every(candidate=>candidate.selected);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt=""/>
             <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 种已选素材`}</small>}</div>
-            <span>✓ 已确认</span>
+            <div className="review-record-actions">
+              {!snapshot?<button type="button" className="review-record-select-all" disabled={!candidates.length||!!state.importSaving}
+                onClick={action('review-select-all',String(ri))}>{allSelected?'取消全选':'全选'}</button>:null}
+              <button type="button" className="review-record-collapse" aria-expanded={!collapsed}
+                aria-label={`${collapsed?'展开':'折叠'}照片 ${ri+1}`}
+                onClick={()=>setCollapsedRecords(current=>{
+                  const next=new Set(current);next.has(ri)?next.delete(ri):next.add(ri);return next;
+                })}>{collapsed?'展开':'折叠'} {collapsed?'⌄':'⌃'}</button>
+            </div>
           </div>
+          {!collapsed?<>
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
             defaultValue={record.workTitle||importDefaultTitle(record.file.name,'work',{sourceIndex:ri})}
             onInput={event=>onWorkTitleChange(ri,event.currentTarget.value)}/></label>:null}
@@ -2672,6 +2696,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
               </div>)}
             </>}
           </div>
+          </>:null}
         </div>;
       })}
     </section>

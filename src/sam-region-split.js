@@ -9,7 +9,19 @@ export function splitBySource(region,index){
   const sources=splitSources(region);
   if(!Number.isInteger(index)||index<0||index>=sources.length)
     throw Error('此区域没有可恢复的原始子区域');
-  if(sources.length>1)return sources.map(source=>intersectRegion(region,source));
+  if(sources.length>1){
+    // A tiny or out-of-parent source should not prevent every other source
+    // from being restored. This can happen when a collage has many details.
+    const parts=[];
+    for(const source of sources){
+      try{parts.push(intersectRegion(region,source));}
+      catch(error){
+        if(error.message!=='局部分割没有从当前对象中分出有效区域')throw error;
+      }
+    }
+    if(parts.length<2)throw Error('没有足够的有效原始子区域');
+    return parts;
+  }
   const child=intersectRegion(region,sources[index]);
   // A carrier can include bare paper between its printed objects. Keep that
   // paper as the remainder rather than silently dropping it.

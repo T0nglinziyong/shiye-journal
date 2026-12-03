@@ -1680,6 +1680,7 @@ async function runAppAction(action,id,value){try{
   case 'import-toggle-candidate':await actionStore.dispatch({type:'import/candidate/toggle',payload:{index:Number(id)}});break;
   case 'import-confirm-photo':await confirmImportPhoto();break;
   case 'review-toggle':await actionStore.dispatch({type:'import/review/toggle',payload:{record:Number(id),index:Number(value)}});break;
+  case 'review-select-all':await actionStore.dispatch({type:'import/review/select-all',payload:{record:Number(id)}});break;
   case 'review-promote':{
     const candidate=state.importRecords[Number(id)]?.selectedCandidates?.[Number(value)];
     if(candidate){candidate.journalKind='new';candidate.selected=true;render();}
@@ -3775,7 +3776,10 @@ async function confirmImportRegionAction(){
     const regions=draft.regions.map((region,index)=>highlighted.has(index)
       ?{...region,maskAntialias:state.importShapeRegularization!==false}:region);
     if(await refreshImportCandidates(regions)===false)return;
-    state.importCandidateSelection=new Set(draft.highlight);
+    // refreshImportCandidates preserves the import choice for untouched regions.
+    // Editing targets are a separate selection; newly edited regions are added
+    // to the import choice without deselecting any existing materials.
+    state.importCandidateSelection=new Set([...state.importCandidateSelection,...draft.highlight]);
     state.importCandidateData.forEach((item,index)=>item.selected=state.importCandidateSelection.has(index));
     state.importSamMergeSelection=new Set(draft.highlight);
     state.importRegionDraft=null;
@@ -3873,6 +3877,9 @@ async function refreshImportCandidates(regions,{manual=false}={}){
       if(old)for(const key of ['title','selected','tags','seriesID','kind','role','reviewStatus','reviewStatusSource','dimensionSource','width','height','importQuantity']){
         if(old[key]!==undefined)regenerated[key]=structuredClone(old[key]);
       }
+      // A newly drawn or adjusted box represents a new user-confirmed cutout.
+      // Keep untouched choices as they were, but import this new result by default.
+      if(manual)regenerated.selected=true;
       created.push(regenerated);
       toast('正在提取素材 '+(++completed)+' / '+plans.length);
       return regenerated;
