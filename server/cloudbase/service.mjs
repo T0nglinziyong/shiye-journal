@@ -69,7 +69,15 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
       route=event.route;
       if(event.method!==routes.get(route))throw new ServiceError(405,'METHOD_NOT_ALLOWED','请求方法不允许');
       const token=/^Bearer ([A-Za-z0-9._~-]{20,8192})$/.exec(event.authorization||'')?.[1];
-      if(!token)throw new ServiceError(401,'AUTH_REQUIRED','请先登录');
+      if(!token){
+        if(route==='/api/job-submit'){
+          // Already queued jobs can be woken by their unguessable ID alone.
+          // This never returns job data or changes its durable state.
+          const body=await wakeLegacyJob(event.body,requestId);
+          status=200;code='OK';return {version:1,status,body,requestId};
+        }
+        throw new ServiceError(401,'AUTH_REQUIRED','请先登录');
+      }
       if(route==='/api/worker-notify'||route==='/api/creative-worker-notify'){
         const creative=route==='/api/creative-worker-notify';
         const actual=Buffer.from(token),expected=Buffer.from(workerToken||'');
