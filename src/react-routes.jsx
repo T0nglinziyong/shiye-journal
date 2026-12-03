@@ -76,10 +76,10 @@ import {stockCount,materialUsageCount} from './material-inventory.js';
 import {AssetInventoryDialog,inventoryHistory} from './react-asset-inventory.jsx';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
-function RouteImage({asset,source,priority=false}){
+function RouteImage({asset,source,priority=false,flattenTape=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
-    priority={priority} alt={asset.title}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
+    priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
 
 function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){
@@ -1728,7 +1728,7 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
     <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':seriesTitle||'系列外'}</span></div>
     <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
-      <RouteImage asset={asset} source={source} priority/>
+      <RouteImage asset={asset} source={source} priority flattenTape/>
     </div><div className="detail-copy"><div className="eyebrow">A LITTLE PIECE OF EVERYDAY</div>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}

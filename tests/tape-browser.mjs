@@ -112,16 +112,14 @@ try{
   const tapeCover=await evaluate(`(async()=>{
     const card=document.querySelector('[data-id="demo-repeat-tape"]');
     for(let attempt=0;attempt<40;attempt++){
-      const canvas=card?.querySelector('.tape-flat-preview');
-      if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden'){
-        const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
-        if(pixels.some((value,index)=>index%4===3&&value>100))return true;
-      }
+      const image=card?.querySelector('.card-image img');
+      if(image?.complete&&image.naturalWidth>1&&!image.src.includes('#shiye-image=')&&
+        !card.querySelector('.tape-flat-preview'))return true;
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     return false;
   })()`);
-  assert.ok(tapeCover,'A tape thumbnail must replace its private-image placeholder with visible pixels');
+  assert.ok(tapeCover,'Tape covers must use the same loaded image as other material cards');
   await click('[data-id="demo-repeat-tape"][data-act="detail"]','.detail-page');
   const detailTape=await evaluate(`(async()=>{
     for(let attempt=0;attempt<40;attempt++){
