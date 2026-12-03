@@ -2164,7 +2164,7 @@ export function ImportSimplePage({state,onAction}){
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
         <p className="import-demo-note">{state.importMode==='material'
-          ?'将素材平铺在白纸上，留出空隙，拍下纸张四角。'
+          ?<>请将素材平铺在纸上，留出空隙，并注意拍出<strong>纸张四角</strong>（用于素材的校正）。</>
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
         <div className="photo-preview import-demo-preview"><img
           src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
