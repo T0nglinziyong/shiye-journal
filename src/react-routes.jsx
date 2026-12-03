@@ -1493,6 +1493,24 @@ let editorFittedViewportHeight=0;
 let editorPageSwipe=null;
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
+function EditorMobileMore({pages,pageIndex,draftID,onAction,onAIOpen}){
+  const [open,setOpen]=useState(false);
+  return <><button type="button" className="mobile-editor-more" aria-label="更多编辑操作"
+    aria-expanded={open} onClick={()=>setOpen(!open)}
+    dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
+    {open?<div className="mobile-editor-more-menu">
+      <button type="button" disabled={pageIndex===0} onClick={()=>{
+        setOpen(false);onAction('work-page-open',pages[pageIndex-1]?.id);}}>上一页</button>
+      <button type="button" onClick={()=>{setOpen(false);
+        onAction(pageIndex===pages.length-1?'work-page-add':'work-page-open',
+          pageIndex===pages.length-1?draftID:pages[pageIndex+1]?.id);}}>
+        {pageIndex===pages.length-1?'新增下一页':'下一页'}</button>
+      <button type="button" onClick={()=>{setOpen(false);onAction('redo');}}>重做</button>
+      <button type="button" onClick={()=>{setOpen(false);onAIOpen();}}>AI</button>
+      <FabricHeaderMenu onAction={(action,id,value)=>{setOpen(false);onAction(action,id,value);}}/>
+    </div>:null}</>;
+}
+
 export function EditorPage({state,draft,editorEntry,asset,source,format,
   hasAIReport,onAction,onInspectorChange,onTitleCommit,onAIAction,onAIOpen,onAIPromptChange,
   sceneRevision,onFabricSelection,onFabricBeforeChange,onFabricChange,onFabricIssue,
@@ -1509,22 +1527,50 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const viewportHeight=typing?Math.max(visibleHeight,editorFittedViewportHeight):visibleHeight;
   const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72)-
     (state.pageOverviewOpen&&window.innerWidth>700?264:0));
-  const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?200:166));
+  const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?154:166));
   const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
   const pages=workPages(project);
   const pageIndex=Math.max(0,pages.findIndex(page=>page.id===draft.id));
+  const canTransformSelected=event=>{
+    if(!state.selected&&(state.multiSelected||[]).length<2)return false;
+    const canvas=editorFabricCanvases.get(draft.id);
+    if(!canvas)return false;
+    const {scene:point,viewport}=fabricPointer(canvas,event);
+    const active=canvas.getActiveObject();
+    if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
+      active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
+      if(active.findControl(viewport,event.pointerType==='touch'))return true;
+      return active.containsPoint(point);
+    }
+    if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
+    return !!(active?.sceneID===state.selected&&active.containsPoint(point));
+  };
   const pageSwipeStart=event=>{
+    if(editorPageSwipe?.page)editorPageSwipe.page.style.translate='';
     editorPageSwipe=null;
     if(window.innerWidth>700||event.touches.length!==1||state.tool!=='select'||state.zoom>1.05||
-      state.selected||state.multiSelected?.length||state.pageOverviewOpen||state.cutSession||
-      state.inspectorSession||!event.target.closest('.page-wrap'))return;
+      state.pageOverviewOpen||state.cutSession||state.inspectorSession)return;
     const touch=event.touches[0];
-    editorPageSwipe={x:touch.clientX,y:touch.clientY,id:touch.identifier};
+    if(event.target.closest('#canvas-page')&&canTransformSelected({clientX:touch.clientX,
+      clientY:touch.clientY,pointerType:'touch',button:0}))return;
+    editorPageSwipe={x:touch.clientX,y:touch.clientY,id:touch.identifier,
+      page:event.currentTarget.querySelector('.page-wrap')};
+  };
+  const pageSwipeMove=event=>{
+    const start=editorPageSwipe;
+    if(!start||event.touches.length!==1)return;
+    const touch=[...event.touches].find(item=>item.identifier===start.id);
+    if(!touch)return;
+    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+    if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.2)return;
+    const distance=Math.max(-window.innerWidth*.42,Math.min(window.innerWidth*.42,dx*.7));
+    if(start.page){start.page.style.transition='none';start.page.style.translate=`${distance}px 0`;}
   };
   const pageSwipeEnd=event=>{
     const start=editorPageSwipe;editorPageSwipe=null;
     if(!start||event.touches.length)return;
+    if(start.page){start.page.style.transition='translate .18s ease-out';start.page.style.translate='0px 0';}
     const touch=[...event.changedTouches].find(item=>item.identifier===start.id);
     if(!touch)return;
     const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
@@ -1573,6 +1619,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         <button type="button" className="btn" data-editor-ai="true" onClick={onAIOpen}>AI</button>
         <button className="btn primary" data-act="editor-done">完成</button>
         <FabricHeaderMenu onAction={onAction}/>
+        <EditorMobileMore pages={pages} pageIndex={pageIndex} draftID={draft.id}
+          onAction={onAction} onAIOpen={onAIOpen}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
@@ -1590,8 +1638,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       onAction={onAction} onClose={()=>onAction('work-pages-toggle')}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor"><section className="editor-stage"
-      onTouchStartCapture={pageSwipeStart} onTouchEndCapture={pageSwipeEnd}
-      onTouchCancelCapture={()=>{editorPageSwipe=null;}}><div className="object-toolbar">
+      onTouchStartCapture={pageSwipeStart} onTouchMoveCapture={pageSwipeMove}
+      onTouchEndCapture={pageSwipeEnd}
+      onTouchCancelCapture={()=>{if(editorPageSwipe?.page){editorPageSwipe.page.style.transition='translate .18s ease-out';editorPageSwipe.page.style.translate='0px 0';}editorPageSwipe=null;}}><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
@@ -1616,30 +1665,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         else canvas.discardActiveObject();
         canvas.requestRenderAll();
       }}
-      canTransform={event=>{
-        if(!state.selected&&(state.multiSelected||[]).length<2)return false;
-        const canvas=editorFabricCanvases.get(draft.id);
-        if(!canvas)return false;
-        const {scene:point,viewport}=fabricPointer(canvas,event);
-        const active=canvas.getActiveObject();
-        if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
-          active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
-          if(active.findControl(viewport,event.pointerType==='touch'))return true;
-          return active.containsPoint(point);
-        }
-        if(active?.sceneID===state.selected&&
-          active.findControl(viewport,event.pointerType==='touch'))return true;
-        if(active?.sceneSelectionProxy&&active.sceneID===state.selected&&
-          active.containsPoint(point))return true;
-        // Once selected, the whole group frame is the drag target. A gap
-        // between its children must not start page navigation.
-        if(active?.sceneID===state.selected&&
-          active.containsPoint(point))return true;
-        // Only Fabric's currently active object may be dragged. React's
-        // selected ID can lag behind a canvas tap and must not revive an old
-        // selection when a finger starts panning over its former position.
-        return false;
-      }}
+      canTransform={canTransformSelected}
       zoom={state.zoom} resetSignal={state.fabricFitRevision||0}
       initialPan={state.canvasViewports?.get(project.id+':'+draft.id)}
       onViewportChange={onFabricViewportChange}><div className="fabric-scene-scale" style={{position:'absolute',left:0,top:0,

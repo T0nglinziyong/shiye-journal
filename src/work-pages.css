@@ -3,6 +3,8 @@
 .works-grid .work-card-meta span{float:none}
 .works-grid .work-card-meta span:first-child{white-space:nowrap}
 .mobile-editor-done{display:none}
+.mobile-editor-more{display:none}
+@media(min-width:701px){body.editing .swift-editor-head .actions>.mobile-editor-more{display:none!important}}
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
 .editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
 .editor-page-overview-trigger .shiye-icon{width:22px;height:22px}
@@ -47,10 +49,10 @@
 .editor-page-turn button:disabled{opacity:.35;cursor:default}
 .editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em;animation:shiye-page-counter 1.5s both}
 @keyframes shiye-page-counter{0%,65%{opacity:1}100%{opacity:0}}
-.swift-editor-workspace .page-wrap.page-flip-next{transform-origin:left center;animation:shiye-page-next .32s ease-out both}
-.swift-editor-workspace .page-wrap.page-flip-previous{transform-origin:right center;animation:shiye-page-previous .32s ease-out both}
-@keyframes shiye-page-next{from{opacity:.55;transform:perspective(1100px) rotateY(-12deg) translateX(18px)}to{opacity:1;transform:perspective(1100px) rotateY(0) translateX(0)}}
-@keyframes shiye-page-previous{from{opacity:.55;transform:perspective(1100px) rotateY(12deg) translateX(-18px)}to{opacity:1;transform:perspective(1100px) rotateY(0) translateX(0)}}
+.swift-editor-workspace .page-wrap.page-flip-next{animation:shiye-page-next .28s ease-out both}
+.swift-editor-workspace .page-wrap.page-flip-previous{animation:shiye-page-previous .28s ease-out both}
+@keyframes shiye-page-next{from{opacity:.55;transform:translateX(18%)}to{opacity:1;transform:translateX(0)}}
+@keyframes shiye-page-previous{from{opacity:.55;transform:translateX(-18%)}to{opacity:1;transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.swift-editor-workspace .page-wrap.page-flip-next,.swift-editor-workspace .page-wrap.page-flip-previous{animation:none}}
 @media(min-width:701px){.work-pages-scrim{background:transparent;pointer-events:none}}
 @media(max-width:700px){
@@ -69,3 +71,43 @@
   .work-page-preview{height:112px}.work-pages-panel>header{min-height:56px}
 }
 @media(max-width:390px){.work-pages-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Mobile journals keep the title and page actions in one compact app bar.
+   The drawing tools form one continuous horizontal strip, so the fit control
+   cannot float over the last visible tool. */
+@media(max-width:700px){
+  .editing .swift-editor-head{position:relative;grid-template-columns:42px 38px minmax(76px,1fr) 38px 38px 52px;
+    grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 8px!important}
+  body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;min-width:42px;
+    height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
+  .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:20px;height:20px}
+  .editing .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1}
+  .editing .swift-editor-head h1{font-size:16px;line-height:1.2;justify-content:center;text-align:center}
+  .editing .swift-editor-head .actions{display:contents;overflow:visible}
+  .editing .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:38px}
+  .editing .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:38px;
+    min-width:38px;height:38px;padding:0!important}
+  .editing .swift-editor-head .actions>.editor-page-turn,
+  .editing .swift-editor-head .actions>[data-act=redo],
+  .editing .swift-editor-head .actions>[data-editor-ai],
+  .editing .swift-editor-head .actions>[aria-label="导出作品"]{display:none!important}
+  .editing .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
+    place-items:center;width:38px;height:38px;border:0;background:transparent;color:#425548;padding:5px}
+  .editing .mobile-editor-more .shiye-icon{width:22px;height:22px}
+  .editing .mobile-editor-more-menu{position:absolute;z-index:250;top:49px;right:8px;
+    display:grid;gap:2px;width:174px;padding:6px;background:#fffefa;border:1px solid #dce4da;
+    border-radius:12px;box-shadow:0 8px 24px #23352a33}
+  .editing .mobile-editor-more-menu>button{min-height:38px;border:0;border-radius:7px;
+    background:transparent;color:#324638;text-align:left;padding:6px 10px;font-size:14px}
+  .editing .mobile-editor-more-menu>button:hover{background:#edf2ea}
+  .editing .swift-editor-head>.mobile-editor-done{grid-column:6;grid-row:1;min-width:52px;
+    height:38px;padding:4px!important;font-size:14px}
+  .editing .swift-editor-toolbar{height:52px;min-height:52px;max-height:52px;
+    overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:none}
+  .editing .swift-editor-toolbar::-webkit-scrollbar{display:none}
+  .editing .swift-editor-toolbar .editor-tools{flex:0 0 auto;width:max-content;max-width:none;
+    min-width:max-content;overflow:visible;padding-right:8px}
+  .editing .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;width:max-content;
+    min-width:max-content;max-width:none;padding-left:8px;overflow:visible}
+  .editing .swift-editor-workspace{height:calc(100dvh - 104px)!important}
+}
