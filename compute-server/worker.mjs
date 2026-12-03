@@ -396,8 +396,10 @@ client.on('connect',()=>client.subscribe(topic,{qos:1},error=>{
   if(error)console.error('MQTT subscribe failed:',error.message);
   else console.log('拾页计算服务器 connected; waiting for MQTT jobs');
 }));
+let lastJobNoticeAt=Date.now();
 client.on('message',(incoming,bytes)=>{
   if(incoming!==topic||bytes.length>4096)return;
+  lastJobNoticeAt=Date.now();
   try{const event=JSON.parse(bytes.toString());
     if(!uuid.test(event.jobId))return;
     if(event.type==='job_queued')lanes.hint(event.jobId);
@@ -406,9 +408,33 @@ client.on('message',(incoming,bytes)=>{
   catch{/* Invalid notifications do not affect authoritative database state. */}
 });
 client.on('error',error=>console.error('MQTT connection unavailable:',error.message));
+client.on('offline',()=>console.warn('MQTT connection offline; waiting for reconnect'));
 let shuttingDown=false;
 let draining=false;
 const statusPath=env.SHIYE_RUNTIME_STATUS;
+// A TCP connection can look alive while its broker subscription has gone
+// stale. Re-confirm only the MQTT subscription after an idle period; never
+// scan the CloudBase task table when there is no notification.
+let mqttProbePending=false;
+const mqttProbeTimer=setInterval(()=>{
+  if(shuttingDown||draining||!client.connected||mqttProbePending||
+    Date.now()-lastJobNoticeAt<120_000)return;
+  mqttProbePending=true;
+  const timeout=setTimeout(()=>{
+    if(!mqttProbePending)return;
+    mqttProbePending=false;
+    console.warn('MQTT subscription check timed out; reconnecting');
+    if(client.connected)client.reconnect();
+  },10_000);
+  client.subscribe(topic,{qos:1},error=>{
+    clearTimeout(timeout);
+    if(!mqttProbePending)return;
+    mqttProbePending=false;
+    if(error){console.warn('MQTT subscription check failed; reconnecting',error.message);
+      if(client.connected)client.reconnect();}
+  });
+},60_000);
+mqttProbeTimer.unref();
 async function runtimeStatus(){
   if(!statusPath)return;
   await mkdir(path.dirname(statusPath),{recursive:true});
@@ -426,6 +452,7 @@ process.on('SIGUSR1',()=>{
 });
 async function shutdown(){
   if(shuttingDown)return;shuttingDown=true;
+  clearInterval(mqttProbeTimer);
   clearInterval(statusTimer);
   const timeout=setTimeout(()=>process.exit(0),20000);timeout.unref();
   await new Promise(resolve=>client.end(false,{},resolve));
