@@ -1096,7 +1096,9 @@ function render(){
     state.route==='library'?`${parity.libraryTab}:${state.seriesID||'all'}`:'',
     state.route==='works'?parity.workTab:'',
     state.route==='import'?state.importStep:'',
-    state.route==='editor'?state.activeProject?.id||'':'',
+    // Each page owns a Fabric canvas. Remount the editor when the active page
+    // changes so the previous canvas and its wrapper leave the DOM together.
+    state.route==='editor'?`${state.activeProject?.id||''}:${state.activeDraft||''}`:'',
     state.route==='settings'?state.settingsSection||'home':'',
     state.route==='assetDetail'?state.detailAssetID:'',
     state.route==='projectPreview'?state.previewProjectID:''].join(':');
@@ -4386,6 +4388,14 @@ setInterval(()=>{
     snapshotEditedScene('5-minutes');
 },30000);
 window.addEventListener('pagehide',()=>{snapshotEditedScene('pagehide');if(saveTimer)flushSave().catch(console.error);});
+// Redo remains available to keyboard users without adding a sixth app-bar item.
+document.addEventListener('keydown',event=>{
+  if(state.route!=='editor'||!(event.ctrlKey||event.metaKey)||event.altKey||
+    event.target?.closest?.('input,textarea,[contenteditable="true"]'))return;
+  if(event.key.toLowerCase()==='y'||event.shiftKey&&event.key.toLowerCase()==='z'){
+    event.preventDefault();void handle('redo');
+  }
+});
 window.addEventListener('beforeunload',event=>{
   if(saveTimer||savingProjects||dirtyProjects.size||pendingUnsavedInputs().length||
     settingsSession?.dirty||state.route==='import'&&state.importRecords.length||

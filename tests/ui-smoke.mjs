@@ -47,7 +47,7 @@ await waitFor(()=>!!window.document.querySelector('[data-react-page="editor"] #c
 assert.ok(window.document.querySelector('[data-react-page="editor"] #canvas-page'),'React editor keeps the canvas engine mounted');
 assert.ok(window.document.querySelector('.swift-editor-toolbar'),'Fabric is the default creation canvas');
 assert.ok(window.document.body.classList.contains('editing'));
-assert.equal(window.document.querySelector('.swift-editor-head [data-act="editor-done"]')?.textContent,'完成',window.happyDOM.virtualConsolePrinter.readAsString());
+assert.ok(window.document.querySelector('.swift-editor-head .mobile-editor-more'),window.happyDOM.virtualConsolePrinter.readAsString());
 window.document.querySelector('.swift-editor-head [data-act="back-works"]').click();
 try{await waitFor(()=>window.document.querySelector('#view').dataset.renderedRoute==='works');}
 catch(error){console.error('Blank exit diagnostic',window.document.querySelector('#view')?.dataset.renderedRoute,window.document.querySelector('#toast')?.textContent,window.happyDOM.virtualConsolePrinter.readAsString());throw error;}
@@ -83,9 +83,10 @@ window.document.querySelector('#work-create').click();
 await waitFor(()=>!!window.document.querySelector('#blank-create-confirm'));
 window.document.querySelector('#blank-create-confirm').click();
 await waitFor(()=>window.document.body.classList.contains('editing'));
-await waitFor(()=>!!window.document.querySelector('[data-editor-ai]'));
-window.document.querySelector('[data-editor-ai]').click();
-assert.ok(window.document.querySelector('.inline-ai-panel'));
+await waitFor(()=>!!window.document.querySelector('.mobile-editor-more'));
+window.document.querySelector('.mobile-editor-more').click();
+await waitFor(()=>!!window.document.querySelector('.mobile-editor-more-menu'));
+assert.deepEqual([...window.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),['保存','导出']);
 assert.equal(window.document.querySelector('#modal').open,false);
 await window.happyDOM.abort();
 console.log('UI smoke: preset-only first-run library, works, navigation and editor rendered');

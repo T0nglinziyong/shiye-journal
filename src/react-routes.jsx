@@ -4,7 +4,6 @@ import {EditorLetteringPanel} from './react-editor-lettering.jsx';
 import {commonShapes,advancedShapes} from './editor-tools-model.js';
 import {EditorLayoutPanel} from './react-editor-layout.jsx';
 import {editorActionPosition} from './editor-action-position.js';
-import {creativeSourceIDs} from './creation-sources.js';
 import {inspectorSelection,inspectorPenStyles} from './editor-inspector-model.js';
 import {SeriesArtwork} from './react-series-artwork.jsx';
 import {seriesCoverModes} from './series-cover-layout.js';
@@ -30,7 +29,7 @@ import {normalizeRecommendationDirection} from './matching-materials.js';
 import {styleGroups,purposeGroups,matchingContentOptions,matchingIntentPlaceholder} from './matching-directions.js';
 import {visualStyles} from './creative-style-brief.js';
 import {FabricSceneStage} from './fabric-scene-stage.jsx';
-import {FabricEditorToolbar,FabricHeaderMenu} from './fabric-editor-controls.jsx';
+import {FabricEditorToolbar} from './fabric-editor-controls.jsx';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {FabricCutPanel} from './fabric-cut-panel.jsx';
 import {useFloatingPanel} from './use-floating-panel.js';
@@ -1401,36 +1400,6 @@ function FloatingInspectorPanel({selected,draft,asset,format,materials,onChange,
   </section>,document.body);
 }
 
-function EditorAIPanel({state,draft,asset,hasReport,onAction,onPromptChange}){
-  const [status,setStatus]=useState({busy:!!state.aiBusy,progress:state.aiProgress||'',hasReport,previewURL:state.aiPreviewURL,resultDraftID:state.aiResultDraftID});
-  useEffect(()=>{
-    const update=event=>setStatus(event.detail);
-    window.addEventListener('shiye-ai-status',update);
-    return ()=>window.removeEventListener('shiye-ai-status',update);
-  },[]);
-  const ids=creativeSourceIDs({project:state.activeProject||{},draft,basket:state.basket});
-  return <section className="inline-ai-panel" aria-label="AI 创作">
-    <div className="inline-ai-head"><h2>AI 创作</h2><button type="button" data-ai-close
-      aria-label="收起 AI 创作" onClick={()=>onAction('close')}>×</button></div>
-    <p>{state.aiSettings.deliveryMode==='image'?'使用设置中的图像模型生成画面。':'计算服务器持续创作，提交完成后可离开页面或锁屏。'}</p>
-    <div className="inline-ai-assets">{ids.length?ids.map((id,index)=><span key={id}>m{index+1} · {asset(id)?.title||'来源待恢复'}</span>):'可直接用文字与图形创作，也可先到素材搭配中添加材料。'}</div>
-    <label>这页想记录什么？<textarea id="ai-prompt" placeholder="写下主题、故事与喜欢的氛围"
-      defaultValue={state.aiPrompt} onInput={event=>onPromptChange(event.currentTarget.value)}/></label>
-    <div className="inline-ai-actions">
-      <button type="button" className="btn primary" id="ai-start" disabled={status.busy}
-        onClick={()=>onAction('start')}>{status.busy?'创作中…':'开始创作'}</button>
-      <button type="button" className="btn" id="ai-stop" disabled={!status.busy}
-        onClick={()=>onAction('stop')}>停止</button>
-      <button type="button" className="btn" id="ai-report" disabled={!status.hasReport}
-        onClick={()=>onAction('report')}>导出诊断</button>
-      <button type="button" className="btn" id="ai-settings"
-        onClick={()=>onAction('settings')}>AI 设置</button>
-      {status.resultDraftID&&<button type="button" className="btn" onClick={()=>onAction('result')}>查看作品</button>}
-    </div><div id="ai-progress" role="status" aria-live="polite">{status.progress}</div>
-    {status.previewURL&&<img className="background-creation-preview" src={status.previewURL} alt="后台创作的当前实际画面"/>}
-  </section>;
-}
-
 function FabricSelectedActions({bounds,draft,onAction,mode='object',canUngroup=false,count=0}){
   const [position,setPosition]=useState(null);
   useEffect(()=>{
@@ -1493,26 +1462,27 @@ let editorFittedViewportHeight=0;
 let editorPageSwipe=null;
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
-function EditorMobileMore({pages,pageIndex,draftID,onAction,onAIOpen}){
-  const [open,setOpen]=useState(false);
+function EditorMobileMore({onAction}){
+  const [open,setOpen]=useState(null);
+  const exportActions=[['export-png','导出 PNG'],['export-pdf','导出 PDF'],
+    ['download-project-json','导出可编辑 JSON'],['export-scene-json','导出 Scene JSON']];
   return <><button type="button" className="mobile-editor-more" aria-label="更多编辑操作"
-    aria-expanded={open} onClick={()=>setOpen(!open)}
+    aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
     {open?<div className="mobile-editor-more-menu">
-      <button type="button" disabled={pageIndex===0} onClick={()=>{
-        setOpen(false);onAction('work-page-open',pages[pageIndex-1]?.id);}}>上一页</button>
-      <button type="button" onClick={()=>{setOpen(false);
-        onAction(pageIndex===pages.length-1?'work-page-add':'work-page-open',
-          pageIndex===pages.length-1?draftID:pages[pageIndex+1]?.id);}}>
-        {pageIndex===pages.length-1?'新增下一页':'下一页'}</button>
-      <button type="button" onClick={()=>{setOpen(false);onAction('redo');}}>重做</button>
-      <button type="button" onClick={()=>{setOpen(false);onAIOpen();}}>AI</button>
-      <FabricHeaderMenu onAction={(action,id,value)=>{setOpen(false);onAction(action,id,value);}}/>
+      {open==='main'?<>
+        <button type="button" onClick={()=>{setOpen(null);onAction('editor-done');}}>保存</button>
+        <button type="button" onClick={()=>setOpen('export')}>导出</button>
+      </>:<>
+        <button type="button" onClick={()=>setOpen('main')}>‹ 返回</button>
+        {exportActions.map(([action,label])=><button key={action} type="button"
+          onClick={()=>{setOpen(null);onAction(action);}}>{label}</button>)}
+      </>}
     </div>:null}</>;
 }
 
 export function EditorPage({state,draft,editorEntry,asset,source,format,
-  hasAIReport,onAction,onInspectorChange,onTitleCommit,onAIAction,onAIOpen,onAIPromptChange,
+  onAction,onInspectorChange,onTitleCommit,
   sceneRevision,onFabricSelection,onFabricBeforeChange,onFabricChange,onFabricIssue,
   onFabricViewportChange,loadFabricAsset,retainFabricAssets,materials=[]}){
   const project=state.activeProject;
@@ -1547,30 +1517,17 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     return !!(active?.sceneID===state.selected&&active.containsPoint(point));
   };
   const pageSwipeStart=event=>{
-    if(editorPageSwipe?.page)editorPageSwipe.page.style.translate='';
     editorPageSwipe=null;
     if(window.innerWidth>700||event.touches.length!==1||state.tool!=='select'||state.zoom>1.05||
       state.pageOverviewOpen||state.cutSession||state.inspectorSession)return;
     const touch=event.touches[0];
     if(event.target.closest('#canvas-page')&&canTransformSelected({clientX:touch.clientX,
       clientY:touch.clientY,pointerType:'touch',button:0}))return;
-    editorPageSwipe={x:touch.clientX,y:touch.clientY,id:touch.identifier,
-      page:event.currentTarget.querySelector('.page-wrap')};
-  };
-  const pageSwipeMove=event=>{
-    const start=editorPageSwipe;
-    if(!start||event.touches.length!==1)return;
-    const touch=[...event.touches].find(item=>item.identifier===start.id);
-    if(!touch)return;
-    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-    if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.2)return;
-    const distance=Math.max(-window.innerWidth*.42,Math.min(window.innerWidth*.42,dx*.7));
-    if(start.page){start.page.style.transition='none';start.page.style.translate=`${distance}px 0`;}
+    editorPageSwipe={x:touch.clientX,y:touch.clientY,id:touch.identifier};
   };
   const pageSwipeEnd=event=>{
     const start=editorPageSwipe;editorPageSwipe=null;
     if(!start||event.touches.length)return;
-    if(start.page){start.page.style.transition='translate .18s ease-out';start.page.style.translate='0px 0';}
     const touch=[...event.changedTouches].find(item=>item.identifier===start.id);
     if(!touch)return;
     const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
@@ -1600,27 +1557,14 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     <div><h1 contentEditable={!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
-    <button type="button" className="btn primary mobile-editor-done" data-act="editor-done">完成</button>
     <div className="actions">
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         <button type="button" className="editor-page-overview-trigger" title="页面总览"
           aria-label={`页面总览，第 ${pageIndex+1} / ${pages.length} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('work-pages-toggle')}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
-        <div className="editor-page-turn" aria-label="手帐翻页">
-          <button type="button" aria-label="上一页" disabled={pageIndex===0}
-            onClick={()=>onAction('work-page-open',pages[pageIndex-1]?.id)}>‹</button>
-          <button type="button" aria-label={pageIndex===pages.length-1?'新增下一页':'下一页'}
-            onClick={()=>onAction(pageIndex===pages.length-1?'work-page-add':'work-page-open',
-              pageIndex===pages.length-1?draft.id:pages[pageIndex+1]?.id)}>›</button>
-        </div>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
-        <button className="btn" data-act="redo" aria-label="重做">↷</button>
-        <button type="button" className="btn" data-editor-ai="true" onClick={onAIOpen}>AI</button>
-        <button className="btn primary" data-act="editor-done">完成</button>
-        <FabricHeaderMenu onAction={onAction}/>
-        <EditorMobileMore pages={pages} pageIndex={pageIndex} draftID={draft.id}
-          onAction={onAction} onAIOpen={onAIOpen}/>
+        <EditorMobileMore onAction={onAction}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
@@ -1638,14 +1582,14 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       onAction={onAction} onClose={()=>onAction('work-pages-toggle')}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor"><section className="editor-stage"
-      onTouchStartCapture={pageSwipeStart} onTouchMoveCapture={pageSwipeMove}
+      onTouchStartCapture={pageSwipeStart}
       onTouchEndCapture={pageSwipeEnd}
-      onTouchCancelCapture={()=>{if(editorPageSwipe?.page){editorPageSwipe.page.style.transition='translate .18s ease-out';editorPageSwipe.page.style.translate='0px 0';}editorPageSwipe=null;}}><div className="object-toolbar">
+      onTouchCancelCapture={()=>{editorPageSwipe=null;}}><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className={`page-wrap ${state.pageFlipDirection?'page-flip-'+state.pageFlipDirection:''}`}
+    </div><div className="page-wrap"
       key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
@@ -1698,9 +1642,6 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     {state.fabricInspectorOpen?<FloatingInspectorPanel selected={selected} draft={draft}
       asset={asset} format={format} materials={materials} onChange={onInspectorChange}
       onAction={onAction}/>:null}
-    {state.aiPanel?<div className="editor-ai-island" style={{display:'contents'}}>
-      <EditorAIPanel state={state} draft={draft} asset={asset} hasReport={hasAIReport}
-        onAction={onAIAction} onPromptChange={onAIPromptChange}/></div>:null}
   </>;
 }
 

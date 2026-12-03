@@ -30,10 +30,8 @@ try{
       deviceScaleFactor:width===390||width===768?2:1,mobile:width<700});
     await sleep(80);
     const header=await evaluate('(()=>({actions:[...document.querySelectorAll(".swift-editor-head .actions > button:not([hidden])")].filter(b=>getComputedStyle(b).display!=="none").map(b=>b.getAttribute("aria-label")||b.textContent.trim()),saved:document.querySelectorAll(".swift-editor-head .swift-auto-saved").length,duplicateUtilities:document.querySelectorAll(".canvas-editor-utilities").length,toolbarParts:document.querySelector(".swift-editor-toolbar").children.length,canvas:!!document.querySelector("#canvas-page"),overflow:document.documentElement.scrollWidth-innerWidth}))()');
-    assert.deepEqual(header.actions,width<=700
-      ?['页面总览，第 1 / 1 页','撤销','更多编辑操作']
-      :['页面总览，第 1 / 1 页','撤销','重做','AI','完成','导出作品'],
-      'Editor actions should fit each viewport with mobile extras in the more menu: '+JSON.stringify({width,header}));
+    assert.deepEqual(header.actions,['页面总览，第 1 / 1 页','撤销','更多编辑操作'],
+      'Editor header keeps the same five controls at every width: '+JSON.stringify({width,header}));
     assert.equal(header.saved,1,'28509aa9 retained auto-save status node');
     assert.equal(header.duplicateUtilities,0,'Do not duplicate editor controls in a second toolbar');
     assert.equal(header.toolbarParts,2);
