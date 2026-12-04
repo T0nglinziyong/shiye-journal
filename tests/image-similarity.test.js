@@ -20,6 +20,8 @@ test('account-scoped IndexedDB delta sync and browser ranking blend semantics, c
   assert.equal(await syncImageVectors('alice',fetchPage),0);
   assert.equal(calls,2);
   const cached=await cachedImageVectors('alice',rows.map(item=>asset(item.assetId)));
+  assert.equal(cached[0].projected.color.length,6);
+  assert.ok(cached[0].projected.color instanceof Float32Array);
   assert.deepEqual(rankImageSimilarity('source',cached).map(item=>item.assetId),['close','different']);
   assert.equal((await cachedImageVectors('bob',rows.map(item=>asset(item.assetId)))).length,0);
   assert.equal((await cachedImageVectors('alice',[{...asset('source'),imageHash:'new'}])).length,0);

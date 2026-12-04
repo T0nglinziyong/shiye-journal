@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recommendForDirection,scoreRecommendationCandidates,buildMaterialScope,recommendationWeights,normalizeRecommendationDirection} from '../src/matching-materials.js';
-import {matchingRecommendations,matchingViewModel} from '../src/matching-view.js';
+import {matchingRecommendations,matchingViewModel,setMatchingVectors} from '../src/matching-view.js';
+import {matchingAttributes,matchingVectorModel,projectedAttributes} from '../src/matching-vector-ranker.js';
 const make=(id,kind,title,tags=[])=>({id,kind,title,tags,reviewStatus:'ready',physicalWidthMM:30,physicalHeightMM:40,supply:{quantity:1}});
 const assets=[make('paper','paper','浅绿方格纸',['清单']),make('photo','photo','旅途照片',['旅行']),make('ticket','paper','车票',['旅途']),make('flower','sticker','花朵贴纸',['植物']),make('hidden','photo','私人照片')];
 test('recommendations begin with style and purpose before any basket selection',()=>{
@@ -91,11 +92,11 @@ test('direction switches reuse precomputed scores until recommendation inputs ch
  state.excludedAssetIDs=['theme'];
  assert.notStrictEqual(matchingRecommendations(state),updated);
 });
-test('large libraries keep every candidate while bounding expensive template matching',()=>{
+test('large libraries keep every candidate without template matching',()=>{
  const many=Array.from({length:300},(_,index)=>make('large-'+index,'paper','素材 '+index));
  const rows=scoreRecommendationCandidates({assets:many,pageSize:{width:210,height:297}});
  assert.equal(rows.length,300);
- assert.ok(rows.filter(row=>row.templateFit).length<=96);
+ assert.ok(rows.every(row=>row.templateFit===null));
  assert.ok(rows.every(row=>Number.isFinite(row.score)));
 });
 
@@ -163,4 +164,37 @@ test('recommendation front avoids redundant roles and warns when an intact item 
  const rows=recommendForDirection({assets:[selected,...papers,tape,oversized],basket:['s'],pageSize:{width:105,height:148}});
  assert.ok(rows.slice(0,4).some(row=>row.asset.id==='t'));
  assert.ok(rows.find(row=>row.asset.id==='big').reasons.includes('整件偏大，需裁取'));
+});
+test('offline SigLIP attribute basis differentiates colors without model inference',()=>{
+ const axis=matchingAttributes.color.basis[0];
+ const row=(assetId,sign)=>({assetId,modelKey:matchingVectorModel,embedding:Float32Array.from(axis,value=>value*sign)});
+ const items=[make('anchor','sticker','起点'),make('near','sticker','候选一'),make('far','sticker','候选二')];
+ const rows=scoreRecommendationCandidates({assets:items,basket:['anchor'],vectors:[row('anchor',1),row('near',1),row('far',-1)]});
+ assert.ok(rows.find(item=>item.asset.id==='near').directionScores['配色协调']>
+   rows.find(item=>item.asset.id==='far').directionScores['配色协调']);
+ assert.equal(projectedAttributes(row('x',1).embedding).color.length,matchingAttributes.color.basis.length);
+});
+test('starred anchors carry more influence than ordinary selected assets',()=>{
+ const axis=matchingAttributes.color.basis[0],row=(assetId,sign)=>({assetId,modelKey:matchingVectorModel,embedding:Float32Array.from(axis,value=>value*sign)});
+ const items=['a','b','candidate'].map(id=>make(id,'sticker',id));
+ const vectors=[row('a',1),row('b',-1),row('candidate',1)];
+ const positive=scoreRecommendationCandidates({assets:items,basket:['a','b'],coreIDs:['a'],vectors})[0];
+ const negative=scoreRecommendationCandidates({assets:items,basket:['a','b'],coreIDs:['b'],vectors})[0];
+ assert.ok(positive.directionScores['配色协调']>negative.directionScores['配色协调']);
+});
+test('repeatedly adding first overall suggestion preserves the remaining order',()=>{
+ const state={accountId:'owner',assets:Array.from({length:8},(_,index)=>make(`asset-${index}`,'sticker',`素材${index}`)),
+  basket:[],coreIDs:[],excludedAssetIDs:[],matchStyles:[],matchPurposes:[],matchIntent:'',matchRatio:'a4',matchMode:'single',aiSettings:{}};
+ setMatchingVectors(state,'owner',[]);
+ let expected=matchingRecommendations(state).map(row=>row.asset.id);
+ for(let step=0;step<4;step++){
+  state.basket.push(expected[0]);expected=expected.slice(1);
+  assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);
+  if(step===1){setMatchingVectors(state,'owner',[{assetId:'asset-7',revision:1}]);
+   assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);}
+ }
+});
+test('near-identical materials do not monopolize the first recommendation slots',()=>{
+ const rows=recommendForDirection({assets:[make('a','sticker','同款花朵'),make('b','sticker','同款花朵'),make('c','sticker','不同的星星')]});
+ assert.deepEqual(rows.slice(0,2).map(row=>row.asset.id),['a','c']);
 });

@@ -1,4 +1,5 @@
 import {openDB} from 'idb';
+import {projectedAttributes} from './matching-vector-ranker.js';
 
 const DATABASE='shiye-image-vectors-v2';
 const MODEL='siglip2-base-patch16-384-768-v1';
@@ -30,6 +31,7 @@ export async function syncImageVectors(account,fetchPage,{pageSize=200}={}){
       tx.objectStore('vectors').put({key:JSON.stringify([account,row.assetId]),account,
         assetId:row.assetId,blobId:row.blobId,imageHash:row.imageHash,modelKey:MODEL,
         revision:row.revision,embedding:new Float32Array(row.embedding),
+        projected:projectedAttributes(row.embedding),
         labHistogram:new Float32Array(row.labHistogram||[]),
         texture:new Float32Array(row.texture||[])});
       revision=row.revision;
@@ -45,12 +47,19 @@ export async function syncImageVectors(account,fetchPage,{pageSize=200}={}){
 export async function cachedImageVectors(account,assets){
   const db=await database(),allowed=new Map(assets.map(asset=>[asset.id,asset]));
   const rows=await db.getAllFromIndex('vectors','account',account);
-  return rows.filter(row=>{
+  const valid=rows.filter(row=>{
     const asset=allowed.get(row.assetId);
     return asset&&!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset&&
       asset.blobId===row.blobId&&
       (asset.imageHash||`blob:${asset.blobId}`)===row.imageHash;
   });
+  const stale=valid.filter(row=>!row.projected);
+  if(stale.length){
+    const tx=db.transaction('vectors','readwrite');
+    for(const row of stale){row.projected=projectedAttributes(row.embedding);tx.store.put(row);}
+    await tx.done;
+  }
+  return valid;
 }
 
 function cosine(a,b){
