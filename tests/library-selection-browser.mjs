@@ -44,26 +44,24 @@ try{
     if(w===390){
       await wait('.asset-grid.batch-brush-enabled [data-id="selection-a"]');
       const cardCenter=id=>evaluate(`(()=>{const r=document.querySelector('[data-act="detail"][data-id="${id}"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
-      await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      // CDP touch synthesis can omit pointer events in CI; exercise the pointer handler directly.
+      const pointer=(type,point,target='window')=>evaluate(`(()=>${target}.dispatchEvent(new PointerEvent(${JSON.stringify(type)},{bubbles:true,cancelable:true,pointerId:17,pointerType:'touch',button:0,buttons:${type==='pointerup'?0:1},clientX:${point.x},clientY:${point.y}})))()`);
       await evaluate('document.querySelector("[data-act=detail][data-id=selection-a]").scrollIntoView({block:"center"})');
+      assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-act=detail][data-id=selection-a]")).touchAction'),'pan-y');
       const start=await cardCenter('selection-a');
-      await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
-      await sleep(30);
+      await pointer('pointerdown',start,'document.querySelector("[data-act=detail][data-id=selection-a]")');
       for(const fraction of [0.3,0.6,1]){
         const end=await cardCenter('selection-b');
-        await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{
-          x:start.x+(end.x-start.x)*fraction,y:start.y+(end.y-start.y)*fraction,id:1}]});
+        await pointer('pointermove',{x:start.x+(end.x-start.x)*fraction,y:start.y+(end.y-start.y)*fraction});
         await sleep(80);
       }
-      // The cover may settle during the gesture on slower CI machines. Keep
-      // the finger down until the live target is selected, then verify release.
+      // Keep targeting the live card until React commits selection, then release.
       for(let retry=0;retry<4&&!await evaluate('!!document.querySelector(".asset-grid [data-id=selection-b].batch-selected")');retry++){
-        await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...await cardCenter('selection-b'),id:1}]});
+        await pointer('pointermove',await cardCenter('selection-b'));
         await sleep(80);
       }
       await wait('.asset-grid [data-id="selection-b"].batch-selected');
-      await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await command('Emulation.setTouchEmulationEnabled',{enabled:false});
+      await pointer('pointerup',await cardCenter('selection-b'));
       assert.equal(await evaluate('document.querySelectorAll(".asset-grid .card.batch-selected").length'),2);
       await named('.library-management-tray:not([hidden])','清空选择');
     }
