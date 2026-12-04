@@ -31,6 +31,8 @@ try{
   await mkdir('/tmp/shiye-work-pages',{recursive:true});
   for(const [width,height] of [[320,640],[390,844],[768,1024],[1024,768],[1366,900]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
+    for(let tries=0;tries<50&&await b.evaluate('innerWidth')!==width;tries++)await b.sleep(20);
+    assert.equal(await b.evaluate('innerWidth'),width,'viewport must settle before inspecting responsive layout');
     await b.click('[data-route="works"]','.works-grid');
     assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
       'work import entry stays hidden');
@@ -57,9 +59,10 @@ try{
     }
     await b.click('.editor-page-overview-trigger','.work-pages-panel');
     await b.wait('.work-page-tile:nth-child(2)');
-    const addTile=await b.evaluate('(()=>{const preview=document.querySelector(".work-page-tile .work-page-preview").getBoundingClientRect(),add=document.querySelector(".work-page-add-preview").getBoundingClientRect(),label=document.querySelector(".work-page-add-tile .work-page-label").getBoundingClientRect();return {preview:preview.toJSON(),add:add.toJSON(),label:label.toJSON()}})()');
+    const addTile=await b.evaluate('(()=>{const preview=document.querySelector(".work-page-tile .work-page-preview").getBoundingClientRect(),add=document.querySelector(".work-page-add-preview").getBoundingClientRect(),label=document.querySelector(".work-page-add-tile .work-page-label"),pageLabel=document.querySelector(".work-page-tile .work-page-label");return {preview:preview.toJSON(),add:add.toJSON(),label:label.getBoundingClientRect().toJSON(),font:getComputedStyle(label).fontSize,pageFont:getComputedStyle(pageLabel).fontSize}})()');
     assert.ok(Math.abs(addTile.preview.height-addTile.add.height)<=1&&addTile.label.top>=addTile.add.bottom,
       `add page cover must match page cover height and put its label below: ${JSON.stringify(addTile)}`);
+    assert.equal(addTile.font,addTile.pageFont,'add page label should match the other page labels');
     const result=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/${width}.png`,Buffer.from(result.data,'base64'));
     if(width===390){

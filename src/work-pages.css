@@ -52,6 +52,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-page-preview img{width:100%;height:100%;object-fit:contain}
 .work-page-add-tile{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;min-width:0;padding:9px 8px 6px;border:0;background:transparent;color:#52634b;cursor:pointer}
 .work-page-add-preview{display:grid;place-items:center;width:100%;height:114px;max-height:114px;border:1px dashed #bdc9bb;border-radius:8px;background:#fff;font-size:38px;font-weight:300;line-height:1}
+.work-page-add-tile>.work-page-label{font-size:12px;font-weight:600}
 .work-page-tile-tools{display:flex;align-items:center;justify-content:space-between;padding:0 5px 5px}
 .work-page-tile-tools button{display:grid;place-items:center;width:27px;height:27px;border:0;border-radius:6px;background:transparent;color:#667568;cursor:pointer}
 .work-page-tile-tools button:hover{background:#e8eee5}
