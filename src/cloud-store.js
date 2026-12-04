@@ -12,7 +12,7 @@ import {readCloudDelta,canRebaseUnchangedKeys} from './cloud-delta.js';
 import {planMetadataBatch,splitMetadataBatch} from './sync-metadata-batch.js';
 import {compareRecordEdits} from './sync-last-write.js';
 import {mergeConcurrentMetadata,stampMetadataEdit} from './sync-field-merge.js';
-import {recordTombstones} from './sync-tombstones.js';
+import {recordTombstones,tombstoneID} from './sync-tombstones.js';
 import {LARGE_PROJECT_BYTES,projectSummary,mergeProjectSummary,projectBlobText} from './project-document.js';
 import {hiddenAssetCopy,referencedAssetIDsInProjects} from './asset-retention.js';
 import {sceneMaterialIDs,sceneMaterialBlobIDs} from './scene-material-references.js';
@@ -1265,8 +1265,31 @@ function cloudTransaction(names,fn,operationID=crypto.randomUUID(),baseRevisionO
       operations,base_revision:commitBase,operation_id:operationID,
       expected_epoch:accountEpoch,sync_protocol_version:3
     }));}catch(error){
-      error.rpcDurationMs=Date.now()-rpcStartedAt;
-      throw markSyncPhase(error,'云端提交事务');
+      // Older releases could delete a system draft book, then recreate its
+      // deterministic ID. The server correctly rejects that stale PUT. Only
+      // system draft books may pair their PUT with an explicit tombstone
+      // removal; ordinary deleted works remain protected.
+      if(error?.code==='P0001'&&/此对象已被删除/.test(error.message||'')){
+        const restores=[];
+        for(const op of operations){
+          if(op.store!=='projects'||op.action!=='put'||op.item?.isDraft!==true||
+            op.item?.isDraftNotebook!==true||!op.item?.draftNotebookKey)continue;
+          const id=tombstoneID('projects',op.item.id);
+          if(operations.some(marker=>marker.store==='meta'&&marker.action==='delete'&&marker.id===id))continue;
+          if(await cloudRecord('meta',id))restores.push({store:'meta',action:'delete',id});
+        }
+        if(restores.length){
+          operations.push(...restores);
+          try{data=checked(await cloudClient().rpc('shiye_commit_v3_guarded',{
+            operations,base_revision:commitBase,operation_id:operationID,
+            expected_epoch:accountEpoch,sync_protocol_version:3
+          }));}catch(retryError){retryError.rpcDurationMs=Date.now()-rpcStartedAt;
+            throw markSyncPhase(retryError,'云端提交事务');}
+        }else throw markSyncPhase(error,'云端提交事务');
+      }else{
+        error.rpcDurationMs=Date.now()-rpcStartedAt;
+        throw markSyncPhase(error,'云端提交事务');
+      }
     }
     if(data?.status!=='applied'||!Number.isSafeInteger(Number(data.revision))||
       data.accountEpoch!==accountEpoch)

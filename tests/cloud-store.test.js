@@ -46,6 +46,11 @@ function fixture(cache=null,objectStorage=null,projectPreview=()=>null,onAccount
       assert.equal(name,'shiye_commit_v3_guarded');state.calls.push(args);
       if(state.rpcAbort)throw new DOMException('request aborted','AbortError');
       if(state.rpcFailure)return state.rpcFailure;
+      if(state.rejectTombstonedDraft&&args.operations.some(op=>op.store==='projects'&&
+        op.action==='put'&&op.item?.id===state.rejectTombstonedDraft)&&
+        !args.operations.some(op=>op.store==='meta'&&op.action==='delete'&&
+          op.id==='tombstone:projects:'+state.rejectTombstonedDraft))
+        return {error:{code:'P0001',message:'此对象已被删除，必须主动恢复'}};
       const receipt=revision=>({status:'applied',revision,accountEpoch:state.accountEpoch,syncProtocolVersion:3});
       if(state.commits.has(args.operation_id))return state.loseAck?{error:{message:'network response lost'}}:{data:receipt(state.commits.get(args.operation_id))};
       const stale=args.base_revision<state.revision;
@@ -359,6 +364,28 @@ test('aborted delete resumes after unrelated edits and a newer same-record edit 
   second.state.changes=[{revision:1,keys:[{store:'trash',action:'put',id:'mine'}]}];
   await second.db.cloudFlushProjects();
   assert.equal((await activeRows(secondCache,'batch')).length,0);
+});
+test('a queued system draft notebook restores its own tombstone without relaxing ordinary work deletes',async()=>{
+  const cache=memoryCache(),{state,db}=fixture(cache);
+  const id='old-system-draft';
+  state.rows=[{id:'tombstone:projects:'+id,kind:'tombstone',store:'projects',targetID:id}];
+  state.rejectTombstonedDraft=id;
+  const notebook=v2({id,title:'A4单页手帐本',isDraft:true,isDraftNotebook:true,
+    draftNotebookKey:'a4:single',activeDraftID:'page',drafts:[{
+      id:'page',canvas:{width:700,height:1000},paperColor:'#fff',layers:[]}]});
+  await db.cloudStageMutation(['projects'],tx=>tx.objectStore('projects').put(notebook));
+  await db.cloudFlushProjects();
+  assert.equal(state.calls.length,2);
+  assert.deepEqual(state.calls[1].operations.filter(op=>op.store==='meta').map(op=>[op.action,op.id]),
+    [['delete','tombstone:projects:'+id]]);
+  assert.deepEqual(await activeRows(cache,'batch'),[]);
+
+  state.calls.length=0;
+  await assert.rejects(db.cloudTransaction(['projects'],tx=>
+    tx.objectStore('projects').put({...notebook,isDraftNotebook:false})),
+  error=>error.code==='P0001');
+  assert.equal(state.calls.length,1);
+  assert.ok(state.calls.every(call=>!call.operations.some(op=>op.store==='meta'&&op.action==='delete')));
 });
 test('a stale asset metadata save cannot revive a newer cloud tombstone',async()=>{
   const cache=memoryCache(),{db,state}=fixture(cache);
