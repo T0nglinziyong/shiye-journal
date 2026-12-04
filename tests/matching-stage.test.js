@@ -80,6 +80,15 @@ test('matching resize and rotation keep physical dimensions through editor hando
   assert.equal(page.items[0].generationBaseline.width,page.items[0].width);
 });
 
+test('single-page matching maps the left workspace sheet to its own page',()=>{
+  const asset={id:'sticker',physicalWidthMM:20,physicalHeightMM:20};
+  const page=draft({mode:'single',ratio:'a4'});
+  applyMatchingStage(page,[asset],['sticker'],{sticker:{x:.25,y:.4}});
+  assert.equal(page.items[0].x,page.canvas.width*.5);
+  assert.equal(page.items[0].y,page.canvas.height*.4);
+  assert.ok(Math.abs(page.items[0].width-page.canvas.height*20/297)<1e-10);
+});
+
 test('matching scale permits 0.1–10× while keeping usable physical bounds',()=>{
   const small={id:'small',physicalWidthMM:20,physicalHeightMM:30};
   assert.equal(matchingScale(.01,small,'a4'),.1);

@@ -17,7 +17,7 @@ try{
       const request=tx.objectStore('projects').getAll();request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error)});
     db.close();
-    const project=projects.find(item=>Array.isArray(item.drafts));
+    const project=projects.find(item=>!item.isDraftNotebook&&Array.isArray(item.drafts));
     const {projectSemanticFingerprint}=await import('/src/project-semantic.js');
     const target=structuredClone(project);
     target.title='云端合并后的作品';

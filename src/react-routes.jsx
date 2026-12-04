@@ -20,7 +20,7 @@ import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
 import {seriesContentsModel} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
-import {paperPresets,paperDimensions} from './paper-sizes.js';
+import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
@@ -44,7 +44,7 @@ import {SceneCover} from './scene-cover.jsx';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
-import {workPages} from './work-pages.js';
+import {workPages,compatibleWorkPageTarget} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
@@ -792,8 +792,9 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         const pageWidth=size?.width||Math.round((draft?.physicalPageHeightMM||297)*
           (draft?.canvas?.width||0)/(draft?.canvas?.height||1)/(draft?.pageMode==='spread'?2:1));
         const pageHeight=size?.height||draft?.physicalPageHeightMM;
+        const sizeName=paperPreset(draft?.pageRatio)?.name||'自定义尺寸';
         const sizeLabel=draft&&!project.isSnapshot&&pageWidth&&pageHeight?
-          `${draft.pageMode==='spread'?'双页':'单页'} · ${pageWidth} × ${pageHeight} mm`:null;
+          `${draft.pageMode==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
           project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,project.activeDraftID]);
@@ -806,7 +807,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           onPointerEnter={()=>onPrefetchWork?.(project.id)}
           onTouchStart={()=>onPrefetchWork?.(project.id)}
           onFocus={()=>onPrefetchWork?.(project.id)}
-          holdDisabled={choosing} onHold={()=>onEditWork?.(project.id)}
+          holdDisabled={choosing||project.isDraft} onHold={()=>onEditWork?.(project.id)}
           onActivate={event=>{
             if(choosing){toggleSelected(selection,project.id);
               window.dispatchEvent(new Event('shiye-selection-refresh'));}
@@ -823,7 +824,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
           </div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
-            <button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div>
+            {!project.isDraft?<button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button>:null}</div>
             {sizeLabel?<p className="work-card-meta" title={sizeLabel}>{sizeLabel}</p>:null}</div>
         </PressCard>;
       })}
@@ -1328,8 +1329,6 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {field('inspector-group-shadow-blur','阴影模糊（mm）',Number((item.shadow.blur*draft.physicalPageHeightMM/draft.canvas.height).toFixed(3)),'number',{min:0,max:30,step:.1})}
       {['x','y'].map(axis=><React.Fragment key={axis}>{field('inspector-group-shadow-'+axis,'阴影偏移 '+axis.toUpperCase()+'（mm）',Number((item.shadow[axis==='x'?'offsetX':'offsetY']*draft.physicalPageHeightMM/draft.canvas.height).toFixed(3)),'number',{min:-30,max:30,step:.1})}</React.Fragment>)}
     </div>:null}
-    {item.localTransform&&item.layoutBox?<EditorLayoutPanel key={item.id} page={draft} nodeID={item.id} onAction={onAction} asset={asset}/>:null}
-    <EditorMaskPanel key={item.id+'-mask'} node={item} page={draft} onAction={onAction}/>
     <h3>组合内对象 · {item.children.length}</h3>
     <small className="muted">整体修改保留各对象的独立属性；进入对象可继续编辑，完成后一起保存。</small>
     {item.children.map((child,index)=><button type="button" className="btn" key={child.id} onClick={()=>onAction('fabric-inspector-select',child.id)}>{index+1}. {child.name||child.content?.slice(0,32)||(child.type==='material'?asset(child.assetID)?.title:child.type==='shape'?inspectorShapeNames.get(child.kind):null)||({material:'素材',shape:'图形',text:'文字',ink:'笔迹',group:'组合'}[child.type])}</button>)}
@@ -1341,11 +1340,9 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {field('inspector-ink-color','笔迹颜色',item.color||'#2b5245','color')}
       {field('inspector-ink-width-mm','笔迹粗细（mm）',Number(((item.width||1)*draft.physicalPageHeightMM/draft.canvas.height).toFixed(3)),'number',{min:.1,max:30,step:.1})}
       {choice('inspector-ink-style','笔迹样式',item.penStyle||'fountain',inspectorPenStyles)}
-      {choice('inspector-blend-mode','叠加方式',item.blendMode||'normal',[['normal','正常'],['multiply','正片叠底']])}
     </div>
     <PaintEffectsPanel node={item} page={draft} onChange={style=>onAction('fabric-paint-effects',style)}/>
     {field('inspector-opacity','整体透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
-    <EditorLayoutPanel key={item.id} page={draft} nodeID={item.id} onAction={onAction} asset={asset}/>
   </div>;
   return <div className="stack editor-inspector-fields">
     {parentLink}
@@ -1397,44 +1394,14 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {(item.vectorPaths?.length||item.vectorLayers?.length||item.svgPaths?.length)?<EditorVectorPanel key={item.id} node={item} onAction={onAction}/>:null}
       <PaintEffectsPanel node={item} page={draft} onChange={style=>onAction('fabric-paint-effects',style)}/>
     </>:null}
-    {selected.kind==='material'?<><h3>真实素材</h3>
-      <p className="muted">实物 {format(asset(item.assetID)?.physicalWidthMM||0)} × {format(asset(item.assetID)?.physicalHeightMM||0)} mm</p>
-      <div className="form-grid">
-        {field('inspector-material-width-mm','画布宽度（mm）',Number((item.width*draft.physicalPageHeightMM/draft.canvas.height).toFixed(1)),'number',{min:.1,max:1000,step:.1})}
-        {field('inspector-material-height-mm','画布高度（mm）',Number((item.height*draft.physicalPageHeightMM/draft.canvas.height).toFixed(1)),'number',{min:.1,max:1000,step:.1})}
-      </div>
-      {field('inspector-material-scale','画布缩放（%）',Math.round(item.width/(item.generationBaseline?.width||item.width)*100),'number',{min:10,max:1000,step:1})}
-      <small className="muted">只改变这张作品中的显示大小，不修改素材库尺寸。</small>
-      <div className="editor-inspector-geometry"><label>更换素材
-        <select aria-label="选择替换素材" value="" onChange={event=>{
-          if(event.target.value)onAction('fabric-replace-material',event.target.value);
-        }}><option value="">选择素材</option>{materials.filter(record=>
-          record.id!==item.assetID&&!record.isProjectInternal&&record.physicalWidthMM>0&&record.physicalHeightMM>0&&
-          !draft.items.some(used=>used.id!==item.id&&used.assetID===record.id&&!used.manualVisualCopy))
-          .map(record=><option key={record.id} value={record.id}>{record.title}</option>)}</select></label>
-      </div>
-      {item.cropRect?<p className="muted">已取用原素材的 {Math.round(item.cropRect.width*100)}% × {Math.round(item.cropRect.height*100)}% 区域；移动和旋转不会改变裁片。</p>:null}
-      {item.materialMask?<p className="muted">已保留 AI 创作的裁边或镂空工艺。</p>:null}
-      {item.tapeStrip?<div className="stack"><h3>胶带段</h3>
-        <p className="muted">完成此窗口后，可在画布工具栏重画中心线。</p>
-        {field('inspector-tape-width','宽度 mm',item.tapeStrip.physicalWidthMM,'range',{min:.5,max:200,step:.5})}
-        {choice('inspector-tape-mode','纹样方式',item.tapeStrip.textureMode||'repeat',
-          [['sample','原图长度'],['repeat','重复纹样'],['stretch','沿路径拉伸']])}
-        <div className="form-grid">
-          {choice('inspector-tape-start-cap','起始端头',item.tapeStrip.startCap||'square',
-            [['square','平切'],['angled','斜切'],['torn','手撕']])}
-          {choice('inspector-tape-end-cap','结束端头',item.tapeStrip.endCap||'square',
-            [['square','平切'],['angled','斜切'],['torn','手撕']])}
-        </div>
-      </div>:null}
+    {selected.kind==='material'?<><h3>素材属性</h3>
       {check('inspector-flipped','左右镜像',item.isFlippedHorizontally)}
-      <EditorWeavePanel key={item.id+'-weave'} node={item} page={draft} asset={asset} onAction={onAction}/>
+      <div className="editor-inspector-checks">
+        <button type="button" className="btn mini" onClick={()=>onChange('inspector-material-reset-size',true)}>恢复原尺寸</button>
+        <button type="button" className="btn mini" onClick={()=>onChange('inspector-material-reset-ratio',true)}>恢复原比例</button>
+      </div>
     </>:null}
-    <EditorMaskPanel key={item.id+'-mask'} node={item} page={draft} onAction={onAction}/>
-    <h3>图层外观</h3>
-    <div className="form-grid">{field('inspector-opacity','整体透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
-      {choice('inspector-blend-mode','叠加方式',item.blendMode||'normal',[[ 'normal','正常'],['multiply','正片叠底']])}</div>
-    <EditorLayoutPanel key={item.id} page={draft} nodeID={item.id} onAction={onAction} asset={asset}/>
+    {field('inspector-opacity','透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
   </div>;
 }
 
@@ -1522,7 +1489,7 @@ let editorFittedViewportHeight=0;
 let editorPageSwipe=null;
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
-function EditorMobileMore({onAction}){
+function EditorMobileMore({onAction,project,projects,pageID}){
   const [open,setOpen]=useState(null);
   const buttonRef=useRef(null),menuRef=useRef(null);
   useEffect(()=>{
@@ -1536,20 +1503,36 @@ function EditorMobileMore({onAction}){
     return ()=>{document.removeEventListener('pointerdown',closeOutside,true);
       document.removeEventListener('keydown',closeEscape);};
   },[open]);
-  const exportActions=[['export-pdf','PDF（全部页面）'],['export-work-images','图像（全部页面）'],
-    ['export-goodnotes','导入 Goodnotes（PDF）'],
-    ['download-project-json','导出可编辑 JSON'],['export-scene-json','导出 Scene JSON']];
+  const pages=workPages(project);
+  const canRemovePage=pages.length>1;
+  const moveTargets=projects.filter(work=>!work.isDraftNotebook&&
+    compatibleWorkPageTarget(project,work)&&workPages(work).length<100);
+  const act=(action,id,value)=>{setOpen(null);onAction(action,id,value);};
+  const exportPage=format=>act('work-page-export-selected',[pageID],format);
+  const exportAll=action=>act(action);
   return <><button ref={buttonRef} type="button" className="mobile-editor-more" aria-label="更多编辑操作"
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
     {open?<div ref={menuRef} className="mobile-editor-more-menu">
       {open==='main'?<>
-        <button type="button" onClick={()=>{setOpen(null);onAction('editor-done');}}>保存</button>
-        <button type="button" onClick={()=>setOpen('export')}>导出</button>
+        <button type="button" disabled={!canRemovePage} onClick={()=>setOpen('move')}>将此页移至...</button>
+        <button type="button" onClick={()=>act('work-page-add-before',pageID)}>在此页前插入</button>
+        <button type="button" onClick={()=>act('work-page-add',pageID)}>在此页后插入</button>
+        <button type="button" onClick={()=>setOpen('export-page')}>导出本页</button>
+        <button type="button" onClick={()=>setOpen('export-all')}>导出全部</button>
+        <button type="button" className="danger" disabled={!canRemovePage}
+          onClick={()=>act('work-page-delete',pageID)}>删除本页</button>
+      </>:open==='move'?<>
+        <button type="button" onClick={()=>setOpen('main')}>‹ 返回</button>
+        <strong>移至其他作品末尾</strong>
+        {moveTargets.length?moveTargets.map(work=><button key={work.id} type="button"
+          onClick={()=>act('work-page-move-to-work',[pageID],work.id)}>{work.title||'未命名手帐本'}</button>):
+          <p>没有相同纸张尺寸和单双页模式的作品</p>}
       </>:<>
         <button type="button" onClick={()=>setOpen('main')}>‹ 返回</button>
-        {exportActions.map(([action,label])=><button key={action} type="button"
-          onClick={()=>{setOpen(null);onAction(action);}}>{label}</button>)}
+        <button type="button" onClick={()=>open==='export-page'?exportPage('pdf'):exportAll('export-pdf')}>PDF</button>
+        <button type="button" onClick={()=>open==='export-page'?exportPage('image'):exportAll('export-work-images')}>图像（ZIP）</button>
+        <button type="button" onClick={()=>open==='export-page'?exportPage('goodnotes'):exportAll('export-goodnotes')}>导入 Goodnotes（PDF）</button>
       </>}
     </div>:null}</>;
 }
@@ -1671,7 +1654,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     void openAdjacentPage(dx<0);
   };
   const tapCutPreview=event=>{
-    if(state.cutPreview?.spec.operation!=='split')return;
+    if(!state.cutPreview)return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
     const {scene:point,viewport}=fabricPointer(canvas,event);
     const targets=new Set(state.selected?[state.selected]:[]);
@@ -1688,7 +1671,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   };
   return <><div className="view-head swift-editor-head">
     <button className="btn" data-act="back-works">返回</button>
-    <div><h1 contentEditable={!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
+    <div><h1 contentEditable={!project.isDraft&&!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
     <div className="actions">
@@ -1698,7 +1681,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
-        <EditorMobileMore onAction={onAction}/>
+        <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
+          pageID={draft.id}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
@@ -1930,7 +1914,8 @@ export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCo
     <div className="project-preview-actions">
       {project.isSnapshot?button('download-snapshot','下载快照','primary'):button('preview-continue','继续创作','primary')}
       {project.isSnapshot&&project.imageCreation?button('snapshot-export-rebuild','导出给 GPT 重建'):null}
-      {button('project-meta','作品信息与标签')}{button('project-delete',project.isDraft?'删除草稿':'移到最近删除','danger')}
+      {!project.isDraft?button('project-meta','作品信息'):null}
+      {!project.isDraftNotebook?button('project-delete',project.isDraft?'删除草稿':'移到最近删除','danger'):null}
     </div>
   </div>;
 }

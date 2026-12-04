@@ -17,7 +17,7 @@ const projects=()=>evaluate(`(async()=>{
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
   return await new Promise((resolve,reject)=>{const transaction=db.transaction('projects');
     const request=transaction.objectStore('projects').getAll();
-    request.onsuccess=()=>{db.close();resolve(request.result)};request.onerror=()=>reject(request.error)});
+    request.onsuccess=()=>{db.close();resolve(request.result.filter(row=>!row.isDraftNotebook))};request.onerror=()=>reject(request.error)});
 })()`);
 const waitProjects=async predicate=>{
   for(let attempt=0;attempt<60;attempt++){
@@ -204,8 +204,8 @@ try{
   assert.ok(await evaluate('document.querySelector(".floating-editor-inspector").getBoundingClientRect().width<=301'),
     'Object inspector uses the compact scissors panel width');
   assert.equal(await evaluate('document.querySelectorAll(".floating-editor-inspector .floating-scene-panel-actions button").length'),2);
-  assert.ok(await evaluate('!!document.querySelector("#inspector-fill")&&!!document.querySelector("#inspector-stroke-dash")&&!!document.querySelector("#inspector-blend-mode")'),
-    'Shape inspector exposes the same editable style fields as AI created shapes');
+  assert.ok(await evaluate('!!document.querySelector("#inspector-fill")&&!!document.querySelector("#inspector-stroke-dash")&&!!document.querySelector("#inspector-opacity")&&!document.querySelector("#inspector-blend-mode")'),
+    'Shape inspector retains its visual controls and hides the blend setting');
   assert.equal(await evaluate('!!document.querySelector("#inspector-x,#inspector-y,#inspector-width,#inspector-height")'),false,
     'Position and dimensions are adjusted on the page, not typed into the inspector');
   assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,

@@ -63,10 +63,11 @@ try{
       assert.ok(Math.abs(titleRow.title-titleRow.more)<=1,
         `journal title and more button must share the same vertical center: ${JSON.stringify(titleRow)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),['保存','导出']);
-      await b.click('.mobile-editor-more-menu>button:nth-child(2)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['‹ 返回','PDF（全部页面）','图像（全部页面）','导入 Goodnotes（PDF）','导出可编辑 JSON','导出 Scene JSON']);
+        ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
+      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
+        ['‹ 返回','PDF','图像（ZIP）','导入 Goodnotes（PDF）']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
       await b.sleep(100);
