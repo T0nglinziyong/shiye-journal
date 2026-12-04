@@ -39,9 +39,9 @@ assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-
 assert.ok(win.document.querySelector('[data-act="open-project"]'));
 $('[data-route="matching"]').click();
 await waitFor(()=>!!win.document.querySelector('.matching-page'));
-for(const action of ['match-generate','match-export-gpt','match-import-gpt']){
-  assert.equal($(`[data-act="${action}"]`).disabled,true);
-}
+assert.equal($('[data-act="match-generate"]').disabled,true);
+for(const action of ['match-export-gpt','match-import-gpt'])
+  assert.equal(win.document.querySelector(`[data-act="${action}"]`),null);
 assert.equal(win.document.querySelector('.manual-layout-dialog'),null);
 win.document.querySelector('.match-shelf-tabs [role="tab"]:nth-child(2)').click();
 await waitUpTo(()=>win.document.querySelector('.match-shelf-tabs [role="tab"]:nth-child(2)')?.getAttribute('aria-selected')==='true',
