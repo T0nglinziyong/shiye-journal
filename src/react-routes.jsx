@@ -25,7 +25,7 @@ import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
 import {matchingViewModel} from './matching-view.js';
-import {normalizeRecommendationDirection} from './matching-materials.js';
+import {normalizeRecommendationDirection,recommendationDirections} from './matching-materials.js';
 import {styleGroups,purposeGroups,matchingContentOptions,matchingIntentPlaceholder} from './matching-directions.js';
 import {visualStyles} from './creative-style-brief.js';
 import {FabricSceneStage} from './fabric-scene-stage.jsx';
@@ -1008,7 +1008,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
 }
 
 const matchingPurposes=purposeGroups.flatMap(group=>group.options);
-const recommendationFilters=['全部','结构补足','配色协调','主题呼应','风格材质','尺寸节奏','不使用'];
+const recommendationFilters=recommendationDirections;
 const recommendationDescriptions={全部:'综合属性向量、用途互补与尺寸的加权评分',结构补足:'补充画面作用与版面承载关系',配色协调:'按颜色属性子空间寻找协调素材',主题呼应:'按图像语义和页面想法寻找呼应素材',风格材质:'按风格、材质和氛围属性子空间搭配',尺寸节奏:'结合形状属性与真实尺寸形成层次',不使用:'查看已排除的素材'};
 function DirectionGroup({groups,values,type,onChange}){
   return groups.map(group=><label key={group.id}>{group.label}<select className="match-direction-choice"
@@ -1279,8 +1279,7 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
     <section className="panel match-action"><h2>开始创作</h2>
-      <div className="match-generate"><button className="btn" data-act="match-generate" data-react-action="true" disabled>进行AI创作</button><button className="btn" data-act="match-export-gpt" data-react-action="true" disabled>导出给网页版 AI</button>
-        <button className="btn" data-act="match-import-gpt" data-react-action="true" disabled>导入 AI 结果</button><button className="btn primary" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')}>手动创作</button></div></section>
+      <div className="match-generate"><button className="btn" data-act="match-generate" data-react-action="true" disabled>进行AI创作</button><button className="btn primary" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')}>手动创作</button></div></section>
     <MatchingSessionPanel session={session} state={state} source={source} onAction={onAction}/>
   </div>;
 }

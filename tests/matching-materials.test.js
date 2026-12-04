@@ -1,10 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recommendForDirection,scoreRecommendationCandidates,buildMaterialScope,recommendationWeights,normalizeRecommendationDirection} from '../src/matching-materials.js';
+import {recommendForDirection,scoreRecommendationCandidates,buildMaterialScope,recommendationDirections,recommendationWeights,normalizeRecommendationDirection} from '../src/matching-materials.js';
 import {matchingRecommendations,matchingViewModel,setMatchingVectors} from '../src/matching-view.js';
-import {matchingAttributes,matchingVectorModel,projectedAttributes} from '../src/matching-vector-ranker.js';
+import {matchingAttributes,matchingVectorModel,matchedOptions,projectedAttributes} from '../src/matching-vector-ranker.js';
 const make=(id,kind,title,tags=[])=>({id,kind,title,tags,reviewStatus:'ready',physicalWidthMM:30,physicalHeightMM:40,supply:{quantity:1}});
 const assets=[make('paper','paper','浅绿方格纸',['清单']),make('photo','photo','旅途照片',['旅行']),make('ticket','paper','车票',['旅途']),make('flower','sticker','花朵贴纸',['植物']),make('hidden','photo','私人照片')];
+test('direction order, descending weights and pre-encoded attribute descriptions stay aligned',()=>{
+ assert.deepEqual(recommendationDirections,['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','不使用']);
+ assert.deepEqual(Object.values(recommendationWeights),[.30,.26,.20,.14,.10]);
+ assert.equal(Object.values(recommendationWeights).reduce((sum,weight)=>sum+weight,0),1);
+ assert.equal(matchingAttributes.color.options.length,21);
+ assert.equal(matchingAttributes.theme.options.length,30);
+ for(const attribute of Object.values(matchingAttributes))for(const option of attribute.options)
+  assert.ok(option.description&&option.vector.length===attribute.basis.length);
+ assert.deepEqual(matchedOptions('theme','咖啡馆里的音乐会').map(option=>option.id).filter(id=>['cafe','music'].includes(id)),['cafe','music']);
+});
+test('theme intent and fine-grained color tags distinguish recommendations without inference',()=>{
+ const start={...make('start','sticker','起点'),colorTags:['藏蓝']};
+ const music={...make('music','sticker','唱片贴纸'),themeTags:['音乐'],colorTags:['深蓝']};
+ const travel={...make('travel','sticker','地图贴纸'),themeTags:['旅行'],colorTags:['红色']};
+ const input={assets:[start,music,travel],basket:['start'],intent:'音乐手帐'};
+ assert.equal(recommendForDirection({...input,direction:'主题呼应'})[0].asset.id,'music');
+ assert.equal(recommendForDirection({...input,direction:'配色协调'})[0].asset.id,'music');
+});
 test('recommendations begin with style and purpose before any basket selection',()=>{
  const travel=recommendForDirection({assets,styles:['旅行票据'],purposes:['旅途记录']});
  const list=recommendForDirection({assets,styles:['清单手帐'],purposes:['清单计划']});

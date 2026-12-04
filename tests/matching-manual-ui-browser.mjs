@@ -17,7 +17,8 @@ try{
   await click('[data-route="matching"]','.matching-page');
   assert.ok(await evaluate('!document.querySelector(".match-direction").getClientRects().length'));
   assert.ok(await evaluate('!document.querySelector(".match-previews").getClientRects().length'));
-  assert.ok(await evaluate('[...document.querySelectorAll(".match-generate button")].slice(0,3).every(button=>button.disabled)'));
+  assert.ok(await evaluate('document.querySelector("[data-act=match-generate]").disabled'));
+  assert.ok(await evaluate('!["match-export-gpt","match-import-gpt"].some(action=>document.querySelector(`[data-act=${action}]`))'));
   assert.ok(await evaluate('!document.querySelector("[data-act=create-from-basket]").disabled'));
   await click('.match-rec [data-act="basket"]','.match-stage-item');
   assert.equal(await evaluate('document.querySelector("[data-act=create-from-basket]").textContent.trim()'),'手动创作');
