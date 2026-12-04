@@ -66,7 +66,7 @@ export function applySceneNodePatch(page,id,values,{policy=AI_SCENE_POLICY,confi
   if(value===undefined)delete next[key];else next[key]=copy(value);
  }
  if(reflow&&node.type==='text'&&Object.keys(values).some(k=>textFields.has(k))){
-  const options=node.textLayout?{}:{minimumHeight:node.height||0};
+  const options=node.textLayout||Object.hasOwn(values,'textLayout')?{}:{minimumHeight:node.height||0};
   if(Object.hasOwn(values,'height')&&!Object.hasOwn(values,'textLayout'))options.minimumHeight=values.height;
   if(Object.hasOwn(values,'fixedLineHeight')&&!Object.hasOwn(values,'textLayout')){
    next.textLayout={...next.textLayout};delete next.textLayout.lineHeightRatio;

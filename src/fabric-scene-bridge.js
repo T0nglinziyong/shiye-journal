@@ -1,7 +1,6 @@
 import {fabricShapeRaster} from './fabric-shape-raster.js';
 import {hasGraphicEffects,graphicPaintFrame,inkEffectSVG} from './graphic-effects.js';
 import {prepareJournalFont} from './journal-fonts.js';
-import {scaleTextEffects} from './text-effects.js';
 import {applyScenePatchBatch} from './scene-edit-kernel.js';
 import {requireScenePolicy} from './scene-edit-policy.js';
 import {findSceneNode} from './scene-v2.js';
@@ -151,11 +150,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
           child.width=positive(child.width)*widthScale;
           child.height=positive(child.height)*heightScale;
           child.rotation=Math.atan2(widthAxis.y,widthAxis.x)*180/Math.PI;
-          if(child.type==='text'&&Math.abs(scaleX-scaleY)<.02)scaleTextEffects(child,scaleX);
-          if(child.type==='text'&&Math.abs(scaleX-scaleY)<.02)
-            for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing',
-              'additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])
-              if(Number.isFinite(child[field]))child[field]*=scaleX;
+          if(child.type==='text')child.textLayout={...(child.textLayout||{}),
+            minimumHeight:child.height};
         }
       }
     }
@@ -401,16 +397,10 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         // Visual permission and provenance are applied by the shared kernel.
       }
       if(node.type==='text'){
-        // The bottom-right grip scales the whole text object. Persist its
-        // typography along with its frame; a side grip only changes reflow.
-        const sx=positive(object.scaleX),sy=positive(object.scaleY);
-        if(Math.abs(sx-sy)<.02&&Math.abs(sx-1)>.001)scaleTextEffects(node,sx);
-        if(Math.abs(sx-sy)<.02&&Math.abs(sx-1)>.001)
-          for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing',
-            'additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])
-            if(Number.isFinite(node[field]))node[field]*=sx;
+        // Resizing a text frame changes wrapping and its minimum height;
+        // typography stays the same even after switching fonts.
         node.content=object.text;
-        if(node.textLayout){node.textLayout={...node.textLayout,minimumHeight:node.textLayout.minimumHeight*object.scaleY};}
+        node.textLayout={...(node.textLayout||{}),minimumHeight:textFrame};
         // Keep composition/caret state in Fabric; canonical reflow is committed below.
       }
       if(node.type==='material')node.isFlippedHorizontally=!!object.flipX;

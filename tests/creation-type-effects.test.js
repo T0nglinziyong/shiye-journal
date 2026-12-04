@@ -108,10 +108,12 @@ test('ordinary stroke geometry is deterministic, explicitly ordered behind text 
  const moved=run([{op:'layer.update',target:'word',place:{reference:'parent',at:[.7,.5],unit:'ratio'}}],a);assert.notEqual(worldBox(moved.page,'mark').cx,x);
  const multiline=run([{op:'layer.update',target:'word',content:'两行\n文字'},{op:'graphic.add',id:'bad',parent:'card',geometry:{kind:'stroke',unit:'mm',points:[{x:0,y:0},{x:1,y:0}]},size:{reference:'node:word',width:.85,unit:'ratio'},place:{reference:'node:word',at:[.5,.45],unit:'ratio',anchor:'center',rotationSpace:'reference',rotationDeg:0,behavior:'linked'},style:{stroke:'#E8D66B',strokeWidthMm:4,penStyle:'marker',opacity:.45,blendMode:'multiply'},order:{before:'word'}}],a);assert.equal(node(multiline,'bad').type,'ink'); // No semantic keyword/decoration command remains.
 });
-test('Fabric and export use the same painter; text scaling preserves effect units',async()=>{
+test('Fabric text frame resizing preserves outline and gradient units',async()=>{
  const {run}=await fixture(),d=run([{...text,content:'ABC',style:{...text.style,outline,gradient}}]),n=node(d),bridge=createFabricSceneBridge(fabric),object=await bridge.fromNode(n);
  assert.deepEqual(object.sceneTextNode.textGradient,n.textGradient);
- const before=n.textOutline.width;object.set({scaleX:1.25,scaleY:1.25});bridge.applyObject(d.page,object,{policy:USER_SCENE_POLICY});near(n.textOutline.width,before*1.25);
+ const before=n.textOutline.width,fontSize=n.fontSize;
+ object.set({scaleX:1.25,scaleY:1.25});bridge.applyObject(d.page,object,{policy:USER_SCENE_POLICY});
+ near(n.textOutline.width,before);near(n.fontSize,fontSize);
 });
 test('design audit is read-only, distinguishes geometry from visual evidence and diagnoses sparse layouts',async()=>{
  const {run}=await fixture(),d=run([text]);const before=JSON.stringify(d);const report=auditCreationDesign(d.page);assert.equal(report.visualReviewPerformed,false);assert.equal(report.layers.text,1);assert.equal(JSON.stringify(d),before);assert.ok(report.pages[0].uncoveredRectangleFraction>.2);assert.ok(report.observations.some(s=>s.includes('文字块')));

@@ -10,3 +10,26 @@ test('editor frame exposes top and right resize grips plus bottom-right transfor
   assert.equal(object.controls.br.actionName,'rotate');
   assert.equal(object.borderColor,'#168bd2');
 });
+
+test('text grips resize its frame and the corner rotates without scaling glyphs',()=>{
+  const object=new fabric.Textbox('文字',{width:120,fontSize:24,left:100,top:50,
+    originX:'center',originY:'top'});
+  object.sceneTextNode={type:'text'};
+  object.sceneTextFrameHeight=80;
+  object.set({height:80});
+  configureFabricEditorFrame(fabric,object);
+  const top=object.controls.mt.actionHandler(null,{target:object},100,30);
+  assert.equal(top,true);
+  assert.equal(object.sceneTextFrameHeight,100);
+  assert.equal(object.top,30);
+  assert.equal(object.fontSize,24);
+  const center=object.getCenterPoint();
+  const start={x:center.x+60,y:center.y+50};
+  const turned=object.controls.br.actionHandler(null,{target:object,
+    ex:start.x,ey:start.y,theta:0,scaleX:1,scaleY:1},
+    center.x+75,center.y+55);
+  assert.equal(turned,true);
+  assert.equal(object.scaleX,1);
+  assert.equal(object.scaleY,1);
+  assert.equal(object.fontSize,24);
+});
