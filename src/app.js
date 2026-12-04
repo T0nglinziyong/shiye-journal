@@ -646,6 +646,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
   editorOpenSequence++;
   viewInteractionRevision++;
   const fromSettings=state.route==='settings';
+  const selectionOrigin=fromSettings?settingsSession?.returnRoute:state.route;
   if(state.route==='editor'&&name!=='editor'){
     state.editorEntryPreview=null;
     view.flushInkCommit?.({renderUI:false,force:true});
@@ -667,7 +668,7 @@ if(name!=='assetDetail')privateImages.focus(null);
 actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
-if(mainRoute(priorRoute)!==mainRoute(name))finishSelection(parity);
+if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
 if(priorRoute!=='editor'&&name==='editor'){
   state.pageFlipDirection=null;
   editorSessionBaseline=newEditorSession(state.activeProject,saveVersions);
