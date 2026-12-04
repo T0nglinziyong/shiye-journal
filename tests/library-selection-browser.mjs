@@ -87,8 +87,24 @@ try{
     await named('.selection-submenu','白底 JPEG');
     for(let attempt=0;attempt<400&&await evaluate('!!document.querySelector(".selection-more-menu")');attempt++)await sleep(25);
     await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');assert.equal(await evaluate('!!document.querySelector("#view[data-rendered-route=works] .library-management-tray[data-selection-mode=asset]:not([hidden])")'),false);
+    if(w===390){
+      await openSeries();
+      assert.ok((await labels('.view-head .actions')).includes('选择'),'Returning from Works must clear Series selection');
+      await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');
+      await click('.swift-tabs button:nth-child(2)','.works-grid');
+      assert.equal(await evaluate('document.querySelector(".material-topbar-select .library-select-toggle").disabled'),true,
+        'Draft tab selection must be unavailable');
+      assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);
+      await click('.swift-tabs button:nth-child(1)','.works-grid');
+    }
     if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');
     await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');
+    if(w===390){
+      await openSeries();
+      assert.ok((await labels('.view-head .actions')).includes('选择'),'Entering Series must clear Works selection');
+      await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');
+      await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');
+    }
     await named('.library-management-tray:not([hidden])','更多操作');
     await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
     assert.deepEqual(await labels('.selection-side-panel'),['已使用','未使用']);

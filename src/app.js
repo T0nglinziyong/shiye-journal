@@ -665,6 +665,9 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
 actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+// Saved tab locations restore filters and scroll, never a selection from a
+// different main tab. Clear after applying the snapshot so it cannot revive.
+if(mainRoute(priorRoute)!==mainRoute(name))finishSelection(parity);
 if(priorRoute!=='editor'&&name==='editor'){
   state.pageFlipDirection=null;
   editorSessionBaseline=newEditorSession(state.activeProject,saveVersions);
@@ -798,11 +801,12 @@ function render(){
     routeScroll.set(routeScrollKey('works'),window.scrollY);
     cancelRouteScroll();
     parity.workTab=['all','draft','trash'].includes(id)?id:'all';parity.templateID=null;resetCatalogPage('works');
-    if(id==='trash')finishSelection(parity);
+    if(id==='draft'||id==='trash')finishSelection(parity);
     render();
     cancelRouteScroll=restoreRouteScroll(view,{top:routeScroll.get(routeScrollKey('works'))||0});
   };
   const selectionToggle=mode=>{
+    if(mode==='work'&&parity.workTab==='draft')return;
     toggleSelection(parity,mode);
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
@@ -1514,7 +1518,10 @@ function saveProject(){
 const pendingTrashStages=new Map();
 async function awaitTrashStages(ids){await Promise.all(ids.map(id=>pendingTrashStages.get(id)).filter(Boolean));}
 async function moveProjectsToTrash(ids,{silent=false}={}){
-  const selected=new Set(ids),projects=state.projects.filter(p=>selected.has(p.id));
+  const selected=new Set(ids);
+  if(state.projects.some(p=>selected.has(p.id)&&p.isDraft))
+    throw Error('草稿不能删除');
+  const projects=state.projects.filter(p=>selected.has(p.id));
   if(!projects.length)return 0;
   const priorActive=state.activeProject,priorDraft=state.activeDraft;
   const entries=projects.filter(item=>!item.isDraft).map(item=>({id:uid(),kind:'project',item:structuredClone(item),date:new Date().toISOString()}));
@@ -1913,7 +1920,7 @@ async function runAppAction(action,id,value){try{
   case 'download-snapshot':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const id=p.snapshotDocumentBlobId||p.snapshotBlobId,blob=(await db.get('blobs',id))?.data;if(!blob)throw Error('快照文件尚未同步，稍后重试');const ext=p.snapshotFormat==='application/pdf'?'pdf':p.snapshotFormat==='image/jpeg'?'jpg':p.snapshotFormat==='image/webp'?'webp':'png';download(blob,p.title+'.'+ext);break;}
   case 'export-scene-json':{const p=state.activeProject;if(!p||p.isSnapshot)throw Error('请选择可编辑作品');download(new Blob([JSON.stringify(exportSceneDocument(p))],{type:'application/json'}),p.title+'.shiye-scene.json');break;}
    case 'download-project-json':{const source=state.projects.find(x=>x.id===id)||state.activeProject;if(!source||source.isSnapshot)throw Error('可编辑作品不存在');const p=source.projectDocumentPath?await db.completeProject(source):source;const {createNativeProjectDocument}=await import('./native-project-package.js');download(new Blob([JSON.stringify(createNativeProjectDocument(p))],{type:'application/json'}),p.title+'.shiyeproject.json');break;}
-  case 'project-delete':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p||p.isDraftNotebook||!confirm(p.isDraft?'删除这份草稿？不会进入最近删除，无法恢复。':'将这份作品移到最近删除？'))break;await moveProjectsToTrash([p.id]);break;}
+  case 'project-delete':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p||p.isDraft||!confirm('将这份作品移到最近删除？'))break;await moveProjectsToTrash([p.id]);break;}
   case 'works-filter':await actionStore.dispatch({type:'works/filter',payload:{value}});break;
   case 'fabric-tool':{
     if(state.inspectorSession&&value!==state.tool){
