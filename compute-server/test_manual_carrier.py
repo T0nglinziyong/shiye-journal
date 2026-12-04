@@ -12,7 +12,7 @@ sam_root = Path(__file__).resolve().parents[2] / "sam2.1-local"
 if sam_root.exists():
     sys.path.insert(0, str(sam_root))
 
-from manual_carrier import choose_manual_mask, whole_carrier_in_manual_box
+from manual_carrier import prefer_whole_carrier, whole_carrier_in_manual_box
 
 
 class ManualCarrierTests(unittest.TestCase):
@@ -22,11 +22,10 @@ class ManualCarrierTests(unittest.TestCase):
         for y in range(55, 190, 32):
             for x in range(55, 245, 38):
                 cv2.circle(image, (x, y), 9, (45, 42, 35), -1)
-        logits = np.full((1, 240, 300), -10, np.float32)
-        logits[0, 65:180, 80:205] = 10
-        mask, best, recovered = choose_manual_mask(
-            image, (39, 36, 257, 199), logits, np.array([.97]))
-        self.assertEqual(best, 0)
+        sam_mask = np.zeros((240, 300), dtype=bool)
+        sam_mask[65:180, 80:205] = True
+        mask, recovered = prefer_whole_carrier(
+            image, (39, 36, 257, 199), sam_mask)
         self.assertTrue(recovered)
         self.assertTrue(mask[45, 50])
         self.assertTrue(mask[188, 245])
@@ -35,10 +34,10 @@ class ManualCarrierTests(unittest.TestCase):
     def test_irregular_material_keeps_sam_selection(self):
         image = np.full((240, 300, 3), 205, np.uint8)
         cv2.circle(image, (150, 120), 65, (40, 70, 220), -1)
-        logits = np.full((1, 240, 300), -10, np.float32)
-        cv2.circle(logits[0], (150, 120), 65, 10, -1)
-        mask, _, recovered = choose_manual_mask(
-            image, (75, 45, 225, 195), logits, np.array([.96]))
+        sam_mask = np.zeros((240, 300), dtype=np.uint8)
+        cv2.circle(sam_mask, (150, 120), 65, 1, -1)
+        mask, recovered = prefer_whole_carrier(
+            image, (75, 45, 225, 195), sam_mask.astype(bool))
         self.assertFalse(recovered)
         self.assertTrue(mask[150, 150])
         self.assertFalse(mask[50, 75])

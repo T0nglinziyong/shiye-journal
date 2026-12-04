@@ -75,16 +75,12 @@ def whole_carrier_in_manual_box(image, box):
     return mask
 
 
-def choose_manual_mask(image, box, masks, scores):
-    """Keep SAM unless a near-complete physical carrier is evidenced."""
-    from proposal_policy import largest_connected_component
-
-    best = int(np.argmax(scores))
-    sam_mask, _, _ = largest_connected_component(masks[best] > 0)
+def prefer_whole_carrier(image, box, sam_mask):
+    """Keep the selected SAM mask unless the box evidences a whole carrier."""
     x0, y0, x1, y1 = map(int, box)
     if sam_mask.sum() >= (x1 - x0) * (y1 - y0) * .85:
-        return sam_mask, best, False
+        return sam_mask, False
     carrier = whole_carrier_in_manual_box(image, box)
     if carrier is None or sam_mask.sum() >= carrier.sum() * .88:
-        return sam_mask, best, False
-    return carrier, best, True
+        return sam_mask, False
+    return carrier, True

@@ -19,6 +19,8 @@ import cv2
 from PIL import Image
 import torch
 
+from manual_prompt_policy import select_manual_prompt_prediction
+
 
 def preprocess_image(image, options):
     if not isinstance(options, dict) or any(type(options.get(name)) is not bool for name in
@@ -64,7 +66,7 @@ def main():
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
     from fastsam_hybrid import FastSamHybrid
-    from manual_carrier import choose_manual_mask
+    from manual_carrier import prefer_whole_carrier
     from mask_alpha import encode_mask_alpha, remove_isolated_noise
 
     models = {
@@ -159,15 +161,17 @@ def main():
                         evicted.reset_predictor()
                 else:
                     prompt_cache.move_to_end(key)
-                masks, scores, _ = predictor.predict(box=np.asarray(box, dtype=np.float32),
-                                                     multimask_output=True, return_logits=True)
-                mask, best, used_carrier = choose_manual_mask(image, box, masks, scores)
+                mask, soft_logits, score = select_manual_prompt_prediction(
+                    predictor.predict, box, image, largest_connected_component)
+                mask, used_carrier = prefer_whole_carrier(image, box, mask)
+                if used_carrier:
+                    soft_logits = None
+                    score = min(float(score), .5)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)
-                candidates = [{"segmentation": mask,
-                               "soft_logits": None if used_carrier else masks[best],
-                               "predicted_iou": float(scores[best]),
+                candidates = [{"segmentation": mask, "soft_logits": soft_logits,
+                               "predicted_iou": score,
                                "container_id": None, "source_file": "prompt"}]
                 groups = [candidates] if np.any(mask) else []
             elif hybrid:
