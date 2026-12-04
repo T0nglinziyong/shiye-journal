@@ -12,6 +12,6 @@
 
 部署顺序：先运行 `node scripts/test-material-image-vectors-db.mjs`，备份并核验正式数据，再执行 `deploy/cloudbase/019-siglip2-image-vectors.sql`。该迁移新建 768 维表，不改动早期的 384 维 DINOv2 表。计算主机从 [Google 官方模型仓库](https://huggingface.co/google/siglip2-base-patch16-384) 下载固定修订 `f775b65a79762255128c981547af89addcfe0f88` 的 JSON 与 safetensors 文件；设置 `SHIYE_SIGLIP2_MODEL_DIR` 为本地模型目录，`SHIYE_MATCH_PYTHON` 指向安装有 CUDA PyTorch、OpenCV、Pillow 和 `transformers==4.57.3` 的 Python。先在真实 GPU 上测量可用显存和编码峰值，再重启计算服务。随后在计算主机运行 `node compute-server/backfill-siglip2.mjs` 补建旧素材；脚本通过服务角色分页查询，断点重跑时仅处理缺失或过期记录。新素材在同步完成后自动提交索引任务。模型文件不存入本仓库，运行时不联网下载。
 
-模型名中的 `224` / `384` 是输入分辨率，不是向量维度；两版 Base 均为 768 维。当前采用 384 像素版；224 像素版只用于对照测试，不与当前索引混用。SigLIP 2 也支持文本编码，因此后续可基于同一图像索引探索颜色、形状、风格属性投影推荐；当前上线范围只有图像向量与找相似排序。
+模型名中的 `224` / `384` 是输入分辨率，不是向量维度；两版 Base 均为 768 维。当前采用 384 像素版；224 像素版只用于对照测试，不与当前索引混用。SigLIP 2 文本编码只在构建搭配属性索引时离线运行；搭配页复用该图像索引与预编码投影基，不在每次推荐时运行模型。详见 [搭配向量推荐](../docs/MATCHING_VECTOR_RECOMMENDATIONS.md)。
 
 缺少模型配置时 SIFT 索引和手账匹配仍可运行；“找相似”会明确提示图像模型尚未配置。只准备模型而没有数据库迁移会使索引任务失败，故必须按上述顺序部署。图片语义向量是“外观相似”的候选排序，不应被当作同一实物的证据。
