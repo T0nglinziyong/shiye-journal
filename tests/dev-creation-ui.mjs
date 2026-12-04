@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
 import {indexedDB,IDBKeyRange} from 'fake-indexeddb';
 import {project} from '../src/domain.js';
+import {missingDraftNotebooks} from '../src/draft-notebooks.js';
 import {stubCanvas} from './dom-canvas-stub.mjs';
 import {builtApp,waitFor} from './built-app.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
@@ -15,7 +16,10 @@ stubCanvas(win);win.confirm=()=>true;
 Object.defineProperty(win.document,'fonts',{value:{load:async()=>[]},configurable:true});
 Object.assign(win,{indexedDB,IDBKeyRange,structuredClone});
 const work=project('预览手帐');work.isDraft=false;
-installUiCloudBase(win,{projects:[work],assets:[{id:'dev-asset',blobId:'dev-blob',
+// Preseed the system draft books. This smoke test checks the creation UI;
+// bootstrapping and concurrently syncing those books belongs to the sync tests.
+const draftBooks=await missingDraftNotebooks('ui-test-user',[]);
+installUiCloudBase(win,{projects:[work,...draftBooks],assets:[{id:'dev-asset',blobId:'dev-blob',
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/%3E',
   title:'预览贴纸',kind:'sticker',role:'accent',physicalWidthMM:30,physicalHeightMM:30,
   stockCount:1,reviewStatus:'ready',usageStatus:'unused',createdAt:'2026-12-03T00:00:00.000Z'}]});
