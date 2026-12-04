@@ -79,7 +79,10 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
             onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
             onSelect={id=>{if(!skipClick.current)toggle(id);}}/>)}
             {!selecting?<button type="button" className="work-page-add-tile" aria-label="新增页面"
-              onClick={()=>act('work-page-add',addAfter)}><span>＋</span><small>新增页面</small></button>:null}
+              onClick={()=>act('work-page-add',addAfter)}>
+              <span className="work-page-add-preview" aria-hidden="true">＋</span>
+              <span className="work-page-label">新增页面</span>
+            </button>:null}
           </div>
         </SortableContext>
         <DragOverlay>{dragging?<div className="work-page-drag-overlay">

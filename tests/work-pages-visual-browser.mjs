@@ -57,6 +57,9 @@ try{
     }
     await b.click('.editor-page-overview-trigger','.work-pages-panel');
     await b.wait('.work-page-tile:nth-child(2)');
+    const addTile=await b.evaluate('(()=>{const preview=document.querySelector(".work-page-tile .work-page-preview").getBoundingClientRect(),add=document.querySelector(".work-page-add-preview").getBoundingClientRect(),label=document.querySelector(".work-page-add-tile .work-page-label").getBoundingClientRect();return {preview:preview.toJSON(),add:add.toJSON(),label:label.toJSON()}})()');
+    assert.ok(Math.abs(addTile.preview.height-addTile.add.height)<=1&&addTile.label.top>=addTile.add.bottom,
+      `add page cover must match page cover height and put its label below: ${JSON.stringify(addTile)}`);
     const result=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/${width}.png`,Buffer.from(result.data,'base64'));
     if(width===390){
