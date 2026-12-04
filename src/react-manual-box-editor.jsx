@@ -136,8 +136,8 @@ export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,on
         zIndex:selected===index?2:1}}>
       <span className="box-number">{index+1}</span>
       {selected===index?<>
-        <button type="button" className="box-grip top" data-mode="top" aria-label="拉伸高度"/>
         <button type="button" className="box-grip right" data-mode="right" aria-label="拉伸宽度"/>
+        <button type="button" className="box-grip bottom" data-mode="bottom" aria-label="拉伸高度"/>
         <button type="button" className="box-grip corner" data-mode={allowRotation?'corner':'resize'} aria-label={allowRotation?'缩放并旋转':'缩放候选框'}/>
         <button type="button" className="box-delete" aria-label="删除选中素材框"
           onPointerDown={event=>event.stopPropagation()} onClick={event=>{

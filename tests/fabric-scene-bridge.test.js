@@ -80,17 +80,17 @@ test('long unbroken input stays inside a fixed text frame and can still be resiz
   assert.equal(node.content,object.text);
 });
 
-test('top text grip saves the taller frame without changing glyph size',async()=>{
+test('bottom text grip saves the taller frame without changing glyph size',async()=>{
   const node={id:'text-height',type:'text',content:'文字',x:210,y:105,width:180,height:95,
     fontSize:40,style:'serif',color:'#30463d'};
   const object=await bridge.fromNode(node);
-  const top=object.top,bottom=top+object.sceneTextFrameHeight;
-  assert.equal(object.controls.mt.actionHandler(null,{target:object},object.left,top-25),true);
+  const top=object.top;
+  assert.equal(object.controls.mb.actionHandler(null,{target:object},object.left,top+120),true);
   bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
   assert.equal(node.height,120);
   assert.equal(node.textLayout.minimumHeight,120);
   assert.equal(node.fontSize,40);
-  assert.ok(Math.abs(node.y+node.height/2-bottom)<.001);
+  assert.ok(Math.abs(node.y-node.height/2-top)<.001);
 });
 
 test('resizing a text frame preserves typography across font changes',async()=>{
@@ -101,16 +101,40 @@ test('resizing a text frame preserves typography across font changes',async()=>{
   assert.equal(node.width,270);
   assert.equal(node.fontSize,40);
   const corner=await bridge.fromNode(node);
+  corner.sceneTextFontScale=true;
   corner.set({scaleX:2,scaleY:2});bridge.applyObject(testPage(node),corner,{policy:USER_SCENE_POLICY,confirm:()=>true});
   assert.equal(node.width,540);
-  assert.equal(node.fontSize,40);
-  assert.equal(node.fixedLineHeight,52);
-  assert.equal(node.letterSpacing,2);
+  assert.equal(node.fontSize,80);
+  assert.equal(node.fixedLineHeight,104);
+  assert.equal(node.letterSpacing,4);
   const scaledHeight=node.height;
   applySceneNodePatch(testPage(node),node.id,{fontName:'sans-serif',height:scaledHeight,
     textLayout:{...node.textLayout,minimumHeight:scaledHeight}},{policy:USER_SCENE_POLICY});
-  assert.equal(node.fontSize,40);
+  assert.equal(node.fontSize,80);
   assert.ok(node.height>=scaledHeight,'changing font keeps the resized text frame');
+});
+
+test('the text corner commits uniform font and effect scaling',async()=>{
+  const node={id:'corner-font',type:'text',content:'放大',x:210,y:105,
+    width:180,height:95,fontSize:40,fixedLineHeight:52,
+    textOutline:{color:'#30463d',width:2,offsetX:1,offsetY:1},
+    textBacking:{kind:'closed',color:'#ffffff',padding:4}};
+  const object=await bridge.fromNode(node),center=object.getCenterPoint();
+  const start={x:center.x+90,y:center.y+47.5};
+  assert.equal(object.controls.br.actionHandler(null,{target:object,
+    ex:start.x,ey:start.y,theta:0,scaleX:1,scaleY:1},
+    center.x+135,center.y+71.25),true);
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
+  assert.equal(node.fontSize,60);
+  assert.equal(node.width,270);
+  assert.equal(node.height,142.5);
+  assert.equal(node.fixedLineHeight,78);
+  assert.equal(node.textOutline.width,3);
+  assert.equal(node.textBacking.padding,6);
+  const restored=await bridge.fromNode(node);
+  assert.equal(restored.fontSize,60);
+  assert.equal(restored.scaleX,1);
+  assert.equal(restored.scaleY,1);
 });
 
 test('Fabric text keeps its paper-space frame center after rotation and grows on input',async()=>{
@@ -191,9 +215,9 @@ test('a side grip stretches only its material axis and the saved scene paints th
    width:160,height:80,rotation:0,opacity:1};
  const projected=createFabricSceneBridge(fabric,{assetURL:()=>image.toDataURL()});
  const object=await projected.fromNode(node);
- assert.ok(object.controls.mr&&object.controls.mt);
+ assert.ok(object.controls.mr&&object.controls.mb);
  assert.equal(object.controls.ml,undefined);
- assert.equal(object.controls.mb,undefined);
+ assert.equal(object.controls.mt,undefined);
  object.set({scaleX:object.scaleX*1.5});
  projected.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
  assert.equal(node.width,240);assert.equal(node.height,80);
@@ -245,7 +269,7 @@ test('Fabric group move and rotation write through to absolute Scene child geome
     {id:'child-2',type:'shape',kind:'rectangle',x:200,y:100,width:40,height:30,rotation:15}
   ]};
   const object=await bridge.fromNode(node),before=object.getCenterPoint();
-  assert.deepEqual(Object.keys(object.controls).sort(),['br','mr','mt']);
+  assert.deepEqual(Object.keys(object.controls).sort(),['br','mb','mr']);
   object.set({left:object.left+20,top:object.top+10,angle:90});
   bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
   const after=object.getCenterPoint();
@@ -301,7 +325,7 @@ test('Fabric material corner resizes proportionally and rotates without changing
   assert.equal(object.lockScalingX,false);
   assert.equal(object.lockScalingY,false);
   assert.equal(object.controls.br.visible,true);
-  assert.deepEqual(Object.keys(object.controls).sort(),['br','mr','mt']);
+  assert.deepEqual(Object.keys(object.controls).sort(),['br','mb','mr']);
   const startScale=object.scaleX;
   assert.equal(object.controls.br.actionHandler({},
     {target:object,ex:220,ey:140,theta:0,scaleX:object.scaleX,scaleY:object.scaleY},230,170),true);

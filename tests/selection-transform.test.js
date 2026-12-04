@@ -14,9 +14,9 @@ test('right-edge grip stretches width only and anchors the opposite side',()=>{
  const result=transformSelectedFrame(initial,'right',{x:180,y:120},{x:215,y:120});
  near(result.width,115);near(result.height,40);near(result.x,100);near(result.y,100);
 });
-test('upper-edge grip stretches height only and anchors bottom',()=>{
- const result=transformSelectedFrame(initial,'top',{x:140,y:100},{x:140,y:85});
- near(result.height,55);near(result.width,80);near(result.y,85);near(result.x,100);
+test('bottom-edge grip stretches height only and anchors top',()=>{
+ const result=transformSelectedFrame(initial,'bottom',{x:140,y:140},{x:140,y:155});
+ near(result.height,55);near(result.width,80);near(result.y,100);near(result.x,100);
 });
 test('rotated edge grip stretches along the local axis',()=>{
  const frame={x:100,y:100,width:60,height:80,rotation:90};
