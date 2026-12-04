@@ -5,16 +5,40 @@ import {creationGuidanceRoute} from './creation-guidance.js';
 import {isCurrentBuiltinMaterial} from './legacy-builtins.js';
 
 const recommendationCache=new WeakMap();
+const matchingVectorCache=new WeakMap();
+export function setMatchingVectors(state,account,rows){
+ const previous=matchingVectorCache.get(state);
+ const signature=rows.map(row=>`${row.assetId}:${row.revision}`).join('|');
+ if(previous?.account===account&&previous.signature===signature)return;
+ matchingVectorCache.set(state,{account,rows,signature,revision:(previous?.revision||0)+1});
+}
 const recommendationFields=['id','updatedAt','title','kind','kindDetail','role','secondaryRoles','contentCategories','layoutFits','tags','contentTags','themeTags','styleTags','colorTags','materialTags','moodTags','palette','semanticColorNames','physicalWidthMM','physicalHeightMM','seriesID','reviewStatus','autoOrganized','usageStatus','isProjectInternal','isCreativePreset','isBuiltinMaterial'];
 function rankingForState(state,direction='全部'){
  const styles=selectedDirections(styleGroups,state.matchStyles||[]),purposes=selectedDirections(purposeGroups,state.matchPurposes||[]);
- const key=JSON.stringify([state.assets.map(asset=>recommendationFields.map(field=>asset[field])),state.basket,state.excludedAssetIDs,styles,purposes,state.matchIntent,state.matchRatio,state.matchMode]);
+ const vectorCache=matchingVectorCache.get(state);
+ const baseKey=JSON.stringify([state.assets.map(asset=>recommendationFields.map(field=>asset[field])),state.excludedAssetIDs,styles,purposes,state.matchIntent,state.matchRatio,state.matchMode]);
+ const contextKey=JSON.stringify([baseKey,vectorCache&&vectorCache.account===state.accountId?vectorCache.revision:0]);
+ const key=JSON.stringify([contextKey,state.basket,state.coreIDs]);
  let cached=recommendationCache.get(state);
  if(cached?.key!==key){
   const paper=paperDimensions(state.matchRatio);
-  cached={key,scored:scoreRecommendationCandidates({assets:state.assets,basket:state.basket,
+  const previous=cached;
+  cached={key,baseKey,contextKey,basket:[...(state.basket||[])],coreIDs:[...(state.coreIDs||[])],scored:scoreRecommendationCandidates({assets:state.assets,basket:state.basket,coreIDs:state.coreIDs,
    styles,purposes,excluded:state.excludedAssetIDs||[],intent:state.matchIntent,
-   pageSize:paper?{...paper,width:paper.width*(state.matchMode==='spread'?2:1)}:null}),rankings:new Map()};
+   pageSize:paper?{...paper,width:paper.width*(state.matchMode==='spread'?2:1)}:null,
+   vectors:vectorCache&&vectorCache.account===state.accountId?vectorCache.rows:[]}),rankings:new Map()};
+  // A run of adding the first suggestion preserves the initial list. Explicit
+  // star, removal, intent, library or vector changes start a new ranking.
+  const previousAll=previous?.rankings.get('全部');
+  if(previousAll&&previous.baseKey===baseKey&&
+    JSON.stringify(previous.coreIDs)===JSON.stringify(cached.coreIDs)&&
+    (cached.basket.length===previous.basket.length+1&&
+      previous.basket.every((id,index)=>id===cached.basket[index])&&
+      cached.basket.at(-1)===previousAll[0]?.asset.id||
+      cached.basket.length>0&&JSON.stringify(cached.basket)===JSON.stringify(previous.basket))){
+    const current=new Map(cached.scored.map(row=>[row.asset.id,row]));
+    cached.rankings.set('全部',previousAll.map(row=>current.get(row.asset.id)).filter(Boolean));
+  }
   recommendationCache.set(state,cached);
  }
  const mode=normalizeRecommendationDirection(direction);

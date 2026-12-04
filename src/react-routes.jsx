@@ -1009,7 +1009,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
 
 const matchingPurposes=purposeGroups.flatMap(group=>group.options);
 const recommendationFilters=['全部','结构补足','配色协调','主题呼应','风格材质','尺寸节奏','不使用'];
-const recommendationDescriptions={全部:'综合五个方向的加权评分',结构补足:'补充画面作用与版面承载关系',配色协调:'寻找同色、邻近色或对比色',主题呼应:'呼应已选素材、页面用途与补充想法',风格材质:'搭配相近风格与不同材质',尺寸节奏:'形成大小和横竖层次',不使用:'查看已排除的素材'};
+const recommendationDescriptions={全部:'综合属性向量、用途互补与尺寸的加权评分',结构补足:'补充画面作用与版面承载关系',配色协调:'按颜色属性子空间寻找协调素材',主题呼应:'按图像语义和页面想法寻找呼应素材',风格材质:'按风格、材质和氛围属性子空间搭配',尺寸节奏:'结合形状属性与真实尺寸形成层次',不使用:'查看已排除的素材'};
 function DirectionGroup({groups,values,type,onChange}){
   return groups.map(group=><label key={group.id}>{group.label}<select className="match-direction-choice"
     data-direction={type} data-group={group.id} aria-label={group.label}
@@ -1155,7 +1155,9 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const activeAsset=selected.find(asset=>asset.id===activeMaterial);
   const activeItem=stageItems.find(item=>item.asset.id===activeMaterial);
   const query=shelfQuery.trim().toLocaleLowerCase();
-  const shelfKinds=[...new Set(state.assets.filter(asset=>!asset.isProjectInternal).map(asset=>asset.kind).filter(Boolean))].sort((a,b)=>kindName(a).localeCompare(kindName(b),'zh-CN'));
+  // Match the material catalog's complete taxonomy and order, including
+  // categories for which this account has not imported any asset yet.
+  const shelfKinds=materialKinds.map(([kind])=>kind);
   const shelfRows=(shelfTab==='recommend'?filtered:shelfTab==='used'?selected.map(asset=>({asset,reasons:[]})):
     state.assets.filter(asset=>!asset.isProjectInternal).map(asset=>({asset,reasons:[]})))
     .filter(({asset})=>shelfTab!=='all'||(shelfSeries==='all'||(shelfSeries==='none'?!asset.seriesID:asset.seriesID===shelfSeries))&&(shelfKind==='all'||asset.kind===shelfKind))

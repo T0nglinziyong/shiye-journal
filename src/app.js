@@ -84,6 +84,7 @@ import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
+import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
@@ -213,6 +214,8 @@ const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:
 state.similarReturnStack=[];
 state.similarReturnToken=0;
 let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
+let matchingVectorSignature=null;
+let matchingVectorNextCheck=0;
 const similarResultCache=new Map();
 state.pageOverviewOpen=false;
 // Action changes are published independently of their DOM representation.
@@ -259,6 +262,33 @@ function openLibraryAsset(id){state.similarReturnStack.length=0;state.similarRet
 function materialImageSignature(){
   return JSON.stringify([state.accountId,state.assets.filter(item=>!item.hidden&&!item.isProjectInternal&&!item.isCreativePreset)
     .map(item=>[item.id,item.blobId,item.imageHash]).sort((a,b)=>a[0].localeCompare(b[0]))]);
+}
+async function prepareMatchingVectorIndex(){
+  if(!state.accountId)return;
+  const account=state.accountId,signature=materialImageSignature();
+  if(matchingVectorSignature===signature&&Date.now()<matchingVectorNextCheck)return;
+  matchingVectorSignature=signature;
+  matchingVectorNextCheck=Date.now()+60000;
+  const publish=async()=>{
+    const rows=await cachedImageVectors(account,state.assets);
+    if(account!==state.accountId||signature!==materialImageSignature())return;
+    setMatchingVectors(state,account,rows);
+    window.dispatchEvent(new Event('shiye-matching-refresh'));
+  };
+  try{
+    await publish();
+    if(!cloudEnabled||!cloudSessionReady||navigator.onLine===false)return;
+    await syncImageVectors(account,async(after,limit)=>{
+      const {data,error}=await cloudClient().rpc('shiye_material_image_vectors_delta_v2',
+        {p_after_revision:after,p_limit:limit});
+      if(error)throw Error(error.message||'搭配图像索引同步失败');
+      return (data||[]).map(row=>({...row,embedding:JSON.parse(row.embedding)}));
+    });
+    await publish();
+  }catch(error){
+    matchingVectorNextCheck=Date.now()+15000;
+    recordRuntimeIssue('handled',error,'matching',{phase:'vector-index'});
+  }
 }
 async function findImageSimilar(id,onProgress,onPartial){
   const account=state.accountId,signature=materialImageSignature();
@@ -1138,6 +1168,7 @@ function render(){
     view.workCoverDispose=workCoverBackfill.observe(view);
   }
   if(state.route==='library')prewarmOtherPages();
+  if(state.route==='matching')void prepareMatchingVectorIndex();
   if(state.route==='projectPreview'&&state.previewProjectID){
     const project=state.projects.find(item=>item.id===state.previewProjectID);
     if(project)void localWorkCovers.ensure(project).catch(()=>{});
@@ -4679,6 +4710,7 @@ function backgroundCloudCheck({force=false}={}){
 // Cloud sync is bidirectional: poll lightweight version metadata while the
 // document remains visible, not only when focus/online events happen.
 setInterval(backgroundCloudCheck,30000);
+setInterval(()=>{if(state.route==='matching')void prepareMatchingVectorIndex();},30000);
 // Detect complete UI stalls even when no sync promise rejects. The timer
 // resumes after a main-thread block and records its duration locally.
 let lastMainThreadTick=performance.now();
