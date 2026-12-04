@@ -45,7 +45,18 @@ async function extract(entries,temp,batchNo){
     child.on('error',error=>{clearTimeout(timer);reject(error);});
     child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error(stderr));});
   });
-  return JSON.parse(await readFile(output,'utf8'));
+  const owners=new Map();
+  for(const entry of entries){
+    const key=JSON.stringify([entry.assetId,entry.blobId,entry.imageHash]);
+    if(!owners.has(key))owners.set(key,[]);
+    owners.get(key).push(entry.userId);
+  }
+  return JSON.parse(await readFile(output,'utf8')).map(feature=>{
+    const key=JSON.stringify([feature.assetId,feature.blobId,feature.imageHash]);
+    const userId=owners.get(key)?.shift();
+    if(!userId)throw Error('Backfill feature owner mismatch');
+    return {...feature,userId};
+  });
 }
 
 const daemon=new Siglip2DaemonClient(env.SHIYE_MATCH_PYTHON);
