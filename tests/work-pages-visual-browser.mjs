@@ -121,8 +121,8 @@ try{
       await b.click('.work-pages-selection-bar>button:nth-child(2)');
       await b.sleep(140);
       await b.click('.work-page-tile:first-child .work-page-select');
-      await b.click('.work-pages-selection-bar>button:nth-child(4)','.work-pages-batch-menu');
-      assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:first-child").disabled'),true);
+      await b.click('.work-pages-more-wrap>button','.work-pages-batch-menu');
+      assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:first-child").disabled'),false);
       assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:nth-child(2)").disabled'),false);
       await b.click('.work-pages-select-toggle');
     }
