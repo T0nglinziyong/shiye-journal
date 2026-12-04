@@ -129,7 +129,7 @@ export function diversifyRecommendations(rows,{limit=rows.length,perKind=Infinit
     const sameText=textOf(row.asset)===textOf(previous.asset)?1:0;
     return Math.max(maximum,Math.max(cosine,sameText));
    },0);
-   const value=row.score-4*Math.max(0,duplicate-.76)-(counts.get(kind)||0)*.45;
+   const value=row.score-8*Math.max(0,(duplicate-.80)/.20)-(counts.get(kind)||0)*.45;
    if(value>winnerScore+1e-9||Math.abs(value-winnerScore)<1e-9&&String(row.asset.id)<String(remaining[winner]?.asset.id)){
     winner=i;winnerScore=value;
    }

@@ -194,3 +194,7 @@ test('repeatedly adding first overall suggestion preserves the remaining order',
    assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);}
  }
 });
+test('near-identical materials do not monopolize the first recommendation slots',()=>{
+ const rows=recommendForDirection({assets:[make('a','sticker','同款花朵'),make('b','sticker','同款花朵'),make('c','sticker','不同的星星')]});
+ assert.deepEqual(rows.slice(0,2).map(row=>row.asset.id),['a','c']);
+});
