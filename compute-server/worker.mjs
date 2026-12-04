@@ -101,6 +101,8 @@ async function runFastOrLegacy(input,output,job){
   const p=job.parameters||{};
   const hybrid=p.algorithm==='fastsam-sam2';
   if(p.algorithm!==undefined&&!hybrid)throw Error('Unsupported segmentation algorithm');
+  if(p.electronicCutout!==undefined&&typeof p.electronicCutout!=='boolean')
+    throw Error('Invalid electronic cutout option');
   if(hybrid&&job.model!=='sam2-small')throw Error('Hybrid requires SAM 2.1 Small');
   if(!['tiny','small','large'].includes(job.model?.replace(/^sam2-/,''))||
     ![8,12,16,24,32].includes(p.pointsPerSide)||![0,1,2].includes(p.cropNLayers)||
@@ -115,7 +117,7 @@ async function runFastOrLegacy(input,output,job){
     try{
       return await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
         pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
-        preprocessing:p.preprocessing,
+        preprocessing:p.preprocessing,electronicCutout:hybrid&&p.electronicCutout===true,
         ...(job.kind==='material-segmentation'?{box:p.box}:{})});
     }catch(error){
       if(hybrid)throw error;

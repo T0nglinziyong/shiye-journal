@@ -1783,9 +1783,9 @@ async function runAppAction(action,id,value){try{
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
     const ids=workPageIDs(p);
     const beforeIndex=action==='work-page-add-before'?ids.indexOf(id):-1;
-    if(action==='work-page-add-before'&&beforeIndex<=0)break;
     const page=addWorkPage(p,{afterID:beforeIndex>=0?ids[beforeIndex-1]:id,
       duplicate:action==='work-page-duplicate'});
+    if(action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
     state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
@@ -1814,6 +1814,22 @@ async function runAppAction(action,id,value){try{
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
     state.activeDraft=removeWorkPage(p,id);state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);saveProject();render();break;
+  }
+  case 'work-page-delete-selected':{
+    const p=state.activeProject,ids=workPageIDs(p),selected=[...new Set(Array.isArray(id)?id:[])]
+      .filter(pageID=>ids.includes(pageID));
+    if(!selected.length||selected.length>=ids.length)break;
+    if(!confirm(`删除选中的 ${selected.length} 页？此操作无法撤销。`))break;
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    for(const pageID of selected)state.activeDraft=removeWorkPage(p,pageID);
+    state.selected=null;state.multiSelected=[];state.fabricInspectorOpen=false;
+    resetEditorHistory(state);saveProject();render();break;
+  }
+  case 'work-page-export-selected':{
+    const p=state.activeProject,selected=new Set(Array.isArray(id)?id:[]);
+    const pages=workPages(p).filter(page=>selected.has(page.id));
+    if(!pages.length)break;
+    await exportPDFPages(pages,`${p.title}-所选页面.pdf`);break;
   }
   case 'open-project':{const opening=++editorOpenSequence;let p=state.projects.find(p=>p.id===id);if(!p)break;
     // A different work's local stage must not delay the clicked cover/detail.
@@ -4322,15 +4338,18 @@ function download(blob,filename){const link=document.createElement('a'),url=URL.
 setCloudProjectPreview(project=>localWorkCovers.ensure(project));
 async function exportPNG(){const d=current(),canvas=await rasterize(d,2);canvas.toBlob(blob=>download(blob,(state.activeProject.title||'拾页作品')+'.png'),'image/png');}
 async function exportPDF(){
+  await exportPDFPages(workPages(state.activeProject),state.activeProject.title+'.pdf');
+}
+async function exportPDFPages(selectedPages,filename){
   await flushSave();
   const {pagePDF,canvasPDFPage}=await import('./pdf-export.js');
   const pages=[];
-  for(const d of workPages(state.activeProject)){
+  for(const d of selectedPages){
     const height=d.physicalPageHeightMM||297,width=height*d.canvas.width/d.canvas.height;
     const scale=Math.min(height*300/25.4/d.canvas.height,8192/Math.max(d.canvas.width,d.canvas.height));
     pages.push(await canvasPDFPage(await rasterize(d,scale),width,height));
   }
-  download(await pagePDF(pages),state.activeProject.title+'.pdf');
+  download(await pagePDF(pages),filename);
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
 async function rasterize(d,scale,{preview=false}={}){

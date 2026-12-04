@@ -896,6 +896,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         };
         canvas.on('object:moving',movingSelection);
         canvas.on('object:scaling',movingSelection);
+        canvas.on('object:resizing',movingSelection);
         canvas.on('object:rotating',movingSelection);
         canvas.on('mouse:down',event=>{
           const target=event.target;

@@ -1284,8 +1284,6 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {Object.entries({plain:'纯色',grid:'方格',lines:'横线',dots:'点阵'}).map(([id,name])=>
         <option key={id} value={id}>{name}</option>)}
     </select></label>
-    <label className="editor-inspector-check"><input id="paper-columns" type="checkbox"
-      checked={draft.paperColumns===true} onChange={event=>onChange('paper-columns',event.target.checked)}/>双栏线</label>
     <label>纸张规格<select id="page-ratio" value={draft.pageRatio} disabled
       title="手帐尺寸在创建后固定">
       <PaperSizeOptions includeCustom={false}/>
@@ -1645,8 +1643,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
     <div className="actions">
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
-        <button type="button" className="editor-page-overview-trigger" title="页面总览"
-          aria-label={`页面总览，第 ${pageIndex+1} / ${pages.length} 页`}
+        <button type="button" className="editor-page-overview-trigger" title="总览"
+          aria-label={`总览，第 ${pageIndex+1} / ${pages.length} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('work-pages-toggle')}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
@@ -2528,7 +2526,6 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         {manual?<ManualBoxEditor state={state} previewRef={previewRef} allowRotation={!sam} onCancel={onManualCancel}
           onDone={onManualDone} onError={onManualError} selectedIndex={manualSelectedIndex}
           onSelectionChange={setManualSelectedIndex} onBoxesChange={setManualBoxes}/>:<>
-          {state.importSamMerging?<small className="import-action-hint" role="status">{draft?.message||'点选区域后选择合并或拆分。'}</small>:null}
           <div className={`import-photo-tools import-primary-tools ${previewing||state.editingPaperCorners||state.importSamMerging||snapshot?'import-mode-tools':''} ${state.importSamMerging&&!draft?'import-region-tools':''}`}>
             {previewing?<>{button('readjust-paper','返回调整')}{button('apply-paper-preview','使用矫正结果')}</>:
               state.editingPaperCorners?<>{button('cancel-paper-adjust','退出')}{button('preview-crop','查看矫正结果')}</>:
@@ -2542,6 +2539,9 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                 {!snapshot?button('manual-import-box','调整框选',state.editingPaperCorners):null}
                 {!snapshot?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
           </div>
+          {!snapshot?<small className="import-action-hint" role="status">{state.importSamMerging?
+            draft?.message||'点选区域后选择合并或拆分。':
+            '页面矫正：纸张边界不准时使用；调整框选：识别有遗漏或边界不准时使用；区域编辑：需要合并或拆分素材时使用。'}</small>:null}
         </>}
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>

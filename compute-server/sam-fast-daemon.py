@@ -65,6 +65,7 @@ def main():
                                 page_edge_artifact, merge_groups)
     from fastsam_hybrid import FastSamHybrid
     from mask_alpha import encode_mask_alpha, remove_isolated_noise
+    from electronic_materials import segment_electronic
 
     models = {
         "tiny": ("sam2.1_hiera_tiny.pt", "configs/sam2.1/sam2.1_hiera_t.yaml"),
@@ -120,10 +121,13 @@ def main():
         else:
             image = np.array(source_image.convert("RGB"), copy=True)
         height, width = image.shape[:2]
+        digital_items = (segment_electronic(image)
+            if hybrid and job.get("electronicCutout") is True and not material_scope
+            and job.get("box") is None else None)
         if min(width, height) < (32 if material_scope else 600) or width * height > (4_000_000 if material_scope else 20_000_000):
             raise ValueError("SAM image size is out of bounds")
         ratio = width / height
-        if not material_scope and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
+        if not material_scope and digital_items is None and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
             raise ValueError("Input is not a corrected A4 page")
         if model_size not in cache:
             cache[model_size] = build_sam2(config, str(root / "checkpoints" / checkpoint),
@@ -131,7 +135,7 @@ def main():
         model = cache.get(model_size)
         preprocessing = job.get("preprocessing", {"illumination": False,
             "denoise": False, "localContrast": False})
-        model_image = preprocess_image(image, preprocessing)
+        model_image = image if digital_items is not None else preprocess_image(image, preprocessing)
         context = torch.autocast(device_type="cuda", dtype=torch.bfloat16) if device == "cuda" else torch.no_grad()
         materials = output / "materials"
         materials.mkdir(parents=True, exist_ok=True)
@@ -169,6 +173,10 @@ def main():
                                "predicted_iou": float(scores[best]),
                                "container_id": None, "source_file": "prompt"}]
                 groups = [candidates] if np.any(mask) else []
+            elif digital_items is not None:
+                groups = [[item] for item in digital_items]
+                hybrid_timings["electronicCPU"] = True
+                hybrid_timings["electronicCandidates"] = len(digital_items)
             elif hybrid:
                 nonlocal fast_hybrid
                 if fast_hybrid is None:
@@ -231,7 +239,7 @@ def main():
                     min(item["bbox_xyxy"][1] for item in group),
                     min(item["bbox_xyxy"][0] for item in group)))
             def packed_object(mask, logits=None):
-                if hybrid:
+                if hybrid and digital_items is None:
                     mask = remove_isolated_noise(mask)
                 if material_scope:
                     mask = mask & (np.asarray(rgba)[:, :, 3] >= 128)
