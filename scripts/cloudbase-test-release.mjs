@@ -11,7 +11,7 @@ export const DEV_URL = 'https://shiye-journal-dev-shiye-pg-test-d1gg723f7fb356cc
 export const SITE_TARGETS = Object.freeze({
   legacy:{envId:TEST_ENV,app:TEST_APP,branch:'test',url:TEST_URL,mode:null,deployPath:'/'},
   main:{envId:TEST_ENV,app:TEST_APP,branch:'main',url:'https://shiyejournal.vip',
-    mode:'public',previousBranch:'test',deployPath:'/'},
+    mode:'public',creationPreview:'1',previousBranch:'test',deployPath:'/'},
   preview:{envId:TEST_ENV,app:PREVIEW_APP,branch:'test',url:PREVIEW_URL,
     mode:'test',deployPath:'/test',
     previousBranch:'feat/public-signup-site-split'},
@@ -21,7 +21,7 @@ export const SITE_TARGETS = Object.freeze({
 export function devReleaseTarget(mode) {
   if (!['internal','production-preview'].includes(mode))
     throw new Error('Dev release mode must be internal or production-preview.');
-  return {...SITE_TARGETS.dev,creationPreview:mode==='internal'?'1':'0'};
+  return {...SITE_TARGETS.dev,creationPreview:'1'};
 }
 const HOST = 'tcb.tencentcloudapi.com';
 const VERSION = '2018-06-08';

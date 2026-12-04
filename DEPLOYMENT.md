@@ -9,7 +9,7 @@
 5. GitHub 环境 `cloudbase-test` 发布 `dev`，`cloudbase-production` 发布 `main`；dev 推送只触发检查，用户指定模式后手动发布。main 推送在检查通过后自动发布。
 6. 微型规格 PostgreSQL 的控制台目前显示不支持实例备份，也不提供外网直连。`017-public-signup-and-compute-limits.sql` 为每个账号限制 3 个排队/运行任务和过去 24 小时 100 个计算任务，已纳入匹配和素材索引种类；迁移先在隔离数据库运行 `node scripts/test-material-features-db.mjs`，并获得线上可恢复备份后执行。此限额不能控制跨账号总开销，上线前还需对注册量、存储和 GPU 用量设置总体额度保护。
 
-正式站使用 `VITE_SHIYE_SITE_MODE=public`、`VITE_SHIYE_ENABLE_CREATION_PREVIEW=0`：作品和搭配入口显示“功能开发中，敬请期待”；素材导入与“使用素材”保持可用。dev 两种模式都使用 `VITE_SHIYE_SITE_MODE=public`：完整内测将创作预览开关设为 `1`，正式版预览设为 `0`。
+正式站使用 `VITE_SHIYE_SITE_MODE=public`、`VITE_SHIYE_ENABLE_CREATION_PREVIEW=1`，开放作品和搭配。dev 的完整内测与正式版预览也启用作品和搭配；两个站点的静态前端功能一致，分别调用各自的云函数。
 
 **唯一云平台：腾讯 CloudBase（身份认证、PostgreSQL、私有云存储与静态网站）。** `dev` 对应独立预览应用，`main` 对应现有主域名应用。
 
@@ -24,7 +24,7 @@
 - 云存储：先执行 `deploy/cloudbase/004-private-storage.sql` 创建 `shiye-private` 和 `shiye-presets` 两个私有桶及 RLS 策略。将 70 张预设图迁入 `shiye-presets/journal-presets/source/`，将账号对象迁入 `shiye-private/<user-id>/`，逐件下载核对 SHA-256，再改数据库引用。旧 COS 对象在新站和各设备完成验收前保留，不作为新站读取回退。
 - 引用切换：完成对象复制核对后执行 `deploy/cloudbase/005-switch-object-references.sql`；该事务更新 blob provider 和同步修订，并阻止旧客户端重新提交 COS blob 引用。执行后分别核对 70 个预设、全部私有对象及 `shiye_records` 中没有 COS blob 引用。
 - `.github/workflows/verify.yml` 在 `dev` 和 `main` push 时运行检查；在 dev 分支手动运行 workflow 并选择 `internal` 或 `production-preview` 才发布 dev 站，main push 检查通过后发布正式站。脚本指定准确 Git SHA，并核对网站的 `/version.json`；模拟测试产物不能用于发布。
-- `dev` 的 `internal` 模式保留完整作品和搭配；`production-preview` 与 main 都设置 `VITE_SHIYE_ENABLE_CREATION_PREVIEW=0`，作品和搭配仅显示开发中提示。
+- `dev` 的 `internal`、`production-preview` 模式与 main 均设置 `VITE_SHIYE_ENABLE_CREATION_PREVIEW=1`，开放作品和搭配。
 - 后端：`node scripts/build-cloudbase-functions.mjs` 产生 `shiye-api` 和 `shiye-api-preview`。正式站调用前者，dev 站调用后者；网站静态发布不会自动更新云函数，两者须分别部署并核对受保护配置。
 - 云函数独立配置 `SHIYE_CLOUDBASE_ENV_ID`。图片由浏览器凭 CloudBase 登录会话直连云存储，旧 COS 签名配置不再是网站上传的依赖。
 - 在 CloudBase 网关允许测试站 Web 来源；私有桶通过账号 RLS 授权，无需为新站签发旧 COS URL。

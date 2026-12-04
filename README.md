@@ -9,7 +9,7 @@
 正式开发规则见 [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md)。长期只维护两个发布分支：
 
 - `dev`：持续开发；手动选择完整功能内测版或公开版预览，发布至独立 CloudBase dev 站。
-- `main`：稳定版本；由 GitHub Actions 发布至 `https://shiyejournal.vip/`，作品和搭配入口暂显示“功能开发中，敬请期待”。
+- `main`：稳定版本；由 GitHub Actions 发布至 `https://shiyejournal.vip/`，包含作品和搭配功能。
 
 普通开发遵循 `feature/* → dev → main`；dev 站由用户选择发布模式，main 只发布公开版。除紧急 hotfix 外，不直接在 `main` 开发功能；hotfix 合入 `main` 后必须回灌 `dev`。
 
