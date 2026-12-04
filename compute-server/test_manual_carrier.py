@@ -42,6 +42,17 @@ class ManualCarrierTests(unittest.TestCase):
         self.assertTrue(mask[150, 150])
         self.assertFalse(mask[50, 75])
 
+    def test_loose_box_around_rectangular_group_recovers_carrier(self):
+        image = np.full((240, 300, 3), (210, 211, 212), np.uint8)
+        image[40:195, 43:253] = (175, 152, 112)
+        sam_mask = np.zeros((240, 300), dtype=bool)
+        sam_mask[70:165, 100:195] = True
+        mask, recovered = prefer_whole_carrier(
+            image, (20, 25, 275, 210), sam_mask)
+        self.assertTrue(recovered)
+        self.assertTrue(mask[45, 50])
+        self.assertTrue(mask[188, 245])
+
     def test_blank_and_edge_boxes_have_no_carrier(self):
         image = np.full((240, 300, 3), 200, np.uint8)
         self.assertIsNone(whole_carrier_in_manual_box(image, (40, 40, 260, 200)))

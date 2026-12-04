@@ -68,8 +68,10 @@ def whole_carrier_in_manual_box(image, box):
     left, top, right, bottom = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
     carrier_width, carrier_height = right - left, bottom - top
     fill = mask.sum() / max(1, carrier_width * carrier_height)
-    if (fill < .84 or carrier_width < bw * .9 or
-            carrier_height < bh * .9 or
+    # Hand-drawn boxes often leave roughly 5–10% padding around each side.
+    # Require a compact carrier, but do not require its bounds to fill the box.
+    if (fill < .84 or carrier_width < bw * .82 or
+            carrier_height < bh * .82 or
             min(left - x0, top - y0, x1 - right, y1 - bottom) < 1):
         return None
     return mask
