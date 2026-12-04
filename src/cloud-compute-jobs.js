@@ -49,7 +49,9 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
     }
   }else unwrap(await bucket().upload(inputPath,correctedBlob,{contentType:correctedBlob.type||'image/png',upsert:false}),'识别输入上传');
   const parameters={pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
-    ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2'}:{}),
+    ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2',
+      ...(kind==='material-recognition'&&import.meta.env?.VITE_SHIYE_CLOUDBASE_FUNCTION_NAME==='shiye-api-preview'
+        ?{electronicCutout:true}:{})}:{}),
     preprocessing:{illumination:preprocessing.illumination,denoise:preprocessing.denoise,
       localContrast:preprocessing.localContrast},
     ...(kind==='material-segmentation'?{box}:{})};

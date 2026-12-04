@@ -122,7 +122,8 @@ def main():
             image = np.array(source_image.convert("RGB"), copy=True)
         height, width = image.shape[:2]
         digital_items = (segment_electronic(image)
-            if hybrid and not material_scope and job.get("box") is None else None)
+            if hybrid and job.get("electronicCutout") is True and not material_scope
+            and job.get("box") is None else None)
         if min(width, height) < (32 if material_scope else 600) or width * height > (4_000_000 if material_scope else 20_000_000):
             raise ValueError("SAM image size is out of bounds")
         ratio = width / height
