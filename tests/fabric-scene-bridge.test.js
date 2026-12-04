@@ -225,6 +225,15 @@ test('a side grip stretches only its material axis and the saved scene paints th
  const saved=await projected.fromNode(node);
  assert.ok(Math.abs(saved.getScaledWidth()-240)<.01);
  assert.ok(Math.abs(saved.getScaledHeight()-80)<.01);
+ // The same selected Fabric object is reused for the next edge gesture.
+ object.set({scaleY:object.scaleY*1.25});
+ projected.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+ assert.equal(node.width,240);
+ assert.equal(node.height,100);
+ object.set({scaleX:object.scaleX*1.2});
+ projected.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+ assert.ok(Math.abs(node.width-288)<.001);
+ assert.equal(node.height,100);
 });
 
 test('Fabric ink projection retains its editable stroke identity',async()=>{

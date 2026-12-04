@@ -360,10 +360,11 @@ function visibleCoversReady(){
 function prewarmOtherPages(){
   const epoch=++previewPrewarmEpoch;
   if(!cloudEnabled||navigator.connection?.saveData||state.route!=='library')return;
-  // Only the next two covers on this route are useful. Startup used to fetch
-  // eight arbitrary assets and four work covers before the visible page had
-  // finished, competing with the images the user was trying to see.
-  const ids=libraryPageData(state).nextItems.filter(a=>!a.staticPath).map(a=>a.blobId);
+  // The visible gallery wins every download slot. Once it has painted, warm
+  // just two covers on either side of the current material page.
+  const range=libraryPageData(state);
+  const ids=[...range.nextItems,...range.previousItems.reverse()]
+    .filter(a=>!a.staticPath).map(a=>a.blobId);
   let index=0;
   let waits=0;
   const next=()=>{

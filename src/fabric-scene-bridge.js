@@ -246,6 +246,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         top:finite(node.y)-Math.cos(radians)*frameHeight/2
       });
       object.sceneTextFrameHeight=frameHeight;object.sceneNativeTextWidth=object.width;
+      object.sceneTextMinimumHeight=positive(node.textLayout?.minimumHeight,frameHeight);
       object.sceneTextNode=node;
       object.set({perPixelTargetFind:false});
       // Use the saved text frame for controls and caching too. Fabric's native
@@ -408,7 +409,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
           scaleTextEffects(node,fontScale);
         }
         node.content=object.text;
-        node.textLayout={...(node.textLayout||{}),minimumHeight:textFrame};
+        node.textLayout={...(node.textLayout||{}),minimumHeight:
+          (object.sceneTextMinimumHeight||textFrame)*(object.sceneTextFontScale?positive(object.scaleY):1)};
         // Keep composition/caret state in Fabric; canonical reflow is committed below.
       }
       if(node.type==='material')node.isFlippedHorizontally=!!object.flipX;
@@ -447,8 +449,15 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     if(node.type==='ink')object.sceneInkMatrix=object.calcTransformMatrix();
     if(node.type==='text'){
       object.sceneTextFrameHeight=node.height/positive(object.scaleY);object.sceneNativeTextWidth=object.width;
+      object.sceneTextMinimumHeight=node.textLayout?.minimumHeight||node.height;
       object.sceneTextNode=node;
       if(node.vectorMask)object.clipPath=clipPath(maskGeometry(node.vectorMask),object.width,object.sceneTextFrameHeight,{topOffset:(object.sceneTextFrameHeight-object.height)/2});
+    }
+    // A Fabric object can remain selected across two separate edge gestures.
+    // The next gesture must measure from the dimensions just committed to Scene.
+    if(node.type==='material'){
+      object.sceneMaterialScaleX=object.scaleX;
+      object.sceneMaterialScaleY=object.scaleY;
     }
     return node;
   }

@@ -29,7 +29,7 @@ export function SceneCover({draft,source,priority=false,localCover='',loadLocalC
     else if(visibleRef.current){
       observer=new IntersectionObserver(entries=>{
         if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void load();}
-      },{rootMargin:'180px'});
+      },{rootMargin:'500px'});
       observer.observe(visibleRef.current);
     }
     return ()=>{active=false;observer?.disconnect();};

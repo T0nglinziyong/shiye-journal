@@ -1,40 +1,49 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {DndContext,DragOverlay,MouseSensor,TouchSensor,KeyboardSensor,closestCenter,useSensor,useSensors} from '@dnd-kit/core';
-import {SortableContext,rectSortingStrategy,sortableKeyboardCoordinates,useSortable} from '@dnd-kit/sortable';
-import {CSS} from '@dnd-kit/utilities';
+import {DragDropProvider} from '@dnd-kit/react';
+import {useSortable,isSortable} from '@dnd-kit/react/sortable';
+import {PointerSensor,KeyboardSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
 import {workPages} from './work-pages.js';
 import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
 import {paperBackgroundCSS} from './paper-colors.js';
+import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 
-function PagePreview({page,revision,loadAsset}){
-  const [preview,setPreview]=useState('');
+function PagePreview({page,loadAsset,cache}){
+  // Reordering updates the project timestamp but not the paper itself. Keep
+  // its rendered thumbnail for the whole overview session and drag overlay.
+  const key=page.id;
+  const [preview,setPreview]=useState(()=>cache.current.get(key)||'');
   useEffect(()=>{
     let alive=true;
+    const cached=cache.current.get(key);
+    if(cached){setPreview(cached);return()=>{alive=false;};}
     void (async()=>{
       try{
         const result=await renderSceneCanvas(page,{
           scale:180/Math.max(page.canvas.width,page.canvas.height),waitForFonts:false,
           loadMaterialImage:async(id,node)=>decodeSceneImage(await loadAsset(id,node))
         });
-        if(alive)setPreview(result.canvas.toDataURL('image/webp',.76));
+        if(alive){const image=result.canvas.toDataURL('image/webp',.76);
+          cache.current.set(key,image);setPreview(image);}
       }catch{if(alive)setPreview('');}
     })();
     return ()=>{alive=false;};
-  },[page.id,revision]);
+  },[page.id,cache]);
   return <div className="work-page-preview" style={{aspectRatio:`${page.canvas.width}/${page.canvas.height}`,
-    background:paperBackgroundCSS(page)}}>{preview?<img src={preview} alt=""/>:null}</div>;
+    '--paper-color':paperBackgroundCSS(page)}}>{preview?<img src={preview} alt=""/>:null}</div>;
 }
 
-function PageTile({page,index,project,loadAsset,selecting,selected,onOpen,onSelect}){
-  const {attributes,listeners,setNodeRef,transform,transition,isDragging}=useSortable({id:page.id});
+function PageTile({page,index,project,loadAsset,cache,selecting,selected,onOpen,onSelect}){
+  const sortable=useSortable({id:page.id,index,group:'work-pages',
+    disabled:selecting,
+    transition:{duration:180,easing:'cubic-bezier(.2,.75,.25,1)',idle:true}});
   const label=page.title||page.name||(index===0?'封面':`第 ${index+1} 页`);
-  return <div ref={setNodeRef} data-page-id={page.id}
-    className={`work-page-tile ${page.id===project.activeDraftID?'active':''} ${selected?'selected':''} ${isDragging?'dragging':''}`}
-    style={{transform:CSS.Transform.toString(transform),transition}}>
-    <button type="button" className="work-page-select" {...attributes} {...listeners}
+  return <div ref={sortable.ref} data-page-id={page.id}
+    className={`work-page-tile ${page.id===project.activeDraftID?'active':''} ${selected?'selected':''} ${sortable.isDragSource?'dragging':''}`}>
+    <button ref={sortable.handleRef} type="button" className="work-page-select"
       aria-label={`${selecting?'选择':'打开'}${label}`}
-      aria-pressed={selecting?selected:undefined} onClick={()=>selecting?onSelect(page.id):onOpen(page.id)}>
-      <PagePreview page={page} revision={project.updatedAt} loadAsset={loadAsset}/>
+      aria-pressed={selecting?selected:undefined}
+      onClick={event=>selecting?onSelect(page.id,event):onOpen(page.id)}>
+      <PagePreview page={page} loadAsset={loadAsset} cache={cache}/>
       <span className="work-page-label">{label}</span>
       {selecting?<span className="work-page-check" aria-hidden="true">{selected?'✓':''}</span>:null}
     </button>
@@ -43,52 +52,45 @@ function PageTile({page,index,project,loadAsset,selecting,selected,onOpen,onSele
 
 export function WorkPageOverview({project,loadAsset,onAction,onClose}){
   const pages=workPages(project),[selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
-    [moreOpen,setMoreOpen]=useState(false),[dragging,setDragging]=useState(null);
-  const skipClick=useRef(false);
-  const sensors=useSensors(
-    useSensor(MouseSensor,{activationConstraint:{distance:8}}),
-    useSensor(TouchSensor,{activationConstraint:{delay:260,tolerance:8}}),
-    useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates})
-  );
+    [moreOpen,setMoreOpen]=useState(false);
+  const skipClick=useRef(false),previewCache=useRef(new Map());
+  const sensors=useRef([PointerSensor.configure({activationConstraints:event=>
+    event.pointerType==='touch'?[new PointerActivationConstraints.Delay({value:220,tolerance:8})]:
+      [new PointerActivationConstraints.Distance({value:6})]}),KeyboardSensor]).current;
   const picked=selected.filter(id=>pages.some(page=>page.id===id));
   const only=picked.length===1?picked[0]:null;
-  const toggle=id=>setSelected(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
+  const selectPage=id=>setSelected(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
+  const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:pages.map(page=>page.id),
+    selected:new Set(selected),onChange:next=>setSelected([...next]),selector:'[data-page-id]',scroll:'container'});
   const act=(action,id,value)=>{setMoreOpen(false);return onAction(action,id,value);};
   const addAfter=pages.at(-1)?.id||project.activeDraftID;
   return <><button type="button" className="work-pages-scrim" aria-label="关闭总览" onClick={onClose}/>
-    <aside className="work-pages-panel" aria-label="总览">
-      <header><button type="button" className="work-pages-close" aria-label="返回创作页面" onClick={onClose}>⌄</button>
+    <aside className={`work-pages-panel ${selecting?'selecting':''}`} aria-label="总览">
+      <header><button type="button" className="work-pages-close" aria-label="返回创作页面" onClick={onClose}>返回</button>
         <div><strong>总览</strong><span>{pages.length} 页</span></div>
         <button type="button" className="work-pages-select-toggle" aria-pressed={selecting}
           onClick={()=>{setSelecting(!selecting);setSelected([]);setMoreOpen(false);}}>{selecting?'完成':'选择'}</button>
       </header>
-      <DndContext sensors={sensors} collisionDetection={closestCenter}
-        onDragStart={event=>{skipClick.current=true;setDragging(event.active.id);}}
-        onDragCancel={()=>{setDragging(null);setTimeout(()=>{skipClick.current=false;},0);}}
+      <DragDropProvider sensors={sensors} plugins={defaults=>[...defaults,Feedback.configure({dropAnimation:null})]}
+        onDragStart={()=>{skipClick.current=true;}}
         onDragEnd={event=>{
-          setDragging(null);
-          const from=pages.findIndex(page=>page.id===event.active.id);
-          const to=pages.findIndex(page=>page.id===event.over?.id);
-          if(from>=0&&to>=0&&from!==to)act('work-page-move',event.active.id,to);
+          const source=event.operation.source;
+          if(!event.canceled&&isSortable(source)&&source.initialIndex!==source.index)
+            act('work-page-move',source.id,source.index);
           setTimeout(()=>{skipClick.current=false;},0);
         }}>
-        <SortableContext items={pages.map(page=>page.id)} strategy={rectSortingStrategy}>
-          <div className="work-pages-list">{pages.map((page,index)=><PageTile key={page.id}
-            page={page} index={index} project={project} loadAsset={loadAsset}
+          <div {...selectionBrush} className="work-pages-list">{pages.map((page,index)=><PageTile key={page.id}
+            page={page} index={index} project={project} loadAsset={loadAsset} cache={previewCache}
             selecting={selecting} selected={picked.includes(page.id)}
             onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
-            onSelect={id=>{if(!skipClick.current)toggle(id);}}/>)}
+            onSelect={id=>{if(!skipClick.current)selectPage(id);}}/>)}
             {!selecting?<button type="button" className="work-page-add-tile" aria-label="新增页面"
               onClick={()=>act('work-page-add',addAfter)}>
               <span className="work-page-add-preview" aria-hidden="true">＋</span>
               <span className="work-page-label">新增页面</span>
             </button>:null}
           </div>
-        </SortableContext>
-        <DragOverlay>{dragging?<div className="work-page-drag-overlay">
-          <PagePreview page={pages.find(page=>page.id===dragging)} revision={project.updatedAt} loadAsset={loadAsset}/>
-        </div>:null}</DragOverlay>
-      </DndContext>
+      </DragDropProvider>
       {selecting?<footer className="work-pages-selection-bar">
         <button type="button" onClick={()=>setSelected(pages.map(page=>page.id))}>全选页面</button>
         <button type="button" disabled={!picked.length} onClick={()=>setSelected([])}>清空选择</button>

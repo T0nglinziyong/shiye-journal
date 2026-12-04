@@ -16,14 +16,30 @@ spread.drafts[0].layers=[{id:'spread-first',type:'shape',kind:'rectangle',x:320,
     width:280,height:220,fill:'#d8e5d5',stroke:'#56705c',lineWidth:2,zIndex:1}];
 addWorkPage(spread);
 spread.activeDraftID=spread.drafts[0].id;
+const longWork=project('长页总览',{mode:'single',ratio:'a5'});longWork.id='visual-long';longWork.isDraft=false;
+for(let index=0;index<15;index++)addWorkPage(longWork);
 const b=await browserHarness('shiye-work-pages-visual',url);
 try{
   await b.wait('.series-grid');
+  const cachedTurn=await b.evaluate(`(async()=>{
+    const {pageFlipFrames,warmPageFlipPages}=await import('/src/react-work-page-flip.jsx');
+    const pages=${JSON.stringify(work.drafts)},cache=new Map(),width=240;
+    await warmPageFlipPages(pages,width,async()=>'',cache);
+    const first=await pageFlipFrames(pages[0],pages[1],{width,loadAsset:async()=>'',cache});
+    const again=await pageFlipFrames(pages[0],pages[1],{width,loadAsset:async()=>'',cache});
+    const initialEntries=cache.size;
+    pages[0].layers[0].fill='#a4c9bb';
+    const edited=await pageFlipFrames(pages[0],pages[1],{width,loadAsset:async()=>'',cache});
+    return {initialEntries,same:first.leaves[0]===again.leaves[0],
+      changed:first.leaves[0]!==edited.leaves[0],entries:cache.size};
+  })()`);
+  assert.deepEqual(cachedTurn,{initialEntries:2,same:true,changed:true,entries:3},
+    'neighbor previews should be reused and edited pages must invalidate their cached image');
   await b.evaluate(`(async()=>{const db=await new Promise((resolve,reject)=>{
     const request=indexedDB.open('shiye-pwa-full-v1',1);
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
   });await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');
-    for(const work of ${JSON.stringify([work,spread])})tx.objectStore('projects').put(work);
+    for(const work of ${JSON.stringify([work,spread,longWork])})tx.objectStore('projects').put(work);
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
   });db.close();})()`);
   await b.command('Page.reload');
@@ -43,6 +59,9 @@ try{
       const layout=await b.evaluate('(()=>{const h=document.querySelector(".swift-editor-head").getBoundingClientRect(),t=document.querySelector(".swift-editor-toolbar").getBoundingClientRect();return {headerHeight:h.height,toolbarHeight:t.height,scroll:document.documentElement.scrollWidth,more:!!document.querySelector(".mobile-editor-more")}})()');
       assert.ok(layout.headerHeight<=54&&layout.toolbarHeight<=54&&layout.scroll<=width+1&&layout.more,
         `mobile editor should have two compact, unoccluded rows: ${JSON.stringify(layout)}`);
+      const titleRow=await b.evaluate('(()=>{const t=document.querySelector("#project-title").getBoundingClientRect(),m=document.querySelector(".mobile-editor-more").getBoundingClientRect();return {title:(t.top+t.bottom)/2,more:(m.top+m.bottom)/2}})()');
+      assert.ok(Math.abs(titleRow.title-titleRow.more)<=1,
+        `journal title and more button must share the same vertical center: ${JSON.stringify(titleRow)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),['保存','导出']);
       await b.click('.mobile-editor-more-menu>button:nth-child(2)');
@@ -63,6 +82,8 @@ try{
     assert.ok(Math.abs(addTile.preview.height-addTile.add.height)<=1&&addTile.label.top>=addTile.add.bottom,
       `add page cover must match page cover height and put its label below: ${JSON.stringify(addTile)}`);
     assert.equal(addTile.font,addTile.pageFont,'add page label should match the other page labels');
+    const cover=await b.evaluate('(()=>{const frame=document.querySelector(".work-page-preview"),paper=frame.querySelector("img"),f=frame.getBoundingClientRect(),p=paper?.getBoundingClientRect();return {frame:f.toJSON(),paper:p?.toJSON(),background:getComputedStyle(frame).backgroundColor}})()');
+    assert.equal(cover.background,'rgba(0, 0, 0, 0)','the overview frame must not paint outside the real paper');
     const result=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/${width}.png`,Buffer.from(result.data,'base64'));
     if(width===390){
@@ -82,6 +103,24 @@ try{
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
         ['全选页面','清空选择','导出所选','更多操作','删除页面']);
       await b.click('.work-page-tile:first-child .work-page-select');
+      await b.evaluate(`(()=>{const card=document.querySelector('.work-page-tile:nth-child(2) .work-page-select');
+        card.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));})()`);
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),2,
+        'Shift click should select the page range');
+      await b.click('.work-pages-selection-bar>button:nth-child(2)');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),0);
+      const brushPoints=await b.evaluate(`(()=>{const tiles=[...document.querySelectorAll(".work-page-tile")];
+        return tiles.map(tile=>{const r=tile.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});})()`);
+      await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...brushPoints[0],id:3}]});
+      await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...brushPoints[1],id:3}]});
+      await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),2,
+        'horizontal touch brush should select adjacent pages');
+      await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
+      await b.click('.work-pages-selection-bar>button:nth-child(2)');
+      await b.sleep(140);
+      await b.click('.work-page-tile:first-child .work-page-select');
       await b.click('.work-pages-selection-bar>button:nth-child(4)','.work-pages-batch-menu');
       assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:first-child").disabled'),true);
       assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:nth-child(2)").disabled'),false);
@@ -100,10 +139,12 @@ try{
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await b.wait('.work-page-flip-overlay');
-        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length}})()');
+        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")];return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter}})()');
         assert.equal(during.text,expected);
         assert.ok(during.left<80&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
         assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
+        assert.ok(during.imagesReady&&during.filter==='none',
+          `decoded pages should paint without a flattening filter: ${JSON.stringify(during)}`);
         for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
         assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
         assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,'page number must remain visible after the turn');
@@ -153,6 +194,32 @@ try{
       await b.click('[data-act="back-works"]','.works-grid');
     }
   }
+  await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await b.click('[data-id="visual-long"][data-act="open-project"]','#canvas-page');
+  await b.click('.editor-page-overview-trigger','.work-pages-panel');
+  await b.wait('.work-page-tile:nth-child(16)');
+  await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
+  const longPoints=await b.evaluate(`(()=>{const tiles=[...document.querySelectorAll('.work-page-tile')],
+    r=tiles[0].getBoundingClientRect(),s=tiles[1].getBoundingClientRect(),list=document.querySelector('.work-pages-list').getBoundingClientRect();
+    return {first:{x:r.left+r.width/2,y:r.top+r.height/2},second:{x:s.left+s.width/2,y:s.top+s.height/2},
+      edge:{x:s.left+s.width/2,y:list.bottom-8}};})()`);
+  await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+  await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...longPoints.first,id:6}]});
+  await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:longPoints.first.x,y:longPoints.first.y-95,id:6}]});
+  await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),0,
+    'direct vertical touch must stay a scroll gesture');
+  await b.evaluate('document.querySelector(".work-pages-list").scrollTop=0');
+  await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...longPoints.first,id:7}]});
+  await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...longPoints.second,id:7}]});
+  await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...longPoints.edge,id:7}]});
+  await b.sleep(450);
+  const edgeState=await b.evaluate(`(()=>({top:document.querySelector('.work-pages-list').scrollTop,
+    selected:document.querySelectorAll('.work-page-tile.selected').length}))()`);
+  assert.ok(edgeState.top>0&&edgeState.selected>2,
+    `horizontal selection should keep selecting while auto-scrolling at the edge: ${JSON.stringify(edgeState)}`);
+  await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
   assert.deepEqual(b.errors,[]);
   console.log('Multipage visual browser: mobile and desktop screenshots in /tmp/shiye-work-pages');
 }finally{await b.close();}

@@ -66,26 +66,32 @@ export function configureFabricEditorFrame(fabric,object){
             const height=Math.max(16,target.calcTextHeight?.()||0,requested);
             if(Math.abs(frameHeight-height)<.1)return false;
             target.set({height,sceneTextFrameHeight:height});
+            target.sceneTextMinimumHeight=height;
             target.setCoords();
             target.canvas?.fire('object:resizing',{target,transform});
             return true;
           }
         }:object.sceneTextNode&&side==='mr'?{
           actionHandler:(event,transform,x,y)=>{
-            const frameHeight=object.sceneTextFrameHeight||object.height;
-            const before={x:object.left,y:object.top};
-            const changed=native.actionHandler(event,transform,x,y);
-            // Reflow may grow the frame; dragging its edge never scales text.
-            if(changed){
-              const angle=(object.angle||0)*Math.PI/180;
-              const vertical={x:-Math.sin(angle),y:Math.cos(angle)};
-              const shift=(object.left-before.x)*vertical.x+(object.top-before.y)*vertical.y;
-              object.sceneTextFrameHeight=Math.max(frameHeight,object.height);
-              object.set({left:object.left-shift*vertical.x,top:object.top-shift*vertical.y,
-                height:object.sceneTextFrameHeight});object.setCoords();
-              object.canvas?.fire('object:resizing',{e:event,target:object,transform});
-            }
-            return changed;
+            const target=transform.target,angle=(target.angle||0)*Math.PI/180;
+            const horizontal={x:Math.cos(angle),y:Math.sin(angle)};
+            const left={x:target.left-horizontal.x*target.width*target.scaleX/2,
+              y:target.top-horizontal.y*target.width*target.scaleX/2};
+            const requested=Math.max(16,((x-left.x)*horizontal.x+
+              (y-left.y)*horizontal.y)/target.scaleX);
+            if(Math.abs(target.width-requested)<.1)return false;
+            target.set({width:requested});
+            // Fabric's Textbox reflows only when dimensions are initialized.
+            // Do it for every pointer move, then paint that layout immediately.
+            target.initDimensions();
+            target.sceneTextFrameHeight=Math.max(target.sceneTextMinimumHeight||16,
+              target.calcTextHeight());
+            target.set({height:target.sceneTextFrameHeight,
+              left:left.x+horizontal.x*target.width*target.scaleX/2,
+              top:left.y+horizontal.y*target.width*target.scaleX/2});
+            target.setCoords();target.canvas?.requestRenderAll();
+            target.canvas?.fire('object:resizing',{e:event,target,transform});
+            return true;
           }
         }:{}),sizeX:horizontal?42:24,sizeY:horizontal?24:42,
         touchSizeX:horizontal?58:42,touchSizeY:horizontal?42:58,

@@ -46,11 +46,12 @@ import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
-import {WorkPageFlip,pageFlipFrames} from './react-work-page-flip.jsx';
+import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {searchableSeries,seriesInventoryTotals} from './library-model.js';
 import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
+import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
 import {CatalogControls,useCatalogReveal} from './react-catalog-controls.jsx';
 import {presetJournalTemplates,templateIndexText} from './journal-template-catalog.js';
@@ -155,6 +156,12 @@ function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
       event.preventDefault();onHold();}}}
     onClick={event=>{if(press.current.consumed){press.current.consumed=false;
       event.preventDefault();return;}onActivate?.(event);}}>{children}</button>;
+}
+
+function useCatalogSelectionBrush(enabled,records,selection){
+  return useBatchSelectionGesture({enabled,ids:records.map(record=>record.id),selected:selection.selected,
+    onChange:next=>{selection.selected.clear();for(const id of next)selection.selected.add(id);
+      window.dispatchEvent(new Event('shiye-selection-refresh'));}});
 }
 
 function PageHeading({title,actions=null}){
@@ -627,6 +634,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
   const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.sort}`,allItems.length);
   const items=allItems.slice(0,reveal.count);
   const selecting=selectionActive(selection,'asset');
+  const selectionBrush=useCatalogSelectionBrush(selecting,items,selection);
   const addingSeries=state.addingToSeries?
     state.series.find(entry=>entry.id===state.addingToSeries):null;
   const choosing=!!addingSeries;
@@ -657,7 +665,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
       onSortChange={value=>changeSort(value,sortOrder)}
       onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>
   </div>
-    <div className={`grid asset-grid ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
+    <div {...selectionBrush} className={`grid asset-grid ${selecting?'batch-brush-enabled':''} ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
       {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
         onClick={()=>onAction('import')}>
@@ -754,6 +762,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
     });
   const reveal=useCatalogReveal(`${state.accountId}:works:${tab}:${filters.query}:${filters.kind}:${filters.status}:${filters.sort}`,list.length);
   const visible=list.slice(0,reveal.count);
+  const selectionBrush=useCatalogSelectionBrush(selectionActive(selection,'work'),visible,selection);
   const visibleCardKeys=visible.map(project=>project.id).join('\u0000');
   useEffect(()=>{onCardsChanged?.();},[revision,visibleCardKeys,tab]);
   const sortBasis=filters.sort.split('-')[0],sortOrder=filters.sort.split('-')[1];
@@ -771,7 +780,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       sortOptions={sorts} sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>change('sort',value+'-'+sortOrder)}
       onAscendingChange={value=>change('sort',sortBasis+'-'+(value?'asc':'desc'))}/>
-    </div><div className="grid works-grid">
+    </div><div {...selectionBrush} className={`grid works-grid ${selectionActive(selection,'work')?'batch-brush-enabled':''}`}>
       {tab==='all'?<>
         <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('new-project')}>
@@ -808,7 +817,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
           </div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
-            <button className="work-card-more" aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div></div>
+            <button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div></div>
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
@@ -861,6 +870,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
   });
   const reveal=useCatalogReveal(`${account}:series:${query}:${sort}:${ascending}`,filtered.length);
   const visible=filtered.slice(0,reveal.count);
+  const selectionBrush=useCatalogSelectionBrush(active,visible,selection);
   const changeFilter=(key,setter)=>value=>{
     selection[key]=value;setter(value);
   };
@@ -880,7 +890,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
       onSortChange={changeFilter('seriesSort',setSort)}
       onAscendingChange={changeFilter('seriesAscending',setAscending)}/>
   </div>
-    <div className={`grid series-grid ${display==='list'?'list-grid':''}`} data-react-page="series">
+    <div {...selectionBrush} className={`grid series-grid ${active?'batch-brush-enabled':''} ${display==='list'?'list-grid':''}`} data-react-page="series">
       <button type="button" className="series-entry" disabled={active||!!addingSeries} onClick={()=>onAction('new-series')}>
         <div className="series-entry-cover">＋</div><strong>新建系列</strong>
         <small>把喜欢的素材放在一起</small>
@@ -937,6 +947,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
   const sourceItems=selectedOnly?members.filter(asset=>selection.selected.has(asset.id)):members;
   const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${filter.query}:${filter.kind}:${filter.status}:${filter.sort}:${filter.ascending}`,sourceItems.length);
   const visible=sourceItems.slice(0,reveal.count);
+  const selectionBrush=useCatalogSelectionBrush(selectionActive(selection,'asset'),visible,selection);
   const change=(key,value)=>{filter[key]=value;
     setRevision(revision=>revision+1);};
   const kinds=materialKinds;
@@ -956,7 +967,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
       ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
       onAscendingChange={value=>change('ascending',value)}/>
   </div>
-    <div className={`grid asset-grid ${selection.showOnlySelected&&selectionActive(selection,'asset')?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
+    <div {...selectionBrush} className={`grid asset-grid ${selectionActive(selection,'asset')?'batch-brush-enabled':''} ${selection.showOnlySelected&&selectionActive(selection,'asset')?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
       <button type="button" className="card action-card" id="series-add-assets"
         disabled={Boolean(selection.selectionMode)} onClick={onAddSeries}><div className="card-image">＋</div>
         <div className="card-body"><h3>添加素材</h3><p>从全部素材选择</p></div></button>
@@ -1542,8 +1553,11 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const [pageTurn,setPageTurn]=useState(null);
   const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
   const turnBusy=useRef(false),turnTicket=useRef(0),settleTimer=useRef(null);
-  useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);},[]);
+  const flipCache=useRef(new Map()),warmTimer=useRef(null);
+  useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
+    clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
   const project=state.activeProject;
+  useEffect(()=>{flipCache.current.clear();},[project?.id]);
   if(!project||!draft)return null;
   const selected=inspectorSelection(draft,state.selected);
   const selectedGroup=findSceneNode(draft,state.selected)?.type==='group';
@@ -1579,7 +1593,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       });
     };
     try{
-      const frames=await pageFlipFrames(draft,next,{width,loadAsset:loadFabricAsset,forward});
+      const frames=await pageFlipFrames(draft,next,{width,loadAsset:loadFabricAsset,
+        forward,cache:flipCache.current});
       if(ticket!==turnTicket.current)return;
       setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
         fromID:draft.id,ticket,phase:'turning',complete});
@@ -1720,6 +1735,12 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           onBeforeChange={onFabricBeforeChange} onChange={onFabricChange} onIssue={onFabricIssue}
           onInitialPaint={readyID=>{
             if(entryCover?.draftID===readyID)setEntryCover(null);
+            clearTimeout(warmTimer.current);
+            warmTimer.current=setTimeout(()=>{
+              if(turnBusy.current||document.visibilityState==='hidden')return;
+              void warmPageFlipPages([draft,pages[pageIndex-1],pages[pageIndex+1]],width,
+                loadFabricAsset,flipCache.current);
+            },650);
             if(pageTurn?.phase==='settling'&&readyID!==pageTurn.fromID&&
               pageTurn.ticket===turnTicket.current){
               clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
@@ -2433,7 +2454,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   useEffect(()=>{setMatchPicker(null);setMatchSearch('');},[state.importIndex]);
   const previewRef=useRef(null);
   const snapshot=state.importMode==='snapshot',previewing=!!state.showCorrectionPreview,manual=!!state.showManualBox;
-  useEffect(()=>{setManualSelectedIndex(null);setManualBoxes(null);},[manual,state.importIndex]);
+  // The editor publishes its initial boxes in a child effect. Clearing them in
+  // this parent effect on entry can run afterwards and turn every existing
+  // candidate into an apparent "new box" with no cutout preview.
+  useEffect(()=>{if(!manual){setManualSelectedIndex(null);setManualBoxes(null);}},[manual,state.importIndex]);
   const work=state.importMode==='work';
   const matching=state.importMode==='match';
   const activeMatch=state.importRecords[state.importIndex];
@@ -2541,7 +2565,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div>
           {!snapshot?<small className="import-action-hint" role="status">{state.importSamMerging?
             draft?.message||'点选区域后选择合并或拆分。':
-            '页面矫正：纸张边界不准时使用；调整框选：识别有遗漏或边界不准时使用；区域编辑：需要合并或拆分素材时使用。'}</small>:null}
+            '对结果不满意？尝试使用区域编辑选择不同颗粒度分割结果，或者调整框选重新识别遗漏或边界不准确素材'}</small>:null}
         </>}
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
@@ -2605,10 +2629,12 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         </>:!snapshot?<><hr/><h3>候选素材 · {shownCandidates.length}</h3>
           {!publicSite?button('recognition-diagnostics','导出识别诊断',false,'btn mini'):null}
           <div className="import-candidate-grid">{shownCandidates.map((candidate,index)=>{
-            const sourceIndex=manual?candidate.sourceIndex:index;
+            const sourceIndex=manual&&manualBoxes?candidate.sourceIndex:index;
             const data=Number.isInteger(sourceIndex)?state.importCandidateData?.[sourceIndex]:null;
-            const preview=Number.isInteger(sourceIndex)?state.importCandidateURLs?.[sourceIndex]:null;
-            return <div key={manual?candidate.sourceIndex??`new-${index}`:index} className="candidate-choice"><ImportMaterialChoice
+            const preview=Number.isInteger(sourceIndex)?
+              (data?.url||state.importCandidateURLs?.[sourceIndex]||candidate.url):null;
+            return <div key={Number.isInteger(sourceIndex)?`existing-${sourceIndex}`:`new-${index}`}
+              className="candidate-choice"><ImportMaterialChoice
             image={preview?<img src={preview} alt=""/>:<span className="candidate-new-box">新框</span>}
             title={`${Number.isInteger(sourceIndex)?'素材':'新素材'} ${index+1}`}
             size={data?.width&&data?.height?`${format(data.width)} × ${format(data.height)} mm`:

@@ -227,12 +227,20 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       if(!identity(img.getAttribute('src')||''))img.src=placeholder(id);
       scheduleRetry(id);onError(error);}}).finally(()=>{if(img.dataset.privateImageLoading===stamp){delete img.dataset.privateImageLoading;scheduleUpgrade(img);}});
   }
-  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){observer.unobserve(e.target);resolve(e.target,e.target.dataset.privateImageId);}},{rootMargin:'220px'}):null;
+  // Nearby cards on all catalog routes start after the visible cards. The
+  // viewport-distance queue still gives a newly scrolled-to card priority.
+  const prefetchMargin=Math.min(600,Math.max(280,Math.round((globalThis.innerHeight||800)*.7)));
+  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const e of entries.filter(entry=>entry.isIntersecting).sort((a,b)=>{
+      const distance=rect=>Math.max(0,rect.top-innerHeight,-rect.bottom);
+      return distance(a.boundingClientRect)-distance(b.boundingClientRect);
+    })){observer.unobserve(e.target);resolve(e.target,e.target.dataset.privateImageId);}
+  },{rootMargin:`${prefetchMargin}px`}):null;
   const sizingObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const {target:img} of entries)scheduleUpgrade(img);}):null;
   const onViewportResize=()=>{for(const img of root.querySelectorAll('img[data-private-image-id]'))scheduleUpgrade(img);};
   globalThis.addEventListener?.('resize',onViewportResize);
-  function onScreen(img){const box=img.getBoundingClientRect();return box.width>0&&box.height>0&&box.bottom>=-220&&box.top<=innerHeight+220&&box.right>=-220&&box.left<=innerWidth+220;}
-  function scan(node){if(disposed||node.nodeType!==1)return;const images=node.matches('img')?[node]:node.querySelectorAll('img');for(const img of images){
+  function onScreen(img){const box=img.getBoundingClientRect();return box.width>0&&box.height>0&&box.bottom>=-prefetchMargin&&box.top<=innerHeight+prefetchMargin&&box.right>=-prefetchMargin&&box.left<=innerWidth+prefetchMargin;}
+  function scan(node){if(disposed||node.nodeType!==1)return;const images=node.matches('img')?[node]:node.querySelectorAll('img'),ready=[];for(const img of images){
     if(!observed.has(img)){observed.add(img);if(fullView(img))sizingObserver?.observe(img);img.addEventListener('error',()=>{
       const id=img.dataset.privateImageId,src=img.getAttribute('src');if(!id||!src?.startsWith('blob:'))return;
       const derived=identity(src);
@@ -253,9 +261,15 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     if(known)img.dataset.privateImageId=known.id;
     // Warm list thumbnails need no async pass. Editor entry upgrades them.
     const desired=fullView(img)?displayTier(img):COVER_EDGE;
-    if(src.includes('#shiye-image=')){if(onScreen(img)||!observer)resolve(img,known?.id);else observer.observe(img);}
+    if(src.includes('#shiye-image=')){if(onScreen(img)||!observer)ready.push([img,known?.id]);else observer.observe(img);}
     else if(known&&!known.full&&desired>(known.tier||COVER_EDGE))scheduleUpgrade(img);
-  }}
+  }
+    ready.sort(([a],[b])=>{
+      const distance=img=>{const box=img.getBoundingClientRect();return Math.max(0,box.top-innerHeight,-box.bottom)+Math.max(0,box.left-innerWidth,-box.right);};
+      return distance(a)-distance(b);
+    });
+    for(const [img,id] of ready)resolve(img,id);
+  }
   const changes=new MutationObserver(records=>{for(const r of records){if(r.type==='attributes')scan(r.target);else for(const node of r.addedNodes)scan(node);}});
   // Class/style changes are handled by ResizeObserver and IntersectionObserver;
   // observing them on document.body rescanned the ENTIRE gallery every time

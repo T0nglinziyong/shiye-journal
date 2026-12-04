@@ -24,6 +24,15 @@ try{
     assert.ok(await evaluate('!!document.querySelector(".material-catalog-toolbar .catalog-search input")'),
       'Series list should use the same search component as the material catalog');
     assert.ok(!(await labels('.view-head .actions')).includes('批量'));await named('.view-head .actions','选择');
+    if(w===390){
+      await click('[data-act="series-detail"][data-id="selection-s1"]');
+      await evaluate(`document.querySelector('[data-act="series-detail"][data-id="selection-s2"]')
+        .dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))`);
+      assert.equal(await evaluate('document.querySelectorAll(".series-grid .card.batch-selected").length'),2);
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".series-grid .card.batch-selected"),"::after").zIndex'),'30',
+        'selected outline must paint above the series cover');
+      await named('.library-management-tray:not([hidden])','清空选择');
+    }
     assert.deepEqual(await labels('.library-management-tray:not([hidden])'),['全选页面','清空选择','查看所选','更多操作','删除系列']);await click('[data-act="series-detail"][data-id="selection-s1"]');await named('.library-management-tray:not([hidden])','查看所选');assert.equal(await evaluate('[...document.querySelectorAll("[data-act=series-detail]")].filter(b=>!b.hidden).length'),1);await capture('series-selected',w,h);
     await named('.library-management-tray:not([hidden])','更多操作');
     await named('.selection-more-menu','导出系列 ›');await wait('.selection-side-panel');
@@ -31,7 +40,20 @@ try{
     await capture('series-export-side-panel',w,h);
     await named('.library-management-tray:not([hidden])','更多操作');
     await named('.library-management-tray:not([hidden])','返回筛选');
-    await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');
+    await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);await named('.view-head .actions','选择');
+    if(w===390){
+      const points=await evaluate(`(()=>['selection-a','selection-b'].map(id=>{
+        const r=document.querySelector('[data-act="detail"][data-id="'+id+'"]').getBoundingClientRect();
+        return {x:r.left+r.width/2,y:r.top+r.height/2};}))()`);
+      await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...points[0],id:1}]});
+      await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...points[1],id:1}]});
+      await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await command('Emulation.setTouchEmulationEnabled',{enabled:false});
+      assert.equal(await evaluate('document.querySelectorAll(".asset-grid .card.batch-selected").length'),2);
+      await named('.library-management-tray:not([hidden])','清空选择');
+    }
+    await click('[data-act="detail"][data-id="selection-a"]');
     assert.equal(await evaluate('[...document.querySelectorAll(".asset-grid .chip")].some(chip=>chip.textContent==="预设")'),false);
     const assetActions=['全选页面','清空选择','查看所选','加入搭配','更多操作','删除素材'];assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);await click('.swift-tabs button:nth-child(1)','.series-grid');assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);assert.ok(await evaluate('document.querySelector(".library-management-tray:not([hidden]) strong").textContent.includes("1")'));
     await named('.view-head .actions','完成');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false,'系列页完成选择必须同时卸载素材底栏');await click('.swift-tabs button:nth-child(2)','.asset-grid');await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');await click('.swift-tabs button:nth-child(1)','.series-grid');assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);

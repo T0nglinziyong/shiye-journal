@@ -210,8 +210,9 @@
 .cutout-bounded-slider input[type=range]{width:100%;min-width:0;margin:0!important;touch-action:none}
 .cutout-bounded-slider button{min-height:30px;padding:3px 7px;border:1px solid #d5dfd4;
  border-radius:8px;background:#f8faf5;color:#405849;font-size:12px}
-.scene-layer-tree-popover .scene-layer-node.dragging{background:#e2eee3;transform:none;opacity:.84}
-.scene-layer-tree-popover .scene-layer-node.drop-target{box-shadow:inset 0 0 0 2px #59866b}
+.scene-layer-tree-popover .scene-layer-branch.dragging{z-index:3;filter:drop-shadow(0 6px 12px #22332430)}
+.scene-layer-tree-popover .scene-layer-branch.dragging>.scene-layer-node{background:#e2eee3}
+.scene-layer-tree-popover .scene-layer-branch.drop-target>.scene-layer-node{box-shadow:inset 0 0 0 2px #59866b}
 .scene-layer-tree-popover .scene-layer-tree-status{font-size:11px;color:#6d806e;margin:6px 2px 0}
 @media(max-width:460px){
  .scene-layer-tree-popover .scene-layer-node{
@@ -287,3 +288,7 @@
   padding:7px 4px;border-top:1px solid #dce5dc;font-size:12px}
 .scene-layer-parked>button{text-align:left;min-height:30px;padding:4px 7px;
   border-radius:8px;background:#f3f7f1}
+.batch-brush-enabled .card[data-id]{touch-action:pan-y}
+.grid .card.batch-selected{position:relative;isolation:isolate;outline:0}
+.grid .card.batch-selected::after{content:'';position:absolute;inset:0;z-index:30;
+  border:3px solid #52634b;border-radius:inherit;pointer-events:none}
