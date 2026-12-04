@@ -7,6 +7,7 @@
 #view .material-topbar .swift-tabs button.selected{background:#e5ede1;color:#203d23;font-weight:650}
 #view .material-topbar-select{display:flex;align-items:center;flex:0 0 auto;border-left:1px solid #deddd3;padding-left:15px}
 #view .material-topbar-select .library-select-toggle{display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:0;padding:5px 2px;border:0;background:transparent;box-shadow:none;color:#263128;font-size:15px}
+#view .material-topbar-select .library-select-toggle:disabled{color:#a4ada4;opacity:1;cursor:default}
 #view .material-topbar-identity{display:flex;align-items:center;gap:18px;min-width:0}
 #view .material-back,#view .material-edit{border:0;background:transparent;color:#536e49;white-space:nowrap;font:inherit;cursor:pointer}
 #view .material-back{display:inline-flex;align-items:center;gap:4px}

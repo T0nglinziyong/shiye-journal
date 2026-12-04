@@ -170,7 +170,7 @@ function PageHeading({title,actions=null}){
   </div><div className="actions">{actions}</div></div>;
 }
 
-function SelectionToggle({mode,selection,onToggle}){
+function SelectionToggle({mode,selection,onToggle,disabled=false}){
   const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(revision=>revision+1);
@@ -179,7 +179,8 @@ function SelectionToggle({mode,selection,onToggle}){
   },[]);
   const active=Boolean(selection.selectionMode);
   return <button type="button" className="btn library-select-toggle"
-    data-react-action="true" onClick={()=>flushSync(()=>onToggle(mode))}>
+    data-react-action="true" disabled={disabled}
+    onClick={()=>flushSync(()=>onToggle(mode))}>
     {active?'完成':'选择'}</button>;
 }
 
@@ -203,14 +204,14 @@ function MaterialBackButton({onClick,className='',label='返回',...props}){
     onClick={onClick} {...props}><svg className="shiye-icon" data-shiye-icon="back" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><span>{label}</span></button>;
 }
 
-function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelectionToggle,back,title,onEdit,onBack,addingSeries,onCancel}){
+function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelectionToggle,selectionDisabled=false,back,title,onEdit,onBack,addingSeries,onCancel}){
   return <div className="material-topbar">
     {back?<div className="material-topbar-identity"><MaterialBackButton className="series-back" id="series-return"
       data-react-action="true" onClick={onBack}/><h1>{title}</h1>
       <button type="button" className="material-edit" aria-label="编辑系列信息与标签"
         id="series-edit-title" onClick={onEdit}>✎</button></div>:<CatalogTabs tabs={tabs} active={active}
           onChange={onChange} disabledTabs={addingSeries?['trash']:[]}/>}
-    <div className="material-topbar-select">{addingSeries?<CancelSeriesAddButton onAction={onCancel}/>:<SelectionToggle mode={mode} selection={selection} onToggle={onSelectionToggle}/>}</div>
+    <div className="material-topbar-select">{addingSeries?<CancelSeriesAddButton onAction={onCancel}/>:<SelectionToggle mode={mode} selection={selection} onToggle={onSelectionToggle} disabled={selectionDisabled}/>}</div>
   </div>;
 }
 
@@ -772,7 +773,8 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   const sorts=[['created','最近创建'],['updated','最近修改'],['name','名称']];
   return <div className="works-page"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar tabs={WORK_TABS} active={tab} onChange={onTabChange}
-      mode="work" selection={selection} onSelectionToggle={onSelectionToggle}/>
+      mode="work" selection={selection} onSelectionToggle={onSelectionToggle}
+      selectionDisabled={tab==='draft'}/>
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
     <CatalogControls id="work-search" placeholder="搜索手帐名称或标签" query={filters.query}
@@ -829,9 +831,9 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    <ReactSelectionTray selection={selection} mode="work" projects={projects}
+    {tab!=='draft'?<ReactSelectionTray selection={selection} mode="work" projects={projects}
       workTab={tab} visibleIDs={list.map(project=>project.id)}
-      onAction={onBatchAction} onError={onBatchError}/>
+      onAction={onBatchAction} onError={onBatchError}/>:null}
   </div>;
 }
 
@@ -1915,7 +1917,7 @@ export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCo
       {project.isSnapshot?button('download-snapshot','下载快照','primary'):button('preview-continue','继续创作','primary')}
       {project.isSnapshot&&project.imageCreation?button('snapshot-export-rebuild','导出给 GPT 重建'):null}
       {!project.isDraft?button('project-meta','作品信息'):null}
-      {!project.isDraftNotebook?button('project-delete',project.isDraft?'删除草稿':'移到最近删除','danger'):null}
+      {!project.isDraft?button('project-delete','移到最近删除','danger'):null}
     </div>
   </div>;
 }
