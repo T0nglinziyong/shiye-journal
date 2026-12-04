@@ -232,7 +232,7 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
       (node.children||[]).some(containsInk);
     if(containsInk(selected))throw Error('笔迹不能直接设置局部显示；请先将笔迹转换为图形');
   }
-  const pieces=[],affected=[];let selectionID=null;
+  const pieces=[],affected=[],defaultKeepKeys=[];let selectionID=null;
   for(const original of candidates(trial,spec)){
     const loc=findLocation(trial.layers,original.id);if(!loc)continue;
     const regions=original.type==='ink'?[]:regionFor(original,spec,records.get(original.assetID))
@@ -240,16 +240,31 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
     if(original.type!=='ink'&&!regions.length)continue;
     if(spec.operation==='mask'){
       if(original.type==='ink')throw Error('请先将笔迹组合，再在组上设置局部显示');
-      const current=polygon(original.vectorMask),region=geometryUnion(...regions),next=spec.hideRegion?
-        geometryDifference(current,region):geometryIntersection(current,region);
-      if(geometryArea(next)<1e-5)throw Error('局部显示不能隐藏整个对象');
-      const before=original.vectorMask?structuredClone(original.vectorMask):null;
-      original.vectorMask=maskFromGeometry(next);
-      original.vectorMaskHistory=[...(original.vectorMaskHistory||[]),
-        {before,after:structuredClone(original.vectorMask),mode:spec.hideRegion?'hide':'show'}].slice(-32);
+      const current=polygon(original.vectorMask),parts=partitionGeometry(current,regions,1e-5);
+      if(parts.length<2)continue;
+      const keyed=parts.map((part,index)=>({key:original.id+':'+index,part,
+        area:geometryArea(part)}));
+      // Both tools expose the same fragments. Masking keeps the selected
+      // fragments on one source node; cropping creates editable children.
+      const preferred=spec.preset?keyed.filter(({part})=>{
+        const inside=geometryArea(geometryIntersection(part,regions[0]))>geometryArea(part)*.5;
+        return spec.hideRegion?!inside:inside;
+      }):[keyed.reduce((best,row)=>row.area>best.area?row:best)];
+      const keep=spec.keepKeys||preferred.map(row=>row.key);
+      defaultKeepKeys.push(...preferred.map(row=>row.key));
+      for(const row of keyed)pieces.push({key:row.key,sourceID:original.id,
+        outline:pieceOutline(original,row.part),
+        hitGeometry:transformGeometry(row.part,p=>localPointToScene(original,p)),
+        area:row.area,type:original.type});
+      if(!spec.previewOnly){
+        const next=geometryUnion(...keyed.filter(row=>keep.includes(row.key)).map(row=>row.part));
+        if(geometryArea(next)<1e-5)throw Error('请至少保留一片可见区域');
+        const before=original.vectorMask?structuredClone(original.vectorMask):null;
+        original.vectorMask=maskFromGeometry(next);
+        original.vectorMaskHistory=[...(original.vectorMaskHistory||[]),
+          {before,after:structuredClone(original.vectorMask),mode:'show'}].slice(-32);
+      }
       affected.push(original.id);selectionID||=loc.parent?.cutSourceID?loc.parent.id:original.id;
-      pieces.push({key:original.id+':mask',sourceID:original.id,
-        outline:pieceOutline(original,next),area:geometryArea(next),type:original.type});
       continue;
     }
     const result=original.type==='material'&&!original.tapeStrip?
@@ -288,7 +303,7 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
     affected.push(original.id);
   }
   if(!affected.length)throw Error('切线没有把可见对象分成两片；请从对象外画到另一侧');
-  return {draft:trial,pieces,affected,selectionID};
+  return {draft:trial,pieces,affected,selectionID,defaultKeepKeys};
 }
 
 export function restoreSceneMasks(draft,selectedID,{last=false}={}){

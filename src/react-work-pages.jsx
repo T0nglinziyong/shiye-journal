@@ -63,7 +63,7 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
   const only=picked.length===1?picked[0]:null;
   const selectPage=id=>setSelected(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
   const shownPages=showOnlySelected?pages.filter(page=>picked.includes(page.id)):pages;
-  const moveTargets=projects.filter(work=>compatibleWorkPageTarget(project,work)&&
+  const moveTargets=projects.filter(work=>!work.isDraftNotebook&&compatibleWorkPageTarget(project,work)&&
     workPages(work).length+picked.length<=100);
   const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:shownPages.map(page=>page.id),
     selected:new Set(selected),onChange:next=>setSelected([...next]),selector:'[data-page-id]',scroll:'container'});

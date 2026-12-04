@@ -1,8 +1,9 @@
 @import '@openpageflip/core/styles.css';
-.work-card-title-row{display:flex;align-items:center;gap:6px;min-width:0}
-.work-card-title-row h3{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.works-grid .card-body .work-card-meta{display:block;min-width:0;margin:3px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#859085;font-size:11px;line-height:16px}
-.work-card-more{display:grid;place-items:center;flex:none;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:7px;background:transparent;color:#405544;font-size:18px;line-height:1;cursor:pointer}
+.works-grid .card-body{position:relative;padding-top:7px;padding-bottom:7px}
+.work-card-title-row{display:block;min-width:0;padding-right:30px}
+.works-grid .card-body .work-card-title-row h3{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.works-grid .card-body .work-card-meta{display:block;min-width:0;margin:1px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#859085;font-size:11px;line-height:16px}
+.work-card-more{position:absolute;top:2px;right:1px;display:grid;place-items:center;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:7px;background:transparent;color:#405544;font-size:18px;line-height:1;cursor:pointer}
 .work-card-more:hover,.work-card-more:focus-visible{background:#e9eee3}
 body.editing #filing-footer{display:none}
 /* Two balanced icon groups keep the editable title centered at every width. */
@@ -31,6 +32,10 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .editing .mobile-editor-more-menu>button{min-height:38px;border:0;border-radius:7px;
   background:transparent;color:#324638;text-align:left;padding:6px 10px;font-size:14px}
 .editing .mobile-editor-more-menu>button:hover{background:#edf2ea}
+.editing .mobile-editor-more-menu>button:disabled{opacity:.42;cursor:not-allowed}
+.editing .mobile-editor-more-menu>button.danger{color:#ad514c}
+.editing .mobile-editor-more-menu>strong,.editing .mobile-editor-more-menu>p{margin:4px 10px;font-size:13px;line-height:1.5}
+.editing .mobile-editor-more-menu{max-height:min(70vh,440px);overflow-y:auto}
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
 .editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
 @media(hover:none){.editor-page-overview-trigger:hover:not([aria-expanded=true]),
