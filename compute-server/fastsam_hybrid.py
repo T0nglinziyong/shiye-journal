@@ -495,6 +495,57 @@ def filter_fast_carrier_backgrounds(backgrounds, items, width, height):
     return accepted
 
 
+def infer_inverted_sam_carrier(sam_items, items, width, height):
+    """Recover one enclosed sheet from a SAM2 mask of the surrounding page.
+
+    Keep it as an optional grouping background, never as a replacement for
+    the separate FastSAM/SAM2 materials. The client stores those sources so
+    turning carrier grouping off, or splitting the merged region, restores
+    the original material masks.
+    """
+    page_area = width * height
+    for proposal in sam_items:
+        x0, y0, x1, y1 = proposal["bbox_xyxy"]
+        if (not .3 * page_area <= proposal["area"] <= .75 * page_area or
+                x0 > 2 or y0 > 3 or x1 < width - 2 or y1 < height - 3):
+            continue
+        inverse = ~proposal["segmentation"]
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+            inverse.astype(np.uint8), connectivity=8)
+        enclosed = []
+        for index in range(1, count):
+            x, y, w, h, area = map(int, stats[index])
+            box = [x, y, x+w, y+h]
+            if (area < page_area * .12 or area > page_area * .65 or
+                    not has_complete_carrier_boundary(box, width, height) or
+                    area / max(1, w*h) < .85):
+                continue
+            enclosed.append((index, area, box))
+        if len(enclosed) != 1:
+            continue
+        index, area, box = enclosed[0]
+        # A second substantial interior hole means there are separate sheets.
+        if any(other != index and stats[other, cv2.CC_STAT_AREA] >= page_area * .02
+               and stats[other, cv2.CC_STAT_LEFT] > 0
+               and stats[other, cv2.CC_STAT_TOP] > 0
+               and stats[other, cv2.CC_STAT_LEFT] + stats[other, cv2.CC_STAT_WIDTH] < width
+               and stats[other, cv2.CC_STAT_TOP] + stats[other, cv2.CC_STAT_HEIGHT] < height
+               for other in range(1, count)):
+            continue
+        mask = labels == index
+        carrier = {"segmentation": mask, "bbox_xyxy": box, "area": area}
+        children = [child for child in items
+                    if child["area"] < area * .4 and inside(child, carrier) >= .9]
+        if len(children) < 8:
+            continue
+        covered = int(np.count_nonzero(np.logical_or.reduce(
+            [child["segmentation"] for child in children]) & mask))
+        if covered < area * .75:
+            continue
+        return mask, children
+    return None, []
+
+
 class FastSamHybrid:
     def __init__(self, checkpoint):
         self.fast = FastSAM(str(checkpoint))
@@ -635,5 +686,13 @@ class FastSamHybrid:
             joined, joined_subregions, backgrounds, sam_items, width, height)
         backgrounds = filter_fast_carrier_backgrounds(
             backgrounds, joined, width, height)
+        inverted, children = infer_inverted_sam_carrier(
+            sam_items, joined, width, height)
+        if inverted is not None:
+            for item in children:
+                item["defer_split_sources"] = True
+            backgrounds.insert(0, inverted)
         timings["completeSheets"] = sum(bool(item.get("complete_sheet")) for item in joined)
-        return joined, backgrounds, joined_subregions, ["fastsam"] * len(backgrounds)
+        models = (["sam2-auto"] if inverted is not None else []) + \
+            ["fastsam"] * (len(backgrounds) - int(inverted is not None))
+        return joined, backgrounds, joined_subregions, models

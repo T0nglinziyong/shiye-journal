@@ -104,11 +104,11 @@ class CarrierPolicyTests(unittest.TestCase):
 
         shape = (200, 200)
         backing = np.zeros(shape, dtype=bool)
-        backing[20:180, 20:197] = True
+        backing[20:180, 40:196] = True
         children = []
         for index in range(8):
             mask = np.zeros(shape, dtype=bool)
-            x, y = 30 + index % 4 * 35, 30 + index // 4 * 60
+            x, y = 45 + index % 4 * 35, 30 + index // 4 * 60
             mask[y:y + 12, x:x + 12] = True
             children.append(candidate(mask))
         proposals = [candidate(backing), *children]
