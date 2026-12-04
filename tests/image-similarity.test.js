@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from '../src/image-similarity.js';
+import {matchingAttributes} from '../src/matching-vector-ranker.js';
 
 const modelKey='siglip2-base-patch16-384-768-v1';
 const vector=(a,b=0)=>[a,b,...Array(766).fill(0)];
@@ -20,7 +21,7 @@ test('account-scoped IndexedDB delta sync and browser ranking blend semantics, c
   assert.equal(await syncImageVectors('alice',fetchPage),0);
   assert.equal(calls,2);
   const cached=await cachedImageVectors('alice',rows.map(item=>asset(item.assetId)));
-  assert.equal(cached[0].projected.color.length,6);
+  assert.equal(cached[0].projected.color.length,matchingAttributes.color.basis.length);
   assert.ok(cached[0].projected.color instanceof Float32Array);
   assert.deepEqual(rankImageSimilarity('source',cached).map(item=>item.assetId),['close','different']);
   assert.equal((await cachedImageVectors('bob',rows.map(item=>asset(item.assetId)))).length,0);

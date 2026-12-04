@@ -1,5 +1,5 @@
 import {isCurrentBuiltinMaterial} from './legacy-builtins.js';
-import {cosineVector,preparedMatchingVector,optionSimilarity} from './matching-vector-ranker.js';
+import {cosineVector,preparedMatchingVector,optionSimilarity,matchedOptions} from './matching-vector-ranker.js';
 
 const uniq=items=>[...new Set(items.filter(Boolean))];
 const usableForMatching=asset=>asset?.reviewStatus==='ready'||asset?.autoOrganized===true&&asset?.reviewStatus==='pendingReview';
@@ -11,11 +11,10 @@ const scoreCos=value=>clamp(5+5*value);
 const kindRole={paper:'background',background:'background',pattern:'background',photo:'focal',sticker:'focal',note:'information',card:'information',ticket:'information',text:'information',frame:'structure',tape:'connector',ornament:'accent',stamp:'accent'};
 const roleOf=asset=>rolesOf(asset)[0]||kindRole[asset.kind]||'accent';
 const complements={background:['focal','information','connector'],focal:['background','structure','accent'],information:['background','connector','accent'],structure:['focal','information'],connector:['background','information'],accent:['focal','information']};
-const colorGroup=asset=>[...(asset.colorTags||[]),...(asset.semanticColorNames||[])].join(' ').toLowerCase();
 const shared=(left,right)=>left.some(value=>right.includes(value));
 
-export const recommendationDirections=Object.freeze(['全部','结构补足','配色协调','主题呼应','风格材质','尺寸节奏','不使用']);
-export const recommendationWeights=Object.freeze({'结构补足':.25,'配色协调':.20,'主题呼应':.24,'风格材质':.19,'尺寸节奏':.12});
+export const recommendationDirections=Object.freeze(['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','不使用']);
+export const recommendationWeights=Object.freeze({'配色协调':.30,'主题呼应':.26,'风格材质':.20,'结构补足':.14,'尺寸节奏':.10});
 const legacyDirections={'配色关系':'配色协调','内容呼应':'主题呼应','材质':'风格材质','同系列':'主题呼应','尺寸层次':'尺寸节奏'};
 export const normalizeRecommendationDirection=value=>legacyDirections[value]||(recommendationDirections.includes(value)?value:'全部');
 
@@ -35,7 +34,7 @@ function anchorSimilarity(candidate,anchors,attribute,{semantic=false}={}){
 }
 function intentScore(row,attribute,text){
  const score=optionSimilarity(row?.projected,attribute,text);
- return score?scoreCos(score):null;
+ return score===null?null:scoreCos(score);
 }
 function areaOf(asset){return Number(asset.physicalWidthMM)*Number(asset.physicalHeightMM)||0;}
 function sizeFit(asset,selected,pageSize){
@@ -65,17 +64,44 @@ function structureFit(asset,selected,purposes){
 function metadataTheme(asset,selected,intent){
  const terms=tokens(textOf(asset)),context=tokens([intent,...selected.map(textOf)].join(' '));
  const description=textOf(asset),idea=String(intent||'').toLowerCase();
- const motifs=['猫','咖啡','植物','花','旅行','蝴蝶','月亮','阅读','生日','海','山','票'];
- if(motifs.some(motif=>idea.includes(motif)&&description.includes(motif)))return 10;
+ if(idea&&[...(asset.contentTags||[]),...(asset.themeTags||[])].some(tag=>String(tag).length>=1&&idea.includes(String(tag).toLowerCase())))return 10;
+ const intended=new Set(matchedOptions('theme',idea).map(option=>option.id));
+ if(intended.size&&matchedOptions('theme',description).some(option=>intended.has(option.id)))return 8.5;
  if(idea&&tokens(idea).some(token=>description.includes(token)||token.length>2&&description.includes(token.slice(0,2))))return 10;
  if(selected.some(other=>shared(asset.themeTags||[],other.themeTags||[])||shared(asset.contentTags||[],other.contentTags||[])))return 8.5;
  return shared(terms,context)?8:5;
 }
 function appearanceColor(asset,selected){
- const candidate=colorGroup(asset);
- if(!candidate||!selected.length)return null;
- const colors=selected.map(colorGroup).filter(Boolean);
- return colors.some(color=>candidate===color)?8.5:colors.some(color=>candidate.split(/\s+/).some(token=>color.includes(token)))?7:null;
+ const palette=asset.palette||[];
+ const colorTerms=value=>{
+  const text=String(value).toLowerCase();
+  const match=text.match(/^#([\da-f]{6})$/i);
+  if(match){
+   const channels=[1,3,5].map(index=>parseInt(match[1].slice(index-1,index+1),16)/255);
+   const maximum=Math.max(...channels),minimum=Math.min(...channels),spread=maximum-minimum;
+   if(spread<.12)return [maximum<.22?'black':maximum>.86?'white':'gray'];
+   let hue=maximum===channels[0]?((channels[1]-channels[2])/spread)%6:maximum===channels[1]?(channels[2]-channels[0])/spread+2:(channels[0]-channels[1])/spread+4;
+   hue=(hue*60+360)%360;
+   return [hue<15||hue>=345?'red':hue<40?'orange':hue<70?'yellow':hue<160?'green':hue<195?'teal':hue<255?'blue':hue<310?'purple':'pink'];
+  }
+  const terms=[];
+  for(const [name,pattern] of Object.entries({navy:/藏蓝|海军蓝|深蓝|navy/,mint:/薄荷|mint/,teal:/青色|蓝绿|湖蓝|青绿|teal|cyan/,coral:/珊瑚|鲑|coral|salmon/,beige:/米色|米白|奶油|象牙|beige|ivory|cream/,red:/红|赤|朱|\bred\b/,pink:/粉|玫瑰|pink|rose/,orange:/橙|桔|orange/,yellow:/黄|柠檬|yellow/,gold:/金色|赭|gold|ochre/,green:/绿|green/,blue:/蓝|blue/,purple:/紫|薰衣草|purple|violet/,brown:/棕|褐|咖色|brown/,gray:/灰|银|gray|grey/,black:/黑|black/,white:/白|white/}))if(pattern.test(text))terms.push(name);
+  return terms;
+ };
+ const profile=item=>new Set([...(item.colorTags||[]),...(item.semanticColorNames||[]),...(item.palette||[]),...(item.tags||[])].filter(value=>typeof value==='string').flatMap(colorTerms));
+ const current=profile(asset);
+ if(!current.size||!selected.length)return null;
+ const neighbors={red:['coral','pink','orange'],coral:['red','pink','orange'],pink:['red','coral','purple'],orange:['red','coral','yellow','gold'],yellow:['orange','gold','green'],gold:['yellow','orange','brown'],green:['yellow','mint','teal'],mint:['green','teal'],teal:['mint','green','blue'],blue:['teal','navy','purple'],navy:['blue','purple'],purple:['blue','pink'],brown:['gold','beige'],beige:['brown','white'],gray:['black','white'],black:['gray'],white:['gray','beige']};
+ const neutrals=new Set(['beige','gray','black','white']);
+ let best=null;
+ for(const other of selected){
+  const anchor=profile(other);
+  for(const candidate of current)for(const color of anchor){
+   const value=candidate===color?9.5:neighbors[candidate]?.includes(color)?8:neutrals.has(candidate)||neutrals.has(color)?7:5;
+   best=Math.max(best??0,value);
+  }
+ }
+ return best;
 }
 function directionScores(asset,selected,anchors,vector,intent,styles,purposes,pageSize){
  const text=[intent,...styles,...purposes].join(' ');
@@ -90,9 +116,10 @@ function directionScores(asset,selected,anchors,vector,intent,styles,purposes,pa
  const textTheme=intentScore(vector,'theme',text);
  const textStyle=intentScore(vector,'style',text);
  const textColor=intentScore(vector,'color',text);
+ const colorEvidence=color===null?(fallbackColor??5):fallbackColor===null?scoreCos(color):scoreCos(color)*.58+fallbackColor*.42;
  const scores={
   '结构补足':structureFit(asset,selected,purposes),
-  '配色协调':clamp((color!==null?scoreCos(color)*.72+(fallbackColor??5)*.28:(fallbackColor??5))*.75+(textColor??5)*.25),
+  '配色协调':clamp(textColor===null?colorEvidence:colorEvidence*.90+textColor*.10),
   '主题呼应':clamp((semantic!==null?scoreCos(semantic)*.42+scoreCos(theme??0)*.28+fallbackTheme*.30:fallbackTheme)*.7+(textTheme??5)*.3),
   '风格材质':clamp((style!==null?scoreCos(style)*.50+scoreCos(texture??0)*.25+scoreCos(mood??0)*.25:Math.max(fallbackStyle,styleHint?9:0))*.78+(textStyle??5)*.22),
   '尺寸节奏':clamp(sizeFit(asset,selected,pageSize)*.75+(shape!==null?scoreCos(shape):5)*.25)
