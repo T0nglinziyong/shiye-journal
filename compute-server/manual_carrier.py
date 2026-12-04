@@ -53,15 +53,34 @@ def whole_carrier_in_manual_box(image, box):
                               - np.median(exterior, axis=0).astype(float))
     if contrast < 18:
         return None
-    labels = np.zeros((height, width), np.uint8)
+    # GrabCut only needs the user box and a narrow, known-background surround.
+    # Working on the full corrected page spent most of its time on unrelated
+    # pixels. Resize this local view for the proposal, then validate the mask
+    # against the original-resolution geometry below.
+    roi = image[y0 - ring:y1 + ring, x0 - ring:x1 + ring]
+    scale = min(1.0, 512 / max(roi.shape[:2]))
+    if scale < 1:
+        working = cv2.resize(roi, (max(1, round(roi.shape[1] * scale)),
+                                   max(1, round(roi.shape[0] * scale))),
+                             interpolation=cv2.INTER_AREA)
+    else:
+        working = roi
+    labels = np.zeros(working.shape[:2], np.uint8)
+    rect = (round(ring * scale), round(ring * scale),
+            max(1, round(bw * scale)), max(1, round(bh * scale)))
     try:
-        cv2.grabCut(cv2.cvtColor(image, cv2.COLOR_RGB2BGR), labels,
-                    (x0, y0, bw, bh), np.zeros((1, 65), np.float64),
+        cv2.grabCut(cv2.cvtColor(working, cv2.COLOR_RGB2BGR), labels,
+                    rect, np.zeros((1, 65), np.float64),
                     np.zeros((1, 65), np.float64), 4, cv2.GC_INIT_WITH_RECT)
     except cv2.error:
         return None
-    mask = _largest_filled_component((labels == cv2.GC_FGD) |
-                                     (labels == cv2.GC_PR_FGD))
+    foreground = ((labels == cv2.GC_FGD) | (labels == cv2.GC_PR_FGD)).astype(np.uint8)
+    if scale < 1:
+        foreground = cv2.resize(foreground, (roi.shape[1], roi.shape[0]),
+                                interpolation=cv2.INTER_NEAREST)
+    original_size = np.zeros((height, width), np.uint8)
+    original_size[y0 - ring:y1 + ring, x0 - ring:x1 + ring] = foreground
+    mask = _largest_filled_component(original_size)
     if mask is None:
         return None
     ys, xs = np.nonzero(mask)

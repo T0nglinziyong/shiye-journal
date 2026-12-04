@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from concurrent.futures import Future
 from pathlib import Path
 
 import numpy as np
@@ -43,19 +44,21 @@ class ManualPromptPolicyTest(unittest.TestCase):
         original[:, 65:80, 40:60] = 1
         expanded = original.copy()
         expanded[2] = 0
-        expanded[2, 25:80, 20:75] = 1
+        expanded[2, 31:74, 26:69] = 1
         calls = []
 
         def predict(*, box, multimask_output, return_logits):
             self.assertTrue(multimask_output and return_logits)
             calls.append(box.tolist())
-            masks = original if len(calls) == 1 else expanded
-            return masks, [.9, .8, .5], None
+            self.assertEqual(box.shape, (2, 4))
+            return np.stack((original, expanded)), np.array([[.9, .8, .5], [.9, .8, .5]]), None
 
         mask, _, score = select_manual_prompt_prediction(
             predict, [25, 30, 70, 75],
             np.zeros((100, 100, 3), dtype=np.uint8), connected)
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], [25, 30, 70, 75])
+        self.assertEqual(calls[0][1], [23, 28, 72, 77])
         self.assertEqual(score, .5)
         self.assertEqual(int(mask.sum()), int(expanded[2].sum()))
 
@@ -66,7 +69,8 @@ class ManualPromptPolicyTest(unittest.TestCase):
 
         def predict(**kwargs):
             calls.append(kwargs)
-            return masks, [.9, .8, .7], None
+            self.assertEqual(kwargs['box'].shape, (2, 4))
+            return np.stack((masks, masks)), np.array([[.9, .8, .7]]*2), None
 
         select_manual_prompt_prediction(predict, [10, 10, 90, 90],
                                         np.zeros((100, 100, 3), dtype=np.uint8),
@@ -82,7 +86,7 @@ class ManualPromptPolicyTest(unittest.TestCase):
         masks[1, 25:75, 25:75] = -1
 
         def predict(**_):
-            return masks, [.9, .6], None
+            return np.stack((masks, masks)), np.array([[.9, .6]]*2), None
 
         result, logits, score = select_manual_prompt_prediction(
             predict, [20, 20, 80, 80], image, connected)
@@ -91,6 +95,26 @@ class ManualPromptPolicyTest(unittest.TestCase):
         self.assertFalse(result[10, 10])
         self.assertEqual(score, .5)
         self.assertGreater(logits[30, 30], 0)
+
+    def test_centered_whole_grabcut_beats_confident_partial_sam(self):
+        partial = np.zeros((100, 100), dtype=np.uint8)
+        partial[40:62, 39:61] = 1
+        masks = np.stack([partial, np.zeros_like(partial), np.zeros_like(partial)])
+        carrier = np.zeros((100, 100), dtype=bool)
+        carrier[13:87, 14:86] = True
+        future = Future()
+        future.set_result(carrier)
+
+        def predict(**kwargs):
+            self.assertEqual(kwargs['box'].shape, (2, 4))
+            return np.stack((masks, masks)), np.full((2, 3), .99), None
+
+        chosen, logits, score = select_manual_prompt_prediction(
+            predict, [10, 10, 90, 90], np.zeros((100, 100, 3), dtype=np.uint8),
+            connected, carrier_future=future)
+        self.assertTrue(np.array_equal(chosen, carrier))
+        self.assertIsNone(logits)
+        self.assertEqual(score, .5)
 
 
 if __name__ == "__main__":
