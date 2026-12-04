@@ -128,7 +128,6 @@ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
     max-width:60vw;min-width:0;overflow-x:auto}
   body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
     min-width:0;width:0;overflow-x:auto}
-}
 /* The page overview uses a full-height library grid. Its only bottom bar appears during selection. */
 .work-pages-panel>header{position:relative;flex:none;justify-content:center;background:#f7f7f8}
 .work-pages-panel>header>div{align-items:center}
@@ -158,8 +157,8 @@ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
 .work-pages-batch-menu{position:absolute;right:12px;bottom:100%;z-index:5;display:grid;width:180px;padding:5px;border:1px solid #dfe4d9;border-radius:10px;background:#fff;box-shadow:0 10px 24px #1d2b2029}
 .work-pages-batch-menu button{min-height:38px;border:0;border-radius:6px;background:transparent;color:#405544;text-align:left;padding:5px 10px;font-size:13px}
 .work-pages-batch-menu button:disabled{color:#a6aaa0}
-@media(max-width:700px){
-  .work-pages-panel{top:max(64px,calc(env(safe-area-inset-top) + 20px));bottom:0;left:0;right:0;width:100%;max-height:none;height:auto;border-radius:22px 22px 0 0;background:#f7f7f8;box-shadow:0 -12px 28px #1f302229}
+  .work-pages-scrim{z-index:219}
+  .work-pages-panel{z-index:220;top:0;bottom:0;left:0;right:0;width:100%;max-height:none;height:auto;border-radius:0;background:#f7f7f8;box-shadow:none}
   .work-pages-panel>header{min-height:64px}
   .work-pages-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 12px;padding:24px 16px 40px}
   .work-page-preview{height:138px;max-height:138px}
