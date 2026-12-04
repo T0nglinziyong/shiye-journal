@@ -81,7 +81,7 @@ export function useBatchSelectionGesture({enabled,ids,selected,onChange,selector
   const onClickCapture=event=>{
     const {enabled,ids,selected,onChange,selector}=latest.current;
     if(!enabled)return;
-    if(Date.now()<skipClick.current){event.preventDefault();event.stopPropagation();
+    if(event.detail>0&&Date.now()<skipClick.current){event.preventDefault();event.stopPropagation();
       skipClick.current=0;return;}
     if(!event.shiftKey)return;
     const card=event.target.closest?.(selector);
