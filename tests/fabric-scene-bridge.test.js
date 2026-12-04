@@ -80,7 +80,20 @@ test('long unbroken input stays inside a fixed text frame and can still be resiz
   assert.equal(node.content,object.text);
 });
 
-test('text corner scaling updates typography while a side resize only reflows',async()=>{
+test('top text grip saves the taller frame without changing glyph size',async()=>{
+  const node={id:'text-height',type:'text',content:'文字',x:210,y:105,width:180,height:95,
+    fontSize:40,style:'serif',color:'#30463d'};
+  const object=await bridge.fromNode(node);
+  const top=object.top,bottom=top+object.sceneTextFrameHeight;
+  assert.equal(object.controls.mt.actionHandler(null,{target:object},object.left,top-25),true);
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
+  assert.equal(node.height,120);
+  assert.equal(node.textLayout.minimumHeight,120);
+  assert.equal(node.fontSize,40);
+  assert.ok(Math.abs(node.y+node.height/2-bottom)<.001);
+});
+
+test('resizing a text frame preserves typography across font changes',async()=>{
   const node={id:'text-scale',type:'text',content:'你好 A',x:210,y:105,width:180,height:95,
     fontSize:40,fixedLineHeight:52,letterSpacing:2,style:'serif',color:'#30463d'};
   const side=await bridge.fromNode(node);
@@ -90,14 +103,14 @@ test('text corner scaling updates typography while a side resize only reflows',a
   const corner=await bridge.fromNode(node);
   corner.set({scaleX:2,scaleY:2});bridge.applyObject(testPage(node),corner,{policy:USER_SCENE_POLICY,confirm:()=>true});
   assert.equal(node.width,540);
-  assert.equal(node.fontSize,80);
-  assert.equal(node.fixedLineHeight,104);
-  assert.equal(node.letterSpacing,4);
+  assert.equal(node.fontSize,40);
+  assert.equal(node.fixedLineHeight,52);
+  assert.equal(node.letterSpacing,2);
   const scaledHeight=node.height;
   applySceneNodePatch(testPage(node),node.id,{fontName:'sans-serif',height:scaledHeight,
     textLayout:{...node.textLayout,minimumHeight:scaledHeight}},{policy:USER_SCENE_POLICY});
-  assert.equal(node.fontSize,80);
-  assert.ok(node.height>=scaledHeight,'changing font keeps the scaled text frame');
+  assert.equal(node.fontSize,40);
+  assert.ok(node.height>=scaledHeight,'changing font keeps the resized text frame');
 });
 
 test('Fabric text keeps its paper-space frame center after rotation and grows on input',async()=>{
@@ -265,7 +278,7 @@ test('a user can scale a group containing a physical material',async()=>{
   assert.equal(node.children[0].manualVisualResize,true);
   assert.equal(node.children[0].assetID,'a');
   assert.equal(node.children[1].width,120);
-  assert.equal(node.children[1].fontSize,30);
+  assert.equal(node.children[1].fontSize,20);
 });
 
 test('a group containing a locked child cannot be transformed through Fabric',async()=>{

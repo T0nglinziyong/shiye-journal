@@ -14,13 +14,11 @@ export function configureFabricEditorFrame(fabric,object){
   };
   const cornerHandle=(ctx,left,top)=>{
     ctx.save();ctx.translate(left,top);
-    ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.6;
-    ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.lineWidth=1.8;ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.beginPath();ctx.arc(0,0,7,-2.45,.55);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(6.6,1.4);ctx.lineTo(8.5,4.4);ctx.lineTo(10.2,1.4);ctx.stroke();
-    ctx.beginPath();ctx.arc(0,0,7,.7,3.7);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(-6.5,-1.4);ctx.lineTo(-8.4,-4.4);ctx.lineTo(-10.1,-1.4);ctx.stroke();
+    ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.lineWidth=1.7;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.arc(0,0,6,-2.5,1.3);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(5.5,4.1);ctx.lineTo(6.1,7.2);ctx.lineTo(8.7,5.2);ctx.stroke();
     ctx.restore();
   };
   const scaleAndRotate=(event,transform,x,y)=>{
@@ -31,8 +29,9 @@ export function configureFabricEditorFrame(fabric,object){
     const ratio=Math.max(.1,Math.min(20,Math.hypot(x-center.x,y-center.y)/startDistance));
     const angle=(theta+Math.atan2(y-center.y,x-center.x)-
       Math.atan2(ey-center.y,ex-center.x))*180/Math.PI;
-    const nextX=target.lockScalingX?scaleX:scaleX*ratio;
-    const nextY=target.lockScalingY?scaleY:scaleY*ratio;
+    // A text box has a resizable frame, never stretchable glyphs.
+    const nextX=target.lockScalingX||target.sceneTextNode?scaleX:scaleX*ratio;
+    const nextY=target.lockScalingY||target.sceneTextNode?scaleY:scaleY*ratio;
     if(Math.abs(target.angle-angle)<1e-3&&Math.abs(target.scaleX-nextX)<1e-4&&
       Math.abs(target.scaleY-nextY)<1e-4)return false;
     target.set({angle,scaleX:nextX,scaleY:nextY});
@@ -47,13 +46,36 @@ export function configureFabricEditorFrame(fabric,object){
     for(const side of ['mt','mr']){
       const native=base[side];
       controls[side]=new fabric.Control({...native,
-        ...(object.sceneTextNode&&side==='mr'?{
+        ...(object.sceneTextNode&&side==='mt'?{
+          actionHandler:(_event,transform,x,y)=>{
+            const target=transform.target;
+            const angle=(target.angle||0)*Math.PI/180;
+            const vertical={x:-Math.sin(angle),y:Math.cos(angle)};
+            const frameHeight=target.sceneTextFrameHeight||target.height;
+            const bottom={x:target.left+vertical.x*frameHeight,
+              y:target.top+vertical.y*frameHeight};
+            const requested=(bottom.x-x)*vertical.x+(bottom.y-y)*vertical.y;
+            const height=Math.max(16,target.calcTextHeight?.()||0,requested);
+            if(Math.abs(frameHeight-height)<.1)return false;
+            target.set({left:bottom.x-vertical.x*height,top:bottom.y-vertical.y*height,
+              height,sceneTextFrameHeight:height});
+            target.setCoords();
+            return true;
+          }
+        }:object.sceneTextNode&&side==='mr'?{
           actionHandler:(event,transform,x,y)=>{
             const frameHeight=object.sceneTextFrameHeight||object.height;
+            const before={x:object.left,y:object.top};
             const changed=native.actionHandler(event,transform,x,y);
-            // Textbox changes its measured height whenever a width drag wraps
-            // a line. Keep the visible grip stable until the scene reflow runs.
-            if(changed){object.set({height:frameHeight});object.setCoords();}
+            // Reflow may grow the frame; dragging its edge never scales text.
+            if(changed){
+              const angle=(object.angle||0)*Math.PI/180;
+              const vertical={x:-Math.sin(angle),y:Math.cos(angle)};
+              const shift=(object.left-before.x)*vertical.x+(object.top-before.y)*vertical.y;
+              object.sceneTextFrameHeight=Math.max(frameHeight,object.height);
+              object.set({left:object.left-shift*vertical.x,top:object.top-shift*vertical.y,
+                height:object.sceneTextFrameHeight});object.setCoords();
+            }
             return changed;
           }
         }:{}),render:edgeHandle(side==='mt')});

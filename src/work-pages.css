@@ -17,6 +17,7 @@ body.editing #view .swift-editor-head h1{display:block;width:100%;max-width:100%
 body.editing #view .swift-editor-head .actions{display:contents}
 body.editing #view .swift-editor-head .swift-auto-saved{display:none}
 body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:42px}
+body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{transform:translateX(-4px)}
 body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:42px;
   min-width:42px;height:42px;padding:0!important}
 body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
@@ -110,22 +111,21 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
   .editing .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
     place-items:center;width:38px;height:38px;border:0;background:transparent;color:#425548;padding:5px}
   .editing .swift-editor-toolbar{height:52px;min-height:52px;max-height:52px;
-    overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:none}
-  .editing .swift-editor-toolbar::-webkit-scrollbar{display:none}
-  .editing .swift-editor-toolbar .editor-tools{flex:0 0 auto;width:max-content;max-width:none;
-    min-width:max-content;overflow:visible;padding-right:8px}
-  .editing .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;width:max-content;
-    min-width:max-content;max-width:none;padding-left:8px;overflow:visible}
+    overflow:hidden;justify-content:flex-start}
   .editing .swift-editor-workspace{height:calc(100dvh - 104px)!important}
 }
 
 /* Keep the drawing tools and contextual controls as two usable groups. */
-body.editing #view .swift-editor-toolbar .editor-tools{flex:0 1 auto;width:auto;
-  max-width:min(58vw,570px);min-width:0;overflow-x:auto}
-body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto;min-width:0}
+body.editing #view .swift-editor-toolbar{overflow:hidden}
+body.editing #view .swift-editor-toolbar .editor-tools{flex:0 0 min(58vw,570px);
+  width:min(58vw,570px);max-width:min(58vw,570px);min-width:0;overflow-x:auto;
+  overflow-y:hidden;overscroll-behavior-x:contain}
+body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
+  width:0;min-width:0;max-width:none;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain}
 @media(max-width:700px){
   body.editing #view .swift-editor-toolbar .editor-tools{flex:0 0 60vw;width:60vw;
     max-width:60vw;min-width:0;overflow-x:auto}
-  body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;
-    min-width:0;width:auto;overflow:visible}
+  body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
+    min-width:0;width:0;overflow-x:auto}
 }
