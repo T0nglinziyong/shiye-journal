@@ -100,8 +100,8 @@ try{
       assert.deepEqual(after,[before[1],before[0]],'touch drag must reorder pages');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
-      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
-        ['全选页面','清空选择','导出所选','更多操作','删除页面']);
+      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button,.work-pages-export-wrap>button,.work-pages-more-wrap>button")].map(button=>button.textContent.trim())'),
+        ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
       await b.click('.work-page-tile:first-child .work-page-select');
       await b.evaluate(`(()=>{const card=document.querySelector('.work-page-tile:nth-child(2) .work-page-select');
         card.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));})()`);
