@@ -12,8 +12,9 @@ body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-r
   min-width:42px;height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
 body.editing #view .swift-editor-head>[data-act=back-works]>.shiye-icon{width:24px;height:24px;flex-basis:24px}
 body.editing #view .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1;min-width:0;width:100%;overflow:hidden}
-body.editing #view .swift-editor-head h1{display:block;width:100%;max-width:100%;min-width:0;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:16px;line-height:1.3}
+body.editing #view .swift-editor-head h1{display:flex;align-items:center;justify-content:center;
+  width:100%;height:42px;max-width:100%;min-width:0;margin:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:16px;line-height:42px}
 body.editing #view .swift-editor-head .actions{display:contents}
 body.editing #view .swift-editor-head .swift-auto-saved{display:none}
 body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:42px}
@@ -22,7 +23,7 @@ body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;gri
   min-width:42px;height:42px;padding:0!important}
 body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
   place-items:center;width:42px;height:42px;border:0;background:transparent;color:#425548;padding:5px}
-.editing .mobile-editor-more .shiye-icon{width:22px;height:22px}
+.editing .mobile-editor-more .shiye-icon{width:22px;height:22px;transform:translateY(-1px)}
 .editing .mobile-editor-more-menu{position:absolute;z-index:250;top:49px;right:8px;
   display:grid;gap:2px;width:190px;padding:6px;background:#fffefa;border:1px solid #dce4da;
   border-radius:12px;box-shadow:0 8px 24px #23352a33}
@@ -39,7 +40,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-pages-panel>header>div{display:flex;align-items:baseline;gap:8px}
 .work-pages-panel>header strong{font-size:18px}
 .work-pages-panel>header span{font-size:12px;color:#899184}
-.work-pages-close{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#52634b;cursor:pointer}
+.work-pages-close{display:grid;place-items:center;min-width:48px;height:34px;padding:0 5px;border:0;border-radius:8px;background:transparent;color:#52634b;font-size:14px;cursor:pointer}
 .work-pages-close:hover{background:#edf1e9}
 .work-pages-close .shiye-icon{width:18px;height:18px}
 .work-pages-list{flex:1;min-height:0;overflow:auto;padding:12px 14px 22px;display:grid;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -73,7 +74,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
 .editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
 .work-page-flip-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:hidden;touch-action:none;background:#f7f7f2}
-.work-page-flip-book{position:relative;flex:none;filter:drop-shadow(0 5px 8px #283b3030)}
+.work-page-flip-book{position:relative;flex:none}
 .work-page-flip-leaf{background:#fff;overflow:hidden;backface-visibility:hidden}
 .work-page-flip-leaf img{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none}
 .fabric-scene-scale .editor-entry-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;user-select:none;-webkit-user-drag:none}
@@ -136,20 +137,26 @@ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
 .work-pages-panel>header>div{align-items:center}
 .work-pages-panel>header strong{font-size:17px}
 .work-pages-panel>header span{font-size:12px}
-.work-pages-close{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:28px;line-height:1}
+.work-pages-close{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:14px;line-height:1}
 .work-pages-select-toggle{position:absolute;right:12px;top:50%;transform:translateY(-50%);padding:8px;border:0;background:transparent;color:#52634b;font:inherit;font-size:14px;cursor:pointer}
 .work-pages-list{flex:1;max-height:none;overflow:auto;align-content:start;background:#f7f7f8}
 .work-page-tile{border:0;background:transparent;border-radius:0}
 .work-page-tile.active{border:0;background:transparent;box-shadow:none}
-.work-page-select{position:relative;padding:4px 2px 8px;gap:8px;touch-action:manipulation}
-.work-page-preview{width:100%;background-color:#fff;box-shadow:0 2px 8px #27362918}
+.work-page-select{position:relative;padding:4px 2px 8px;gap:8px;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.work-pages-panel.selecting .work-page-select{touch-action:pan-y}
+.work-page-preview{width:100%;border:0;background:transparent;box-shadow:none}
+.work-page-preview img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;
+  background:var(--paper-color,#fff);box-shadow:0 2px 8px #27362918}
+.work-page-preview:empty::before{content:'';display:block;height:100%;aspect-ratio:inherit;
+  background:var(--paper-color,#fff);box-shadow:0 2px 8px #27362918}
 .work-page-tile.active .work-page-preview{outline:2px solid #52694e;outline-offset:2px}
 .work-page-tile.selected .work-page-preview{outline:2px solid #52694e;outline-offset:2px}
 .work-page-label{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;color:#303b32}
 .work-page-check{position:absolute;top:10px;right:8px;width:23px;height:23px;display:grid;place-items:center;border:1px solid #819280;border-radius:50%;background:#fff;color:#fff;font-size:14px}
 .work-page-tile.selected .work-page-check{background:#52694e}
-.work-page-tile.dragging{opacity:.36}
-.work-page-drag-overlay{width:130px;padding:8px;background:#fff;box-shadow:0 10px 28px #1d2b2033;border-radius:10px}
+.work-page-tile.dragging{z-index:3;box-shadow:0 12px 28px #1d2b2033;cursor:grabbing}
+.work-page-tile.dragging .work-page-select{cursor:grabbing}
 .work-page-add-tile{padding:4px 2px 8px;text-align:left}
 .work-page-add-preview{border-radius:0;box-shadow:0 2px 8px #27362918}
 .work-pages-panel>.work-pages-selection-bar{position:relative;display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -2px 12px #27362910}

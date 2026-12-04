@@ -9,5 +9,7 @@ export function libraryPageData(state){
     sort:state.sort,recent:state.libraryRecent,
     usageByCount:publicSite,projects:state.projects});
   const range=catalogDataPage('library',items.length,state.preferences.maxPageItems);
-  return {items:items.slice(range.start,range.end),nextItems:items.slice(range.end,range.end+2),total:items.length,...range};
+  return {items:items.slice(range.start,range.end),
+    previousItems:items.slice(Math.max(0,range.start-2),range.start),
+    nextItems:items.slice(range.end,range.end+2),total:items.length,...range};
 }

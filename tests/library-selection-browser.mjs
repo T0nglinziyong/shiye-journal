@@ -24,6 +24,15 @@ try{
     assert.ok(await evaluate('!!document.querySelector(".material-catalog-toolbar .catalog-search input")'),
       'Series list should use the same search component as the material catalog');
     assert.ok(!(await labels('.view-head .actions')).includes('批量'));await named('.view-head .actions','选择');
+    if(w===390){
+      await click('[data-act="series-detail"][data-id="selection-s1"]');
+      await evaluate(`document.querySelector('[data-act="series-detail"][data-id="selection-s2"]')
+        .dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))`);
+      assert.equal(await evaluate('document.querySelectorAll(".series-grid .card.batch-selected").length'),2);
+      assert.equal(await evaluate('getComputedStyle(document.querySelector(".series-grid .card.batch-selected"),"::after").zIndex'),'30',
+        'selected outline must paint above the series cover');
+      await named('.library-management-tray:not([hidden])','清空选择');
+    }
     assert.deepEqual(await labels('.library-management-tray:not([hidden])'),['全选页面','清空选择','查看所选','更多操作','删除系列']);await click('[data-act="series-detail"][data-id="selection-s1"]');await named('.library-management-tray:not([hidden])','查看所选');assert.equal(await evaluate('[...document.querySelectorAll("[data-act=series-detail]")].filter(b=>!b.hidden).length'),1);await capture('series-selected',w,h);
     await named('.library-management-tray:not([hidden])','更多操作');
     await named('.selection-more-menu','导出系列 ›');await wait('.selection-side-panel');
@@ -31,14 +40,33 @@ try{
     await capture('series-export-side-panel',w,h);
     await named('.library-management-tray:not([hidden])','更多操作');
     await named('.library-management-tray:not([hidden])','返回筛选');
-    await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');
+    await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);await named('.view-head .actions','选择');
+    if(w===390){
+      await evaluate('document.querySelector("[data-act=detail][data-id=selection-a]").scrollIntoView({block:"center"})');
+      const points=await evaluate(`(()=>['selection-a','selection-b'].map(id=>{
+        const r=document.querySelector('[data-act="detail"][data-id="'+id+'"]').getBoundingClientRect();
+        return {x:r.left+r.width/2,y:r.top+r.height/2};}))()`);
+      await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...points[0],id:1}]});
+      await sleep(50);
+      await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:points[0].x+(points[1].x-points[0].x)*0.4,y:points[0].y,id:1}]});
+      await sleep(50);
+      await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...points[1],id:1}]});
+      await sleep(50);
+      await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await command('Emulation.setTouchEmulationEnabled',{enabled:false});
+      await wait('.asset-grid [data-id="selection-b"].batch-selected');
+      assert.equal(await evaluate('document.querySelectorAll(".asset-grid .card.batch-selected").length'),2);
+      await named('.library-management-tray:not([hidden])','清空选择');
+    }
+    await click('[data-act="detail"][data-id="selection-a"]');
     assert.equal(await evaluate('[...document.querySelectorAll(".asset-grid .chip")].some(chip=>chip.textContent==="预设")'),false);
     const assetActions=['全选页面','清空选择','查看所选','加入搭配','更多操作','删除素材'];assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);await click('.swift-tabs button:nth-child(1)','.series-grid');assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);assert.ok(await evaluate('document.querySelector(".library-management-tray:not([hidden]) strong").textContent.includes("1")'));
     await named('.view-head .actions','完成');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false,'系列页完成选择必须同时卸载素材底栏');await click('.swift-tabs button:nth-child(2)','.asset-grid');await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');await click('.swift-tabs button:nth-child(1)','.series-grid');assert.deepEqual(await labels('.library-management-tray:not([hidden])'),assetActions);
     await click('[data-act="series-detail"][data-id="selection-s2"]','.series-contents');
     assert.ok(await evaluate('!!document.querySelector(".series-contents .catalog-search input")'));
     assert.equal(await evaluate('document.querySelectorAll(".series-contents .catalog-control-row .catalog-pill").length'),2);
-    await click('[data-act="detail"][data-id="selection-b"]');assert.ok(await evaluate('document.querySelector(".library-management-tray:not([hidden]) strong").textContent.includes("2")'));await capture('series-member-selection',w,h);await click('#series-return','.series-grid');await click('[data-act="series-detail"][data-id="selection-s1"]','.series-contents');assert.equal(await evaluate('document.querySelector("[data-id=selection-a][data-act=detail]").getAttribute("aria-pressed")'),'true');
+    await click('[data-act="detail"][data-id="selection-b"]');await wait('.library-management-tray:not([hidden]) strong');assert.ok(await evaluate('document.querySelector(".library-management-tray:not([hidden]) strong").textContent.includes("2")'));await capture('series-member-selection',w,h);await click('#series-return','.series-grid');await click('[data-act="series-detail"][data-id="selection-s1"]','.series-contents');assert.equal(await evaluate('document.querySelector("[data-id=selection-a][data-act=detail]").getAttribute("aria-pressed")'),'true');
     await click('#series-return','.series-grid');await click('.swift-tabs button:nth-child(2)','.asset-grid');await named('.library-management-tray:not([hidden])','查看所选');await wait('.asset-grid.selection-results [data-id="selection-a"]');await wait('.asset-grid.selection-results [data-id="selection-b"]');assert.equal(await evaluate('document.querySelectorAll(".selection-results .card").length'),2);await capture('selected-assets',w,h);await named('.library-management-tray:not([hidden])','返回筛选');
     await named('.library-management-tray:not([hidden])','更多操作');await wait('.selection-more-menu');assert.deepEqual(await labels('.selection-more-menu'),['导出素材 ›','重新整理','加入系列 ›','设置状态 ›']);const moreBefore=await evaluate('(()=>{const r=document.querySelector(".selection-more-menu").getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};})()');await named('.selection-more-menu','加入系列 ›');await wait('.selection-submenu');assert.deepEqual(await evaluate('(()=>{const r=document.querySelector(".selection-more-menu").getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};})()'),moreBefore,'Opening a child must not change the main More popup on any viewport');assert.equal(await evaluate('document.querySelector(".selection-submenu button").textContent.trim()'),'新建系列…');assert.ok(await evaluate('(()=>{const p=document.querySelector(".selection-side-panel"),main=document.querySelector(".selection-more-menu");const a=p.getBoundingClientRect(),b=main.getBoundingClientRect();return !main.contains(p)&&getComputedStyle(p).position==="fixed"&&(a.right<=b.left-5||b.right<=a.left-5)&&a.left>=0&&a.right<=innerWidth&&a.top>=0&&a.bottom<=innerHeight;})()'), 'Series side drawer must stay beside More with zero overlap');await capture('series-submenu',w,h);const rect=await evaluate('(()=>{const r=document.querySelector(".selection-more-menu").getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};})()');assert.ok(rect.left>=0&&rect.right<=w&&rect.bottom<=h);await named('.selection-more-menu','加入系列 ›');assert.equal(await evaluate('!!document.querySelector(".selection-submenu")'),false);assert.deepEqual(await evaluate('(()=>{const r=document.querySelector(".selection-more-menu").getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};})()'),moreBefore,'Closing a child must not shift More');await named('.selection-more-menu','导出素材 ›');await wait('.selection-submenu');assert.deepEqual(await evaluate('(()=>{const r=document.querySelector(".selection-more-menu").getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};})()'),moreBefore,'Switching categories keeps the parent fixed');assert.deepEqual(await labels('.selection-submenu'),['透明 PNG','白底 JPEG','原始图像','实际尺寸打印 PDF']);assert.ok(await evaluate('(()=>{const side=document.querySelector(".selection-side-panel"),main=document.querySelector(".selection-more-menu");const a=side.getBoundingClientRect(),b=main.getBoundingClientRect();return !main.contains(side)&&(a.right<=b.left-5||b.right<=a.left-5);})()'), 'Export choices must use a separate non-overlapping side drawer');await capture('export-submenu',w,h);const seriesBefore=(await records('assets')).find(a=>a.id==='selection-a').seriesID;
     await evaluate('window.__originalBitmapDecoder=createImageBitmap;window.__bitmapDecodeFailures=0;window.createImageBitmap=async()=>{window.__bitmapDecodeFailures++;throw Error("WebKit Blob decode failure");}');

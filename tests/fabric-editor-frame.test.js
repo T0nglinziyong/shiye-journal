@@ -34,3 +34,17 @@ test('text grips resize its frame and the corner uniformly scales the font',()=>
   assert.equal(object.sceneTextFontScale,true);
   assert.equal(object.fontSize,24);
 });
+
+test('right text grip reflows lines during each pointer move and keeps the left edge fixed',()=>{
+  const object=new fabric.Textbox('这是需要在拖动时实时换行的文字',{
+    width:240,fontSize:24,left:200,top:50,originX:'center',originY:'top',splitByGrapheme:true});
+  object.sceneTextNode={type:'text'};
+  object.sceneTextFrameHeight=80;object.sceneTextMinimumHeight=80;
+  object.set({height:80});configureFabricEditorFrame(fabric,object);
+  const before=object._textLines.length,left=object.left-object.width/2;
+  const changed=object.controls.mr.actionHandler(null,{target:object},left+110,90);
+  assert.equal(changed,true);
+  assert.ok(object._textLines.length>before,'the visual Textbox must wrap before pointer release');
+  assert.ok(Math.abs(object.left-object.width/2-left)<.01);
+  assert.equal(object.sceneTextFrameHeight,Math.max(80,object.calcTextHeight()));
+});

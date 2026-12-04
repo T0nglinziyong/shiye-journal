@@ -11,6 +11,7 @@ const root=new URL('../dist/',import.meta.url),html=await readFile(new URL('inde
 const win=new Window({url:'https://shiye.test/',settings:{enableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true}});
 win.document.body.innerHTML=html.match(/<body>([\s\S]*)<\/body>/)[1];
 stubCanvas(win);win.confirm=()=>true;
+win.Element.prototype.getAnimations=()=>[];win.Document.prototype.getAnimations=()=>[];win.document.getAnimations=()=>[];
 Object.defineProperty(win.document,'fonts',{value:{load:async()=>[]},configurable:true});
 Object.assign(win,{indexedDB,IDBKeyRange,structuredClone});
 win.URL.createObjectURL=()=>`blob:page-${Math.random()}`;win.URL.revokeObjectURL=()=>{};
@@ -54,8 +55,13 @@ assert.equal($('.work-pages-batch-menu button:first-child').disabled,true);
 assert.equal($('.work-pages-batch-menu button:nth-child(2)').disabled,false);
 click('.work-pages-batch-menu button:nth-child(3)');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===3);
-click('.work-pages-select-toggle');
-await waitFor(()=>!!win.document.querySelector('.work-pages-selection-bar'));
+if($('.work-pages-select-toggle').getAttribute('aria-pressed')!=='true')click('.work-pages-select-toggle');
+await waitFor(()=>$('.work-pages-select-toggle').getAttribute('aria-pressed')==='true'&&
+  !!win.document.querySelector('.work-pages-selection-bar'));
+if(!win.document.querySelector('.work-pages-selection-bar button:nth-child(2)').disabled){
+  click('.work-pages-selection-bar button:nth-child(2)');
+  await waitFor(()=>win.document.querySelector('.work-pages-selection-bar button:nth-child(2)')?.disabled===true);
+}
 click('.work-page-tile:first-child .work-page-select');
 await waitFor(()=>win.document.querySelector('.work-pages-selection-bar button:nth-child(5)')?.disabled===false);
 click('.work-pages-selection-bar button:nth-child(5)');

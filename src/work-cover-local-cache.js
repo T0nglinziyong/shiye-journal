@@ -141,7 +141,10 @@ export function createLocalWorkCovers({
       });
     };
     const observer=typeof IntersectionObserver==='function'
-      ?new IntersectionObserver(rows=>rows.forEach(row=>{if(row.isIntersecting){loadCard(row.target);observer.unobserve(row.target);}}),{rootMargin:'120px'}):null;
+      ?new IntersectionObserver(rows=>rows.filter(row=>row.isIntersecting)
+        .sort((a,b)=>Math.max(0,a.boundingClientRect.top-innerHeight,-a.boundingClientRect.bottom)-
+          Math.max(0,b.boundingClientRect.top-innerHeight,-b.boundingClientRect.bottom))
+        .forEach(row=>{loadCard(row.target);observer.unobserve(row.target);}),{rootMargin:'350px'}):null;
     observer?.observe&&cards.forEach(card=>observer.observe(card));
     // Use viewport observation when available. Eagerly rendering four covers
     // also worked on offscreen cards and caused a visible pause on return.

@@ -90,6 +90,18 @@ try{
   await click('[data-act="manual-import-box"]','.manual-box-layer');
   assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),0,
     'manual box adjustment must start with no edit target selected');
+  assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile img').length`),3,
+    'already segmented materials must keep their cutout thumbnails while boxes are adjusted');
+  const firstBoxBefore=await evaluate(`(()=>{const style=document.querySelector('.manual-box-layer [data-box="0"]').style;
+    return [style.left,style.top,style.width,style.height,style.transform].join('|');})()`);
+  await evaluate(`(()=>{const box=document.querySelector('.manual-box-layer [data-box="0"]'),r=box.getBoundingClientRect();
+    for(const [type,dx,dy] of [['pointerdown',0,0],['pointermove',20,20],['pointerup',20,20]])
+      box.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:19,clientX:r.left+r.width/2+dx,
+        clientY:r.top+r.height/2+dy}));})()`);
+  assert.equal(await evaluate(`(()=>{const style=document.querySelector('.manual-box-layer [data-box="0"]').style;
+    return [style.left,style.top,style.width,style.height,style.transform].join('|');})()`),firstBoxBefore,
+    'the first press must select an existing box without moving it');
+  assert.ok(await evaluate(`document.querySelector('.manual-box-layer [data-box="0"]').classList.contains('active')`));
   await click('.candidate-choice:nth-child(2) .import-candidate-tile');
   assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile.selected').length`),1);
   assert.ok(await evaluate(`document.querySelector('.manual-box-layer [data-box="1"]')?.classList.contains('active')`));
