@@ -66,7 +66,7 @@ try{
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),['保存','导出']);
       await b.click('.mobile-editor-more-menu>button:nth-child(2)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['‹ 返回','导出 PNG','导出 PDF','导出可编辑 JSON','导出 Scene JSON']);
+        ['‹ 返回','PDF（全部页面）','图像（全部页面）','导入 Goodnotes（PDF）','导出可编辑 JSON','导出 Scene JSON']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
       await b.sleep(100);
