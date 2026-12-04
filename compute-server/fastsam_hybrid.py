@@ -692,6 +692,9 @@ class FastSamHybrid:
             for item in children:
                 item["defer_split_sources"] = True
             backgrounds.insert(0, inverted)
+        # The manifest accepts at most twelve optional backings. Keep the
+        # SAM2 sheet first so an excess of FastSAM proposals cannot hide it.
+        backgrounds = backgrounds[:12]
         timings["completeSheets"] = sum(bool(item.get("complete_sheet")) for item in joined)
         models = (["sam2-auto"] if inverted is not None else []) + \
             ["fastsam"] * (len(backgrounds) - int(inverted is not None))
