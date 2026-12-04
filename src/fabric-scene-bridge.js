@@ -14,6 +14,7 @@ import {sceneDisplaySiblings} from './craft-display.js';
 import {paintTapeStrip} from './tape-strip.js';
 import {materialImageBox} from './material-paint.js';
 import {configureFabricEditorFrame} from './fabric-editor-frame.js';
+import {scaleTextEffects} from './text-effects.js';
 import {assertRigidMatrix,multiplyMatrix,rigidMatrix,transformPoint,matrixAngle} from './scene-spatial.js';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
@@ -397,8 +398,15 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         // Visual permission and provenance are applied by the shared kernel.
       }
       if(node.type==='text'){
-        // Resizing a text frame changes wrapping and its minimum height;
-        // typography stays the same even after switching fonts.
+        // Side grips only resize the frame. The corner is an explicit uniform
+        // text-size gesture, so persist its font metrics with the frame.
+        if(object.sceneTextFontScale){
+          const fontScale=positive(object.scaleX);
+          for(const field of ['fontSize','fixedLineHeight','letterSpacing',
+            'paragraphSpacing','curveHeight'])
+            if(Number.isFinite(node[field]))node[field]*=fontScale;
+          scaleTextEffects(node,fontScale);
+        }
         node.content=object.text;
         node.textLayout={...(node.textLayout||{}),minimumHeight:textFrame};
         // Keep composition/caret state in Fabric; canonical reflow is committed below.

@@ -14,10 +14,10 @@ try{
   const before=await evaluate(`(()=>{const object=window.__fabricCanvas.getObjects().find(item=>item.sceneID==='paper-text');
     return {scrollX:window.scrollX,scrollY:window.scrollY,width:object.width,
       controls:Object.keys(object.controls)};})()`);
-  assert.ok(before.controls.includes('mt')&&before.controls.includes('mr'),
+  assert.ok(before.controls.includes('mb')&&before.controls.includes('mr'),
     'text has independent vertical and horizontal handles');
   const grip=side=>evaluate(`(()=>{const canvas=window.__fabricCanvas,object=canvas.getActiveObject();
-    const corners=object.getCoords(),a=corners[${side==='mr'?1:0}],b=corners[${side==='mr'?2:1}];
+    const corners=object.getCoords(),a=corners[${side==='mr'?1:2}],b=corners[${side==='mr'?2:3}];
     const point={x:(a.x+b.x)/2,y:(a.y+b.y)/2},rect=canvas.upperCanvasEl.getBoundingClientRect();
     return {x:rect.left+point.x*rect.width/canvas.width,y:rect.top+point.y*rect.height/canvas.height};})()`);
   const drag=async(from,to)=>{
@@ -30,12 +30,12 @@ try{
     return {width:node.width,height:node.height};})()`);
   const right=await grip('mr');
   await drag(right,{x:right.x+28,y:right.y});
-  const top=await grip('mt');
-  await drag(top,{x:top.x,y:top.y-28});
+  const bottom=await grip('mb');
+  await drag(bottom,{x:bottom.x,y:bottom.y+28});
   const stretched=await evaluate(`(()=>{const node=window.__fabricFixture.draft.layers.find(item=>item.id==='paper-text');
     return {width:node.width,height:node.height};})()`);
   assert.ok(stretched.width>original.width+10,'right grip changes text frame width');
-  assert.ok(stretched.height>original.height+10,'top grip changes text frame height');
+  assert.ok(stretched.height>original.height+10,'bottom grip changes text frame height');
   await evaluate(`(()=>{const canvas=window.__fabricCanvas;
     const object=canvas.getObjects().find(item=>item.sceneID==='paper-text');
     canvas.setActiveObject(object);object.enterEditing();})()`);

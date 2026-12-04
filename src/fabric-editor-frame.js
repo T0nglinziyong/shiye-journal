@@ -29,12 +29,15 @@ export function configureFabricEditorFrame(fabric,object){
     const ratio=Math.max(.1,Math.min(20,Math.hypot(x-center.x,y-center.y)/startDistance));
     const angle=(theta+Math.atan2(y-center.y,x-center.x)-
       Math.atan2(ey-center.y,ex-center.x))*180/Math.PI;
-    // A text box has a resizable frame, never stretchable glyphs.
-    const nextX=target.lockScalingX||target.sceneTextNode?scaleX:scaleX*ratio;
-    const nextY=target.lockScalingY||target.sceneTextNode?scaleY:scaleY*ratio;
+    // The corner scales both axes together. For text, the bridge commits this
+    // gesture as a new font size rather than leaving stretched Fabric glyphs.
+    const nextX=target.lockScalingX?scaleX:scaleX*ratio;
+    const nextY=target.lockScalingY?scaleY:scaleY*ratio;
     if(Math.abs(target.angle-angle)<1e-3&&Math.abs(target.scaleX-nextX)<1e-4&&
       Math.abs(target.scaleY-nextY)<1e-4)return false;
     target.set({angle,scaleX:nextX,scaleY:nextY});
+    if(target.sceneTextNode&&(nextX!==scaleX||nextY!==scaleY))
+      target.sceneTextFontScale=true;
     target.setPositionByOrigin(center,'center','center');target.setCoords();
     target.canvas?.fire('object:rotating',{e:event,target,transform});
     if(nextX!==scaleX||nextY!==scaleY)
@@ -43,22 +46,19 @@ export function configureFabricEditorFrame(fabric,object){
   };
   const controls={},base=object.controls;
   if(!object.lockScalingX&&!object.lockScalingY&&!object.sceneContainsMaterial)
-    for(const side of ['mt','mr']){
+    for(const side of ['mr','mb']){
       const native=base[side];
       controls[side]=new fabric.Control({...native,
-        ...(object.sceneTextNode&&side==='mt'?{
+        ...(object.sceneTextNode&&side==='mb'?{
           actionHandler:(_event,transform,x,y)=>{
             const target=transform.target;
             const angle=(target.angle||0)*Math.PI/180;
             const vertical={x:-Math.sin(angle),y:Math.cos(angle)};
             const frameHeight=target.sceneTextFrameHeight||target.height;
-            const bottom={x:target.left+vertical.x*frameHeight,
-              y:target.top+vertical.y*frameHeight};
-            const requested=(bottom.x-x)*vertical.x+(bottom.y-y)*vertical.y;
+            const requested=(x-target.left)*vertical.x+(y-target.top)*vertical.y;
             const height=Math.max(16,target.calcTextHeight?.()||0,requested);
             if(Math.abs(frameHeight-height)<.1)return false;
-            target.set({left:bottom.x-vertical.x*height,top:bottom.y-vertical.y*height,
-              height,sceneTextFrameHeight:height});
+            target.set({height,sceneTextFrameHeight:height});
             target.setCoords();
             return true;
           }
@@ -78,7 +78,7 @@ export function configureFabricEditorFrame(fabric,object){
             }
             return changed;
           }
-        }:{}),render:edgeHandle(side==='mt')});
+        }:{}),render:edgeHandle(side==='mb')});
     }
   controls.br=new fabric.Control({...base.br,actionName:'rotate',
     actionHandler:scaleAndRotate,cursorStyle:'crosshair',render:cornerHandle});
