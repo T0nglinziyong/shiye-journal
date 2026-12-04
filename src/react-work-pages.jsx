@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {DragDropProvider} from '@dnd-kit/react';
 import {useSortable,isSortable} from '@dnd-kit/react/sortable';
 import {PointerSensor,KeyboardSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
-import {workPages} from './work-pages.js';
+import {workPages,compatibleWorkPageTarget} from './work-pages.js';
 import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
@@ -50,9 +50,11 @@ function PageTile({page,index,project,loadAsset,cache,selecting,selected,onOpen,
   </div>;
 }
 
-export function WorkPageOverview({project,loadAsset,onAction,onClose}){
+export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose}){
   const pages=workPages(project),[selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
-    [moreOpen,setMoreOpen]=useState(false);
+    [moreOpen,setMoreOpen]=useState(false),[moveOpen,setMoveOpen]=useState(false),
+    [exportOpen,setExportOpen]=useState(false),
+    [showOnlySelected,setShowOnlySelected]=useState(false);
   const skipClick=useRef(false),previewCache=useRef(new Map());
   const sensors=useRef([PointerSensor.configure({activationConstraints:event=>
     event.pointerType==='touch'?[new PointerActivationConstraints.Delay({value:220,tolerance:8})]:
@@ -60,16 +62,19 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
   const picked=selected.filter(id=>pages.some(page=>page.id===id));
   const only=picked.length===1?picked[0]:null;
   const selectPage=id=>setSelected(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
-  const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:pages.map(page=>page.id),
+  const shownPages=showOnlySelected?pages.filter(page=>picked.includes(page.id)):pages;
+  const moveTargets=projects.filter(work=>compatibleWorkPageTarget(project,work)&&
+    workPages(work).length+picked.length<=100);
+  const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:shownPages.map(page=>page.id),
     selected:new Set(selected),onChange:next=>setSelected([...next]),selector:'[data-page-id]',scroll:'container'});
-  const act=(action,id,value)=>{setMoreOpen(false);return onAction(action,id,value);};
+  const act=(action,id,value)=>{setMoreOpen(false);setMoveOpen(false);setExportOpen(false);return onAction(action,id,value);};
   const addAfter=pages.at(-1)?.id||project.activeDraftID;
   return <><button type="button" className="work-pages-scrim" aria-label="关闭总览" onClick={onClose}/>
     <aside className={`work-pages-panel ${selecting?'selecting':''}`} aria-label="总览">
       <header><button type="button" className="work-pages-close" aria-label="返回创作页面" onClick={onClose}>返回</button>
         <div><strong>总览</strong><span>{pages.length} 页</span></div>
         <button type="button" className="work-pages-select-toggle" aria-pressed={selecting}
-          onClick={()=>{setSelecting(!selecting);setSelected([]);setMoreOpen(false);}}>{selecting?'完成':'选择'}</button>
+          onClick={()=>{setSelecting(!selecting);setSelected([]);setShowOnlySelected(false);setMoreOpen(false);setMoveOpen(false);setExportOpen(false);}}>{selecting?'完成':'选择'}</button>
       </header>
       <DragDropProvider sensors={sensors} plugins={defaults=>[...defaults,Feedback.configure({dropAnimation:null})]}
         onDragStart={()=>{skipClick.current=true;}}
@@ -79,8 +84,8 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
             act('work-page-move',source.id,source.index);
           setTimeout(()=>{skipClick.current=false;},0);
         }}>
-          <div {...selectionBrush} className="work-pages-list">{pages.map((page,index)=><PageTile key={page.id}
-            page={page} index={index} project={project} loadAsset={loadAsset} cache={previewCache}
+          <div {...selectionBrush} className="work-pages-list">{shownPages.map(page=><PageTile key={page.id}
+            page={page} index={pages.indexOf(page)} project={project} loadAsset={loadAsset} cache={previewCache}
             selecting={selecting} selected={picked.includes(page.id)}
             onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
             onSelect={id=>{if(!skipClick.current)selectPage(id);}}/>)}
@@ -93,16 +98,32 @@ export function WorkPageOverview({project,loadAsset,onAction,onClose}){
       </DragDropProvider>
       {selecting?<footer className="work-pages-selection-bar">
         <button type="button" onClick={()=>setSelected(pages.map(page=>page.id))}>全选页面</button>
-        <button type="button" disabled={!picked.length} onClick={()=>setSelected([])}>清空选择</button>
-        <button type="button" disabled={!picked.length} onClick={()=>act('work-page-export-selected',picked)}>导出所选</button>
-        <button type="button" aria-expanded={moreOpen} onClick={()=>setMoreOpen(!moreOpen)}>更多操作</button>
+        <button type="button" disabled={!picked.length} onClick={()=>{setSelected([]);setShowOnlySelected(false);}}>清空选择</button>
+        <button type="button" disabled={!picked.length} onClick={()=>setShowOnlySelected(value=>!value)}>{showOnlySelected?'查看全部':'查看所选'}</button>
+        <div className="work-pages-export-wrap"><button type="button" disabled={!picked.length}
+          aria-expanded={exportOpen} onClick={()=>{setExportOpen(!exportOpen);setMoreOpen(false);setMoveOpen(false);}}>导出页面</button>
+          {exportOpen?<div className="work-pages-batch-menu" role="menu">
+            <button type="button" onClick={()=>act('work-page-export-selected',picked,'pdf')}>PDF</button>
+            <button type="button" onClick={()=>act('work-page-export-selected',picked,'image')}>图像（ZIP）</button>
+            <button type="button" onClick={()=>act('work-page-export-selected',picked,'goodnotes')}>导入 Goodnotes（PDF）</button>
+          </div>:null}</div>
+        <div className="work-pages-more-wrap"><button type="button" aria-expanded={moreOpen||moveOpen}
+          onClick={()=>{setMoreOpen(!moreOpen);setMoveOpen(false);setExportOpen(false);}}>更多操作</button>
+          {moveOpen?<div className="work-pages-batch-menu work-pages-move-list" role="dialog" aria-label="移动页面到作品">
+            <strong>移动到作品末尾</strong>
+            {moveTargets.length?moveTargets.map(work=><button type="button" key={work.id}
+              onClick={async()=>{await act('work-page-move-to-work',picked,work.id);setSelected([]);setShowOnlySelected(false);}}>
+              {work.title||'未命名手账'}</button>):<p>没有相同纸张尺寸和单双页模式的作品</p>}
+            <button type="button" onClick={()=>setMoveOpen(false)}>返回</button>
+          </div>:null}
+          {moreOpen?<div className="work-pages-batch-menu">
+            <button type="button" disabled={!picked.length||picked.length===pages.length}
+              onClick={()=>{setMoreOpen(false);setMoveOpen(true);}}>移至其他作品</button>
+            <button type="button" disabled={!only} onClick={()=>act('work-page-add-before',only)}>在该页前插入</button>
+            <button type="button" disabled={!only} onClick={()=>act('work-page-add',only)}>在该页后插入</button>
+          </div>:null}</div>
         <button type="button" className="danger" disabled={!picked.length||picked.length===pages.length}
-          onClick={async()=>{await act('work-page-delete-selected',picked);setSelected([]);}}>删除页面</button>
-        {moreOpen?<div className="work-pages-batch-menu">
-          <button type="button" disabled title="即将开放">移动页面</button>
-          <button type="button" disabled={!only} onClick={()=>act('work-page-add-before',only)}>在该页前插入</button>
-          <button type="button" disabled={!only} onClick={()=>act('work-page-add',only)}>在该页后插入</button>
-        </div>:null}
+          onClick={async()=>{await act('work-page-delete-selected',picked);setSelected([]);setShowOnlySelected(false);}}>删除页面</button>
       </footer>:null}
     </aside></>;
 }

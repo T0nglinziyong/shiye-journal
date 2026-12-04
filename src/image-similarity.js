@@ -1,7 +1,8 @@
 import {openDB} from 'idb';
 
-const DATABASE='shiye-image-vectors-v1';
-const MODEL='dinov2-vits14-384-v1';
+const DATABASE='shiye-image-vectors-v2';
+const MODEL='siglip2-base-patch16-384-768-v1';
+const DIMENSIONS=768;
 let connection;
 const database=()=>connection??=openDB(DATABASE,1,{upgrade(db){
   const vectors=db.createObjectStore('vectors',{keyPath:'key'});
@@ -13,7 +14,7 @@ export async function closeImageVectorCache(){
 }
 
 const validVector=row=>row?.modelKey===MODEL&&Array.isArray(row.embedding)&&
-  row.embedding.length===384&&row.embedding.every(Number.isFinite);
+  row.embedding.length===DIMENSIONS&&row.embedding.every(Number.isFinite);
 
 export async function syncImageVectors(account,fetchPage,{pageSize=200}={}){
   const db=await database();
@@ -53,9 +54,9 @@ export async function cachedImageVectors(account,assets){
 }
 
 function cosine(a,b){
-  if(a.length!==384||b.length!==384)return 0;
+  if(a.length!==DIMENSIONS||b.length!==DIMENSIONS)return 0;
   let dot=0,aa=0,bb=0;
-  for(let i=0;i<384;i++){dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}
+  for(let i=0;i<DIMENSIONS;i++){dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}
   return aa&&bb?dot/Math.sqrt(aa*bb):0;
 }
 function histogramSimilarity(a,b){

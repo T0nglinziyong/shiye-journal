@@ -110,7 +110,7 @@ export function WorkPageFlip({frames,number,total,onDone}){
         width:frames.spread?frames.width/2:frames.width,
         height:frames.height,size:'fixed',layout:frames.spread?'spread':'single',
         cover:false,startPage:frames.forward?0:(frames.spread?2:1),
-        flipDuration:480,easing:t=>t*t*(3-2*t),autoSize:false,
+        flipDuration:320,easing:t=>t*t*(3-2*t),autoSize:false,
         click:'off',drag:false,swipe:false,hover:false,shadows:true
       });
       const run=()=>{

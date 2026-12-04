@@ -27,6 +27,7 @@ assert.equal(win.document.querySelector('.journal-books-page'),null);
 assert.equal(win.document.querySelector('#works-template-library'),null);
 assert.equal($('.work-entry h3').textContent,'新建手帐本');
 assert.equal($('.card[data-act="open-project"] .card-body h3').textContent,'秋日手账');
+assert.equal($('.card[data-act="open-project"] .work-card-meta').textContent,'单页 · 148 × 210 mm');
 assert.equal($('.card[data-act="open-project"] .card-body').textContent.includes('可编辑作品'),false);
 assert.equal($('.card[data-act="open-project"] .card-body').textContent.includes('2026'),false);
 assert.ok($('.card[data-act="open-project"] .work-card-title-row .work-card-more'));
@@ -48,10 +49,19 @@ click('.work-pages-select-toggle');
 await waitFor(()=>!!win.document.querySelector('.work-pages-selection-bar'));
 click('.work-page-tile:first-child .work-page-select');
 await waitFor(()=>$('.work-page-tile:first-child .work-page-select').getAttribute('aria-pressed')==='true');
+assert.deepEqual([...win.document.querySelectorAll('.work-pages-selection-bar>button, .work-pages-export-wrap>button, .work-pages-more-wrap>button')]
+  .map(button=>button.textContent.trim()),
+  ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
+click('.work-pages-selection-bar>button:nth-child(3)');
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===1);
+click('.work-pages-selection-bar>button:nth-child(3)');
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
 assert.equal(win.document.querySelector('.work-pages-batch-menu'),null);
-click('.work-pages-selection-bar button:nth-child(4)');
+click('.work-pages-more-wrap>button');
 await waitFor(()=>!!win.document.querySelector('.work-pages-batch-menu'));
-assert.equal($('.work-pages-batch-menu button:first-child').disabled,true);
+assert.equal($('.work-pages-batch-menu').parentElement.className,'work-pages-more-wrap');
+assert.equal($('.work-pages-batch-menu button:first-child').disabled,false);
+assert.equal($('.work-pages-batch-menu button:first-child').textContent,'移至其他作品');
 assert.equal($('.work-pages-batch-menu button:nth-child(2)').disabled,false);
 click('.work-pages-batch-menu button:nth-child(3)');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===3);
@@ -63,8 +73,8 @@ if(!win.document.querySelector('.work-pages-selection-bar button:nth-child(2)').
   await waitFor(()=>win.document.querySelector('.work-pages-selection-bar button:nth-child(2)')?.disabled===true);
 }
 click('.work-page-tile:first-child .work-page-select');
-await waitFor(()=>win.document.querySelector('.work-pages-selection-bar button:nth-child(5)')?.disabled===false);
-click('.work-pages-selection-bar button:nth-child(5)');
+await waitFor(()=>win.document.querySelector('.work-pages-selection-bar>button.danger')?.disabled===false);
+click('.work-pages-selection-bar>button.danger');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
 click('.work-pages-select-toggle');
 click('.work-page-tile:first-child .work-page-select');

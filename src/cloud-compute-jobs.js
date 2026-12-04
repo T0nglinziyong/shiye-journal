@@ -225,7 +225,7 @@ export async function prepareMaterialImageEmbeddings({onProgress=()=>{}}={}){
   let after='';
   for(;;){
     if((await requireCloudUser()).id!==owner)throw Error('账号已切换，请重试');
-    const batch=unwrap(await cloudClient().rpc('shiye_material_image_embedding_missing_ids_v1',
+    const batch=unwrap(await cloudClient().rpc('shiye_material_image_embedding_missing_ids_v2',
       {p_after:after,p_limit:500}),'图像相似索引状态查询')||[];
     missing.push(...batch);
     if(batch.length<500)break;

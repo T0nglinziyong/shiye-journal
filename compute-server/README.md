@@ -4,12 +4,14 @@
 
 `shiye-compute*.service` 和 `.timer` 是服务部署单元。部署及资源版本核对以根目录 `DEPLOYMENT.md` 和 `docs/CREATION_RESOURCES.md` 为准。
 
-计算任务由 MQTT 通知唤醒，最多 4 个任务同时处于下载、处理或上传阶段；其中最多 2 个同时占用常驻 SAM 进程。`resource-pool.mjs` 只在推理期间占用 GPU 位，因此上传中的任务不会挡住下一张照片的推理。DINOv2 索引也使用同一 GPU 上限，且索引自身最多 1 路。没有通知时不轮询数据库；每次领取仍由数据库公平选择任务。4 张已矫正 A4 样例的纯推理基准在 RTX 4090 上为单路 2.89 秒、双路 1.73 秒，实际端到端速度仍受上传与云端领取延迟影响。
+计算任务由 MQTT 通知唤醒，最多 4 个任务同时处于下载、处理或上传阶段；其中最多 2 个同时占用常驻 SAM 进程。`resource-pool.mjs` 只在推理期间占用 GPU 位，因此上传中的任务不会挡住下一张照片的推理。SigLIP 2 索引也使用同一 GPU 上限，且索引自身最多 1 路。没有通知时不轮询数据库；每次领取仍由数据库公平选择任务。4 张已矫正 A4 样例的纯推理基准在 RTX 4090 上为单路 2.89 秒、双路 1.73 秒，实际端到端速度仍受上传与云端领取延迟影响。
 
 ## 素材图像向量
 
-“找相似”使用 DINOv2 ViT-S/14 的 384 维图像向量，另保存 24 个 Lab 配色直方图数值和 4 个简易纹理数值；手账内的准确位置仍由 SIFT 与几何验证负责。入库后的现有 `material-feature-index` 任务读取 CloudBase 私有原图，在计算服务器上批量生成特征。浏览器按账号把向量缓存到 IndexedDB，登录后的首次查找只同步新增或变化的向量，后续点击直接在本地以语义 75%、配色 18%、纹理 7% 排序。每件原始浮点特征约为 (384 + 24 + 4) × 4 = 1,648 字节，JSON 同步和数据库行有额外开销。匹配手账仍使用独立的 SIFT 特征，不受相似浏览影响。
+“找相似”使用 Google 官方 SigLIP 2 Base 的 768 维图像向量，另保存 24 个 Lab 配色直方图数值和 4 个简易纹理数值；手账内的准确位置仍由 SIFT 与几何验证负责。入库后的 `material-feature-index` 任务读取 CloudBase 私有原图，在计算服务器上批量生成特征；该任务与 DeepSeek 的素材自动整理并行，互不等待。浏览器按账号把向量缓存到独立的 IndexedDB v2，首次查找只同步新增或变化的向量，后续点击直接在本地以语义 75%、配色 18%、纹理 7% 排序。每件原始浮点特征约为 (768 + 24 + 4) × 4 = 3,184 字节，JSON 同步和数据库行有额外开销。匹配手账仍使用独立的 SIFT 特征，不受相似浏览影响。
 
-部署顺序：先在隔离库验证 `deploy/cloudbase/018-material-image-vectors.sql`，备份正式数据后执行迁移；再在计算主机准备 [DINOv2 官方代码与 ViT-S/14 权重](https://github.com/facebookresearch/dinov2#pretrained-models)。将本地代码目录和 `dinov2_vits14_pretrain.pth` 文件路径分别配置为 `SHIYE_DINOV2_ROOT`、`SHIYE_DINOV2_WEIGHTS`，并使 `SHIYE_MATCH_PYTHON` 指向带 CUDA PyTorch、OpenCV 和 NumPy 的 Python 环境。重启计算服务后，导入新素材会自动建立向量；既有素材首次点击“找相似”时按批补建。模型文件不存入本仓库，也不在每次任务中联网下载。
+部署顺序：先运行 `node scripts/test-material-image-vectors-db.mjs`，备份并核验正式数据，再执行 `deploy/cloudbase/019-siglip2-image-vectors.sql`。该迁移新建 768 维表，不改动早期的 384 维 DINOv2 表。计算主机从 [Google 官方模型仓库](https://huggingface.co/google/siglip2-base-patch16-384) 下载固定修订 `f775b65a79762255128c981547af89addcfe0f88` 的 JSON 与 safetensors 文件；设置 `SHIYE_SIGLIP2_MODEL_DIR` 为本地模型目录，`SHIYE_MATCH_PYTHON` 指向安装有 CUDA PyTorch、OpenCV、Pillow 和 `transformers==4.57.3` 的 Python。先在真实 GPU 上测量可用显存和编码峰值，再重启计算服务。随后在计算主机运行 `node compute-server/backfill-siglip2.mjs` 补建旧素材；脚本通过服务角色分页查询，断点重跑时仅处理缺失或过期记录。新素材在同步完成后自动提交索引任务。模型文件不存入本仓库，运行时不联网下载。
+
+模型名中的 `224` / `384` 是输入分辨率，不是向量维度；两版 Base 均为 768 维。当前采用 384 像素版；224 像素版只用于对照测试，不与当前索引混用。SigLIP 2 也支持文本编码，因此后续可基于同一图像索引探索颜色、形状、风格属性投影推荐；当前上线范围只有图像向量与找相似排序。
 
 缺少模型配置时 SIFT 索引和手账匹配仍可运行；“找相似”会明确提示图像模型尚未配置。只准备模型而没有数据库迁移会使索引任务失败，故必须按上述顺序部署。图片语义向量是“外观相似”的候选排序，不应被当作同一实物的证据。

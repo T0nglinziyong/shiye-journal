@@ -12,7 +12,7 @@ export async function eraseSiteAppData({storage=localStorage,session=sessionStor
  const errors=[];
  // Close app databases before deleting to avoid IDB blocked events.
  const known=['shiye-pwa-full-v1','shiye-private-read-cache-v2',
-   'shiye-offline-tasks-v1','shiye-image-vectors-v1'];
+   'shiye-offline-tasks-v1','shiye-image-vectors-v1','shiye-image-vectors-v2'];
  let enumerated=[];
  try{if(typeof idb.databases==='function')enumerated=(await idb.databases()).map(entry=>entry.name).filter(ownDatabase);}
  catch(error){errors.push('数据库枚举：'+error.message);}

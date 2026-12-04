@@ -171,7 +171,8 @@ const runCreativeAgent=async(...args)=>(await import('./creative-runner.js')).ru
 import {materialAliases} from './material-alias.js';
 import {snapshotRecord,workInTab} from './work-collections.js';
 import {journalBookRecords} from './journal-books.js';
-import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage} from './work-pages.js';
+import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage,
+  compatibleWorkPageTarget,moveWorkPagesToWork} from './work-pages.js';
 import {generationProfile} from './creation-methods.js';
 import {imageProvenance,projectForReconstruction} from './image-workflow.js';
 import {generatePageImage} from './ai-image-generation.js';
@@ -268,7 +269,7 @@ async function findImageSimilar(id,onProgress,onPartial){
   if(similarIndexSignature!==signature){
     similarResultCache.clear();
     const pull=()=>syncImageVectors(account,async(after,limit)=>{
-      const {data,error}=await cloudClient().rpc('shiye_material_image_vectors_delta_v1',
+      const {data,error}=await cloudClient().rpc('shiye_material_image_vectors_delta_v2',
         {p_after_revision:after,p_limit:limit});
       if(error)throw Error(error.message||'图像索引同步失败');
       return (data||[]).map(row=>({...row,embedding:JSON.parse(row.embedding)}));
@@ -1797,6 +1798,29 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject;if(!p)break;
     moveWorkPage(p,id,Number(value));saveProject();render();break;
   }
+  case 'work-page-move-to-work':{
+    const source=state.activeProject,selected=Array.isArray(id)?id:[],targetID=value;
+    if(!source||!targetID||source.id===targetID)break;
+    if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    await flushSave();
+    const targetSummary=state.projects.find(work=>work.id===targetID);
+    if(!targetSummary||!compatibleWorkPageTarget(source,targetSummary))
+      throw Error('目标作品的纸张尺寸或单双页模式与当前作品不同');
+    const target=targetSummary.projectDocumentPath?
+      await db.completeProject(targetSummary):targetSummary;
+    if(!target||!compatibleWorkPageTarget(source,target))
+      throw Error('目标作品已变更，无法移动页面');
+    const sourceNext=structuredClone(source),targetNext=structuredClone(target);
+    const moved=moveWorkPagesToWork(sourceNext,targetNext,selected);
+    // Stage the destination first. An interrupted save can leave a duplicate,
+    // but never remove the only durable copy of a page.
+    saveSpecificProject(targetNext);saveSpecificProject(sourceNext);
+    state.activeProject=sourceNext;state.activeDraft=sourceNext.activeDraftID;
+    state.selected=null;state.multiSelected=[];state.fabricInspectorOpen=false;
+    resetEditorHistory(state);
+    await flushSave();render();toast(`已将 ${moved.length} 页移到「${targetNext.title}」末尾`);break;
+  }
   case 'work-page-set-cover':{
     const p=state.activeProject;if(!p)break;
     moveWorkPage(p,id,0);saveProject();render();break;
@@ -1830,7 +1854,9 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject,selected=new Set(Array.isArray(id)?id:[]);
     const pages=workPages(p).filter(page=>selected.has(page.id));
     if(!pages.length)break;
-    await exportPDFPages(pages,`${p.title}-所选页面.pdf`);break;
+    if(value==='image')await exportPageImages(pages,`${p.title}-所选页面`);
+    else await exportPDFPages(pages,`${p.title}-所选页面.pdf`,{share:value==='goodnotes'});
+    break;
   }
   case 'open-project':{const opening=++editorOpenSequence;let p=state.projects.find(p=>p.id===id);if(!p)break;
     // A different work's local stage must not delay the clicked cover/detail.
@@ -2561,7 +2587,10 @@ async function runAppAction(action,id,value){try{
   case 'match-open-result':await matchingSession.open(id);break;
   case 'match-restore':{const restored=await matchingSession.restoreDeleted(id);if(restored)toast('作品已按你的选择恢复');break;}
   case 'match-stop':matchingSession.stop();break;
-  case 'export-png':await exportPNG();break;case 'print':await printPage();break;case 'export-pdf':await exportPDF();break;
+  case 'export-png':await exportPNG();break;case 'print':await printPage();break;
+  case 'export-pdf':await exportPDF();break;
+  case 'export-work-images':await exportPageImages(workPages(state.activeProject),state.activeProject.title);break;
+  case 'export-goodnotes':await exportPDFPages(workPages(state.activeProject),state.activeProject.title+'.pdf',{share:true});break;
   case 'creative-json':openCreativeJSON();break;
   case 'import-save-defaults':{
     state.preferences=savePreferences({...state.preferences,
@@ -4341,7 +4370,7 @@ async function exportPNG(){const d=current(),canvas=await rasterize(d,2);canvas.
 async function exportPDF(){
   await exportPDFPages(workPages(state.activeProject),state.activeProject.title+'.pdf');
 }
-async function exportPDFPages(selectedPages,filename){
+async function exportPDFPages(selectedPages,filename,{share=false}={}){
   await flushSave();
   const {pagePDF,canvasPDFPage}=await import('./pdf-export.js');
   const pages=[];
@@ -4350,7 +4379,33 @@ async function exportPDFPages(selectedPages,filename){
     const scale=Math.min(height*300/25.4/d.canvas.height,8192/Math.max(d.canvas.width,d.canvas.height));
     pages.push(await canvasPDFPage(await rasterize(d,scale),width,height));
   }
-  download(await pagePDF(pages),filename);
+  const blob=await pagePDF(pages);
+  if(share&&typeof File!=='undefined'&&navigator.canShare&&navigator.share){
+    const file=new File([blob],filename,{type:'application/pdf'});
+    if(navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:filename});return;}
+      catch(error){if(error?.name==='AbortError')return;}
+    }
+  }
+  download(blob,filename);
+}
+async function exportPageImages(selectedPages,basename){
+  await flushSave();
+  if(selectedPages.length===1){
+    const canvas=await rasterize(selectedPages[0],Math.min(3,4096/Math.max(selectedPages[0].canvas.width,selectedPages[0].canvas.height)));
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw Error('图像生成失败');
+    download(blob,basename+'.png');return;
+  }
+  const {zipSync}=await import('fflate'),files={};
+  for(let index=0;index<selectedPages.length;index++){
+    const page=selectedPages[index],scale=Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height));
+    const canvas=await rasterize(page,scale);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw Error(`第 ${index+1} 页图像生成失败`);
+    files[String(index+1).padStart(3,'0')+'.png']=new Uint8Array(await blob.arrayBuffer());
+  }
+  download(new Blob([zipSync(files,{level:0})],{type:'application/zip'}),basename+'-图像.zip');
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
 async function rasterize(d,scale,{preview=false}={}){
