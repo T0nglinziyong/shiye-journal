@@ -21,7 +21,8 @@ try{
   if(!ready)throw Error('隔离数据库未启动');
   for(const file of ['tests/sql/material-features.fixture.sql','deploy/cloudbase/009-compute-jobs.sql',
     'deploy/cloudbase/013-journal-material-match.sql','deploy/cloudbase/014-material-feature-index.sql',
-    'deploy/cloudbase/018-material-image-vectors.sql','tests/sql/material-image-vectors.assert.sql']){
+    'deploy/cloudbase/018-material-image-vectors.sql','tests/sql/material-image-vectors.assert.sql',
+    'deploy/cloudbase/019-siglip2-image-vectors.sql','tests/sql/material-siglip2-vectors.assert.sql']){
     run(['exec','-i',name,'psql','-h','127.0.0.1','-U','postgres','-v','ON_ERROR_STOP=1'],
       await readFile(new URL('../'+file,import.meta.url),'utf8'));
     console.log('Passed:',file);

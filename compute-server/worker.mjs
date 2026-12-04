@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {boundedMap} from '../src/bounded-map.js';
 import {SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
+import {Siglip2DaemonClient} from './siglip2-daemon-client.mjs';
 import {createJobLanePool} from './job-lane-pool.mjs';
 import {createResourcePool} from './resource-pool.mjs';
 import {createCreativeWorker} from '../creative-agent/runtime/worker.mjs';
@@ -32,6 +33,8 @@ for(const daemon of samDaemons)void daemon.start().catch(error=>console.warn('SA
 const orientationDaemon=env.SHIYE_ORIENTATION_PYTHON
   ?new OrientationDaemonClient(env.SHIYE_ORIENTATION_PYTHON):null;
 if(orientationDaemon)void orientationDaemon.start().catch(error=>console.warn('Direction warmup unavailable:',error.message));
+const siglip2Daemon=env.SHIYE_SIGLIP2_MODEL_DIR
+  ?new Siglip2DaemonClient(env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python')):null;
 const uuid=/^[a-f0-9-]{36}$/i;
 const auth={'Authorization':'Bearer '+env.SHIYE_CLOUDBASE_SERVICE_KEY};
 
@@ -101,6 +104,8 @@ async function runFastOrLegacy(input,output,job){
   const p=job.parameters||{};
   const hybrid=p.algorithm==='fastsam-sam2';
   if(p.algorithm!==undefined&&!hybrid)throw Error('Unsupported segmentation algorithm');
+  if(p.electronicCutout!==undefined&&typeof p.electronicCutout!=='boolean')
+    throw Error('Invalid electronic cutout option');
   if(hybrid&&job.model!=='sam2-small')throw Error('Hybrid requires SAM 2.1 Small');
   if(!['tiny','small','large'].includes(job.model?.replace(/^sam2-/,''))||
     ![8,12,16,24,32].includes(p.pointsPerSide)||![0,1,2].includes(p.cropNLayers)||
@@ -115,7 +120,7 @@ async function runFastOrLegacy(input,output,job){
     try{
       return await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
         pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
-        preprocessing:p.preprocessing,
+        preprocessing:p.preprocessing,electronicCutout:hybrid&&p.electronicCutout===true,
         ...(job.kind==='material-segmentation'?{box:p.box}:{})});
     }catch(error){
       if(hybrid)throw error;
@@ -220,8 +225,10 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
     const args={p_user_id:userId,p_after:after,p_limit:60,p_asset_ids:assetIds};
     const [siftMissing,embeddingMissing]=await Promise.all([
       rpc('shiye_material_feature_missing_v1',args),
-      includeEmbedding&&env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS
-        ?rpc('shiye_material_image_embedding_missing_v1',args):Promise.resolve([])]);
+      includeEmbedding&&siglip2Daemon
+        ?rpc('shiye_material_image_embedding_missing_v2',args):Promise.resolve([])]);
+    const siftIds=new Set(siftMissing.map(row=>row.asset_id));
+    const embeddingIds=new Set(embeddingMissing.map(row=>row.asset_id));
     const missing=[...new Map([...siftMissing,...embeddingMissing]
       .map(row=>[row.asset_id,row])).values()]
       .sort((left,right)=>left.asset_id.localeCompare(right.asset_id)).slice(0,60);
@@ -239,24 +246,32 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
     });
     const valid=entries.filter(Boolean);
     if(valid.length){
-      const manifest=path.join(temp,'index-input-'+indexed+'.json');
-      const output=path.join(temp,'index-output-'+indexed+'.json');
-      await writeFile(manifest,JSON.stringify(valid));
-      const needsGpu=includeEmbedding&&env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS;
-      const index=()=>runJournalPython(['--index-manifest',manifest,'--output',output,
-        ...(!needsGpu?['--skip-image-embedding']:[])]);
-      if(needsGpu)await embeddingPool.run(()=>gpuPool.run(index));
-      else await index();
-      const features=JSON.parse(await readFile(output,'utf8'));
+      const siftEntries=valid.filter(item=>siftIds.has(item.assetId));
+      const imageEntries=valid.filter(item=>embeddingIds.has(item.assetId));
+      const featuresPromise=(async()=>{
+        if(!siftEntries.length)return [];
+        const manifest=path.join(temp,'index-input-'+indexed+'.json');
+        const output=path.join(temp,'index-output-'+indexed+'.json');
+        await writeFile(manifest,JSON.stringify(siftEntries));
+        await runJournalPython(['--index-manifest',manifest,'--output',output,
+          '--skip-image-embedding']);
+        return JSON.parse(await readFile(output,'utf8'));
+      })();
+      // Reserve both GPU lanes: a simultaneous SAM inference would otherwise
+      // erase the measured SigLIP 2 memory margin on the 24 GiB host.
+      const vectorsPromise=imageEntries.length&&siglip2Daemon
+        ?embeddingPool.run(()=>gpuPool.run(()=>gpuPool.run(()=>siglip2Daemon.encode(imageEntries))))
+        :Promise.resolve([]);
+      const [features,vectors]=await Promise.all([featuresPromise,vectorsPromise]);
       for(let offset=0;offset<features.length;offset+=8){
-        const batch=features.slice(offset,offset+8);
         indexed+=await rpc('shiye_upsert_material_features_v1',{
-          p_user_id:userId,p_items:batch.map(({imageEmbedding,imageEmbeddingModelKey,imageAppearance,...feature})=>feature)});
-        const imageBatch=batch.filter(item=>Array.isArray(item.imageEmbedding));
-        if(imageBatch.length)embedded+=await rpc('shiye_upsert_material_image_vectors_v1',{
-          p_user_id:userId,p_items:imageBatch.map(item=>({assetId:item.assetId,
-            blobId:item.blobId,imageHash:item.imageHash,modelKey:item.imageEmbeddingModelKey,
-            embedding:item.imageEmbedding,appearance:item.imageAppearance}))});
+          p_user_id:userId,p_items:features.slice(offset,offset+8)});
+      }
+      const featureIds=new Set(features.map(item=>item.assetId));
+      const eligible=vectors.filter(item=>!siftIds.has(item.assetId)||featureIds.has(item.assetId));
+      for(let offset=0;offset<eligible.length;offset+=8){
+        embedded+=await rpc('shiye_upsert_material_image_vectors_v2',{
+          p_user_id:userId,p_items:eligible.slice(offset,offset+8)});
       }
       await boundedMap(valid,8,entry=>rm(entry.file,{force:true}));
     }
@@ -281,7 +296,7 @@ async function processJob(job){
         job.parameters.assetIds,job.parameters.includeEmbedding!==false);
       stage='upload';
       await upload(prefix+'result.json',Buffer.from(JSON.stringify({version:1,indexed,embedded,
-        imageEmbeddingEnabled:Boolean(env.SHIYE_DINOV2_ROOT&&env.SHIYE_DINOV2_WEIGHTS)})),'application/json');
+        imageEmbeddingEnabled:Boolean(siglip2Daemon)})),'application/json');
       stage='commit';
       const finished=await rpc('shiye_finish_compute_job_v1',{
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});

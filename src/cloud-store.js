@@ -90,7 +90,7 @@ function batchBlobRecord(id){
 const editorBases=new Map();
 const editorSceneBases=new Map();
 const remoteProjectWinners=new Map();
-const projectMetadataFields=['title','styleTags','isUsed','isDraft','isFavorite'];
+const projectMetadataFields=['title','introduction','styleTags','isUsed','isDraft','isFavorite'];
 const sceneFingerprint=record=>projectSemanticFingerprint({drafts:record.drafts});
 const sameField=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function mergeProjectMetadata(base,local,remote,sceneSource){

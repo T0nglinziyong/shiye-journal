@@ -29,6 +29,7 @@ import {attachSceneV2} from './scene-v2.js';
 import {groupSceneLayers,ungroupSceneLayers,sceneGroupMembers,sceneLayerEntries,sceneGroups,transformSceneGroup,moveSceneNode,validateVectorMask} from './scene-model.js';
 import {clampCanvasPosition,moveSelection,materialCenterOutside} from './canvas-selection.js';
 import {transformSelectedFrame,isObjectDeleteKey} from './selection-transform.js';
+import {scaleTextEffects} from './text-effects.js';
 const labels={select:'选择',marquee:'矩形框选',pen:'笔',highlighter:'荧光笔',eraser:'橡皮擦',lasso:'套索选择',text:'文字',shape:'图形',material:'素材',layers:'图层',paper:'画布背景'};
 const glyphs={select:'➤',pen:'',eraser:'◇',highlighter:'▱',lasso:'◌',text:'Aa',shape:'▢',material:'▧',layers:'▱',paper:'▦'};
 const prefKey='shiye-canvas-tools-v1';
@@ -68,8 +69,9 @@ export function mountCanvasEditor(c){
   const share=button('导出',e=>{
     const p=openPopover(e.currentTarget,{title:'导出',width:220,menu:true});
     for(const [name,fn] of [['保存快照',()=>handle('save-snapshot')],
-      ['导出 PNG',()=>handle('export-png')],
-      ['导出 PDF',()=>pdf?.click()||handle('print')],
+      ['导出 PDF（全部页面）',()=>pdf?.click()||handle('export-pdf')],
+      ['导出图像（全部页面）',()=>handle('export-work-images')],
+      ['导入 Goodnotes（PDF）',()=>handle('export-goodnotes')],
       ['导出可编辑 JSON',()=>handle('download-project-json')],
       ['导出标准 Scene JSON',()=>handle('export-scene-json')],
       ['打印',()=>handle('print')],
@@ -502,8 +504,8 @@ export function mountCanvasEditor(c){
     node.onpointerup=e=>{if(!move||move.id!==e.pointerId)return;e.stopPropagation();const previous=move,changed=move.changed;move=null;node.classList.remove('dragging');if(changed){view.selectionClickConsumed=true;if(materialCenterOutside(d,[selected])&&confirm('素材中心已移出画布，是否撤回这次移动？')){o.x=previous.startX;o.y=previous.startY;o.userOverrideFlags=previous.startFlags;state.undo.pop();}else saveProject();render();}};
     node.onpointercancel=e=>{if(!move||move.id!==e.pointerId)return;e.stopPropagation();node.classList.remove('dragging');if(move.changed){o.x=move.startX;o.y=move.startY;o.userOverrideFlags=move.startFlags;state.undo.pop();}move=null;render();};
     // GoodNotes-like grips share the geometry and gesture rules with import
-    // boxes: right = width, top = height, bottom-right = scale plus rotation.
-    for(const [grip,label] of (selected.kind==='material'?[['corner','旋转真实素材（保持实际尺寸）']]:[['top','拉伸对象高度'],['right','拉伸对象宽度'],['corner','缩放并旋转对象']])){
+    // boxes: right = width, bottom = height, bottom-right = scale plus rotation.
+    for(const [grip,label] of [['right','调整对象宽度'],['bottom','调整对象高度'],['corner','缩放并旋转对象']]){
       const h=button('',()=>{});
       h.className='object-handle '+grip;
       h.setAttribute('aria-label',label);
@@ -515,7 +517,11 @@ export function mountCanvasEditor(c){
         checkpoint();
         const area=page.getBoundingClientRect(),factor=area.width/d.canvas.width;
         drag={id:e.pointerId,pointerX:e.clientX,pointerY:e.clientY,
-          start:{x:o.x,y:o.y,width:o.width,height:o.height,rotation:o.rotation||0},
+          start:{x:o.x,y:o.y,width:o.width,height:o.height,rotation:o.rotation||0,
+            fontSize:o.fontSize,fixedLineHeight:o.fixedLineHeight,letterSpacing:o.letterSpacing,
+            paragraphSpacing:o.paragraphSpacing,curveHeight:o.curveHeight,
+            textOutline:structuredClone(o.textOutline),textBacking:structuredClone(o.textBacking),
+            manualVisualResize:o.manualVisualResize,manualVisualStretch:o.manualVisualStretch},
           flags:o.userOverrideFlags?.slice(),changed:false,scale:factor};
         h.setPointerCapture(e.pointerId);
       };
@@ -526,15 +532,7 @@ export function mountCanvasEditor(c){
         const from={x:(drag.pointerX-rect.left)/factor,y:(drag.pointerY-rect.top)/factor};
         const to={x:(e.clientX-rect.left)/factor,y:(e.clientY-rect.top)/factor};
         const original=drag.start;
-        const out=selected.kind==='material'
-          ?(()=>{
-            const before=Math.atan2(from.y-original.y,from.x-original.x);
-            const after=Math.atan2(to.y-original.y,to.x-original.x);
-            const delta=Math.atan2(Math.sin(after-before),Math.cos(after-before))*180/Math.PI;
-            return {x:original.x-original.width/2,y:original.y-original.height/2,
-              width:original.width,height:original.height,rotation:original.rotation+delta};
-          })()
-          :transformSelectedFrame({
+        const out=transformSelectedFrame({
             x:original.x-original.width/2,y:original.y-original.height/2,
             width:original.width,height:original.height,rotation:original.rotation
           },grip,from,to,{minWidth:4,minHeight:4,
@@ -545,9 +543,25 @@ export function mountCanvasEditor(c){
         drag.changed=true;
         Object.assign(o,{x:out.x+out.width/2,y:out.y+out.height/2,
           width:out.width,height:out.height,rotation:out.rotation});
+        if(selected.kind==='text'&&grip==='corner'){
+          const scale=out.width/original.width;
+          for(const field of ['fontSize','fixedLineHeight','letterSpacing',
+            'paragraphSpacing','curveHeight'])
+            if(Number.isFinite(original[field]))o[field]=original[field]*scale;
+          const effects={textOutline:structuredClone(original.textOutline),
+            textBacking:structuredClone(original.textBacking)};
+          scaleTextEffects(effects,scale);
+          o.textOutline=effects.textOutline;o.textBacking=effects.textBacking;
+        }
         Object.assign(o,clampCanvasPosition(d,o,o.x,o.y));
-        if(selected.kind==='material')
-          o.userOverrideFlags=[...new Set([...(o.userOverrideFlags||[]),'rotated'])];
+        if(selected.kind==='material'){
+          if(out.width!==original.width||out.height!==original.height){
+            o.manualVisualResize=true;
+            if(grip!=='corner')o.manualVisualStretch=true;
+          }
+          o.userOverrideFlags=[...new Set([...(o.userOverrideFlags||[]),
+            out.rotation!==original.rotation?'rotated':'resized'])];
+        }
         const displayScale=page.clientWidth/d.canvas.width;
         const style={
           width:o.width*displayScale+'px',height:o.height*displayScale+'px',
@@ -572,6 +586,12 @@ export function mountCanvasEditor(c){
         e.stopPropagation();
         Object.assign(o,{x:drag.start.x,y:drag.start.y,width:drag.start.width,
           height:drag.start.height,rotation:drag.start.rotation,
+          fontSize:drag.start.fontSize,fixedLineHeight:drag.start.fixedLineHeight,
+          letterSpacing:drag.start.letterSpacing,
+          paragraphSpacing:drag.start.paragraphSpacing,curveHeight:drag.start.curveHeight,
+          textOutline:drag.start.textOutline,textBacking:drag.start.textBacking,
+          manualVisualResize:drag.start.manualVisualResize,
+          manualVisualStretch:drag.start.manualVisualStretch,
           userOverrideFlags:drag.flags});
         drag=null;state.undo.pop();render();
       };

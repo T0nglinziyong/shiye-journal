@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {draft} from '../src/domain.js';
-import {matchingStageItems,matchingPageSize,applyMatchingStage,matchingSizeLabel} from '../src/matching-stage.js';
+import {matchingStageItems,matchingPageSize,matchingScale,applyMatchingStage,matchingSizeLabel} from '../src/matching-stage.js';
 import {drawPaper} from '../src/paper-rendering.js';
 import {createCanvas} from 'canvas';
 
@@ -78,4 +78,25 @@ test('matching resize and rotation keep physical dimensions through editor hando
   assert.equal(page.items[0].rotation,32);
   assert.ok(Math.abs(page.items[0].width/page.items[0].height-51.6/50.8)<1e-10);
   assert.equal(page.items[0].generationBaseline.width,page.items[0].width);
+});
+
+test('single-page matching maps the left workspace sheet to its own page',()=>{
+  const asset={id:'sticker',physicalWidthMM:20,physicalHeightMM:20};
+  const page=draft({mode:'single',ratio:'a4'});
+  applyMatchingStage(page,[asset],['sticker'],{sticker:{x:.25,y:.4}});
+  assert.equal(page.items[0].x,page.canvas.width*.5);
+  assert.equal(page.items[0].y,page.canvas.height*.4);
+  assert.ok(Math.abs(page.items[0].width-page.canvas.height*20/297)<1e-10);
+});
+
+test('matching scale permits 0.1–10× while keeping usable physical bounds',()=>{
+  const small={id:'small',physicalWidthMM:20,physicalHeightMM:30};
+  assert.equal(matchingScale(.01,small,'a4'),.1);
+  assert.equal(matchingScale(100,small,'a4'),10);
+  const tiny={id:'tiny',physicalWidthMM:4,physicalHeightMM:8};
+  assert.equal(matchingScale(.1,tiny,'a4'),.5,'shortest side remains at least 2 mm');
+  const large={id:'large',physicalWidthMM:100,physicalHeightMM:140};
+  assert.equal(matchingScale(10,large,'a4'),2.97,'shortest side cannot exceed the page long side');
+  assert.equal(matchingStageItems([large],{large:{scale:10}},'a4')[0].scale,2.97);
+  assert.equal(matchingSizeLabel(large,10,'a4'),'297 × 415.8 mm');
 });

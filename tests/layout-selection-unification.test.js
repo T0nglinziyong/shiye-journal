@@ -10,9 +10,9 @@ test('import recognition internals unchanged while manual UI is a separate adapt
   assert.match(cv,/if\(operation==='process-material-boxes'\)/);
   assert.doesNotMatch(cv,/detectWhitePaperQuad/);
 });
-test('three matching GoodNotes grips, no independent upper rotation grip',async()=>{
+test('three matching GoodNotes grips with right and bottom resize',async()=>{
  const [manual,editor,css]=await Promise.all(['react-manual-box-editor.jsx','canvas-editor-ui.js','layout-refinements.css'].map(src));
- for(const mode of ['top','right']){
+ for(const mode of ['right','bottom']){
   assert.match(manual,new RegExp('data-mode="'+mode+'"'));
   assert.ok(editor.includes("'"+mode+"'"),'Missing grip '+mode);
  }

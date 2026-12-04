@@ -10,10 +10,16 @@ test('library creates data for one page and filters before slicing',()=>{
   resetCatalogPage('library');
   const first=libraryPageData(state);
   assert.equal(first.total,100);assert.equal(first.items.length,20);
+  assert.equal(first.previousItems.length,0);
+  assert.equal(first.nextItems.length,2);
   assert.ok(first.items.every(item=>item.title.startsWith('wanted')));
+  setCatalogDataPage('library',2);
+  const second=libraryPageData(state);
   setCatalogDataPage('library',3);
   const third=libraryPageData(state);
   assert.equal(third.items.length,20);assert.notEqual(third.items[0].id,first.items[0].id);
+  assert.deepEqual(third.previousItems.map(item=>item.id),[second.items[18].id,second.items[19].id]);
+  assert.equal(third.nextItems.length,2);
   resetCatalogPage('library');
 });
 

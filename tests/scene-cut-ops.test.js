@@ -75,6 +75,20 @@ test('mask changes visibility without allocating another material source',()=>{
   assert.ok(Math.abs(buildMaterialLedger(result.draft,[asset]).units[0].usedAreaMM2-8000)<1e-5);
 });
 
+test('a drawn line previews the same fragments for mask and crop, then masks one source',()=>{
+  const draft=scene(),before=structuredClone(draft);
+  const cropped=planSceneCut(draft,split,[asset],{uid});
+  const spec={...split,operation:'mask',hideRegion:true};
+  const preview=planSceneCut(draft,{...spec,previewOnly:true},[asset],{uid});
+  assert.equal(preview.pieces.length,cropped.pieces.length);
+  assert.equal(preview.defaultKeepKeys.length,1);
+  assert.deepEqual(preview.draft,before);
+  const result=planSceneCut(draft,{...spec,keepKeys:preview.defaultKeepKeys},[asset],{uid});
+  assert.equal(result.draft.items.length,1);
+  assert.ok(result.draft.items[0].vectorMask);
+  assert.equal(validateScenePhysical(result.draft,[asset]),true);
+});
+
 test('mask steps can be continued, undone, and fully restored',()=>{
   const first=planSceneCut(scene(),{operation:'mask',scope:'object',
     selectedID:'piece',preset:'window',inset:.2,hideRegion:true},[asset],{uid});

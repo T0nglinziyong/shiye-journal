@@ -17,7 +17,7 @@ const projects=()=>evaluate(`(async()=>{
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
   return await new Promise((resolve,reject)=>{const transaction=db.transaction('projects');
     const request=transaction.objectStore('projects').getAll();
-    request.onsuccess=()=>{db.close();resolve(request.result)};request.onerror=()=>reject(request.error)});
+    request.onsuccess=()=>{db.close();resolve(request.result.filter(row=>!row.isDraftNotebook))};request.onerror=()=>reject(request.error)});
 })()`);
 const waitProjects=async predicate=>{
   for(let attempt=0;attempt<60;attempt++){
@@ -204,8 +204,8 @@ try{
   assert.ok(await evaluate('document.querySelector(".floating-editor-inspector").getBoundingClientRect().width<=301'),
     'Object inspector uses the compact scissors panel width');
   assert.equal(await evaluate('document.querySelectorAll(".floating-editor-inspector .floating-scene-panel-actions button").length'),2);
-  assert.ok(await evaluate('!!document.querySelector("#inspector-fill")&&!!document.querySelector("#inspector-stroke-dash")&&!!document.querySelector("#inspector-blend-mode")'),
-    'Shape inspector exposes the same editable style fields as AI created shapes');
+  assert.ok(await evaluate('!!document.querySelector("#inspector-fill")&&!!document.querySelector("#inspector-stroke-dash")&&!!document.querySelector("#inspector-opacity")&&!document.querySelector("#inspector-blend-mode")'),
+    'Shape inspector retains its visual controls and hides the blend setting');
   assert.equal(await evaluate('!!document.querySelector("#inspector-x,#inspector-y,#inspector-width,#inspector-height")'),false,
     'Position and dimensions are adjusted on the page, not typed into the inspector');
   assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,
@@ -241,6 +241,18 @@ try{
   assert.notEqual(shapes[0].id,shapes[1].id,'Copied used shape needs a new Scene identity');
   await click('[data-val="layers"]','.scene-layer-tree');
   assert.ok(await evaluate('document.querySelectorAll(".scene-layer-tree [role=treeitem]").length')>=2);
+  const layerOrder=await evaluate('[...document.querySelectorAll(".scene-layer-tree > .scene-layer-branch > [data-scene-node]")].map(row=>row.dataset.sceneNode)');
+  const dragPoints=await evaluate(`(()=>{const rows=[...document.querySelectorAll('.scene-layer-tree > .scene-layer-branch > [data-scene-node]')];
+    const a=rows[0].querySelector('.scene-layer-grip').getBoundingClientRect(),b=rows[1].getBoundingClientRect();
+    return {from:{x:a.left+a.width/2,y:a.top+a.height/2},to:{x:b.left+b.width/2,y:b.bottom-5}}})()`);
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...dragPoints.from});
+  for(let step=1;step<=5;step++)await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
+    x:dragPoints.from.x+(dragPoints.to.x-dragPoints.from.x)*step/5,
+    y:dragPoints.from.y+(dragPoints.to.y-dragPoints.from.y)*step/5});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...dragPoints.to});
+  await sleep(250);
+  assert.notDeepEqual(await evaluate('[...document.querySelectorAll(".scene-layer-tree > .scene-layer-branch > [data-scene-node]")].map(row=>row.dataset.sceneNode)'),layerOrder,
+    'Dragging a layer handle should persist its new order');
   await click(`[data-scene-node="${shapes[0].id}"] [data-layer-pick]`);
   await click('.scene-layer-tree-toolbar button:first-child');
   await click(`[data-scene-node="${shapes[1].id}"] [data-layer-pick]`);

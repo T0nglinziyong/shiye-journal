@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {project} from '../src/domain.js';
-import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage} from '../src/work-pages.js';
+import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage,
+  compatibleWorkPageTarget,moveWorkPagesToWork} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
 test('an existing work starts with its active version as one page',()=>{
@@ -48,4 +49,31 @@ test('editable JSON keeps page order and remaps page IDs on import',()=>{
     return imported.drafts[originalIndex].id;
   }));
   assert.ok(!workPageIDs(imported).includes(first));
+});
+
+test('selected pages move to a compatible work in source order while both works stay editable',()=>{
+  const source=project('原作',{mode:'spread',ratio:'b6'}),target=project('目标',{mode:'spread',ratio:'b6'});
+  const first=source.activeDraftID,second=addWorkPage(source).id,third=addWorkPage(source).id;
+  source.draftHistorySnapshots[second].paperColor='#abcdef';
+  assert.equal(compatibleWorkPageTarget(source,target),true);
+  assert.deepEqual(moveWorkPagesToWork(source,target,[third,first]),[first,third]);
+  assert.deepEqual(workPageIDs(source),[second]);
+  assert.equal(source.activeDraftID,second);
+  assert.deepEqual(workPageIDs(target),[target.drafts[0].id,first,third]);
+  assert.equal(target.draftHistorySnapshots[first].id,first);
+  assert.equal(source.draftHistorySnapshots[first],undefined);
+  assert.equal(target.drafts[1].pageRatio,'b6');
+});
+
+test('cross-work page move rejects incompatible paper and moving every page',()=>{
+  const source=project('原作',{mode:'single',ratio:'a5'});
+  const spread=project('跨页',{mode:'spread',ratio:'a5'});
+  const otherSize=project('不同尺寸',{mode:'single',ratio:'a4'});
+  assert.equal(compatibleWorkPageTarget(source,spread),false);
+  assert.equal(compatibleWorkPageTarget(source,otherSize),false);
+  assert.throws(()=>moveWorkPagesToWork(source,spread,[source.activeDraftID]),/尺寸/);
+  const same=project('同尺寸',{mode:'single',ratio:'a5'});
+  assert.throws(()=>moveWorkPagesToWork(source,same,[source.activeDraftID]),/至少保留一页/);
+  assert.equal(workPageIDs(source).length,1);
+  assert.equal(workPageIDs(same).length,1);
 });

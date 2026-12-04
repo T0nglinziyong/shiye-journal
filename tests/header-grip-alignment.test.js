@@ -27,12 +27,12 @@ test('whole-width import bar uses centered three-track layout; phone falls back 
   assert.match(css,/\.import-nav-center>\.import-progress/);
 });
 
-test('top and right visible grips are longer in BOTH import and creative editors',async()=>{
+test('bottom and right visible grips are longer in BOTH import and creative editors',async()=>{
   const css=await source('layout-refinements.css');
   for(const marker of [
-    '.multi-box-editor .box-grip.top::after',
+    '.multi-box-editor .box-grip.bottom::after',
     '.multi-box-editor .box-grip.right::after',
-    '.canvas-page .selected-object-overlay .object-handle.top::after',
+    '.canvas-page .selected-object-overlay .object-handle.bottom::after',
     '.canvas-page .selected-object-overlay .object-handle.right::after'
   ])assert.ok(css.includes(marker),marker);
   assert.match(css,/width:22px;height:6px/);

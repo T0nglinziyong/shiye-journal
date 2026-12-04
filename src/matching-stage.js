@@ -4,10 +4,18 @@ import {itemFromAsset} from './domain.js';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const inside=(value,size)=>size>=1?.5:clamp(value,size/2,1-size/2);
 export const keepCornerVisible=(value,size)=>clamp(value,-size/2+.01,1+size/2-.01);
-export const matchingScale=value=>clamp(Number.isFinite(Number(value))&&Number(value)>0?Number(value):1,.2,4);
-export function matchingSizeLabel(asset,scale=1){
-  const width=Number(asset?.physicalWidthMM)*matchingScale(scale);
-  const height=Number(asset?.physicalHeightMM)*matchingScale(scale);
+export const matchingScale=(value,asset,ratio='a4')=>{
+  const requested=Number.isFinite(Number(value))&&Number(value)>0?Number(value):1;
+  const shortest=Math.min(Number(asset?.physicalWidthMM),Number(asset?.physicalHeightMM));
+  if(!(shortest>0))return clamp(requested,.1,10);
+  const paper=paperDimensions(ratio)||paperDimensions('a4');
+  const minimum=Math.min(10,Math.max(.1,2/shortest));
+  const maximum=Math.max(.1,Math.min(10,Math.max(paper.width,paper.height)/shortest));
+  return clamp(requested,Math.min(minimum,maximum),maximum);
+};
+export function matchingSizeLabel(asset,scale=1,ratio='a4'){
+  const width=Number(asset?.physicalWidthMM)*matchingScale(scale,asset,ratio);
+  const height=Number(asset?.physicalHeightMM)*matchingScale(scale,asset,ratio);
   if(!(width>0&&height>0))return '';
   const mm=value=>Number(value.toFixed(1)).toString();
   return `${mm(width)} × ${mm(height)} mm`;
@@ -22,7 +30,7 @@ export function matchingStageItems(assets,positions,ratio){
   const page=matchingPageSize(ratio),placed=[];
   return assets.map(asset=>{
     const stored=positions?.[asset.id];
-    const scale=matchingScale(stored?.scale);
+    const scale=matchingScale(stored?.scale,asset,ratio);
     const rotation=Number.isFinite(Number(stored?.rotation))?Number(stored.rotation):0;
     const width=(asset.physicalWidthMM||35)*scale/page.width;
     const height=(asset.physicalHeightMM||35)*scale/page.height;
@@ -52,9 +60,12 @@ export function applyMatchingStage(draft,assets,basket,positions){
   const selected=basket.map(id=>assets.find(asset=>asset.id===id)).filter(Boolean);
   const stage=matchingStageItems(selected,positions,draft.pageRatio);
   draft.items=stage.map(({asset,x,y,scale,rotation},index)=>{
-    const item=itemFromAsset(asset,draft,x*draft.canvas.width,y*draft.canvas.height,10+index,true);
+    // Matching uses a two-sheet workspace even when the chosen output is a
+    // single sheet. Map its left sheet to the full single-page canvas.
+    const pageX=draft.pageMode==='single'?x*2:x;
+    const item=itemFromAsset(asset,draft,pageX*draft.canvas.width,y*draft.canvas.height,10+index,true);
     item.width*=scale;item.height*=scale;item.rotation=rotation;
-    item.x=keepCornerVisible(x,item.width/draft.canvas.width)*draft.canvas.width;
+    item.x=keepCornerVisible(pageX,item.width/draft.canvas.width)*draft.canvas.width;
     item.y=keepCornerVisible(y,item.height/draft.canvas.height)*draft.canvas.height;
     item.generationBaseline={...item.generationBaseline,x:item.x,y:item.y,width:item.width,height:item.height,rotation:item.rotation};
     return item;

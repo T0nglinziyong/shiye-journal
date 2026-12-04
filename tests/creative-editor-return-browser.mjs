@@ -10,10 +10,12 @@ console.log(await b.evaluate(`(async()=>{
 })()`));
 await b.command('Page.reload');await b.wait('.series-grid');await b.click('[data-route="matching"]','.match-result');await b.click('[data-act="match-open-result"]','#canvas-page');await b.wait('.upper-canvas');
 await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-await b.click('.mobile-editor-more-menu>button:first-child','.match-previews');
-const saved=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return await db.get('projects','return-check')})()`);assert.equal(saved.isDraft,false);
+assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim())`),
+  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+await b.click('[data-act="back-works"]','.match-previews');
+const saved=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return await db.get('projects','return-check')})()`);assert.equal(saved.isDraft,true);
 await b.click('[data-act="match-open-result"]','#canvas-page');await b.click('[data-act="back-works"]','.match-previews');
-const again=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return (await db.all('projects')).filter(p=>p.title==='返回保存验收').map(p=>({id:p.id,isDraft:p.isDraft}))})()`);assert.deepEqual(again,[{id:'return-check',isDraft:false}]);assert.deepEqual(b.errors,[]);console.log('PASS: complete persists published work, both exits return to matching, reopen preserves id without duplicate draft');
+const again=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return (await db.all('projects')).filter(p=>p.title==='返回保存验收').map(p=>({id:p.id,isDraft:p.isDraft}))})()`);assert.deepEqual(again,[{id:'return-check',isDraft:true}]);assert.deepEqual(b.errors,[]);console.log('PASS: editor page menu has no save action; both exits return to matching and preserve one draft');
 await b.evaluate(`(async()=>{
  const {default:React}=await import('/node_modules/.vite/deps/react.js');const {default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js');const {createRoot}=ReactDOM;const {MatchingSessionPanel}=await import('/src/react-routes.jsx');
  const state={projects:[],assets:[]},variant={id:'live',status:'running',title:'正在创作',progress:'第4轮',project:{id:'live-work',drafts:[]}},listeners=new Set();

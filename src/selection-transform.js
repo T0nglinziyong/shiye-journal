@@ -21,11 +21,12 @@ export function transformSelectedFrame(frame,handle,from,to,{minWidth=4,minHeigh
     const shift=(width-frame.width)/2;
     return {x:frame.x+shift*c-shift,y:frame.y+shift*s,width,height:frame.height,rotation:frame.rotation||0};
   }
-  if(handle==='top'){
+  if(handle==='bottom'){
     const delta=-dx*s+dy*c;
-    const height=Math.max(minHeight,Math.min(maxHeight,frame.height-delta));
-    const shift=(frame.height-height)/2;
-    return {x:frame.x-shift*s,y:frame.y+shift*c+shift,width:frame.width,height,rotation:frame.rotation||0};
+    const height=Math.max(minHeight,Math.min(maxHeight,frame.height+delta));
+    const shift=(height-frame.height)/2;
+    return {x:frame.x-shift*s,y:frame.y+shift*c-shift,
+      width:frame.width,height,rotation:frame.rotation||0};
   }
   return {...frame};
 }

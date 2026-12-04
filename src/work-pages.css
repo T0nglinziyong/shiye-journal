@@ -1,33 +1,46 @@
-.work-card-more{border:0;background:transparent;color:#405544;font-size:18px;float:right;cursor:pointer}
+@import '@openpageflip/core/styles.css';
+.works-grid .card-body{position:relative;padding-top:7px;padding-bottom:7px}
+.work-card-title-row{display:block;min-width:0;padding-right:30px}
+.works-grid .card-body .work-card-title-row h3{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.works-grid .card-body .work-card-meta{display:block;min-width:0;margin:1px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#859085;font-size:11px;line-height:16px}
+.work-card-more{position:absolute;top:2px;right:1px;display:grid;place-items:center;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:7px;background:transparent;color:#405544;font-size:18px;line-height:1;cursor:pointer}
+.work-card-more:hover,.work-card-more:focus-visible{background:#e9eee3}
 body.editing #filing-footer{display:none}
-.works-grid .work-card-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
-.works-grid .work-card-meta span{float:none}
-.works-grid .work-card-meta span:first-child{white-space:nowrap}
 /* Two balanced icon groups keep the editable title centered at every width. */
 body.editing #view .swift-editor-head{position:relative;display:grid;align-items:center;
   grid-template-columns:42px 42px minmax(0,1fr) 42px 42px;grid-template-rows:52px;
-  height:52px;min-height:52px;gap:2px;padding:0 12px}
+  height:52px;min-height:52px;gap:2px;padding:0 7px}
 body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;
   min-width:42px;height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
+body.editing #view .swift-editor-head>[data-act=back-works]>.shiye-icon{width:24px;height:24px;flex-basis:24px}
 body.editing #view .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1;min-width:0;width:100%;overflow:hidden}
-body.editing #view .swift-editor-head h1{display:block;width:100%;max-width:100%;min-width:0;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:16px;line-height:1.3}
+body.editing #view .swift-editor-head h1{display:flex;align-items:center;justify-content:center;
+  width:100%;height:42px;max-width:100%;min-width:0;margin:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:16px;line-height:42px}
 body.editing #view .swift-editor-head .actions{display:contents}
 body.editing #view .swift-editor-head .swift-auto-saved{display:none}
 body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:42px}
+body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{transform:translateX(-7px)}
 body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:42px;
   min-width:42px;height:42px;padding:0!important}
 body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
   place-items:center;width:42px;height:42px;border:0;background:transparent;color:#425548;padding:5px}
-.editing .mobile-editor-more .shiye-icon{width:22px;height:22px}
+.editing .mobile-editor-more .shiye-icon{width:22px;height:22px;transform:translateY(-1px)}
 .editing .mobile-editor-more-menu{position:absolute;z-index:250;top:49px;right:8px;
   display:grid;gap:2px;width:190px;padding:6px;background:#fffefa;border:1px solid #dce4da;
   border-radius:12px;box-shadow:0 8px 24px #23352a33}
 .editing .mobile-editor-more-menu>button{min-height:38px;border:0;border-radius:7px;
   background:transparent;color:#324638;text-align:left;padding:6px 10px;font-size:14px}
 .editing .mobile-editor-more-menu>button:hover{background:#edf2ea}
+.editing .mobile-editor-more-menu>button:disabled{opacity:.42;cursor:not-allowed}
+.editing .mobile-editor-more-menu>button.danger{color:#ad514c}
+.editing .mobile-editor-more-menu>strong,.editing .mobile-editor-more-menu>p{margin:4px 10px;font-size:13px;line-height:1.5}
+.editing .mobile-editor-more-menu{max-height:min(70vh,440px);overflow-y:auto}
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
 .editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
+@media(hover:none){.editor-page-overview-trigger:hover:not([aria-expanded=true]),
+  body.editing #view .swift-editor-head>[data-act=back-works]:hover,
+  body.editing #view .swift-editor-head>[data-act=back-works]:focus:not(:focus-visible){background:transparent}}
 .editor-page-overview-trigger .shiye-icon{width:22px;height:22px}
 .work-pages-scrim{position:fixed;inset:112px 0 0;z-index:39;border:0;background:transparent;cursor:default}
 .work-pages-open .editor-stage{margin-left:264px;width:calc(100% - 264px)}
@@ -36,7 +49,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-pages-panel>header>div{display:flex;align-items:baseline;gap:8px}
 .work-pages-panel>header strong{font-size:18px}
 .work-pages-panel>header span{font-size:12px;color:#899184}
-.work-pages-close{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#52634b;cursor:pointer}
+.work-pages-close{display:grid;place-items:center;min-width:48px;height:34px;padding:0 5px;border:0;border-radius:8px;background:transparent;color:#52634b;font-size:14px;cursor:pointer}
 .work-pages-close:hover{background:#edf1e9}
 .work-pages-close .shiye-icon{width:18px;height:18px}
 .work-pages-list{flex:1;min-height:0;overflow:auto;padding:12px 14px 22px;display:grid;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -47,6 +60,9 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-page-select>span{font-size:12px;font-weight:600}
 .work-page-preview{display:grid;place-items:center;max-width:100%;height:114px;max-height:114px;overflow:hidden;border:1px solid #dedfd7;box-shadow:0 1px 3px #21312312}
 .work-page-preview img{width:100%;height:100%;object-fit:contain}
+.work-page-add-tile{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;min-width:0;padding:9px 8px 6px;border:0;background:transparent;color:#52634b;cursor:pointer}
+.work-page-add-preview{display:grid;place-items:center;width:100%;height:114px;max-height:114px;border:1px dashed #bdc9bb;border-radius:8px;background:#fff;font-size:38px;font-weight:300;line-height:1}
+.work-page-add-tile>.work-page-label{font-size:12px;font-weight:600}
 .work-page-tile-tools{display:flex;align-items:center;justify-content:space-between;padding:0 5px 5px}
 .work-page-tile-tools button{display:grid;place-items:center;width:27px;height:27px;border:0;border-radius:6px;background:transparent;color:#667568;cursor:pointer}
 .work-page-tile-tools button:hover{background:#e8eee5}
@@ -65,8 +81,13 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-cover-styles>div{display:flex;justify-content:space-between;gap:6px}
 .work-cover-styles button{display:grid;place-items:center;width:31px;height:38px;border:1px solid #cbd6c9;border-radius:5px;color:#52634b;box-shadow:0 1px 3px #22332420;cursor:pointer}
 .work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
-.editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em;animation:shiye-page-counter 1.5s both}
-@keyframes shiye-page-counter{0%,65%{opacity:1}100%{opacity:0}}
+.editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
+.work-page-flip-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:hidden;touch-action:none;background:#f7f7f2}
+.work-page-flip-book{position:relative;flex:none}
+.work-page-flip-leaf{background:#fff;overflow:hidden;backface-visibility:hidden}
+.work-page-flip-leaf img{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none}
+.fabric-scene-scale .editor-entry-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.work-page-flip-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
 @media(min-width:701px){.work-pages-scrim{background:transparent;pointer-events:none}}
 @media(max-width:700px){
   .editing .swift-editor-head{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:48px 42px;height:90px!important;min-height:90px!important;gap:0 8px;padding:0 10px!important}
@@ -90,10 +111,10 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
    cannot float over the last visible tool. */
 @media(max-width:700px){
   body.editing #view .swift-editor-head{grid-template-columns:42px 38px minmax(76px,1fr) 38px 38px;
-    grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 8px!important}
+    grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 3px!important}
   body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;min-width:42px;
     height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
-  .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:20px;height:20px}
+  .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:24px;height:24px;flex-basis:24px}
   .editing .swift-editor-head>div:first-of-type{grid-column:3;grid-row:1}
   .editing .swift-editor-head h1{font-size:16px;line-height:1.2;justify-content:center;text-align:center}
   .editing .swift-editor-head .actions{display:contents;overflow:visible}
@@ -103,22 +124,67 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
   .editing .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
     place-items:center;width:38px;height:38px;border:0;background:transparent;color:#425548;padding:5px}
   .editing .swift-editor-toolbar{height:52px;min-height:52px;max-height:52px;
-    overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:none}
-  .editing .swift-editor-toolbar::-webkit-scrollbar{display:none}
-  .editing .swift-editor-toolbar .editor-tools{flex:0 0 auto;width:max-content;max-width:none;
-    min-width:max-content;overflow:visible;padding-right:8px}
-  .editing .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;width:max-content;
-    min-width:max-content;max-width:none;padding-left:8px;overflow:visible}
+    overflow:hidden;justify-content:flex-start}
   .editing .swift-editor-workspace{height:calc(100dvh - 104px)!important}
 }
 
 /* Keep the drawing tools and contextual controls as two usable groups. */
-body.editing #view .swift-editor-toolbar .editor-tools{flex:0 1 auto;width:auto;
-  max-width:min(58vw,570px);min-width:0;overflow-x:auto}
-body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto;min-width:0}
+body.editing #view .swift-editor-toolbar{overflow:hidden}
+body.editing #view .swift-editor-toolbar .editor-tools{flex:0 0 min(58vw,570px);
+  width:min(58vw,570px);max-width:min(58vw,570px);min-width:0;overflow-x:auto;
+  overflow-y:hidden;overscroll-behavior-x:contain}
+body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
+  width:0;min-width:0;max-width:none;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain}
 @media(max-width:700px){
   body.editing #view .swift-editor-toolbar .editor-tools{flex:0 0 60vw;width:60vw;
     max-width:60vw;min-width:0;overflow-x:auto}
-  body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:0 0 auto;
-    min-width:0;width:auto;overflow:visible}
+  body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
+    min-width:0;width:0;overflow-x:auto}
+/* The page overview uses a full-height library grid. Its only bottom bar appears during selection. */
+.work-pages-panel>header{position:relative;flex:none;justify-content:center;background:#f7f7f8}
+.work-pages-panel>header>div{align-items:center}
+.work-pages-panel>header strong{font-size:17px}
+.work-pages-panel>header span{font-size:12px}
+.work-pages-close{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:14px;line-height:1}
+.work-pages-select-toggle{position:absolute;right:12px;top:50%;transform:translateY(-50%);padding:8px;border:0;background:transparent;color:#52634b;font:inherit;font-size:14px;cursor:pointer}
+.work-pages-list{flex:1;max-height:none;overflow:auto;align-content:start;background:#f7f7f8}
+.work-page-tile{border:0;background:transparent;border-radius:0}
+.work-page-tile.active{border:0;background:transparent;box-shadow:none}
+.work-page-select{position:relative;padding:4px 2px 8px;gap:8px;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.work-pages-panel.selecting .work-page-select{touch-action:pan-y}
+.work-page-preview{width:100%;border:0;background:transparent;box-shadow:none}
+.work-page-preview img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;
+  background:var(--paper-color,#fff);box-shadow:0 2px 8px #27362918}
+.work-page-preview:empty::before{content:'';display:block;height:100%;aspect-ratio:inherit;
+  background:var(--paper-color,#fff);box-shadow:0 2px 8px #27362918}
+.work-page-tile.active .work-page-preview{outline:2px solid #52694e;outline-offset:2px}
+.work-page-tile.selected .work-page-preview{outline:2px solid #52694e;outline-offset:2px}
+.work-page-label{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;color:#303b32}
+.work-page-check{position:absolute;top:10px;right:8px;width:23px;height:23px;display:grid;place-items:center;border:1px solid #819280;border-radius:50%;background:#fff;color:#fff;font-size:14px}
+.work-page-tile.selected .work-page-check{background:#52694e}
+.work-page-tile.dragging{z-index:3;box-shadow:0 12px 28px #1d2b2033;cursor:grabbing}
+.work-page-tile.dragging .work-page-select{cursor:grabbing}
+.work-page-add-tile{padding:4px 2px 8px;text-align:left}
+.work-page-add-preview{border-radius:0;box-shadow:0 2px 8px #27362918}
+.work-pages-panel>.work-pages-selection-bar{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -2px 12px #27362910}
+.work-pages-selection-bar>button,.work-pages-more-wrap>button,.work-pages-export-wrap>button{min-width:0;min-height:36px!important;width:100%!important;padding:4px 7px;border:0;border-radius:8px;background:#e9eee3;color:#405544;font:inherit;font-size:12px;cursor:pointer}
+.work-pages-more-wrap,.work-pages-export-wrap{position:relative;min-width:0}
+.work-pages-selection-bar>button:disabled{opacity:.42;cursor:default}
+.work-pages-panel>.work-pages-selection-bar>button.danger{color:#a04545;background:#f7ebeb}
+.work-pages-batch-menu{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);z-index:5;display:grid;width:min(180px,80vw);padding:5px;border:1px solid #dfe4d9;border-radius:10px;background:#fff;box-shadow:0 10px 24px #1d2b2029}
+.work-pages-panel .work-pages-batch-menu button{min-height:38px;border:0;border-radius:6px;background:transparent;color:#405544;text-align:left;padding:5px 10px;font-size:13px}
+.work-pages-batch-menu button:disabled{color:#a6aaa0}
+.work-pages-move-list{width:min(260px,85vw);max-height:min(45dvh,320px);overflow:auto;gap:3px}
+.work-pages-move-list strong{font-size:13px;padding:8px 10px;color:#324638}
+.work-pages-move-list p{font-size:12px;line-height:1.4;margin:0;padding:8px 10px;color:#7a8178}
+.work-pages-move-list button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .work-pages-scrim{z-index:219}
+  .work-pages-panel{z-index:220;top:0;bottom:0;left:0;right:0;width:100%;max-height:none;height:auto;border-radius:0;background:#f7f7f8;box-shadow:none}
+  .work-pages-panel>header{min-height:64px}
+  .work-pages-list{--page-preview-height:138px;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 12px;padding:24px 16px 40px}
+  .work-page-preview{height:var(--page-preview-height);max-height:var(--page-preview-height)}
+  .work-page-add-preview{height:var(--page-preview-height);max-height:var(--page-preview-height)}
 }
+@media(max-width:390px){.work-pages-list{--page-preview-height:116px;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 8px;padding:18px 10px}}

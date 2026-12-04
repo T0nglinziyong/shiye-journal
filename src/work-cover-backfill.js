@@ -92,7 +92,7 @@ export function createWorkCoverBackfill({db,state,cloudEnabled=false,onError=con
           if(project&&document.visibilityState!=='hidden')schedule(project);
           observer.unobserve(row.target);
         }
-      },{rootMargin:'120px'}):null;
+      },{rootMargin:'350px'}):null;
     if(observer)cards.forEach(card=>observer.observe(card));
     else cards.slice(0,2).forEach(card=>{
       const project=state.projects.find(p=>p.id===card.dataset.id);

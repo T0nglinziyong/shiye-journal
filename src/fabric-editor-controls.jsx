@@ -1,4 +1,4 @@
-import {journalBundledFonts} from './journal-font-catalog.js';
+import {journalSelectableFonts} from './journal-font-catalog.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {PaintEffectsPanel} from './react-text-effects.jsx';
 import {NewLetteringForm} from './react-editor-lettering.jsx';
@@ -17,6 +17,9 @@ import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {standbyMaterialRows} from './material-standby.js';
 import {paperColorFor} from './paper-colors.js';
+import {DragDropProvider} from '@dnd-kit/react';
+import {useSortable,isSortable} from '@dnd-kit/react/sortable';
+import {PointerSensor,KeyboardSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
 
 const toolIcons={select:'cursor',pen:'pen',eraser:'eraser',highlighter:'marker',lasso:'lasso',text:'text',shape:'shape',material:'material',tape:'tape',layers:'layers',paper:'paper'};
 const labels={select:'选择',pen:'笔',eraser:'橡皮擦',highlighter:'荧光笔',lasso:'套索选择',tape:'胶带',text:'文字',shape:'图形',material:'素材',layers:'图层',paper:'画布背景'};
@@ -223,11 +226,19 @@ function TapePicker({materials,source,onPick}){
   </>;
 }
 
+function SortableLayerBranch({id,index,group,locked,children}){
+  const sortable=useSortable({id,index,group,type:'scene-layer',accept:'scene-layer',
+    disabled:{draggable:locked},transition:{duration:170,easing:'cubic-bezier(.2,.75,.25,1)',idle:true}});
+  return <div ref={sortable.ref} className={`scene-layer-branch ${sortable.isDragSource?'dragging':''} ${sortable.isDropTarget?'drop-target':''}`}>
+    {children(sortable.handleRef)}
+  </div>;
+}
+
 function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed}){
   const [multi,setMulti]=useState(false);
-  const [draggingID,setDraggingID]=useState(null);
-  const [dropTargetID,setDropTargetID]=useState(null);
-  const drag=useRef(null);
+  const dragSensors=useRef([PointerSensor.configure({activationConstraints:event=>
+    event.pointerType==='touch'?[new PointerActivationConstraints.Delay({value:170,tolerance:8})]:
+      [new PointerActivationConstraints.Distance({value:5})]}),KeyboardSensor]).current;
   const touchTimes=useRef(new WeakMap());
   const touchActivate=(event,action)=>{
     if(event.pointerType!=='touch')return;
@@ -252,8 +263,10 @@ function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed}){
   const label=node=>node.type==='group'?node.name||'未命名组合':
     node.type==='material'?names.get(node.assetID)||'素材':node.type==='text'?node.content?.slice(0,27)||'文字':
     node.type==='ink'?'手写笔迹':shapeLabel(node.kind);
-  const visit=(nodes,level=1)=>[...(nodes||[])].filter(listed)
-    .sort((a,b)=>(b.zIndex??0)-(a.zIndex??0)).map(node=>{
+  const ordered=nodes=>[...(nodes||[])].filter(listed).sort((a,b)=>(b.zIndex??0)-(a.zIndex??0));
+  const groupNodes=group=>group==='root'?listedLayers:
+    sceneLayerEntries(draft,{hidden:true,ink:true}).find(entry=>entry.value.id===group)?.value.children||[];
+  const visit=(nodes,level=1,group='root')=>ordered(nodes).map((node,index)=>{
     const locked=!!(node.locked||node.isLocked);
     const hidden=!!(node.hidden||node.isHidden||node.isParked);
     const open=node.type==='group'&&!collapsed.has(node.id);
@@ -265,8 +278,8 @@ function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed}){
     });
     const operate=operation=>onAction('fabric-layer-operation',{id:node.id,operation});
     const glyph=node.type==='group'?'▧':node.type==='material'?'▱':node.type==='text'?'Aa':node.type==='ink'?'✎':'◇';
-    return <div className="scene-layer-branch" key={node.id}>
-      <div className={`canvas-layer-row scene-layer-node ${selected.has(node.id)?'selected':''} ${draggingID===node.id?'dragging':''} ${dropTargetID===node.id?'drop-target':''}`}
+    return <SortableLayerBranch key={node.id} id={node.id} index={index} group={group} locked={locked}>{handleRef=><>
+      <div className={`canvas-layer-row scene-layer-node ${selected.has(node.id)?'selected':''}`}
         data-scene-node={node.id} role="treeitem" aria-level={level}
         aria-expanded={node.type==='group'?open:undefined}>
         <button className="scene-layer-expand" type="button" disabled={node.type!=='group'}
@@ -282,30 +295,10 @@ function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed}){
         <button className="scene-layer-small" type="button" aria-label={hidden?'显示':'隐藏'}
           disabled={locked} onClick={()=>operate('visibility')}
           dangerouslySetInnerHTML={{__html:iconMarkup(hidden?'eyeOff':'eye')}}/>
-        <button className="scene-layer-grip" type="button" aria-label={`拖动图层 ${label(node)}`}
-          disabled={locked} onPointerDown={event=>{
-            if(event.button>0)return;
-            event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current={id:node.id,x:event.clientX,y:event.clientY,targetID:null,relation:null};
-            setDraggingID(node.id);
-          }} onPointerMove={event=>{
-            if(!drag.current||drag.current.id!==node.id)return;
-            const target=document.elementFromPoint(event.clientX,event.clientY)?.closest?.('[data-scene-node]');
-            if(!target||target.dataset.sceneNode===node.id)return;
-            const rect=target.getBoundingClientRect(),fraction=(event.clientY-rect.top)/Math.max(1,rect.height);
-            const rows=[...document.querySelectorAll('.scene-layer-tree [data-scene-node]')];
-            const direction=rows.indexOf(target)>rows.findIndex(row=>row.dataset.sceneNode===node.id)?'after':'before';
-            const relation=target.getAttribute('aria-expanded')!==null&&fraction>.28&&fraction<.72?'inside':
-              fraction<.28?'before':fraction>.72?'after':direction;
-            drag.current={...drag.current,targetID:target.dataset.sceneNode,relation};
-            setDropTargetID(target.dataset.sceneNode);
-          }} onPointerUp={()=>{
-            if(drag.current?.id===node.id&&drag.current.targetID)onAction('fabric-layer-operation',{
-              id:node.id,operation:'move',targetID:drag.current.targetID,relation:drag.current.relation});
-            drag.current=null;setDraggingID(null);setDropTargetID(null);
-          }} onPointerCancel={()=>{drag.current=null;setDraggingID(null);setDropTargetID(null);}}><span aria-hidden="true" className="scene-layer-grip-mark"/></button>
-      </div>{node.type==='group'&&open?<div className="scene-layer-children" role="group">{visit(node.children||[],level+1)}</div>:null}
-    </div>;
+        <button ref={handleRef} className="scene-layer-grip" type="button" aria-label={`拖动图层 ${label(node)}`}
+          disabled={locked}><span aria-hidden="true" className="scene-layer-grip-mark"/></button>
+      </div>{node.type==='group'&&open?<div className="scene-layer-children" role="group">{visit(node.children||[],level+1,node.id)}</div>:null}
+    </>}</SortableLayerBranch>;
   });
   return <div className="swift-layer-popover scene-layer-tree-popover">
     <div className="scene-layer-tree-toolbar">
@@ -318,8 +311,19 @@ function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed}){
       <button type="button" className="btn mini" disabled={!listedLayers.some(node=>node.type==='group')}
         onPointerUp={event=>touchActivate(event,()=>onAction('fabric-ungroup-selection'))}
         onClick={event=>clickActivate(event,()=>onAction('fabric-ungroup-selection'))}>取消组合</button>
-    </div><div className="canvas-layer-list scene-layer-tree" role="tree" aria-label="可编辑场景递归图层树">
-      {visit(listedLayers)}</div>{parkedOther.length?<div className="scene-layer-parked" aria-label="备选非素材对象">
+    </div><DragDropProvider sensors={dragSensors} plugins={defaults=>[...defaults,Feedback.configure({dropAnimation:null})]} onDragEnd={event=>{
+      if(event.canceled||!isSortable(event.operation.source))return;
+      const {source}=event.operation;
+      if(source.initialGroup===source.group&&source.initialIndex===source.index)return;
+      const siblings=ordered(groupNodes(source.group)).filter(item=>item.id!==source.id);
+      const destination=Math.max(0,Math.min(source.index,siblings.length));
+      const target=siblings[destination]||siblings.at(-1);
+      if(target)onAction('fabric-layer-operation',{id:source.id,operation:'move',targetID:target.id,
+        relation:destination>=siblings.length?'after':'before'});
+      else if(source.group!=='root')onAction('fabric-layer-operation',{id:source.id,operation:'move',
+        targetID:source.group,relation:'inside'});
+    }}><div className="canvas-layer-list scene-layer-tree" role="tree" aria-label="可编辑场景递归图层树">
+      {visit(listedLayers)}</div></DragDropProvider>{parkedOther.length?<div className="scene-layer-parked" aria-label="备选非素材对象">
       <strong>备选对象 · {parkedOther.length} 件</strong>
       {parkedOther.map(entry=><button key={entry.value.id} type="button"
         data-parked-piece-id={entry.value.id}
@@ -421,8 +425,8 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,onIns
       </>:textMode?<>
         <div className="canvas-text-format"><select aria-label="字体" value={text.fontName?'font:'+text.fontName:text.style||'hand'} onChange={event=>event.target.value.startsWith('font:')?textProperty('fontName',event.target.value.slice(5)):textProperty('style',event.target.value)}>
           {journalFontPresets.map(([id,label])=><option key={id} value={id}>{label}</option>)}
-          {journalBundledFonts.map(font=><option key={font.family} value={'font:'+font.family}>{font.label}</option>)}
-          {text.fontName&&!journalBundledFonts.some(font=>font.family===text.fontName)?<option value={'font:'+text.fontName}>{text.fontName}</option>:null}
+          {journalSelectableFonts.map(font=><option key={font.family} value={'font:'+font.family}>{font.label}</option>)}
+          {text.fontName&&!journalSelectableFonts.some(font=>font.family===text.fontName)?<option value={'font:'+text.fontName}>{text.fontName}</option>:null}
         </select><div className="canvas-font-size-stepper" aria-label="调整字号">
           <button type="button" className="font-step" aria-label="减小字号" onClick={()=>textProperty('fontSize',adjacentFontSize(text.fontSize,-1))}>‹</button>
           <FontSizeInput key={selectedNode?.id||'new-text'} value={text.fontSize||40}
@@ -538,10 +542,6 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,onIns
         .map(([id,label])=><button key={id} type="button" role="menuitemradio"
           aria-checked={draft.paperPattern===id} onClick={()=>{close();onAction('fabric-paper','pattern',id);}}>
           {label}</button>)}
-      <button type="button" role="menuitemcheckbox" aria-checked={draft.paperColumns===true}
-        onClick={()=>{close();onAction('fabric-paper','columns',draft.paperColumns!==true);}}>
-        {draft.paperColumns===true?'✓ ':''}双栏线
-      </button>
       {(draft.pageMode==='spread'?['left','right']:['page']).map(side=><label key={side} className="canvas-toggle">
         {side==='left'?'左页颜色':side==='right'?'右页颜色':'纸张颜色'}
         <input type="color" value={side==='page'?draft.paperColor:paperColorFor(draft,side)}

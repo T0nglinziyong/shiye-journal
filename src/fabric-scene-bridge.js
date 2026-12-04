@@ -1,7 +1,6 @@
 import {fabricShapeRaster} from './fabric-shape-raster.js';
 import {hasGraphicEffects,graphicPaintFrame,inkEffectSVG} from './graphic-effects.js';
 import {prepareJournalFont} from './journal-fonts.js';
-import {scaleTextEffects} from './text-effects.js';
 import {applyScenePatchBatch} from './scene-edit-kernel.js';
 import {requireScenePolicy} from './scene-edit-policy.js';
 import {findSceneNode} from './scene-v2.js';
@@ -15,6 +14,7 @@ import {sceneDisplaySiblings} from './craft-display.js';
 import {paintTapeStrip} from './tape-strip.js';
 import {materialImageBox} from './material-paint.js';
 import {configureFabricEditorFrame} from './fabric-editor-frame.js';
+import {scaleTextEffects} from './text-effects.js';
 import {assertRigidMatrix,multiplyMatrix,rigidMatrix,transformPoint,matrixAngle} from './scene-spatial.js';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
@@ -41,6 +41,21 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       fill:'black',stroke:null,fillRule:'evenodd',absolutePositioned:page});
   };
   class SceneTextbox extends fabric.Textbox{
+    _calcTextareaPosition(){
+      const position=super._calcTextareaPosition();
+      if(typeof window==='undefined')return position;
+      // Fabric reports document coordinates for its absolute textarea. Keep
+      // the iOS keyboard target inside the visible viewport, even when the
+      // paper/caret is panned or the keyboard has reduced the visual viewport.
+      const viewport=window.visualViewport;
+      const left=Number.parseFloat(position.left)-window.scrollX;
+      const top=Number.parseFloat(position.top)-window.scrollY;
+      const minX=viewport?.offsetLeft||0,minY=viewport?.offsetTop||0;
+      const maxX=minX+(viewport?.width||window.innerWidth)-8;
+      const maxY=minY+(viewport?.height||window.innerHeight)-8;
+      return {...position,left:`${Math.max(minX,Math.min(maxX,left||0))}px`,
+        top:`${Math.max(minY,Math.min(maxY,top||0))}px`};
+    }
     onSelect(options){
       // The first tap selects the frame. Editing needs a second tap on ink.
       // Restoring selection after a toolbar update is not a new user tap.
@@ -49,29 +64,23 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     }
     mouseUpHandler(options){
       const point=this.canvas?.getViewportPoint(options.e);
-      // The frame is a transform target; only a painted glyph starts typing.
-      // Keep Fabric's own selection and cursor behaviour once text is active.
-      const selecting=this.sceneJustSelected;
+      // One tap selects the frame; a later tap on painted text edits it.
+      const shouldEdit=this.isEditing||!this.sceneJustSelected&&point&&
+        !this.canvas.isTargetTransparent(this,point.x,point.y);
       this.sceneJustSelected=false;
-      if(!this.isEditing&&(selecting||point&&this.canvas.isTargetTransparent(this,point.x,point.y))){
+      if(!shouldEdit){
         const editable=this.editable;
         this.editable=false;
         try{return super.mouseUpHandler(options);}finally{this.editable=editable;}
       }
-      const result=super.mouseUpHandler(options);
-      // Fabric's internal `selected` flag can reset when a toolbar update
-      // reprojects the text. The active object and painted glyph still give a
-      // reliable explicit request to type on the second tap.
-      if(!this.isEditing&&this.editable&&point&&
-        this.canvas?.getActiveObject()===this&&
-        !this.canvas.isTargetTransparent(this,point.x,point.y))
-        this.enterEditing(options.e);
-      return result;
+      if(this.canvas?.getActiveObject()===this)this.selected=true;
+      return super.mouseUpHandler(options);
     }
     initHiddenTextarea(){
       super.initHiddenTextarea();
-      // Fabric focuses its offscreen input when editing starts. Browsers may
-      // scroll the entire document to that 1px element and hide the page.
+      this.hiddenTextarea.style.position='fixed';
+      // Fabric focuses its hidden input when editing starts. A document-
+      // positioned input can scroll the whole editor horizontally on iOS.
       const focus=this.hiddenTextarea.focus.bind(this.hiddenTextarea);
       this.hiddenTextarea.focus=options=>focus({...options,preventScroll:true});
     }
@@ -142,11 +151,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
           child.width=positive(child.width)*widthScale;
           child.height=positive(child.height)*heightScale;
           child.rotation=Math.atan2(widthAxis.y,widthAxis.x)*180/Math.PI;
-          if(child.type==='text'&&Math.abs(scaleX-scaleY)<.02)scaleTextEffects(child,scaleX);
-          if(child.type==='text'&&Math.abs(scaleX-scaleY)<.02)
-            for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing',
-              'additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])
-              if(Number.isFinite(child[field]))child[field]*=scaleX;
+          if(child.type==='text')child.textLayout={...(child.textLayout||{}),
+            minimumHeight:child.height};
         }
       }
     }
@@ -228,7 +234,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       await prepareJournalFont(node);
       const frameHeight=positive(node.height,135),radians=finite(node.rotation)*Math.PI/180;
       object=new SceneTextbox(String(node.content||''),{
-        width:positive(node.width),fontSize:positive(node.fontSize,40),
+        width:positive(node.width),splitByGrapheme:true,fontSize:positive(node.fontSize,40),
         fontFamily:textFontFamily(node),
         fill:node.color||'#30463d',fontWeight:node.bold?'bold':'normal',
         fontStyle:node.italic?'italic':'normal',textAlign:node.alignment||'left',
@@ -240,6 +246,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         top:finite(node.y)-Math.cos(radians)*frameHeight/2
       });
       object.sceneTextFrameHeight=frameHeight;object.sceneNativeTextWidth=object.width;
+      object.sceneTextMinimumHeight=positive(node.textLayout?.minimumHeight,frameHeight);
       object.sceneTextNode=node;
       object.set({perPixelTargetFind:false});
       // Use the saved text frame for controls and caching too. Fabric's native
@@ -368,7 +375,6 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       });
       node.layoutRotation=(node.layoutRotation||0)+matrixAngle(delta);
     }else{
-      const textChanged=node.type==='text'&&object.text!==node.content;
       const textFrame=node.type==='text'?
         (object.sceneTextFrameHeight||node.height)*object.scaleY:null;
       if(node.type==='text'){
@@ -380,7 +386,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       const previousWidth=node.width,previousHeight=node.height;
       node.width=node.type==='material'&&object.sceneMaterialScaleX?
         previousWidth*object.scaleX/object.sceneMaterialScaleX:
-        (node.type==='text'?(textChanged?node.width:node.width*object.width/(object.sceneNativeTextWidth||object.width)):node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX;
+        (node.type==='text'?node.width*object.width/(object.sceneNativeTextWidth||object.width):node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX;
       node.height=node.type==='text'?textFrame:
         node.type==='material'&&object.sceneMaterialScaleY?
           previousHeight*object.scaleY/object.sceneMaterialScaleY:
@@ -393,16 +399,18 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         // Visual permission and provenance are applied by the shared kernel.
       }
       if(node.type==='text'){
-        // The bottom-right grip scales the whole text object. Persist its
-        // typography along with its frame; a side grip only changes reflow.
-        const sx=positive(object.scaleX),sy=positive(object.scaleY);
-        if(Math.abs(sx-sy)<.02&&Math.abs(sx-1)>.001)scaleTextEffects(node,sx);
-        if(Math.abs(sx-sy)<.02&&Math.abs(sx-1)>.001)
-          for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing',
-            'additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])
-            if(Number.isFinite(node[field]))node[field]*=sx;
+        // Side grips only resize the frame. The corner is an explicit uniform
+        // text-size gesture, so persist its font metrics with the frame.
+        if(object.sceneTextFontScale){
+          const fontScale=positive(object.scaleX);
+          for(const field of ['fontSize','fixedLineHeight','letterSpacing',
+            'paragraphSpacing','curveHeight'])
+            if(Number.isFinite(node[field]))node[field]*=fontScale;
+          scaleTextEffects(node,fontScale);
+        }
         node.content=object.text;
-        if(node.textLayout){node.textLayout={...node.textLayout,minimumHeight:node.textLayout.minimumHeight*object.scaleY};}
+        node.textLayout={...(node.textLayout||{}),minimumHeight:
+          (object.sceneTextMinimumHeight||textFrame)*(object.sceneTextFontScale?positive(object.scaleY):1)};
         // Keep composition/caret state in Fabric; canonical reflow is committed below.
       }
       if(node.type==='material')node.isFlippedHorizontally=!!object.flipX;
@@ -441,8 +449,15 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     if(node.type==='ink')object.sceneInkMatrix=object.calcTransformMatrix();
     if(node.type==='text'){
       object.sceneTextFrameHeight=node.height/positive(object.scaleY);object.sceneNativeTextWidth=object.width;
+      object.sceneTextMinimumHeight=node.textLayout?.minimumHeight||node.height;
       object.sceneTextNode=node;
       if(node.vectorMask)object.clipPath=clipPath(maskGeometry(node.vectorMask),object.width,object.sceneTextFrameHeight,{topOffset:(object.sceneTextFrameHeight-object.height)/2});
+    }
+    // A Fabric object can remain selected across two separate edge gestures.
+    // The next gesture must measure from the dimensions just committed to Scene.
+    if(node.type==='material'){
+      object.sceneMaterialScaleX=object.scaleX;
+      object.sceneMaterialScaleY=object.scaleY;
     }
     return node;
   }

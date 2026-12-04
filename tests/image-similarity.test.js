@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from '../src/image-similarity.js';
 
-const modelKey='dinov2-vits14-384-v1';
-const vector=(a,b=0)=>[a,b,...Array(382).fill(0)];
+const modelKey='siglip2-base-patch16-384-768-v1';
+const vector=(a,b=0)=>[a,b,...Array(766).fill(0)];
 const row=(revision,assetId,embedding,labHistogram,texture)=>({revision,assetId,
   blobId:`blob-${assetId}`,imageHash:`hash-${assetId}`,modelKey,embedding,labHistogram,texture});
 const asset=id=>({id,blobId:`blob-${id}`,imageHash:`hash-${id}`});

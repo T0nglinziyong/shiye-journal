@@ -49,7 +49,9 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
     }
   }else unwrap(await bucket().upload(inputPath,correctedBlob,{contentType:correctedBlob.type||'image/png',upsert:false}),'识别输入上传');
   const parameters={pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
-    ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2'}:{}),
+    ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2',
+      ...(kind==='material-recognition'&&import.meta.env?.VITE_SHIYE_CLOUDBASE_FUNCTION_NAME==='shiye-api-preview'
+        ?{electronicCutout:true}:{})}:{}),
     preprocessing:{illumination:preprocessing.illumination,denoise:preprocessing.denoise,
       localContrast:preprocessing.localContrast},
     ...(kind==='material-segmentation'?{box}:{})};
@@ -223,7 +225,7 @@ export async function prepareMaterialImageEmbeddings({onProgress=()=>{}}={}){
   let after='';
   for(;;){
     if((await requireCloudUser()).id!==owner)throw Error('账号已切换，请重试');
-    const batch=unwrap(await cloudClient().rpc('shiye_material_image_embedding_missing_ids_v1',
+    const batch=unwrap(await cloudClient().rpc('shiye_material_image_embedding_missing_ids_v2',
       {p_after:after,p_limit:500}),'图像相似索引状态查询')||[];
     missing.push(...batch);
     if(batch.length<500)break;

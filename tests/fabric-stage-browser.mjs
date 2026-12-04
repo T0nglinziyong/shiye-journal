@@ -147,8 +147,8 @@ try{
   assert.deepEqual(groupHit,{visible:true,masked:false},
     'Tapping a transparent part of a group frame must not select the group');
   assert.deepEqual(await evaluate('Object.keys(window.__fabricCanvas.getActiveObject().controls).sort()'),
-    ['br','mb','ml','mr','mt'],
-    'A material exposes four side stretch controls and a bottom-right rotate control');
+    ['br','mb','mr'],
+    'A material exposes bottom and right stretch controls and a bottom-right rotate control');
   await evaluate(`(()=>{
     const canvas=window.__fabricCanvas;
     const material=canvas.getObjects().find(object=>object.sceneID==='paper-material');
@@ -276,6 +276,21 @@ try{
   assert.equal(await evaluate('!!window.__fabricCanvas.getActiveObject()?.isEditing'),true);
   await command('Input.insertText',{text:'新'});
   assert.ok(await evaluate('window.__fabricFixture.draft.layers.find(node=>node.id==="paper-text").content.includes("新")'));
+  const typingFrame=await evaluate(`(()=>{const object=window.__fabricCanvas.getActiveObject(),input=object.hiddenTextarea;
+    const position=input.getBoundingClientRect();return {position:input.style.position,
+      left:position.left,top:position.top,width:object.width,frameWidth:window.__fabricFixture.draft.layers.find(node=>node.id==='paper-text').width};})()`);
+  assert.equal(typingFrame.position,'fixed','the iOS keyboard target must stay viewport-positioned');
+  assert.ok(typingFrame.left>=0&&typingFrame.top>=0&&typingFrame.left<1280&&typingFrame.top<1000,
+    'the hidden input must not pull the page toward an offscreen caret');
+  await evaluate('window.__typingPreviousContent=window.__fabricCanvas.getActiveObject().text');
+  await command('Input.insertText',{text:'这是一长串没有空格的中文文字ExtraLongEnglishWord'});
+  const typedWidth=await evaluate(`(()=>{const object=window.__fabricCanvas.getActiveObject();
+    return {fabric:object.width,scene:window.__fabricFixture.draft.layers.find(node=>node.id==='paper-text').width};})()`);
+  assert.ok(Math.abs(typedWidth.fabric-typingFrame.width)<.01&&Math.abs(typedWidth.scene-typingFrame.frameWidth)<.01,
+    'typing a long unbroken line must wrap instead of expanding the text frame');
+  await evaluate(`(()=>{const object=window.__fabricCanvas.getActiveObject(),input=object.hiddenTextarea;
+    input.value=window.__typingPreviousContent;input.selectionStart=input.selectionEnd=input.value.length;
+    input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const screenshot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-fabric-stage.png',Buffer.from(screenshot.data,'base64'));
   await evaluate(`(()=>{
@@ -410,7 +425,7 @@ try{
     await sleep(25);
   }
   assert.deepEqual(await evaluate('Object.keys(window.__fabricCanvas.getActiveObject().controls).sort()'),
-    ['br','mb','ml','mr','mt'],'A group of editable objects retains scale and rotate controls');
+    ['br','mb','mr'],'A group of editable objects retains bottom/right stretch and rotate controls');
   const groupStart=await evaluate(`(()=>{const rect=document.querySelector('.upper-canvas').getBoundingClientRect();
     return {x:rect.left+190*rect.width/620,y:rect.top+160*rect.height/800}})()`);
   const beforeGroupMove=await evaluate(`(()=>{const children=window.__fabricFixture.draft.layers[0].children;

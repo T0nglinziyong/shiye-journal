@@ -33,7 +33,7 @@ try{
     assert.ok(geometry.overflow<=1,JSON.stringify(geometry));
     assert.ok(geometry.page.x>=geometry.board.x-1&&geometry.page.right<=geometry.board.right+1,JSON.stringify(geometry));
     assert.ok(geometry.page.y>=geometry.board.y-1&&geometry.page.bottom<=geometry.board.bottom+1,JSON.stringify(geometry));
-    assert.ok(await evaluate('(()=>{const cover=document.querySelector(".match-rec>img,.match-rec>.tape-flat-preview");const rect=cover.getBoundingClientRect();return Math.abs(rect.width-rect.height)<=1&&getComputedStyle(cover).objectFit==="contain"})()'));
+    assert.ok(await evaluate(`(()=>{const cover=document.querySelector(".match-rec>img,.match-rec>.tape-flat-preview");const rect=cover.getBoundingClientRect();return Math.abs(rect.width/rect.height-${width<700?1.15:1.22})<.04&&getComputedStyle(cover).objectFit==="contain"})()`));
     if(width===390)assert.ok(await evaluate('document.querySelector(".match-stage-selection small").getBoundingClientRect().top>document.querySelector(".match-stage-selection strong").getBoundingClientRect().top+8'));
     if(width===1440){
       assert.ok(geometry.left.width>geometry.right.width*1.6,JSON.stringify(geometry));

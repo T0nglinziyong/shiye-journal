@@ -59,7 +59,12 @@ export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,on
     event.preventDefault();event.stopPropagation();
     const target=event.target.closest('[data-box]'),start=point(event);
     if(target){
-      const index=Number(target.dataset.box);select(index);
+      const index=Number(target.dataset.box);
+      if(selectedRef.current!==index){
+        // Selecting a detected box is a complete tap. A new press is required
+        // before it can move, so an imprecise tap cannot shift its boundary.
+        select(index);return;
+      }
       drag.current={id:event.pointerId,start,
         mode:event.target.closest('[data-mode]')?.dataset.mode||'move',
         original:{...boxesRef.current[index]}};
@@ -136,8 +141,8 @@ export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,on
         zIndex:selected===index?2:1}}>
       <span className="box-number">{index+1}</span>
       {selected===index?<>
-        <button type="button" className="box-grip top" data-mode="top" aria-label="拉伸高度"/>
         <button type="button" className="box-grip right" data-mode="right" aria-label="拉伸宽度"/>
+        <button type="button" className="box-grip bottom" data-mode="bottom" aria-label="拉伸高度"/>
         <button type="button" className="box-grip corner" data-mode={allowRotation?'corner':'resize'} aria-label={allowRotation?'缩放并旋转':'缩放候选框'}/>
         <button type="button" className="box-delete" aria-label="删除选中素材框"
           onPointerDown={event=>event.stopPropagation()} onClick={event=>{

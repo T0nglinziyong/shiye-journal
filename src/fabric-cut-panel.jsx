@@ -67,8 +67,8 @@ export function FabricCutPanel({state,draft,onAction}){
           onClick={()=>onAction('fabric-cut-reset-mask','last')}>撤回上一层蒙版</button>
         <button type="button" onClick={()=>onAction('fabric-cut-reset-mask','all')}>恢复完整裁片</button>
       </div>:null}
-      {preview?<><p className="fabric-cut-preview-status">{preview.spec.operation==='mask'?'蒙版预览':
-        `绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} 片 · 点击画布上的裁片切换`}</p>
+      {preview?<><p className="fabric-cut-preview-status">
+        {`绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} 片 · 点击画布上的区域切换`}</p>
         <div className="fabric-cut-row fabric-cut-actions"><button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
         <button type="button" className="primary" onClick={()=>onAction('fabric-cut-confirm')}>应用本次</button></div></>:null}
       {rejoinNode&&joinCandidates.length?<div className="fabric-cut-rejoin-list">

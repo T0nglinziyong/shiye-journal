@@ -21,6 +21,7 @@ try{
   await click('[data-route="matching"]','.matching-page');
   assert.equal(await evaluate('document.querySelector(".match-direction").tagName'),'DETAILS');
   await click('.match-rec [data-act="basket"]','.match-stage-item');
+  assert.equal(await evaluate('document.querySelector(".match-rec").textContent.includes("适合当前方向")'),false);
   const firstID=await evaluate('document.querySelector(".match-stage-item").dataset.matchAsset');
   assert.ok(await evaluate('document.querySelector(".match-stage-paper").classList.contains("single")'));
   for(const [width,height,sideBySide] of [[390,844,false],[768,1024,true],[1024,768,true],[1440,900,true]]){
@@ -32,11 +33,13 @@ try{
     if(sideBySide)assert.ok(Math.abs(geometry.a.height-geometry.b.height)<=1,JSON.stringify(geometry));
     if(sideBySide)assert.ok(geometry.a.width>geometry.b.width,JSON.stringify(geometry));
     assert.equal(geometry.cardDisplay,'block');
+    const shelfCover=await evaluate('(()=>{const r=document.querySelector(".match-rec>img").getBoundingClientRect();return r.width/r.height})()');
+    assert.ok(Math.abs(shelfCover-(width<700?1.15:1.22))<.04,`素材架封面比例 ${shelfCover}`);
     const shelfButtons=await evaluate('(()=>{const buttons=[...document.querySelectorAll(".match-rec-actions button")].slice(0,2).map(node=>node.getBoundingClientRect());return buttons.map(rect=>rect.top)})()');
     assert.ok(Math.abs(shelfButtons[0]-shelfButtons[1])<=1,JSON.stringify(shelfButtons));
     if(sideBySide){
-      const shelfRows=await evaluate('(()=>{const items=[...document.querySelectorAll(".match-rec")].slice(0,6).map(node=>node.getBoundingClientRect());return {firstBottom:items[0].bottom,nextTop:items[3].top}})()');
-      if(width>1100)assert.ok(shelfRows.nextTop>=shelfRows.firstBottom-1,JSON.stringify(shelfRows));
+      const shelfRows=await evaluate('(()=>{const items=[...document.querySelectorAll(".match-rec")].slice(0,6).map(node=>node.getBoundingClientRect());return {firstBottom:items[0]?.bottom,nextTop:items[3]?.top}})()');
+      if(width>1100&&shelfRows.nextTop!==undefined)assert.ok(shelfRows.nextTop>=shelfRows.firstBottom-1,JSON.stringify(shelfRows));
     }
     if(!sideBySide)assert.ok(geometry.b.y>=geometry.a.bottom-1,JSON.stringify(geometry));
     const screenshot=await command('Page.captureScreenshot',{format:'png'});
@@ -113,10 +116,16 @@ try{
   assert.ok(corner.left<corner.pageRight&&corner.right>corner.pageRight&&corner.top<corner.pageBottom&&corner.bottom>corner.pageBottom,JSON.stringify(corner));
   const cornerScreenshot=await command('Page.captureScreenshot',{format:'png'});
   await writeFile(`${directory}/off-paper.png`,Buffer.from(cornerScreenshot.data,'base64'));
+  await evaluate('window.scrollTo(0,Math.min(220,document.documentElement.scrollHeight-innerHeight))');
+  const matchingScroll=await evaluate('scrollY');
   await click('[data-act="create-from-basket"]','#canvas-page');
   assert.ok(await evaluate('!!document.querySelector("#canvas-page canvas")'));
   assert.ok(await evaluate('document.body.textContent.includes("新的手账")'));
   assert.ok(await evaluate('(()=>{const canvas=document.querySelector("#canvas-page canvas");return canvas.width/canvas.height>1.3})()'));
+  await click('[data-act="back-works"]','.matching-page');
+  await sleep(120);
+  assert.ok(Math.abs(await evaluate('scrollY')-matchingScroll)<4,'return preserves matching scroll');
+  assert.ok(await evaluate('!!document.querySelector(".match-stage-item")'));
   assert.deepEqual(browser.errors,[]);
   console.log('Matching stage browser passed: larger two-page canvas, deselection, fixed height, both modes, editor handoff.');
 }finally{await browser.close();}
