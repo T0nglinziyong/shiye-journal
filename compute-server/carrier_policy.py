@@ -56,6 +56,19 @@ def proposal_area_cap(item, carriers):
     return .20
 
 
+def has_complete_carrier_boundary(box, width, height):
+    """Require a visible page margin around a proposed shared backing.
+
+    Near-edge FastSAM masks can include the page backing and several unrelated
+    pieces. They are useful as proposals, but must not merge those pieces.
+    """
+    x0, y0, x1, y1 = box
+    margin_x = max(3, round(width * .02))
+    margin_y = max(3, round(height * .02))
+    return (x0 > margin_x and y0 > margin_y and
+            x1 < width - margin_x and y1 < height - margin_y)
+
+
 def find_composite_carriers(candidates, color_image):
     """Find interior containers with many children, regardless of color.
 

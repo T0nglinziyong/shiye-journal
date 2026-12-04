@@ -14,7 +14,8 @@ if sam_root.exists():
 try:
     from fastsam_hybrid import (_possible_composite_carrier, _proposals,
                                 reconcile_sam_candidates, collapse_complete_sheets,
-                                _carrier_prompt_boxes, _complete_sheet_candidate)
+                                _carrier_prompt_boxes, _complete_sheet_candidate,
+                                filter_fast_carrier_backgrounds)
     from mask_alpha import remove_isolated_noise
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2", "sam2"):
@@ -55,6 +56,22 @@ class FastSamPolicyTests(unittest.TestCase):
         mask[y0:y1, x0:x1] = True
         return {"segmentation": mask, "bbox_xyxy": [x0, y0, x1, y1],
                 "area": int(mask.sum()), "predicted_iou": confidence}
+
+    def test_fast_carrier_requires_substantial_but_not_dense_piece_coverage(self):
+        shape = (200, 200)
+        backing = self.item(shape, 20, 20, 180, 180)["segmentation"]
+        sparse = [self.item(shape, 30, 30, 55, 55),
+                  self.item(shape, 70, 30, 95, 55),
+                  self.item(shape, 110, 30, 135, 55)]
+        self.assertEqual(filter_fast_carrier_backgrounds(
+            [backing], sparse, 200, 200), [])
+        substantial = [self.item(shape, 30, 30, 110, 110),
+                       self.item(shape, 110, 30, 160, 60)]
+        self.assertEqual(len(filter_fast_carrier_backgrounds(
+            [backing], substantial, 200, 200)), 1)
+        dense = substantial + [self.item(shape, 30, 110, 110, 145)]
+        self.assertEqual(filter_fast_carrier_backgrounds(
+            [backing], dense, 200, 200), [])
 
     def test_sam_replaces_only_matching_fast_mask_and_keeps_neighbour(self):
         shape = (160, 240)

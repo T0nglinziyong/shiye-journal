@@ -4,7 +4,8 @@ import unittest
 
 import numpy as np
 
-from carrier_policy import (find_composite_carriers, overlap_count,
+from carrier_policy import (find_composite_carriers, has_complete_carrier_boundary,
+                            overlap_count,
                             page_edge_artifact, proposal_area_cap,
                             merge_aligned_tiled_masks)
 
@@ -90,6 +91,31 @@ class CarrierPolicyTests(unittest.TestCase):
         carriers = find_composite_carriers(proposals, np.zeros((200, 200, 3), dtype=np.uint8))
         self.assertEqual(len(carriers), 1)
         self.assertEqual(carriers[0][0]["bbox_xyxy"], [20, 20, 140, 140])
+
+    def test_large_near_edge_background_cannot_merge_unrelated_pieces(self):
+        # A live corrected page produced these two FastSAM background boxes;
+        # each included independent stamps without a complete outer edge.
+        self.assertFalse(has_complete_carrier_boundary(
+            [382, 100, 1009, 683], 1024, 724))
+        self.assertFalse(has_complete_carrier_boundary(
+            [148, 93, 710, 714], 1024, 724))
+        self.assertTrue(has_complete_carrier_boundary(
+            [148, 93, 710, 680], 1024, 724))
+
+        shape = (200, 200)
+        backing = np.zeros(shape, dtype=bool)
+        backing[20:180, 20:197] = True
+        children = []
+        for index in range(8):
+            mask = np.zeros(shape, dtype=bool)
+            x, y = 30 + index % 4 * 35, 30 + index // 4 * 60
+            mask[y:y + 12, x:x + 12] = True
+            children.append(candidate(mask))
+        proposals = [candidate(backing), *children]
+        # This rough mask still triggers the enhanced proposal pass; the
+        # stricter publication gate must reject it later without losing pieces.
+        self.assertEqual(len(find_composite_carriers(
+            proposals, np.zeros((200, 200, 3), dtype=np.uint8))), 1)
 
 if __name__ == "__main__":
     unittest.main()

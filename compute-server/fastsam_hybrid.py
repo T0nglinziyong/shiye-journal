@@ -14,7 +14,8 @@ from ultralytics import FastSAM
 from sam2.sam2_image_predictor import SAM2ImagePredictor
 from sam2.automatic_mask_generator import SAM2AutomaticMaskGenerator
 from proposal_policy import largest_connected_component, mask_box, select_proposals
-from carrier_policy import (find_composite_carriers, inside, page_edge_artifact,
+from carrier_policy import (find_composite_carriers, has_complete_carrier_boundary,
+                            inside, page_edge_artifact,
                             merge_aligned_tiled_masks, overlap_count, proposal_area_cap)
 
 
@@ -464,6 +465,36 @@ def _proposals(result, image, extra_result=None):
     return _proposals_from_items(all_items, image)
 
 
+def filter_fast_carrier_backgrounds(backgrounds, items, width, height):
+    """Publish a FastSAM backing only when real pieces cover enough of it.
+
+    Sparse printed marks inside a broad page proposal are not evidence of a
+    shared physical sheet. The upper bound matches the client's existing
+    FastSAM merge guard; dense independent pieces must stay separate too.
+    """
+    accepted = []
+    for mask in backgrounds:
+        box = mask_box(mask)
+        if box is None or not has_complete_carrier_boundary(box, width, height):
+            continue
+        carrier = {"segmentation": mask, "bbox_xyxy": box,
+                   "area": int(np.count_nonzero(mask))}
+        box_area = (box[2]-box[0])*(box[3]-box[1])
+        children = [item for item in items
+                    if (item["bbox_xyxy"][2]-item["bbox_xyxy"][0]) *
+                       (item["bbox_xyxy"][3]-item["bbox_xyxy"][1]) < box_area * .75
+                    and inside(item, carrier) >= .7]
+        if len(children) < 2:
+            continue
+        covered = int(np.count_nonzero(np.logical_or.reduce(
+            [item["segmentation"] for item in children]) & mask))
+        if (covered < carrier["area"] * .25 or
+                sum(item["area"] for item in children) > carrier["area"] * .35):
+            continue
+        accepted.append(mask)
+    return accepted
+
+
 class FastSamHybrid:
     def __init__(self, checkpoint):
         self.fast = FastSAM(str(checkpoint))
@@ -602,5 +633,7 @@ class FastSamHybrid:
             for item in joined]
         joined, joined_subregions, backgrounds = collapse_complete_sheets(
             joined, joined_subregions, backgrounds, sam_items, width, height)
+        backgrounds = filter_fast_carrier_backgrounds(
+            backgrounds, joined, width, height)
         timings["completeSheets"] = sum(bool(item.get("complete_sheet")) for item in joined)
         return joined, backgrounds, joined_subregions, ["fastsam"] * len(backgrounds)
