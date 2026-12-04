@@ -538,10 +538,6 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,onIns
         .map(([id,label])=><button key={id} type="button" role="menuitemradio"
           aria-checked={draft.paperPattern===id} onClick={()=>{close();onAction('fabric-paper','pattern',id);}}>
           {label}</button>)}
-      <button type="button" role="menuitemcheckbox" aria-checked={draft.paperColumns===true}
-        onClick={()=>{close();onAction('fabric-paper','columns',draft.paperColumns!==true);}}>
-        {draft.paperColumns===true?'✓ ':''}双栏线
-      </button>
       {(draft.pageMode==='spread'?['left','right']:['page']).map(side=><label key={side} className="canvas-toggle">
         {side==='left'?'左页颜色':side==='right'?'右页颜色':'纸张颜色'}
         <input type="color" value={side==='page'?draft.paperColor:paperColorFor(draft,side)}

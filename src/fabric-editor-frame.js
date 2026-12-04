@@ -1,14 +1,20 @@
 // Scene objects, groups, and selection proxies share these visible controls.
 export function configureFabricEditorFrame(fabric,object){
   const accent='#168bd2';
+  const gripLength=(target,horizontal)=>{
+    const zoom=target.canvas?.getZoom?.()||1;
+    const extent=(horizontal?target.getScaledWidth():target.getScaledHeight())*zoom;
+    return Math.max(32,Math.min(112,extent*.34));
+  };
   const edgeHandle=horizontal=>(ctx,left,top,_style,target)=>{
     ctx.save();ctx.translate(left,top);ctx.rotate((target.angle||0)*Math.PI/180);
     ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.5;
-    const width=horizontal?23:9,height=horizontal?9:23;
+    const length=gripLength(target,horizontal);
+    const width=horizontal?length:12,height=horizontal?12:length;
     ctx.beginPath();ctx.rect(-width/2,-height/2,width,height);ctx.fill();ctx.stroke();
     ctx.beginPath();
-    if(horizontal){ctx.moveTo(-5,-1);ctx.lineTo(-5,2);ctx.moveTo(5,-1);ctx.lineTo(5,2);}
-    else{ctx.moveTo(-1,-5);ctx.lineTo(2,-5);ctx.moveTo(-1,5);ctx.lineTo(2,5);}
+    if(horizontal){ctx.moveTo(-5,-2);ctx.lineTo(-5,3);ctx.moveTo(5,-2);ctx.lineTo(5,3);}
+    else{ctx.moveTo(-2,-5);ctx.lineTo(3,-5);ctx.moveTo(-2,5);ctx.lineTo(3,5);}
     ctx.stroke();
     ctx.restore();
   };
@@ -48,7 +54,8 @@ export function configureFabricEditorFrame(fabric,object){
   if(!object.lockScalingX&&!object.lockScalingY&&!object.sceneContainsMaterial)
     for(const side of ['mr','mb']){
       const native=base[side];
-      controls[side]=new fabric.Control({...native,
+      const horizontal=side==='mb';
+      const control=new fabric.Control({...native,
         ...(object.sceneTextNode&&side==='mb'?{
           actionHandler:(_event,transform,x,y)=>{
             const target=transform.target;
@@ -60,6 +67,7 @@ export function configureFabricEditorFrame(fabric,object){
             if(Math.abs(frameHeight-height)<.1)return false;
             target.set({height,sceneTextFrameHeight:height});
             target.setCoords();
+            target.canvas?.fire('object:resizing',{target,transform});
             return true;
           }
         }:object.sceneTextNode&&side==='mr'?{
@@ -75,10 +83,19 @@ export function configureFabricEditorFrame(fabric,object){
               object.sceneTextFrameHeight=Math.max(frameHeight,object.height);
               object.set({left:object.left-shift*vertical.x,top:object.top-shift*vertical.y,
                 height:object.sceneTextFrameHeight});object.setCoords();
+              object.canvas?.fire('object:resizing',{e:event,target:object,transform});
             }
             return changed;
           }
-        }:{}),render:edgeHandle(side==='mb')});
+        }:{}),sizeX:horizontal?42:24,sizeY:horizontal?24:42,
+        touchSizeX:horizontal?58:42,touchSizeY:horizontal?42:58,
+        render:(ctx,left,top,style,target)=>{
+          const length=gripLength(target,horizontal);
+          control.sizeX=horizontal?length:24;control.sizeY=horizontal?24:length;
+          control.touchSizeX=control.sizeX+18;control.touchSizeY=control.sizeY+18;
+          edgeHandle(horizontal)(ctx,left,top,style,target);
+        }});
+      controls[side]=control;
     }
   controls.br=new fabric.Control({...base.br,actionName:'rotate',
     actionHandler:scaleAndRotate,cursorStyle:'crosshair',render:cornerHandle});
