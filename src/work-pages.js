@@ -45,6 +45,41 @@ export function moveWorkPage(work,id,toIndex){
   return ids;
 }
 
+export function compatibleWorkPageTarget(source,target){
+  if(!source||!target||source.id===target.id||target.isSnapshot)return false;
+  const first=workPages(source)[0],other=workPages(target)[0];
+  if(!first||!other)return false;
+  const same=(a,b)=>Math.abs(a-b)<0.001;
+  return first.pageMode===other.pageMode&&
+    same(first.canvas?.width,other.canvas?.width)&&
+    same(first.canvas?.height,other.canvas?.height)&&
+    same(first.physicalPageHeightMM,other.physicalPageHeightMM);
+}
+
+export function moveWorkPagesToWork(source,target,selectedIDs){
+  if(!compatibleWorkPageTarget(source,target))throw Error('只能移动到纸张尺寸和单双页模式相同的作品');
+  const ids=workPageIDs(source),picked=new Set(selectedIDs||[]);
+  const moving=ids.filter(id=>picked.has(id));
+  if(!moving.length)throw Error('请先选择要移动的页面');
+  if(moving.length===ids.length)throw Error('原作品至少保留一页');
+  if(workPageIDs(target).length+moving.length>100)throw Error('目标作品最多 100 页');
+  const pages=new Map(source.drafts.map(page=>[page.id,page]));
+  const targetIDs=new Set(target.drafts.map(page=>page.id));
+  if(moving.some(id=>targetIDs.has(id)))throw Error('目标作品已有同名页面');
+  source.pageDraftIDs=ids.filter(id=>!picked.has(id));
+  source.drafts=source.drafts.filter(page=>!picked.has(page.id));
+  if(picked.has(source.activeDraftID))source.activeDraftID=source.pageDraftIDs[0];
+  target.pageDraftIDs=[...workPageIDs(target),...moving];
+  target.drafts.push(...moving.map(id=>pages.get(id)));
+  for(const id of moving){
+    if(source.draftHistorySnapshots?.[id]){
+      (target.draftHistorySnapshots||={})[id]=source.draftHistorySnapshots[id];
+      delete source.draftHistorySnapshots[id];
+    }
+  }
+  return moving;
+}
+
 export function removeWorkPage(work,id){
   const ids=workPageIDs(work),index=ids.indexOf(id);
   if(index<0)throw Error('页面不存在');

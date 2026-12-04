@@ -15,6 +15,11 @@ on:
         options:
           - internal
           - production-preview
+      migrate_siglip2:
+        description: '仅首次启用 SigLIP 2 时执行已验证的数据库迁移'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -178,10 +183,38 @@ jobs:
             test "$FULL_RESULT" = success
           fi
 
+  migrate-cloudbase-siglip2:
+    name: Migrate CloudBase SigLIP 2 schema
+    needs: verify
+    if: always() && needs.verify.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.migrate_siglip2
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudbase-test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: dev
+          persist-credentials: false
+      - name: Only migrate the tested branch head
+        env:
+          TESTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Validate migration in isolated PostgreSQL
+        run: node scripts/test-material-image-vectors-db.mjs
+      - name: Apply and verify SigLIP 2 schema
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_VERIFIED_BACKUP: 'yes'
+        run: node scripts/cloudbase-migrate-siglip2.mjs
+
   deploy-cloudbase-dev:
     name: Deploy CloudBase dev
-    needs: verify
-    if: always() && needs.verify.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
+    needs: [verify, migrate-cloudbase-siglip2]
+    if: always() && needs.verify.result == 'success' && (needs.migrate-cloudbase-siglip2.result == 'success' || needs.migrate-cloudbase-siglip2.result == 'skipped') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-test

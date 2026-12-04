@@ -69,8 +69,9 @@ export function mountCanvasEditor(c){
   const share=button('导出',e=>{
     const p=openPopover(e.currentTarget,{title:'导出',width:220,menu:true});
     for(const [name,fn] of [['保存快照',()=>handle('save-snapshot')],
-      ['导出 PNG',()=>handle('export-png')],
-      ['导出 PDF',()=>pdf?.click()||handle('print')],
+      ['导出 PDF（全部页面）',()=>pdf?.click()||handle('export-pdf')],
+      ['导出图像（全部页面）',()=>handle('export-work-images')],
+      ['导入 Goodnotes（PDF）',()=>handle('export-goodnotes')],
       ['导出可编辑 JSON',()=>handle('download-project-json')],
       ['导出标准 Scene JSON',()=>handle('export-scene-json')],
       ['打印',()=>handle('print')],

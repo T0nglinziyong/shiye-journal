@@ -20,7 +20,7 @@ import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
 import {seriesContentsModel} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
-import {paperPresets} from './paper-sizes.js';
+import {paperPresets,paperDimensions} from './paper-sizes.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
@@ -788,6 +788,12 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         </button></>:null}
       {tab!=='templates'&&visible.map((project,index)=>{
         const draft=workPages(project)[0]||project.drafts[0];
+        const size=draft&&paperDimensions(draft.pageRatio);
+        const pageWidth=size?.width||Math.round((draft?.physicalPageHeightMM||297)*
+          (draft?.canvas?.width||0)/(draft?.canvas?.height||1)/(draft?.pageMode==='spread'?2:1));
+        const pageHeight=size?.height||draft?.physicalPageHeightMM;
+        const sizeLabel=draft&&!project.isSnapshot&&pageWidth&&pageHeight?
+          `${draft.pageMode==='spread'?'双页':'单页'} · ${pageWidth} × ${pageHeight} mm`:null;
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
           project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,project.activeDraftID]);
@@ -817,7 +823,8 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
           </div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
-            <button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div></div>
+            <button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div>
+            {sizeLabel?<p className="work-card-meta" title={sizeLabel}>{sizeLabel}</p>:null}</div>
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
@@ -904,7 +911,7 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
           onActivate={event=>selectEntry(event,entry)}>
           <SeriesCover series={entry} assets={assets} seriesCovers={seriesCovers} defaultCoverLayout={defaultCoverLayout}
             source={source} priority={index<2} account={account}/>
-          <div className="card-body"><h3>{entry.title} <span aria-hidden="true">→</span></h3><p>{members.length} 件素材</p></div>
+          <div className="card-body"><h3><span className="series-card-name">{entry.title}</span><span aria-hidden="true">→</span></h3><p>{members.length} 件素材</p></div>
         </PressCard>;
       })}
     </div>
@@ -1529,7 +1536,8 @@ function EditorMobileMore({onAction}){
     return ()=>{document.removeEventListener('pointerdown',closeOutside,true);
       document.removeEventListener('keydown',closeEscape);};
   },[open]);
-  const exportActions=[['export-png','导出 PNG'],['export-pdf','导出 PDF'],
+  const exportActions=[['export-pdf','PDF（全部页面）'],['export-work-images','图像（全部页面）'],
+    ['export-goodnotes','导入 Goodnotes（PDF）'],
     ['download-project-json','导出可编辑 JSON'],['export-scene-json','导出 Scene JSON']];
   return <><button ref={buttonRef} type="button" className="mobile-editor-more" aria-label="更多编辑操作"
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
@@ -1553,11 +1561,23 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const [pageTurn,setPageTurn]=useState(null);
   const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
   const turnBusy=useRef(false),turnTicket=useRef(0),settleTimer=useRef(null);
+  const turnComplete=useRef(null),pendingTurns=useRef([]);
   const flipCache=useRef(new Map()),warmTimer=useRef(null);
   useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
     clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
   const project=state.activeProject;
   useEffect(()=>{flipCache.current.clear();},[project?.id]);
+  useEffect(()=>{
+    if(!project||!draft||pageTurn||turnBusy.current||!pendingTurns.current.length)return;
+    const currentPages=workPages(project);
+    const currentIndex=currentPages.findIndex(page=>page.id===draft.id);
+    while(pendingTurns.current.length){
+      const forward=pendingTurns.current.shift();
+      if(!forward&&currentIndex<=0)continue;
+      void openAdjacentPage(forward);
+      break;
+    }
+  },[draft?.id,pageTurn]);
   if(!project||!draft)return null;
   const selected=inspectorSelection(draft,state.selected);
   const selectedGroup=findSceneNode(draft,state.selected)?.type==='group';
@@ -1575,12 +1595,20 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const pages=workPages(project);
   const pageIndex=Math.max(0,pages.findIndex(page=>page.id===draft.id));
   const openAdjacentPage=async(forward)=>{
-    if(turnBusy.current)return;
+    if(turnBusy.current){
+      pendingTurns.current.push(forward);
+      turnComplete.current?.();
+      return;
+    }
     const next=pages[pageIndex+(forward?1:-1)];
     if(!next&&!forward)return;
     turnBusy.current=true;
     const ticket=++turnTicket.current;
+    let completed=false;
     const complete=()=>{
+      if(completed)return;
+      completed=true;
+      turnComplete.current=null;
       if(ticket!==turnTicket.current)return;
       setPageTurn(turn=>turn?.ticket===ticket?{...turn,phase:'settling'}:turn);
       settleTimer.current=setTimeout(()=>{if(ticket===turnTicket.current){
@@ -1596,10 +1624,17 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       const frames=await pageFlipFrames(draft,next,{width,loadAsset:loadFabricAsset,
         forward,cache:flipCache.current});
       if(ticket!==turnTicket.current)return;
+      if(pendingTurns.current.length){
+        setPageTurn({frames:null,fromID:draft.id,ticket,phase:'turning',complete});
+        complete();
+        return;
+      }
+      turnComplete.current=complete;
       setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
         fromID:draft.id,ticket,phase:'turning',complete});
     }catch(error){
       console.warn('页面翻页预览不可用，直接打开相邻页面',error);
+      setPageTurn({frames:null,fromID:draft.id,ticket,phase:'turning',complete});
       complete();
     }
   };
@@ -1660,7 +1695,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         <button type="button" className="editor-page-overview-trigger" title="总览"
           aria-label={`总览，第 ${pageIndex+1} / ${pages.length} 页`}
-          aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('work-pages-toggle')}
+          aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
         <EditorMobileMore onAction={onAction}/>
@@ -1677,8 +1712,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction}/>:null}
     {selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions bounds={state.fabricSelectionBounds}
       draft={draft} onAction={onAction}/>:null}
-    {state.pageOverviewOpen?<WorkPageOverview project={project} loadAsset={loadFabricAsset}
-      onAction={onAction} onClose={()=>onAction('work-pages-toggle')}/>:null}
+    {state.pageOverviewOpen?<WorkPageOverview project={project} projects={state.projects}
+      loadAsset={loadFabricAsset} onAction={onAction}
+      onClose={()=>{document.activeElement?.blur?.();onAction('work-pages-toggle');}}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor"><section className="editor-stage"
       onTouchStartCapture={pageSwipeStart}
@@ -1752,7 +1788,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport></div>
-      {pageTurn?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
+      {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
         total={pageTurn.total} onDone={pageTurn.complete}/>:null}
       {!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>

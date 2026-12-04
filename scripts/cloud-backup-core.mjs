@@ -62,7 +62,8 @@ async function writeObject(file,response){
 }
 const rowsEqual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const revisions=rows=>rows.map(r=>[r.user_id,String(r.revision)]).sort((a,b)=>a[0].localeCompare(b[0]));
-export async function createCloudSnapshot({root,readTable,readObject,onProgress=()=>{}}){
+export async function createCloudSnapshot({root,readTable,readObject,onProgress=()=>{},
+  maxMetadataRefreshes=0}){
   const destination=resolve(root),temporary=join(destination,'.incomplete-'+randomUUID());
   await mkdir(destination,{recursive:true,mode:0o700});
   await mkdir(join(temporary,'tables'),{recursive:true,mode:0o700});
@@ -70,31 +71,42 @@ export async function createCloudSnapshot({root,readTable,readObject,onProgress=
   const meta={format:'shiye-cloud-snapshot',version:1,createdAt:new Date().toISOString(),
     tables:{},objects:{},revisionConsistency:'verified'};
   try{
-    const before=[];for await(const row of readTable('shiye_revisions'))before.push(row);
-    const refs=new Map();
-    for(const table of TABLES){
-      const location=safeLocation(temporary,tableFile(table)),fh=await open(location,'wx',0o600);
-      const hash=createHash('sha256');let count=0,bytes=0;
-      try{
-        for await(const row of readTable(table)){
-          const line=Buffer.from(JSON.stringify(row)+'\n');
-          hash.update(line);bytes+=line.length;await fh.write(line);count++;
-          if(table==='shiye_records')for(const ref of cloudObjectReferences(row))refs.set(storageKey(ref),ref);
-          if(count%500===0)onProgress({stage:'metadata',table,count});
-        }
-        await fh.sync();
-      }finally{await fh.close();}
-      meta.tables[table]={file:tableFile(table),count,size:bytes,sha256:hash.digest('hex')};
-      onProgress({stage:'metadata',table,count});
+    let before=[];for await(const row of readTable('shiye_revisions'))before.push(row);
+    let refs;
+    for(let attempt=0;;attempt++){
+      refs=new Map();
+      for(const table of TABLES){
+        const location=safeLocation(temporary,tableFile(table));
+        if(attempt)await rm(location,{force:true});
+        const fh=await open(location,'wx',0o600),hash=createHash('sha256');let count=0,bytes=0;
+        try{
+          for await(const row of readTable(table)){
+            const line=Buffer.from(JSON.stringify(row)+'\n');
+            hash.update(line);bytes+=line.length;await fh.write(line);count++;
+            if(table==='shiye_records')for(const ref of cloudObjectReferences(row))refs.set(storageKey(ref),ref);
+            if(count%500===0)onProgress({stage:'metadata',table,count});
+          }
+          await fh.sync();
+        }finally{await fh.close();}
+        meta.tables[table]={file:tableFile(table),count,size:bytes,sha256:hash.digest('hex')};
+        onProgress({stage:'metadata',table,count});
+      }
+      for(const ref of [...refs.values()].sort((a,b)=>storageKey(a).localeCompare(storageKey(b)))){
+        if(meta.objects[storageKey(ref)])continue;
+        const file=objectFile(ref);
+        const result=await writeObject(safeLocation(temporary,file),await readObject(ref));
+        meta.objects[storageKey(ref)]={file,provider:ref.provider,path:ref.path,...result};
+        onProgress({stage:'object',count:Object.keys(meta.objects).length,total:refs.size});
+      }
+      const after=[];for await(const row of readTable('shiye_revisions'))after.push(row);
+      if(rowsEqual(revisions(before),revisions(after)))break;
+      if(attempt>=maxMetadataRefreshes)throw Error('备份过程中数据库版本变化；没有发布不一致的备份');
+      onProgress({stage:'retry',count:attempt+1});
+      before=after;
     }
-    for(const ref of [...refs.values()].sort((a,b)=>storageKey(a).localeCompare(storageKey(b)))){
-      const file=objectFile(ref);
-      const result=await writeObject(safeLocation(temporary,file),await readObject(ref));
-      meta.objects[storageKey(ref)]={file,provider:ref.provider,path:ref.path,...result};
-      onProgress({stage:'object',count:Object.keys(meta.objects).length,total:refs.size});
+    for(const [key,item] of Object.entries(meta.objects))if(!refs.has(key)){
+      await rm(safeLocation(temporary,item.file),{force:true});delete meta.objects[key];
     }
-    const after=[];for await(const row of readTable('shiye_revisions'))after.push(row);
-    if(!rowsEqual(revisions(before),revisions(after)))throw Error('备份过程中数据库版本变化；没有发布不一致的备份');
     const manifest=JSON.stringify(meta,null,2)+'\n';
     await writeBytes(join(temporary,'manifest.json'),manifest);
     const final=join(destination,'snapshot-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID().slice(0,8));

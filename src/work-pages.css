@@ -1,13 +1,14 @@
 @import '@openpageflip/core/styles.css';
 .work-card-title-row{display:flex;align-items:center;gap:6px;min-width:0}
 .work-card-title-row h3{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.works-grid .card-body .work-card-meta{display:block;min-width:0;margin:3px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#859085;font-size:11px;line-height:16px}
 .work-card-more{display:grid;place-items:center;flex:none;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:7px;background:transparent;color:#405544;font-size:18px;line-height:1;cursor:pointer}
 .work-card-more:hover,.work-card-more:focus-visible{background:#e9eee3}
 body.editing #filing-footer{display:none}
 /* Two balanced icon groups keep the editable title centered at every width. */
 body.editing #view .swift-editor-head{position:relative;display:grid;align-items:center;
   grid-template-columns:42px 42px minmax(0,1fr) 42px 42px;grid-template-rows:52px;
-  height:52px;min-height:52px;gap:2px;padding:0 12px}
+  height:52px;min-height:52px;gap:2px;padding:0 7px}
 body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;
   min-width:42px;height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
 body.editing #view .swift-editor-head>[data-act=back-works]>.shiye-icon{width:24px;height:24px;flex-basis:24px}
@@ -18,7 +19,7 @@ body.editing #view .swift-editor-head h1{display:flex;align-items:center;justify
 body.editing #view .swift-editor-head .actions{display:contents}
 body.editing #view .swift-editor-head .swift-auto-saved{display:none}
 body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:42px}
-body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{transform:translateX(-4px)}
+body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{transform:translateX(-7px)}
 body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:42px;
   min-width:42px;height:42px;padding:0!important}
 body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
@@ -32,6 +33,9 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .editing .mobile-editor-more-menu>button:hover{background:#edf2ea}
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
 .editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
+@media(hover:none){.editor-page-overview-trigger:hover:not([aria-expanded=true]),
+  body.editing #view .swift-editor-head>[data-act=back-works]:hover,
+  body.editing #view .swift-editor-head>[data-act=back-works]:focus:not(:focus-visible){background:transparent}}
 .editor-page-overview-trigger .shiye-icon{width:22px;height:22px}
 .work-pages-scrim{position:fixed;inset:112px 0 0;z-index:39;border:0;background:transparent;cursor:default}
 .work-pages-open .editor-stage{margin-left:264px;width:calc(100% - 264px)}
@@ -102,7 +106,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
    cannot float over the last visible tool. */
 @media(max-width:700px){
   body.editing #view .swift-editor-head{grid-template-columns:42px 38px minmax(76px,1fr) 38px 38px;
-    grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 8px!important}
+    grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 3px!important}
   body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;min-width:42px;
     height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
   .editing .swift-editor-head>[data-act=back-works] .shiye-icon{width:24px;height:24px;flex-basis:24px}
@@ -159,13 +163,18 @@ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
 .work-page-tile.dragging .work-page-select{cursor:grabbing}
 .work-page-add-tile{padding:4px 2px 8px;text-align:left}
 .work-page-add-preview{border-radius:0;box-shadow:0 2px 8px #27362918}
-.work-pages-panel>.work-pages-selection-bar{position:relative;display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -2px 12px #27362910}
-.work-pages-selection-bar>button{flex:1 1 28%;min-width:0;min-height:36px!important;width:auto!important;padding:4px 7px;border:0;border-radius:8px;background:#e9eee3;color:#405544;font:inherit;font-size:12px;cursor:pointer}
+.work-pages-panel>.work-pages-selection-bar{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -2px 12px #27362910}
+.work-pages-selection-bar>button,.work-pages-more-wrap>button,.work-pages-export-wrap>button{min-width:0;min-height:36px!important;width:100%!important;padding:4px 7px;border:0;border-radius:8px;background:#e9eee3;color:#405544;font:inherit;font-size:12px;cursor:pointer}
+.work-pages-more-wrap,.work-pages-export-wrap{position:relative;min-width:0}
 .work-pages-selection-bar>button:disabled{opacity:.42;cursor:default}
-.work-pages-selection-bar>button.danger{color:#a04545;background:#f7ebeb}
-.work-pages-batch-menu{position:absolute;right:12px;bottom:100%;z-index:5;display:grid;width:180px;padding:5px;border:1px solid #dfe4d9;border-radius:10px;background:#fff;box-shadow:0 10px 24px #1d2b2029}
-.work-pages-batch-menu button{min-height:38px;border:0;border-radius:6px;background:transparent;color:#405544;text-align:left;padding:5px 10px;font-size:13px}
+.work-pages-panel>.work-pages-selection-bar>button.danger{color:#a04545;background:#f7ebeb}
+.work-pages-batch-menu{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);z-index:5;display:grid;width:min(180px,80vw);padding:5px;border:1px solid #dfe4d9;border-radius:10px;background:#fff;box-shadow:0 10px 24px #1d2b2029}
+.work-pages-panel .work-pages-batch-menu button{min-height:38px;border:0;border-radius:6px;background:transparent;color:#405544;text-align:left;padding:5px 10px;font-size:13px}
 .work-pages-batch-menu button:disabled{color:#a6aaa0}
+.work-pages-move-list{width:min(260px,85vw);max-height:min(45dvh,320px);overflow:auto;gap:3px}
+.work-pages-move-list strong{font-size:13px;padding:8px 10px;color:#324638}
+.work-pages-move-list p{font-size:12px;line-height:1.4;margin:0;padding:8px 10px;color:#7a8178}
+.work-pages-move-list button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .work-pages-scrim{z-index:219}
   .work-pages-panel{z-index:220;top:0;bottom:0;left:0;right:0;width:100%;max-height:none;height:auto;border-radius:0;background:#f7f7f8;box-shadow:none}
   .work-pages-panel>header{min-height:64px}

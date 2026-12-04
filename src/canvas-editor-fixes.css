@@ -114,6 +114,10 @@
 .works-grid .card-body,.series-grid .card-body,.journal-template-grid .card-body{
   padding-top:9px;padding-bottom:9px;
 }
+#view .series-grid .card-body{padding-left:10px;padding-right:10px}
+#view .series-grid .card-body h3{gap:5px;min-width:0}
+#view .series-grid .card-body h3 .series-card-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view .series-grid .card-body h3 span:last-child{flex:none}
 .works-grid .card-body h3,.series-grid .card-body h3,
 .journal-template-grid .card-body h3{line-height:1.35;margin-bottom:5px}
 .migration-audit-table{border-collapse:collapse;width:100%;font-size:13px}

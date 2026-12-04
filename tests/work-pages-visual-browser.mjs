@@ -66,7 +66,7 @@ try{
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),['保存','导出']);
       await b.click('.mobile-editor-more-menu>button:nth-child(2)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['‹ 返回','导出 PNG','导出 PDF','导出可编辑 JSON','导出 Scene JSON']);
+        ['‹ 返回','PDF（全部页面）','图像（全部页面）','导入 Goodnotes（PDF）','导出可编辑 JSON','导出 Scene JSON']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
       await b.sleep(100);
@@ -100,8 +100,8 @@ try{
       assert.deepEqual(after,[before[1],before[0]],'touch drag must reorder pages');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
-      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
-        ['全选页面','清空选择','导出所选','更多操作','删除页面']);
+      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button,.work-pages-export-wrap>button,.work-pages-more-wrap>button")].map(button=>button.textContent.trim())'),
+        ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
       await b.click('.work-page-tile:first-child .work-page-select');
       await b.evaluate(`(()=>{const card=document.querySelector('.work-page-tile:nth-child(2) .work-page-select');
         card.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));})()`);
@@ -121,8 +121,8 @@ try{
       await b.click('.work-pages-selection-bar>button:nth-child(2)');
       await b.sleep(140);
       await b.click('.work-page-tile:first-child .work-page-select');
-      await b.click('.work-pages-selection-bar>button:nth-child(4)','.work-pages-batch-menu');
-      assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:first-child").disabled'),true);
+      await b.click('.work-pages-more-wrap>button','.work-pages-batch-menu');
+      assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:first-child").disabled'),false);
       assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:nth-child(2)").disabled'),false);
       await b.click('.work-pages-select-toggle');
     }

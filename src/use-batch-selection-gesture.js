@@ -37,7 +37,7 @@ export function useBatchSelectionGesture({enabled,ids,selected,onChange,selector
     const box=page?{top:0,bottom:window.innerHeight}:root?.getBoundingClientRect();
     if(!box)return;
     const edge=56,top=Math.max(0,box.top+edge-state.y),bottom=Math.max(0,state.y-(box.bottom-edge));
-    const delta=top?-(4+Math.min(18,top/edge*18)):bottom?4+Math.min(18,bottom/edge*18):0;
+    const delta=top?-(8+Math.min(28,top/edge*28)):bottom?8+Math.min(28,bottom/edge*28):0;
     if(delta){if(page)window.scrollBy(0,delta);else root.scrollTop+=delta;apply();
       state.frame=requestAnimationFrame(autoScroll);
     }else state.frame=0;
