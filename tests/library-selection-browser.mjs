@@ -42,11 +42,13 @@ try{
     await named('.library-management-tray:not([hidden])','返回筛选');
     await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);await named('.view-head .actions','选择');
     if(w===390){
-      await evaluate('document.querySelector("[data-act=detail][data-id=selection-a]").scrollIntoView({block:"center"})');
+      await wait('.asset-grid.batch-brush-enabled [data-id="selection-a"]');
       const cardCenter=id=>evaluate(`(()=>{const r=document.querySelector('[data-act="detail"][data-id="${id}"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
-      const start=await cardCenter('selection-a');
       await command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      await evaluate('document.querySelector("[data-act=detail][data-id=selection-a]").scrollIntoView({block:"center"})');
+      const start=await cardCenter('selection-a');
       await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+      await sleep(30);
       for(const fraction of [0.3,0.6,1]){
         const end=await cardCenter('selection-b');
         await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{
