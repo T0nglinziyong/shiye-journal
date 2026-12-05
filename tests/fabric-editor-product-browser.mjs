@@ -576,8 +576,11 @@ try{
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='ink').length,
     inkBeforePinch,'Pinch gesture must cancel the incomplete pen stroke');
   const drawStroke=async offset=>{
-    const rect=await evaluate(`document.querySelector('.upper-canvas').getBoundingClientRect().toJSON()`);
-    const start={x:rect.left+rect.width*.2,y:rect.top+rect.height*(.72+offset)};
+    const {rect,host}=await evaluate(`(()=>({rect:document.querySelector('.upper-canvas').getBoundingClientRect().toJSON(),
+      host:document.querySelector('.page-wrap').getBoundingClientRect().toJSON()}))()`);
+    const visibleLeft=Math.max(rect.left,host.left),visibleRight=Math.min(rect.right,host.right);
+    const start={x:visibleLeft+(visibleRight-visibleLeft)*.25,
+      y:rect.top+rect.height*(.72+offset)};
     await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...start});
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:start.x+30,y:start.y+5});
     await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:start.x+40,y:start.y+8});
