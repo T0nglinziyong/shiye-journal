@@ -666,5 +666,8 @@ class FastSamHybrid:
         timings["completeSheets"] = sum(bool(item.get("complete_sheet")) for item in joined)
         inverted = inverted_sam_carriers(sam_items, joined, width, height)
         timings["invertedSamCarriers"] = len(inverted)
+        # The client contract accepts at most twelve carriers. Preserve the
+        # SAM-confirmed regions first and leave FastSAM's weaker hints last.
+        backgrounds = backgrounds[:max(0, 12 - len(inverted))]
         return (joined, inverted + backgrounds, joined_subregions,
                 ["sam2-auto"] * len(inverted) + ["fastsam"] * len(backgrounds))
