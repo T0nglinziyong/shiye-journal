@@ -44,6 +44,9 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     const stop=event=>{event.preventDefault();event.stopImmediatePropagation();};
     const iPad=isIPadPointerDevice(navigator);
     const down=event=>{
+      // The virtual page-insertion button shares this host with the canvas.
+      // A host-level pointer capture would steal its click before React sees it.
+      if(!page.contains(event.target))return;
       // The first page gesture after a menu dismissal is a new selection
       // gesture. The dismissal itself never reaches this handler.
       dismissedLayerTap=null;
@@ -108,6 +111,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
         canvasTap(event);
     };
     const click=event=>{
+      if(!page.contains(event.target))return;
       if(completedTouchPan&&performance.now()-completedTouchPan.time<650&&
         Math.hypot(event.clientX-completedTouchPan.x,event.clientY-completedTouchPan.y)<30){
         stop(event);completedTouchPan=null;
@@ -121,6 +125,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     const fallbackTouches=new Map();let fallbackMoved=false;
     const pointerNavigates=()=>[...active.values()].some(point=>point.navigate);
     const touchStart=event=>{
+      if(!page.contains(event.target))return;
       dismissedLayerTap=null;
       // Fabric listens for both pointer and touch events. Suppress its touch
       // path whenever the pointer path owns this page gesture.

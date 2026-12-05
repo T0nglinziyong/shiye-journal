@@ -24,16 +24,14 @@ export function resolveWorkLeaf(work,id){
 export function workVisiblePages(work){
   const leaves=workLeafEntries(work);
   if(workDisplayMode(work)==='single')return workOverviewPages(work);
-  const linkedSingles=new Set(workLinkedPagePairs(work).filter(([left,right])=>
-    !left.includes(LEAF_SEPARATOR)&&!right.includes(LEAF_SEPARATOR)).map(pair=>pair[0]));
+  const linkedStarts=new Set(workLinkedPagePairs(work).map(pair=>pair[0]));
   const visible=[];
   for(let index=0;index<leaves.length;){
     const first=leaves[index],second=leaves[index+1];
     // A legacy spread with content across the seam is an indivisible pair.
     // If it begins after an unpaired leaf, leave a visual blank alongside
     // that leaf rather than showing the two halves on different spreads.
-    if(second&&((second.page.pageMode==='spread'&&second.side==='left'&&
-      spreadHasCrossPageContent(second.page))||linkedSingles.has(second.id))){
+    if(second&&linkedStarts.has(second.id)){
       visible.push({...first,index,leaves:[first]});index++;continue;
     }
     if(first.page.pageMode==='spread'&&second?.draftID===first.draftID){
@@ -71,8 +69,8 @@ export function spreadHasCrossPageContent(page){
   });
 }
 
-// Legacy spread scenes can own objects that cross the centre fold. Their two
-// leaves are one movable unit until those objects are explicitly separated.
+// A spread scene owns both physical leaves. Its linked state follows objects
+// crossing the seam, with a temporary single-view link remembered separately.
 export function workLinkedPagePairs(work){
   const spreads=workPages(work).filter(spreadHasCrossPageContent).map(page=>[
     workLeafID(page,'left'),workLeafID(page,'right')
@@ -84,7 +82,22 @@ export function workLinkedPagePairs(work){
     if(displayPairLinks(left,right).linked.length)
       spreads.push([left.id,right.id]);
   }
+  // In single-page browsing, a pair remains one editing unit until the next
+  // switch to spread browsing, even if its last spanning object moves away.
+  if(workDisplayMode(work)==='single'){
+    const leaves=workLeafEntries(work),positions=new Map(leaves.map((leaf,index)=>[leaf.id,index]));
+    for(const pair of work.pageStickyLinkedPairs||[]){
+      if(!Array.isArray(pair)||positions.get(pair[1])!==positions.get(pair[0])+1)continue;
+      if(!spreads.some(current=>current[0]===pair[0]&&current[1]===pair[1]))spreads.push(pair);
+    }
+  }
   return spreads;
+}
+
+export function rememberWorkLinkedPairs(work){
+  if(workDisplayMode(work)!=='single')return;
+  const pairs=workLinkedPagePairs(work);
+  if(pairs.length)work.pageStickyLinkedPairs=pairs.map(pair=>[...pair]);
 }
 
 export function workOverviewGroups(work){
@@ -310,8 +323,10 @@ export function setWorkDisplayMode(work,mode){
   const pages=workPages(work);
   if(workDisplayMode(work)===mode&&
     (mode==='single'||pages.every(page=>page.pageMode==='spread')))return false;
+  if(mode==='single')work.pageStickyLinkedPairs=workLinkedPagePairs(work).map(pair=>[...pair]);
   if(mode==='spread')makeWorkPagesEditableAsSpreads(work);
   work.pageDisplayMode=mode;
+  if(mode==='spread')delete work.pageStickyLinkedPairs;
   return true;
 }
 

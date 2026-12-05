@@ -1,5 +1,5 @@
-// The editor trays belong to the visible physical page. A spanning piece is
-// visible in both halves of a spread; sources from other pages stay in All.
+// For independent leaves, the editor trays belong to the visible physical
+// page. Linked leaves pass no side filter so both halves share one material tray.
 export function materialOnVisiblePage(draft,item,side=null){
  if(!side||draft.pageMode!=='spread')return true;
  if(!Number.isFinite(item.x)||!Number.isFinite(item.width)||!Number.isFinite(item.height))return true;
