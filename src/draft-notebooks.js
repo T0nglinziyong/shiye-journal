@@ -1,6 +1,6 @@
 import {project} from './domain.js';
 import {paperPresets} from './paper-sizes.js';
-import {addWorkPage,setWorkDisplayMode,workPageIDs,workPages} from './work-pages.js';
+import {addWorkPage,setWorkDisplayMode,workPageIDs,workPages,workLeafEntries} from './work-pages.js';
 
 // The paper size defines a draft notebook. Single and facing-page views are
 // presentation choices inside that notebook, including for legacy spreads.
@@ -33,6 +33,8 @@ export function appendMatchingDraftPage(notebook,draft){
     throw Error('搭配草稿页面不可用');
   if(workPages(notebook)[0]?.pageRatio!==draft.pageRatio)
     throw Error('搭配草稿与手帐本尺寸不一致');
+  if(workLeafEntries(notebook).length+(draft.pageMode==='spread'?2:1)>100)
+    throw Error('单个手帐本最多 100 页');
   setWorkDisplayMode(notebook,draft.pageMode);
   const last=workPageIDs(notebook).at(-1);
   // A matching composition is a new page (or spread), even when the

@@ -71,3 +71,12 @@ test('matching opens its chosen display mode and never retains a virtual overlay
   assert.ok(workPages(notebook).every(page=>page.pageMode==='single'));
   assert.equal(workLeafEntries(notebook).length,6);
 });
+
+test('matching does not append a two-page composition beyond the notebook limit',()=>{
+  const notebook=project('满页草稿',{ratio:'a5',mode:'single'});
+  for(let index=1;index<99;index++)addWorkPage(notebook);
+  const spread=project('搭配',{ratio:'a5',mode:'spread'}).drafts[0];
+  assert.throws(()=>appendMatchingDraftPage(notebook,spread),/最多 100 页/);
+  assert.equal(workLeafEntries(notebook).length,99);
+  assert.equal(workDisplayMode(notebook),'single');
+});
