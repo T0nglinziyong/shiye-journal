@@ -5,7 +5,6 @@ and the model resident avoids cold Python startup on every phone request.
 """
 
 import argparse
-import base64
 from collections import OrderedDict
 import hashlib
 import json
@@ -247,9 +246,7 @@ def main():
                 if not len(xs):
                     return None
                 x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max() + 1), int(ys.max() + 1)
-                packed = np.packbits(mask[y0:y1, x0:x1].ravel(), bitorder="little")
                 item = {"bbox_xyxy": [x0, y0, x1, y1], "area": int(mask.sum()),
-                        "maskBits": base64.b64encode(packed.tobytes()).decode("ascii"),
                         "maskAlphaZlib": encode_mask_alpha(mask[y0:y1, x0:x1],
                             logits[y0:y1, x0:x1] if logits is not None else None)}
                 if material_scope:
