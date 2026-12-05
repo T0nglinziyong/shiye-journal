@@ -1589,15 +1589,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const turnComplete=useRef(null),pendingTurns=useRef([]);
   const releaseTurnRef=useRef(null);
   const paintedTurnDraft=useRef(null);
+  const overlayGesture=useRef(false),deferredTurnComplete=useRef(null);
   const flipCache=useRef(new Map()),warmTimer=useRef(null);
   useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
     clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
   const project=state.activeProject;
   useEffect(()=>{
-    if(!draft||pageTurn?.phase!=='settling'||pageTurn.fromDraftID!==draft.id)return;
+    if(!draft||pageTurn?.phase!=='settling')return;
     const side=draft.pageMode==='spread'?(project?.activeLeafSide||'left'):'page';
-    if(workLeafID(draft,side)!==pageTurn.fromID&&
-      (draft.id===pageTurn.fromDraftID||paintedTurnDraft.current===draft.id))
+    if(workLeafID(draft,side)!==pageTurn.fromID&&paintedTurnDraft.current===draft.id)
       releaseTurnRef.current?.(pageTurn);
   },[draft?.id,project?.activeLeafSide,pageTurn?.phase,pageTurn?.ticket]);
   useEffect(()=>{flipCache.current.clear();},[project?.id]);
@@ -1654,6 +1654,10 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     const ticket=++turnTicket.current;
     let completed=false;
     const complete=()=>{
+      if(overlayGesture.current){
+        deferredTurnComplete.current=complete;
+        return;
+      }
       if(completed)return;
       completed=true;
       turnComplete.current=null;
@@ -1731,6 +1735,18 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
     void openAdjacentPage(dx<0);
   };
+  const pageSwipeMove=event=>{
+    const start=editorPageSwipe;
+    if(!start||event.touches.length!==1)return;
+    const touch=[...event.touches].find(item=>item.identifier===start.id);
+    if(!touch)return;
+    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+    if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
+    // The previous flip can replace its overlay before touchend fires. Queue
+    // the next turn as soon as the gesture is unambiguously horizontal.
+    editorPageSwipe=null;
+    void openAdjacentPage(dx<0);
+  };
   const tapCutPreview=event=>{
     if(!state.cutPreview)return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1781,6 +1797,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       data-react-page="editor"><section className="editor-stage"
       onTouchStartCapture={event=>{
         if(!event.target.closest('.work-page-flip-overlay'))pageSwipeStart(event);
+      }}
+      onTouchMoveCapture={event=>{
+        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeMove(event);
       }}
       onTouchEndCapture={event=>{
         if(!event.target.closest('.work-page-flip-overlay'))pageSwipeEnd(event);
@@ -1877,8 +1896,12 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     </div>
       {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
         total={pageTurn.total} onDone={pageTurn.complete}
-        onTouchStart={pageSwipeStart} onTouchEnd={pageSwipeEnd}
-        onTouchCancel={()=>{editorPageSwipe=null;}}/>:null}
+        onTouchStart={event=>{overlayGesture.current=true;pageSwipeStart(event);}}
+        onTouchMove={pageSwipeMove}
+        onTouchEnd={event=>{pageSwipeEnd(event);overlayGesture.current=false;
+          const finish=deferredTurnComplete.current;deferredTurnComplete.current=null;finish?.();}}
+        onTouchCancel={()=>{editorPageSwipe=null;overlayGesture.current=false;
+          const finish=deferredTurnComplete.current;deferredTurnComplete.current=null;finish?.();}}/>:null}
       {!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageNumber} 页，共 ${leafCount} 页`}>
         {pageNumber} / {leafCount}</span>:null}

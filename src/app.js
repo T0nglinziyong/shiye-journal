@@ -1145,16 +1145,16 @@ function render(){
     state.route==='library'?`${parity.libraryTab}:${state.seriesID||'all'}`:'',
     state.route==='works'?parity.workTab:'',
     state.route==='import'?state.importStep:'',
-    // Each page owns a Fabric canvas. Remount the editor when the active page
-    // changes so the previous canvas and its wrapper leave the DOM together.
-    state.route==='editor'?`${state.activeProject?.id||''}:${state.activeDraft||''}`:'',
+    // Keep the editor mounted across page turns so the flip overlay and queued
+    // gestures survive. The keyed page wrapper remounts only the Fabric canvas.
+    state.route==='editor'?state.activeProject?.id||'':'',
     state.route==='settings'?state.settingsSection||'home':'',
     state.route==='assetDetail'?state.detailAssetID:'',
     state.route==='projectPreview'?state.previewProjectID:''].join(':');
   renderReactPage(createElement(AssetOrganizationContext.Provider,{value:assetOrganization},reactPage||unavailableRoute()),
     {preserveKey:routeIdentity,retainWorks:state.route==='works'&&
       !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser',
-      remountOnKeyChange:state.route==='editor'});
+      remountOnKeyChange:false});
   view.dataset.renderedRoute=state.route;
   view.dataset.renderedImportStep=state.route==='import'?state.importStep:'';
   view.dataset.renderedManualBox=state.route==='import'?String(!!state.showManualBox):'';
