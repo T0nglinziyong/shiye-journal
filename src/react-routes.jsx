@@ -806,7 +806,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           height:`${Math.min(1,(3/4)/coverRatio)*100}%`,aspectRatio:coverRatio};
         const sizeName=paperPreset(draft?.pageRatio)?.name||'自定义尺寸';
         const sizeLabel=draft&&!project.isSnapshot&&pageWidth&&pageHeight?
-          `${workDisplayMode(project)==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
+          `${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
           project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,
@@ -1556,7 +1556,7 @@ function EditorMobileMore({onAction,project,projects,pageID}){
     </div>:null}</>;
 }
 
-function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen}){
+function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert}){
   const [image,setImage]=useState('');
   useEffect(()=>{
     if(!leaf)return;
@@ -1568,8 +1568,10 @@ function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen}){
     return ()=>{alive=false;};
   },[leaf?.id,loadAsset]);
   return <button type="button" className="editor-neighbor-leaf" style={{width,height}}
-    aria-label={leaf?'打开相邻页面':'空白页'} disabled={!leaf} onClick={()=>onOpen(leaf.id)}>
-    {image?<img src={image} alt=""/>:null}
+    aria-label={leaf?'打开相邻页面':'在此插入空白页'}
+    onClick={()=>leaf?onOpen(leaf.id):onInsert?.()}>
+    {leaf?(image?<img src={image} alt=""/>:null):
+      <span className="editor-neighbor-insert">＋<small>插入空白页</small></span>}
   </button>;
 }
 
@@ -1829,7 +1831,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       </div></FabricPageViewport></div>
       {pairedSingles&&currentView.leaves[0]?.draftID===draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[1]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
-        onOpen={id=>onAction('work-page-open',id)}/>:null}
+        onOpen={id=>onAction('work-page-open',id)}
+        onInsert={()=>onAction('work-page-add',currentView.leaves[0].id)}/>:null}
     </div>
       {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
         total={pageTurn.total} onDone={pageTurn.complete}/>:null}

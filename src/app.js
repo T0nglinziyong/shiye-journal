@@ -175,8 +175,8 @@ import {snapshotRecord,workInTab} from './work-collections.js';
 import {journalBookRecords} from './journal-books.js';
 import {paperPresets} from './paper-sizes.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
-  addWorkPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
-  compatibleWorkPageTarget,moveWorkPagesToWork} from './work-pages.js';
+  addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
+  compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup} from './work-pages.js';
 import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,
   missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
@@ -1897,12 +1897,13 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject;if(!p)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    const overviewInsertion=state.pageOverviewOpen&&action!=='work-page-duplicate'&&id;
     const visible=workVisiblePages(p),beforeIndex=action==='work-page-add-before'?
       visible.findIndex(page=>page.id===id||page.leaves.some(leaf=>leaf.id===id)):-1;
     const preceding=beforeIndex>0?visible[beforeIndex-1]?.leaves.at(-1)?.id:null;
-    const page=addWorkPage(p,{afterID:preceding||id,
-      duplicate:action==='work-page-duplicate'});
-    if(action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
+    const page=overviewInsertion?addWorkOverviewPage(p,id,{before:action==='work-page-add-before'}):
+      addWorkPage(p,{afterID:preceding||id,duplicate:action==='work-page-duplicate'});
+    if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
     state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
@@ -1912,6 +1913,11 @@ async function runAppAction(action,id,value){try{
   case 'work-page-move':{
     const p=state.activeProject;if(!p)break;
     moveWorkVisiblePage(p,id,Number(value));state.activeDraft=p.activeDraftID;
+    saveProject();render();break;
+  }
+  case 'work-page-move-overview':{
+    const p=state.activeProject;if(!p)break;
+    moveWorkOverviewGroup(p,id,Number(value));state.activeDraft=p.activeDraftID;
     saveProject();render();break;
   }
   case 'work-page-move-to-work':{

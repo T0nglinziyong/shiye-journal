@@ -2,8 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {DragDropProvider} from '@dnd-kit/react';
 import {useSortable,isSortable} from '@dnd-kit/react/sortable';
 import {PointerSensor,KeyboardSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
-import {workPages,workVisiblePages,workDisplayMode,compatibleWorkPageTarget,
-  spreadHasCrossPageContent,workLeafID} from './work-pages.js';
+import {workPages,workOverviewPages,workOverviewGroups,workDisplayMode,compatibleWorkPageTarget,
+  spreadHasCrossPageContent,workLeafID,workLinkedPagePairs} from './work-pages.js';
 import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
 import {craftSceneHash} from './craft-fingerprint.js';
 import {paperBackgroundCSS} from './paper-colors.js';
@@ -42,27 +42,49 @@ function PagePreview({page,loadAsset,cache}){
   </div>;
 }
 
-function PageTile({page,index,project,loadAsset,cache,selecting,selected,onOpen,onSelect}){
-  const sortable=useSortable({id:page.id,index,group:'work-pages',
-    disabled:selecting||page.leaves.length===1&&page.side!=='page'&&spreadHasCrossPageContent(page.page),
-    transition:{duration:180,easing:'cubic-bezier(.2,.75,.25,1)',idle:true}});
-  const label=page.page.title||page.page.name||(index===0?'封面':`第 ${index+1} 页`);
-  return <div ref={sortable.ref} data-page-id={page.id}
-    className={`work-page-tile ${page.leaves.some(leaf=>leaf.draftID===project.activeDraftID&&
-      (leaf.side==='page'||leaf.side===(project.activeLeafSide||'left')))?'active':''} ${selected?'selected':''} ${sortable.isDragSource?'dragging':''}`}>
-    <button ref={sortable.handleRef} type="button" className="work-page-select"
+function PageTileView({page,project,loadAsset,cache,selecting,selected,linkedSide,
+  tileRef,handleRef,dragging=false,onOpen,onSelect}){
+  const label=page.page.title||page.page.name||(page.index===0?'封面':`第 ${page.index+1} 页`);
+  return <div ref={tileRef} data-page-id={page.id}
+    className={`work-page-tile ${linkedSide?'linked linked-'+linkedSide:''} ${page.leaves.some(leaf=>leaf.draftID===project.activeDraftID&&
+      (leaf.side==='page'||leaf.side===(project.activeLeafSide||'left')))?'active':''} ${selected?'selected':''} ${dragging?'dragging':''}`}>
+    <button ref={handleRef} type="button" className="work-page-select"
       aria-label={`${selecting?'选择':'打开'}${label}`}
       aria-pressed={selecting?selected:undefined}
       onClick={event=>selecting?onSelect(page.id,event):onOpen(page.id)}>
       <PagePreview page={page} loadAsset={loadAsset} cache={cache}/>
+      {linkedSide?<span className="work-page-linked-badge" aria-label="与相邻页面相连">连页 {linkedSide==='left'?'1':'2'}/2</span>:null}
       <span className="work-page-label">{label}</span>
       {selecting?<span className="work-page-check" aria-hidden="true">{selected?'✓':''}</span>:null}
     </button>
   </div>;
 }
 
+function PageTile({page,index,project,loadAsset,cache,selecting,selected,onOpen,onSelect}){
+  const sortable=useSortable({id:page.id,index,group:'work-pages',disabled:selecting,
+    transition:{duration:180,easing:'cubic-bezier(.2,.75,.25,1)',idle:true}});
+  return <PageTileView page={page} project={project} loadAsset={loadAsset} cache={cache}
+    selecting={selecting} selected={selected} tileRef={sortable.ref} handleRef={sortable.handleRef}
+    dragging={sortable.isDragSource} onOpen={onOpen} onSelect={onSelect}/>;
+}
+
+function LinkedPagePair({group,index,project,loadAsset,cache,selecting,selected,onOpen,onSelect}){
+  const sortable=useSortable({id:group.id,index,group:'work-pages',disabled:selecting,
+    transition:{duration:180,easing:'cubic-bezier(.2,.75,.25,1)',idle:true}});
+  return <div ref={sortable.ref} className={`work-page-pair ${sortable.isDragSource?'dragging':''}`}
+    data-page-pair={group.id}>
+    {group.pages.map(page=><PageTileView key={page.id} page={page}
+      project={project} loadAsset={loadAsset} cache={cache} selecting={selecting}
+      selected={selected.includes(page.id)} linkedSide={page.side}
+      onOpen={onOpen} onSelect={onSelect}/>)}
+    {!selecting?<button ref={sortable.handleRef} type="button" className="work-page-pair-handle"
+      aria-label="长按移动这组连页" title="长按移动这组连页">⠿</button>:null}
+  </div>;
+}
+
 export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose}){
-  const pages=workVisiblePages(project),[selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
+  const pages=workOverviewPages(project),groups=workOverviewGroups(project),
+    [selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
     [moreOpen,setMoreOpen]=useState(false),[moveOpen,setMoveOpen]=useState(false),
     [exportOpen,setExportOpen]=useState(false),
     [showOnlySelected,setShowOnlySelected]=useState(false);
@@ -70,10 +92,22 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
   const sensors=useRef([PointerSensor.configure({activationConstraints:event=>
     event.pointerType==='touch'?[new PointerActivationConstraints.Delay({value:220,tolerance:8})]:
       [new PointerActivationConstraints.Distance({value:6})]}),KeyboardSensor]).current;
+  const linkedPairs=workLinkedPagePairs(project);
+  const linkedByID=new Map(linkedPairs.flatMap(([left,right])=>[[left,[left,right]],[right,[left,right]]]));
+  const normalizeSelection=values=>{
+    const next=new Set(values);
+    for(const id of values)for(const partner of linkedByID.get(id)||[])next.add(partner);
+    return [...next];
+  };
   const picked=selected.filter(id=>pages.some(page=>page.id===id));
   const only=picked.length===1?picked[0]:null;
-  const selectPage=id=>setSelected(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
+  const selectPage=id=>setSelected(current=>{
+    const pair=linkedByID.get(id)||[id];
+    return current.includes(id)?current.filter(value=>!pair.includes(value)):
+      normalizeSelection([...current,...pair]);
+  });
   const shownPages=showOnlySelected?pages.filter(page=>picked.includes(page.id)):pages;
+  const shownGroups=showOnlySelected?groups.filter(group=>group.pages.some(page=>picked.includes(page.id))):groups;
   const moveTargets=projects.filter(work=>!work.isDraftNotebook&&compatibleWorkPageTarget(project,work)&&
     workPages(work).length+picked.length<=100);
   const pickedLeaves=picked.flatMap(id=>pages.find(page=>page.id===id)?.leaves.map(leaf=>leaf.id)||[]);
@@ -81,7 +115,7 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
     spreadHasCrossPageContent(page)&&
     pickedLeaves.includes(workLeafID(page,'left'))!==pickedLeaves.includes(workLeafID(page,'right')));
   const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:shownPages.map(page=>page.id),
-    selected:new Set(selected),onChange:next=>setSelected([...next]),selector:'[data-page-id]',scroll:'container'});
+    selected:new Set(selected),onChange:next=>setSelected(normalizeSelection(next)),selector:'[data-page-id]',scroll:'container'});
   const act=(action,id,value)=>{setMoreOpen(false);setMoveOpen(false);setExportOpen(false);return onAction(action,id,value);};
   const addAfter=pages.at(-1)?.id||project.activeDraftID;
   return <><button type="button" className="work-pages-scrim" aria-label="关闭总览" onClick={onClose}/>
@@ -90,9 +124,9 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
         <div><strong>总览</strong><span>{pages.length} 页</span></div>
         <div className="work-display-switch" role="group" aria-label="页面展示方式">
           <button type="button" aria-pressed={workDisplayMode(project)==='single'}
-            onClick={()=>act('work-display-mode','single')}>单页</button>
+            onClick={()=>{setSelected([]);setShowOnlySelected(false);act('work-display-mode','single');}}>单页</button>
           <button type="button" aria-pressed={workDisplayMode(project)==='spread'}
-            onClick={()=>act('work-display-mode','spread')}>双页</button>
+            onClick={()=>{setSelected([]);setShowOnlySelected(false);act('work-display-mode','spread');}}>双页</button>
         </div>
         <button type="button" className="work-pages-select-toggle" aria-pressed={selecting}
           onClick={()=>{setSelecting(!selecting);setSelected([]);setShowOnlySelected(false);setMoreOpen(false);setMoveOpen(false);setExportOpen(false);}}>{selecting?'完成':'选择'}</button>
@@ -102,14 +136,19 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
         onDragEnd={event=>{
           const source=event.operation.source;
           if(!event.canceled&&isSortable(source)&&source.initialIndex!==source.index)
-            act('work-page-move',source.id,source.index);
+            act('work-page-move-overview',source.id,source.index);
           setTimeout(()=>{skipClick.current=false;},0);
         }}>
-          <div {...selectionBrush} className="work-pages-list">{shownPages.map(page=><PageTile key={page.id}
-            page={page} index={pages.indexOf(page)} project={project} loadAsset={loadAsset} cache={previewCache}
-            selecting={selecting} selected={picked.includes(page.id)}
-            onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
-            onSelect={id=>{if(!skipClick.current)selectPage(id);}}/>)}
+          <div {...selectionBrush} className="work-pages-list">{shownGroups.map((group,index)=>
+            group.linked?<LinkedPagePair key={group.id} group={group} index={index}
+              project={project} loadAsset={loadAsset} cache={previewCache} selecting={selecting}
+              selected={picked} onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
+              onSelect={id=>{if(!skipClick.current)selectPage(id);}}/>:
+              <PageTile key={group.id} page={group.pages[0]} index={index} project={project}
+                loadAsset={loadAsset} cache={previewCache} selecting={selecting}
+                selected={picked.includes(group.id)}
+                onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
+                onSelect={id=>{if(!skipClick.current)selectPage(id);}}/>)}
             {!selecting?<button type="button" className="work-page-add-tile" aria-label="新增页面"
               onClick={()=>act('work-page-add',addAfter)}>
               <span className="work-page-add-preview" aria-hidden="true">＋</span>
