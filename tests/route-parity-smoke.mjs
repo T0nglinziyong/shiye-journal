@@ -27,6 +27,8 @@ const waitForEditor=async()=>{for(let i=0;i<500;i++){
 click('[data-route="works"]');
 click('#work-create');
 await waitFor(()=>!!win.document.querySelector('#blank-create-confirm'));
+assert.match(win.document.querySelector('#blank-paper-size').closest('label').textContent,/创建后不可更改/);
+assert.match(win.document.querySelector('#project-meta-title').closest('label').textContent,/手帐名称/);
 click('#blank-create-confirm');
 await waitForEditor();
 click('.swift-editor-head [data-act="back-works"]');
@@ -80,6 +82,9 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   await waitFor(()=>!!win.document.querySelector('.work-card-more'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));
   await waitFor(()=>!!win.document.querySelector('#project-meta-save'));
+  assert.equal(win.document.querySelector('[role="dialog"]').getAttribute('aria-label'),'手帐信息');
+  assert.equal(win.document.querySelector('.project-paper-size').textContent.includes('创建后不可更改'),false);
+  assert.match(win.document.querySelector('#project-meta-save').textContent,/保存手帐信息/);
   assert.equal(win.document.querySelector('#project-meta-template'),null);
   assert.equal(win.document.querySelector('#project-meta-used'),null);
   assert.ok($('#project-meta-introduction'));

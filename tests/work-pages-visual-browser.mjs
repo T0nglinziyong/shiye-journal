@@ -243,6 +243,18 @@ try{
       `temporary right leaf must occupy only the missing paper half: ${JSON.stringify(virtualLayout)}`);
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
+      await b.click('.editor-virtual-neighbor');
+      assert.equal(await b.evaluate('!!document.querySelector(".editor-virtual-neighbor")'),false,
+        'filling the temporary right leaf must remove its insert overlay');
+      await b.click('.editor-page-overview-trigger','.work-pages-panel');
+      await b.click('.work-page-tile:first-child .work-page-select','#canvas-page');
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
+      const inserted=await b.evaluate('(()=>{const facing=document.querySelector(".editor-facing-pages").getBoundingClientRect(),wrap=document.querySelector(".page-wrap").getBoundingClientRect(),paper=document.querySelector("#canvas-page").getBoundingClientRect(),stage=document.querySelector(".editor-stage").getBoundingClientRect();return {facing:facing.toJSON(),wrap:wrap.toJSON(),paper:paper.toJSON(),stage:stage.toJSON(),counter:document.querySelector(".editor-page-counter")?.getAttribute("aria-label"),insert:document.querySelectorAll(".editor-virtual-neighbor").length}})()');
+      assert.ok(inserted.counter?.includes('共 5 页')&&inserted.paper.width<=inserted.stage.width+1&&
+        Math.abs(inserted.facing.width-inserted.paper.width)<2&&
+        inserted.wrap.left>=inserted.facing.left-1&&inserted.wrap.right<=inserted.facing.right+1,
+      `adding a page in spread mode must not paint a third paper column: ${JSON.stringify(inserted)}`);
       await b.click('[data-act="back-works"]','.works-grid');
     }
   }

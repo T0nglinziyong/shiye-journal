@@ -120,12 +120,22 @@ try{
   const matchingScroll=await evaluate('scrollY');
   await click('[data-act="create-from-basket"]','#canvas-page');
   assert.ok(await evaluate('!!document.querySelector("#canvas-page canvas")'));
-  assert.ok(await evaluate('document.body.textContent.includes("新的手账")'));
-  assert.ok(await evaluate('(()=>{const canvas=document.querySelector("#canvas-page canvas");return canvas.width/canvas.height>1.3})()'));
+  assert.ok(await evaluate('document.body.textContent.includes("A5手帐本")'));
+  assert.ok(await evaluate('(()=>{const canvas=document.querySelector("#canvas-page canvas");return canvas.width/canvas.height<1})()'),
+    'single-page matching should open a single-page editor');
+  await click('.mobile-editor-more','.mobile-editor-more-menu');
+  assert.equal(await evaluate('document.querySelector(".mobile-editor-more-menu>button:first-child").textContent.trim()'),'单页浏览 ✓');
+  await click('.mobile-editor-more');
   await click('[data-act="back-works"]','.matching-page');
   await sleep(120);
   assert.ok(Math.abs(await evaluate('scrollY')-matchingScroll)<4,'return preserves matching scroll');
   assert.ok(await evaluate('!!document.querySelector(".match-stage-item")'));
+  await evaluate('(()=>{const mode=document.querySelector("#match-mode");mode.value="spread";mode.dispatchEvent(new Event("change",{bubbles:true}))})()');
+  await click('[data-act="create-from-basket"]','#canvas-page');
+  assert.ok(await evaluate('(()=>{const canvas=document.querySelector("#canvas-page canvas");return canvas.width/canvas.height>1.3})()'),
+    'two-page matching should open a two-page editor');
+  await click('.mobile-editor-more','.mobile-editor-more-menu');
+  assert.equal(await evaluate('document.querySelector(".mobile-editor-more-menu>button:nth-child(2)").textContent.trim()'),'双页浏览 ✓');
   assert.deepEqual(browser.errors,[]);
   console.log('Matching stage browser passed: larger two-page canvas, deselection, fixed height, both modes, editor handoff.');
 }finally{await browser.close();}

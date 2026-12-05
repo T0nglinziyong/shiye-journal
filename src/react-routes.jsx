@@ -1999,7 +1999,7 @@ export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCo
     <div className="project-preview-actions">
       {project.isSnapshot?button('download-snapshot','下载快照','primary'):button('preview-continue','继续创作','primary')}
       {project.isSnapshot&&project.imageCreation?button('snapshot-export-rebuild','导出给 GPT 重建'):null}
-      {!project.isDraft?button('project-meta','作品信息'):null}
+      {!project.isDraft?button('project-meta','手帐信息'):null}
       {!project.isDraft?button('project-delete','移到最近删除','danger'):null}
     </div>
   </div>;
