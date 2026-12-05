@@ -6,7 +6,7 @@ import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workLeafID,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkOverviewGroup,removeWorkPage,compatibleWorkPageTarget,
   moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent,workLinkedPagePairs,
   makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,
-  splitMovedCrossPageObject} from '../src/work-pages.js';
+  splitMovedCrossPageObject,splitMovedLinkedFragment} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
 test('an existing work starts with its active version as one page',()=>{
@@ -17,7 +17,7 @@ test('an existing work starts with its active version as one page',()=>{
 });
 
 test('one work owns multiple editable pages without changing their physical size',()=>{
-  const work=project('多页作品',{mode:'spread',ratio:'a5'}),first=work.drafts[0];
+  const work=project('多页作品',{mode:'single',ratio:'a5'}),first=work.drafts[0];
   first.paperColor='#ededdd';
   const second=addWorkPage(work);
   assert.equal(work.id.length>0,true);
@@ -43,6 +43,8 @@ test('explicit display switch merges adjacent single scenes and preserves editab
   assert.equal(workPageIDs(work).length,1);
   const merged=workPages(work)[0];
   assert.equal(merged.pageMode,'spread');
+  assert.ok(work.drafts.every(page=>page.pageMode==='spread'),
+    'the merged book does not retain a single-page draft');
   assert.equal(work.activeDraftID,merged.id);assert.equal(work.activeLeafSide,'right');
   assert.equal(merged.layers.find(node=>node.id==='right-shape').x,half+40);
   const imported=importNativeProjectDocument(createNativeProjectDocument(work),[]);
@@ -53,8 +55,11 @@ test('explicit display switch merges adjacent single scenes and preserves editab
   merged.layers.find(node=>node.id==='right-shape').x=half-10;
   assert.equal(spreadHasCrossPageContent(merged),true);
   makeWorkPagesEditableAsSingles(work);
-  assert.equal(workPageIDs(work).length,1,'spanning content stays in one scene');
-  merged.layers.find(node=>node.id==='right-shape').x=half+40;
+  assert.equal(workPageIDs(work).length,2,'single mode owns two single-page scenes');
+  assert.deepEqual(workPages(work).map(page=>page.pageMode),['single','single']);
+  assert.deepEqual(workLinkedPagePairs(work),[[left.id,right.id]]);
+  makeWorkPagesEditableAsSpreads(work);
+  workPages(work)[0].layers.find(node=>node.id==='right-shape').x=half+40;
   makeWorkPagesEditableAsSingles(work);
   assert.deepEqual(workPageIDs(work),[left.id,right.id]);
   assert.equal(workPages(work)[1].layers.find(node=>node.id==='right-shape').x,40);
@@ -80,11 +85,13 @@ test('cross-page text, material, shape and group survive single/spread display r
     const original=structuredClone(page),originalIDs=workPageIDs(work);
     assert.equal(spreadHasCrossPageContent(page),true,example.type);
     makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
-    assert.deepEqual(workPageIDs(work),originalIDs,example.type);
-    assert.deepEqual(workPages(work)[0],original,example.type);
+    assert.equal(workPageIDs(work).length,2,example.type);
+    assert.deepEqual(workPages(work).map(item=>item.pageMode),['single','single'],example.type);
+    assert.deepEqual(workLinkedPagePairs(work),[[...workPageIDs(work)]],example.type);
     makeWorkPagesEditableAsSpreads(work);work.pageDisplayMode='spread';
     assert.deepEqual(workPageIDs(work),originalIDs,example.type);
-    assert.deepEqual(workPages(work)[0],original,example.type);
+    assert.deepEqual(workPages(work)[0].layers,original.layers,example.type);
+    assert.deepEqual(workPages(work)[0].canvas,original.canvas,example.type);
   }
 });
 
@@ -108,6 +115,48 @@ test('independent text, material, shape and group keep their geometry after spre
   assert.equal(workPages(work)[0].layers.find(node=>node.id==='right-material').x,half+70);
   makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
   assert.deepEqual(workPages(work).map(page=>page.layers),[originalLeft,originalRight]);
+});
+
+test('linked single pages survive native save, move as one unit and restore their group',()=>{
+  const work=project('跨页组合',{mode:'spread'}),spread=work.drafts[0],seam=spread.canvas.width/2;
+  spread.layers=[{id:'bridge-group',type:'group',localTransform:[1,0,0,1,seam,120],
+    layoutBox:{width:100,height:70},children:[
+      {id:'bridge-child',type:'shape',kind:'rectangle',x:0,y:0,width:60,height:40,rotation:0}
+    ]}];
+  const blank=addWorkPage(work,{afterID:spread.id});
+  makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+  assert.deepEqual(workPages(work).map(page=>page.pageMode),['single','single','single']);
+  const linked=workLinkedPagePairs(work)[0];
+  assert.deepEqual(linked,[spread.id,workPageIDs(work)[1]]);
+  assert.throws(()=>moveWorkPage(work,linked[0],2),/一起移动/);
+  moveWorkOverviewGroup(work,linked[0],1);
+  assert.deepEqual(workPageIDs(work),[blank.id,...linked]);
+  const imported=importNativeProjectDocument(createNativeProjectDocument(work),[]);
+  assert.equal(workLinkedPagePairs(imported).length,1);
+  makeWorkPagesEditableAsSpreads(imported);imported.pageDisplayMode='spread';
+  const restored=workPages(imported).find(page=>page.layers.some(node=>node.type==='group'));
+  assert.ok(restored);
+  assert.equal(restored.layers[0].children.length,1);
+  assert.equal(restored.layers[0].children[0].type,'shape');
+});
+
+test('moving one linked single-page shape creates two independent pieces after confirmation',()=>{
+  const work=project('跨页移动',{mode:'spread'}),spread=work.drafts[0],seam=spread.canvas.width/2;
+  spread.layers=[{id:'bridge',type:'shape',kind:'rectangle',x:seam,y:100,
+    width:80,height:30,rotation:0,zIndex:1}];
+  makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+  const left=workPages(work)[0],before=structuredClone(left),after=structuredClone(left);
+  after.layers[0].x-=25;
+  const result=splitMovedLinkedFragment(work,before,after,'bridge');
+  assert.ok(result);
+  assert.equal(result.ownerID,left.id);
+  assert.equal(result.left.layers.length,1);
+  assert.equal(result.right.layers.length,1);
+  work.drafts=work.drafts.map(page=>page.id===result.left.id?result.left:
+    page.id===result.right.id?result.right:page);
+  assert.deepEqual(workLinkedPagePairs(work),[]);
+  makeWorkPagesEditableAsSpreads(work);
+  assert.equal(workPages(work)[0].layers.length,2);
 });
 
 test('moving one visible half of a cross-page shape splits it only after the move is committed',()=>{
@@ -165,7 +214,7 @@ test('editable JSON keeps page order and remaps page IDs on import',()=>{
 });
 
 test('selected pages move to a compatible work in source order while both works stay editable',()=>{
-  const source=project('原作',{mode:'spread',ratio:'b6'}),target=project('目标',{mode:'spread',ratio:'b6'});
+  const source=project('原作',{mode:'single',ratio:'b6'}),target=project('目标',{mode:'single',ratio:'b6'});
   const first=source.activeDraftID,second=addWorkPage(source).id,third=addWorkPage(source).id;
   source.draftHistorySnapshots[second].paperColor='#abcdef';
   assert.equal(compatibleWorkPageTarget(source,target),true);
@@ -189,6 +238,37 @@ test('cross-work page move accepts the same paper size across display modes',()=
   assert.throws(()=>moveWorkPagesToWork(source,same,[source.activeDraftID]),/至少保留一页/);
   assert.equal(workPageIDs(source).length,1);
   assert.equal(workPageIDs(same).length,1);
+});
+
+test('spread mode keeps native spread drafts after adding and removing an odd page',()=>{
+  const work=project('奇数页',{mode:'single',ratio:'a5'});
+  addWorkPage(work);
+  makeWorkPagesEditableAsSpreads(work);work.pageDisplayMode='spread';
+  const added=addWorkPage(work,{afterID:work.activeDraftID});
+  assert.equal(added.pageMode,'spread');
+  assert.equal(workLeafEntries(work).length,3);
+  assert.ok(workPages(work).every(page=>page.pageMode==='spread'));
+  assert.ok(work.drafts.every(page=>page.pageMode==='spread'));
+  removeWorkPage(work,workLeafID(added,'left'));
+  assert.equal(workLeafEntries(work).length,2);
+  assert.ok(workPages(work).every(page=>page.pageMode==='spread'));
+});
+
+test('cross-work move appends to an odd target without mixing page scene types',()=>{
+  const source=project('来源',{mode:'single',ratio:'a5'});
+  const moved=addWorkPage(source);
+  const target=project('目标',{mode:'spread',ratio:'a5'});
+  makeWorkPagesEditableAsSingles(target);target.pageDisplayMode='single';
+  makeWorkPagesEditableAsSpreads(target);target.pageDisplayMode='spread';
+  assert.equal(workLeafEntries(target).length,2);
+  const single=workLeafID(target.drafts[0],'right');
+  removeWorkPage(target,single);
+  assert.equal(workLeafEntries(target).length,1);
+  moveWorkPagesToWork(source,target,[moved.id]);
+  assert.equal(workLeafEntries(target).length,2);
+  assert.ok(workPages(source).every(page=>page.pageMode==='single'));
+  assert.ok(workPages(target).every(page=>page.pageMode==='spread'));
+  assert.ok(target.drafts.every(page=>page.pageMode==='spread'));
 });
 
 test('legacy spread exposes stable physical leaves without changing its scene',()=>{
@@ -216,7 +296,7 @@ test('a linked spread keeps its two leaves together even after an odd preceding 
   const before=addWorkPage(work,{afterID:linked.id});
   moveWorkPage(work,before.id,0);
   assert.deepEqual(workVisiblePages(work).map(view=>view.leaves.map(leaf=>leaf.id)),[
-    [before.id],[workLeafID(linked,'left'),workLeafID(linked,'right')]
+    [workLeafID(before,'left')],[workLeafID(linked,'left'),workLeafID(linked,'right')]
   ]);
   assert.equal(workOverviewPages(work).length,3);
   assert.deepEqual(workOverviewGroups(work).map(group=>group.id),[before.id,linked.id]);
@@ -225,7 +305,9 @@ test('a linked spread keeps its two leaves together even after an odd preceding 
   const inserted=addWorkOverviewPage(work,workLeafID(linked,'right'),{before:true});
   assert.deepEqual(workPageIDs(work),[before.id,inserted.id,linked.id,after.id]);
   moveWorkOverviewGroup(work,linked.id,0);
-  assert.deepEqual(workPageIDs(work),[linked.id,before.id,inserted.id,after.id]);
+  assert.equal(workPageIDs(work)[0],linked.id);
+  assert.deepEqual(workPages(work).map(page=>page.pageMode),
+    workPages(work).map(()=>'spread'));
   assert.deepEqual(workOverviewGroups(work)[0].pages.map(page=>page.id),
     [workLeafID(linked,'left'),workLeafID(linked,'right')]);
   assert.equal(workLeafEntries(work).length,5,'the visual placeholder never becomes a stored page');
@@ -240,8 +322,8 @@ test('a legacy pair automatically unlinks when no object crosses the seam',()=>{
   page.layers=[];
   assert.equal(workOverviewGroups(work).length,2);
   moveWorkOverviewGroup(work,workLeafID(page,'right'),0);
-  assert.equal(workPages(work).length,2);
-  assert.equal(workPages(work)[0].pageMode,'single');
+  assert.equal(workLeafEntries(work).length,2);
+  assert.deepEqual(workPages(work).map(item=>item.pageMode),['spread']);
 });
 
 test('independent spread leaves can move alone with right-hand coordinates translated',()=>{
@@ -264,7 +346,7 @@ test('independent spread leaves can move alone with right-hand coordinates trans
   assert.equal(destination.layers[0].x,50);
 });
 
-test('a spanning scene moves as a pair without changing its object coordinates',()=>{
+test('a spanning scene moves as two linked native pages and restores on spread switch',()=>{
   const source=project('原作',{mode:'spread',ratio:'a5'}),target=project('目标',{mode:'single',ratio:'a5'});
   const page=source.drafts[0],seam=page.canvas.width/2;
   page.layers=[{id:'crossing',type:'shape',x:seam,y:100,width:90,height:50,rotation:0}];
@@ -273,8 +355,13 @@ test('a spanning scene moves as a pair without changing its object coordinates',
   const moved=moveWorkPagesToWork(source,target,ids);
   assert.deepEqual(moved,[page.id]);
   assert.deepEqual(workPageIDs(source),[source.activeDraftID]);
-  assert.equal(target.drafts.find(d=>d.id===page.id).layers[0].x,seam);
-  assert.equal(workLeafEntries(target).filter(leaf=>leaf.draftID===page.id).length,2);
+  assert.deepEqual(workPages(source).map(item=>item.pageMode),['spread']);
+  assert.deepEqual(workPages(target).map(item=>item.pageMode),['single','single','single']);
+  assert.equal(workLinkedPagePairs(target).length,1);
+  assert.equal(workLeafEntries(target).filter(leaf=>
+    workLinkedPagePairs(target)[0].includes(leaf.draftID)).length,2);
+  makeWorkPagesEditableAsSpreads(target);target.pageDisplayMode='spread';
+  assert.equal(workPages(target).find(d=>d.id===page.id).layers[0].x,seam);
 });
 
 test('a rejected spanning selection does not partially split another spread',()=>{

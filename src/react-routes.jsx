@@ -1560,7 +1560,7 @@ function EditorMobileMore({onAction,project,projects,pageID}){
     </div>:null}</>;
 }
 
-function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert}){
+function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert,virtual=false}){
   const [image,setImage]=useState('');
   useEffect(()=>{
     if(!leaf)return;
@@ -1571,7 +1571,7 @@ function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert}){
       .catch(()=>{if(alive)setImage('');});
     return ()=>{alive=false;};
   },[leaf?.id,loadAsset]);
-  return <button type="button" className="editor-neighbor-leaf" style={{width,height}}
+  return <button type="button" className={`editor-neighbor-leaf ${virtual?'editor-virtual-neighbor':''}`} style={{width,height}}
     aria-label={leaf?'打开相邻页面':'在此插入空白页'}
     onClick={()=>leaf?onOpen(leaf.id):onInsert?.()}>
     {leaf?(image?<img src={image} alt=""/>:null):
@@ -1622,6 +1622,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     leaf.draftID===draft.id&&leaf.side===activeSide)));
   const currentView=pages[pageIndex],pairedSingles=displayMode==='spread'&&
     currentView.leaves.every(leaf=>leaf.page.pageMode==='single');
+  const virtualSpread=displayMode==='spread'&&!!draft.virtualRight;
   const leafCount=workLeafEntries(project).length;
   const pageNumber=currentView.leaves.length===2?
     `${currentView.index+1}–${currentView.index+2}`:`${currentView.index+1}`;
@@ -1771,7 +1772,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       {pairedSingles&&currentView.leaves[0]?.draftID!==draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[0]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}/>:null}
-      <div className="page-wrap" style={{width:focusSide?width:pairedSingles?pageWidth:'100%',
+      <div className="page-wrap" style={{position:virtualSpread?'relative':undefined,
+        width:focusSide?width:pairedSingles?pageWidth:'100%',
         flex:focusSide||pairedSingles?'0 0 auto':'1 1 auto'}}
       key={activeLeafID}><FabricPageViewport draft={draft} width={pageWidth} height={height}
       focusSide={focusSide}
@@ -1845,7 +1847,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
             else editorFabricCanvases.delete(draft.id);}}/>
         {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
-      </div></FabricPageViewport></div>
+      </div></FabricPageViewport>
+      {virtualSpread?<EditorNeighborLeaf leaf={null} virtual width="50%" height="100%"
+        onInsert={()=>onAction('work-page-add',activeLeafID)}/>:null}</div>
       {pairedSingles&&currentView.leaves[0]?.draftID===draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[1]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}

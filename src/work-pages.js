@@ -2,6 +2,8 @@ import {draft,uid} from './domain.js';
 import {worldBox,convertNodeFrame,IDENTITY,rigidMatrix} from './scene-spatial.js';
 import {paperColorFor} from './paper-colors.js';
 import {planSceneCut} from './scene-cut-ops.js';
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
 
 const LEAF_SEPARATOR='::leaf:';
 export const workDisplayMode=work=>work?.pageDisplayMode||workPages(work)[0]?.pageMode||'single';
@@ -11,7 +13,7 @@ export function workLeafID(page,side='page'){
 export function workLeafEntries(work){
   return workPages(work).flatMap(page=>page.pageMode==='spread'?[
     {id:workLeafID(page,'left'),draftID:page.id,side:'left',page},
-    {id:workLeafID(page,'right'),draftID:page.id,side:'right',page}
+    ...(!page.virtualRight?[{id:workLeafID(page,'right'),draftID:page.id,side:'right',page}]:[])
   ]:[{id:page.id,draftID:page.id,side:'page',page}]);
 }
 export function workOverviewPages(work){
@@ -23,14 +25,16 @@ export function resolveWorkLeaf(work,id){
 export function workVisiblePages(work){
   const leaves=workLeafEntries(work);
   if(workDisplayMode(work)==='single')return workOverviewPages(work);
+  const linkedSingles=new Set(workLinkedPagePairs(work).filter(([left,right])=>
+    !left.includes(LEAF_SEPARATOR)&&!right.includes(LEAF_SEPARATOR)).map(pair=>pair[0]));
   const visible=[];
   for(let index=0;index<leaves.length;){
     const first=leaves[index],second=leaves[index+1];
     // A legacy spread with content across the seam is an indivisible pair.
     // If it begins after an unpaired leaf, leave a visual blank alongside
     // that leaf rather than showing the two halves on different spreads.
-    if(second?.page.pageMode==='spread'&&second.side==='left'&&
-      spreadHasCrossPageContent(second.page)){
+    if(second&&((second.page.pageMode==='spread'&&second.side==='left'&&
+      spreadHasCrossPageContent(second.page))||linkedSingles.has(second.id))){
       visible.push({...first,index,leaves:[first]});index++;continue;
     }
     if(first.page.pageMode==='spread'&&second?.draftID===first.draftID){
@@ -74,35 +78,96 @@ export function spreadHasCrossPageContent(page){
 // Legacy spread scenes can own objects that cross the centre fold. Their two
 // leaves are one movable unit until those objects are explicitly separated.
 export function workLinkedPagePairs(work){
-  return workPages(work).filter(spreadHasCrossPageContent).map(page=>[
+  const spreads=workPages(work).filter(spreadHasCrossPageContent).map(page=>[
     workLeafID(page,'left'),workLeafID(page,'right')
   ]);
+  const pages=workPages(work);
+  for(let index=0;index<pages.length-1;index++){
+    const left=pages[index],right=pages[index+1];
+    if(left.pageMode!=='single'||right.pageMode!=='single')continue;
+    const linked=new Set((left.layers||[]).map(node=>node.pageBridge?.linkId).filter(Boolean));
+    if((right.layers||[]).some(node=>linked.has(node.pageBridge?.linkId)))
+      spreads.push([left.id,right.id]);
+  }
+  return spreads;
 }
 
 export function workOverviewGroups(work){
-  const pages=workOverviewPages(work),linked=new Set(workLinkedPagePairs(work).map(pair=>pair[0]));
+  const pages=workOverviewPages(work),linked=new Map(workLinkedPagePairs(work));
   const groups=[];
   for(let index=0;index<pages.length;){
     const first=pages[index],second=pages[index+1];
-    if(linked.has(first.id)&&second?.draftID===first.draftID){
+    if(second&&linked.get(first.id)===second.id){
       groups.push({id:first.draftID,pages:[first,second],linked:true});index+=2;
-    }else{groups.push({id:first.id,pages:[first],linked:false});index++;}
+    }else{groups.push({id:first.page.virtualRight?first.draftID:first.id,
+      pages:[first],linked:false});index++;}
   }
   return groups;
 }
 
-// Split only when every root object belongs to exactly one leaf. A spanning
-// object stays one object in its original two-leaf scene; moving one leaf then
-// requires selecting the pair, so its image and coordinates are never cropped.
-export function splitIndependentSpread(work,id){
+// A spanning root has one reversible fragment per physical page. Signatures
+// keep the conversion compact while preventing a modified half from being
+// silently restored as if it were still the original object.
+function bridgeSignature(node){
+  const ids=[];
+  const collect=item=>{ids.push(item.id);for(const child of item.children||[])collect(child);};
+  collect(node);
+  const local=new Map(ids.map((id,index)=>[id,`#${index}`]));
+  const normalized=JSON.stringify(node,(key,value)=>{
+    if(key==='pageBridge')return undefined;
+    if(typeof value==='string'){
+      if(local.has(value))return local.get(value);
+      if(value.startsWith('node:')&&local.has(value.slice(5)))
+        return 'node:'+local.get(value.slice(5));
+    }
+    return value;
+  });
+  return bytesToHex(sha256(new TextEncoder().encode(normalized)));
+}
+function renewNodeIDs(node){
+  const ids=new Map();
+  const assign=item=>{const previous=item.id;item.id=uid();ids.set(previous,item.id);
+    for(const child of item.children||[])assign(child);};
+  assign(node);
+  const revise=item=>{
+    if(item.creativeGroupID&&ids.has(item.creativeGroupID))
+      item.creativeGroupID=ids.get(item.creativeGroupID);
+    if(item.lettering?.slots)item.lettering.slots=item.lettering.slots.map(id=>ids.get(id)||id);
+    for(const channel of ['place','size']){
+      const ref=item.layoutConstraint?.[channel]?.reference;
+      if(ref?.startsWith('node:')&&ids.has(ref.slice(5)))
+        item.layoutConstraint[channel].reference='node:'+ids.get(ref.slice(5));
+    }
+    for(const slice of item.craftDisplaySlices||[])
+      if(ids.has(slice.targetId))slice.targetId=ids.get(slice.targetId);
+    for(const key of ['target','target2'])if(ids.has(item.materialRelation?.[key]))
+      item.materialRelation[key]=ids.get(item.materialRelation[key]);
+    for(const child of item.children||[])revise(child);
+  };
+  revise(node);
+}
+function splitSpread(work,id,{linked=false}={}){
   const source=work.drafts.find(page=>page.id===id);
   if(!source||source.pageMode!=='spread')throw Error('双页不存在');
-  if(spreadHasCrossPageContent(source))throw Error('这一组双页有跨页对象，请同时选择左右两页移动');
+  if(source.virtualRight){
+    const single=structuredClone(source);
+    single.canvas={...single.canvas,width:single.canvas.width/2};
+    single.pageMode='single';single.paperColor=paperColorFor(source,'left');
+    delete single.paperColors;delete single.virtualRight;
+    work.drafts=work.drafts.map(page=>page.id===id?single:page);
+    work.activeLeafSide='page';
+    (work.draftHistorySnapshots||={})[id]=structuredClone(single);
+    return {left:single,right:null};
+  }
+  if(!linked&&spreadHasCrossPageContent(source))throw Error('这一组双页有跨页对象，请同时选择左右两页移动');
+  if(linked&&(source.craftScraps?.length||source.paperBackground))
+    throw Error('当前双页使用整页背景或碎片，暂时不能无损转换为单页');
   const half=source.canvas.width/2;
   const sourceRightID=work.pageMergeSources?.[source.id];
-  const left=structuredClone(source),right=structuredClone(
-    work.drafts.find(page=>page.id===sourceRightID)||source);
-  right.id=sourceRightID&&work.drafts.some(page=>page.id===sourceRightID)?sourceRightID:uid();
+  const recoveredRight=sourceRightID&&(work.drafts.find(page=>page.id===sourceRightID)||
+    work.draftHistorySnapshots?.[sourceRightID]);
+  const left=structuredClone(source),right=structuredClone(recoveredRight||source);
+  right.id=recoveredRight?sourceRightID:uid();
   right.createdAt=new Date().toISOString();
   left.canvas={...left.canvas,width:half};right.canvas={...right.canvas,width:half};
   left.pageMode=right.pageMode='single';
@@ -114,7 +179,17 @@ export function splitIndependentSpread(work,id){
   left.layers=[];right.layers=[];
   for(const original of source.layers||[]){
     const node=structuredClone(original),[min,max]=horizontalExtent(source,original);
-    if((min+max)/2<half)left.layers.push(node);
+    const crosses=min<half-1&&max>half+1;
+    if(crosses&&linked){
+      const other=structuredClone(original),linkId=uid();
+      renewNodeIDs(other);
+      convertNodeFrame(other,IDENTITY,rigidMatrix(half,0),source.canvas);
+      if(other.type==='material'&&Number.isFinite(other.generationBaseline?.x))
+        other.generationBaseline.x-=half;
+      node.pageBridge={linkId,side:'left',signature:bridgeSignature(node)};
+      other.pageBridge={linkId,side:'right',signature:bridgeSignature(other)};
+      left.layers.push(node);right.layers.push(other);
+    }else if((min+max)/2<half)left.layers.push(node);
     else{
       convertNodeFrame(node,IDENTITY,rigidMatrix(half,0),source.canvas);
       if(node.type==='material'&&Number.isFinite(node.generationBaseline?.x))
@@ -133,12 +208,52 @@ export function splitIndependentSpread(work,id){
   work.draftHistorySnapshots[right.id]=structuredClone(right);
   return {left,right};
 }
+export function splitIndependentSpread(work,id){return splitSpread(work,id);}
+
+function displayPairLinks(left,right){
+  const linked=(left?.layers||[]).filter(node=>node.pageBridge?.side==='left');
+  const partnerIDs=new Set();
+  for(const node of linked){
+    const other=right?.layers?.find(item=>item.pageBridge?.linkId===node.pageBridge.linkId&&
+      item.pageBridge.side==='right');
+    if(!other||bridgeSignature(node)!==node.pageBridge.signature||
+      bridgeSignature(other)!==other.pageBridge.signature)
+      throw Error('跨页对象在单页中发生修改，请先完成分割或撤销修改');
+    partnerIDs.add(other.id);
+  }
+  if((right?.layers||[]).some(node=>node.pageBridge&&!partnerIDs.has(node.id)))
+    throw Error('跨页对象的左右两片不完整，无法合并');
+  return {linked,partnerIDs};
+}
+function mergeDisplayPair(work,leftID,rightID){
+  const left=work.drafts.find(page=>page.id===leftID),right=work.drafts.find(page=>page.id===rightID);
+  const {linked,partnerIDs}=displayPairLinks(left,right);
+  const merged=mergeIndependentSingles(work,leftID,rightID);
+  if(linked.length){
+    merged.layers=merged.layers.filter(node=>!partnerIDs.has(node.id));
+    for(const node of merged.layers)if(node.pageBridge)delete node.pageBridge;
+    (work.draftHistorySnapshots||={})[merged.id]=structuredClone(merged);
+  }
+  return merged;
+}
+function makeVirtualSpread(work,id){
+  const source=work.drafts.find(page=>page.id===id);
+  if(!source||source.pageMode!=='single')throw Error('单页不存在');
+  const spread=structuredClone(source);
+  spread.canvas={...spread.canvas,width:spread.canvas.width*2};
+  spread.pageMode='spread';spread.virtualRight=true;
+  spread.paperColors={left:spread.paperColor||'#fcfaf0',right:spread.paperColor||'#fcfaf0'};
+  work.drafts=work.drafts.map(page=>page.id===id?spread:page);
+  if(work.activeDraftID===id)work.activeLeafSide='left';
+  (work.draftHistorySnapshots||={})[id]=structuredClone(spread);
+  return spread;
+}
 
 // An explicit switch to two-page editing gives adjacent independent leaves
 // one shared scene. This is the same representation used by the original
 // spread editor, so an object can cross the fold without a static neighbour.
-// Keep the former right draft as an inactive recovery copy and reuse its ID
-// if the pair is later separated without cross-page content.
+// Keep only the merged spread in the active draft set. The former right
+// page's metadata lives in immutable history until a single-page conversion.
 function assertMergeCompatible(work,leftID,rightID){
   const ids=workPageIDs(work),at=ids.indexOf(leftID);
   if(at<0||ids[at+1]!==rightID)throw Error('只能合并相邻的两个页面');
@@ -168,9 +283,11 @@ export function mergeIndependentSingles(work,leftID,rightID){
       node.generationBaseline.x+=half;
     return node;
   })];
-  work.drafts=work.drafts.map(page=>page.id===left.id?merged:page);
+  work.drafts=work.drafts.filter(page=>page.id!==right.id)
+    .map(page=>page.id===left.id?merged:page);
   work.pageDraftIDs=[...ids.slice(0,at),left.id,...ids.slice(at+2)];
   (work.pageMergeSources||={})[left.id]=right.id;
+  (work.draftHistorySnapshots||={})[right.id]=structuredClone(right);
   if(work.activeDraftID===right.id){work.activeDraftID=left.id;work.activeLeafSide='right';}
   else if(work.activeDraftID===left.id)work.activeLeafSide='left';
   (work.draftHistorySnapshots||={})[merged.id]=structuredClone(merged);
@@ -183,15 +300,25 @@ export function makeWorkPagesEditableAsSpreads(work){
   const pairs=[...workVisiblePages({...work,pageDisplayMode:'spread'})]
     .filter(view=>view.leaves.length===2&&view.leaves.every(leaf=>leaf.page.pageMode==='single'))
     .map(view=>view.leaves.map(leaf=>leaf.draftID));
-  for(const [left,right] of pairs)assertMergeCompatible(work,left,right);
-  for(const [left,right] of pairs)mergeIndependentSingles(work,left,right);
+  for(const [left,right] of pairs){
+    assertMergeCompatible(work,left,right);
+    const a=work.drafts.find(page=>page.id===left),b=work.drafts.find(page=>page.id===right);
+    displayPairLinks(a,b);
+  }
+  for(const [left,right] of pairs)mergeDisplayPair(work,left,right);
+  for(const page of [...workPages(work)])if(page.pageMode==='single')makeVirtualSpread(work,page.id);
 }
 
 export function makeWorkPagesEditableAsSingles(work){
-  for(const page of [...workPages(work)]){
-    if(page.pageMode==='spread'&&!spreadHasCrossPageContent(page))
-      splitIndependentSpread(work,page.id);
-  }
+  // The active single-page document contains only single-page scenes. Each
+  // spanning root is represented by two canvas-clipped, reversibly linked
+  // fragments; the spread itself is no longer an active draft.
+  const spreads=workPages(work).filter(page=>page.pageMode==='spread');
+  if(spreads.some(page=>page.craftScraps?.length||page.paperBackground))
+    throw Error('当前双页使用整页背景或碎片，暂时不能无损转换为单页');
+  for(const page of spreads)for(const node of page.layers||[])horizontalExtent(page,node);
+  for(const page of spreads)
+    splitSpread(work,page.id,{linked:spreadHasCrossPageContent(page)});
 }
 
 // Single-page browsing crops a spanning object visually, without changing
@@ -224,6 +351,57 @@ export function splitMovedCrossPageObject(before,after,nodeID,side,assets=[]){
   return {draft:plan.draft,selectedID:moved.id};
 }
 
+// A single-page scene can hold a temporary half of a cross-page root. On the
+// first committed move, cut the original at the physical seam, then replace
+// both temporary halves together. Until that confirmation the linked pair is
+// only a reversible display conversion.
+export function splitMovedLinkedFragment(work,beforePage,afterPage,nodeID,assets=[]){
+  const previous=beforePage?.layers?.find(node=>node.id===nodeID),
+    changed=afterPage?.layers?.find(node=>node.id===nodeID),bridge=previous?.pageBridge;
+  if(!bridge||!changed)throw Error('跨页对象片段不存在');
+  if(!['material','shape','text'].includes(previous.type))
+    throw Error('这个跨页组合或笔迹请切换双页模式后编辑');
+  const pair=workLinkedPagePairs(work).find(ids=>ids.includes(afterPage.id));
+  if(!pair)throw Error('跨页对象的两页关联已丢失');
+  const [leftID,rightID]=pair,left=work.drafts.find(page=>page.id===leftID),
+    right=work.drafts.find(page=>page.id===rightID);
+  const leftNode=(bridge.side==='left'?previous:left.layers.find(node=>node.pageBridge?.linkId===bridge.linkId));
+  const rightNode=(bridge.side==='right'?previous:right.layers.find(node=>node.pageBridge?.linkId===bridge.linkId));
+  if(!leftNode||!rightNode)throw Error('跨页对象的左右两片不完整');
+  const same=structuredClone(changed);same.x=previous.x;same.y=previous.y;
+  if(bridgeSignature(same)!==bridgeSignature(previous))
+    throw Error('请先切换双页模式调整跨页对象的大小或角度');
+  const dx=changed.x-previous.x,dy=changed.y-previous.y;
+  if(Math.hypot(dx,dy)<1e-6)return null;
+  const half=left.canvas.width,original=structuredClone(leftNode);
+  delete original.pageBridge;
+  const source={...structuredClone(left),pageMode:'spread',
+    canvas:{...left.canvas,width:half*2},layers:[original]};
+  const moved=structuredClone(source);moved.layers[0].x+=dx;moved.layers[0].y+=dy;
+  const cut=splitMovedCrossPageObject(source,moved,original.id,bridge.side,assets);
+  if(!cut)throw Error('这个跨页对象暂时无法自动分割，请切换双页模式编辑');
+  const nextLeft=structuredClone(left),nextRight=structuredClone(right),
+    leftAt=nextLeft.layers.findIndex(node=>node.pageBridge?.linkId===bridge.linkId),
+    rightAt=nextRight.layers.findIndex(node=>node.pageBridge?.linkId===bridge.linkId),
+    leftPieces=[],rightPieces=[];
+  for(const piece of cut.draft.layers){
+    const node=structuredClone(piece),[min,max]=horizontalExtent(cut.draft,piece);
+    if((min+max)/2<half)leftPieces.push(node);
+    else{
+      convertNodeFrame(node,IDENTITY,rigidMatrix(half,0),source.canvas);
+      if(node.type==='material'&&Number.isFinite(node.generationBaseline?.x))
+        node.generationBaseline.x-=half;
+      rightPieces.push(node);
+    }
+  }
+  if(leftAt<0||rightAt<0||!leftPieces.length||!rightPieces.length)
+    throw Error('跨页对象未能完整分成左右两片');
+  nextLeft.layers.splice(leftAt,1,...leftPieces);
+  nextRight.layers.splice(rightAt,1,...rightPieces);
+  const ownerID=leftPieces.some(node=>node.id===cut.selectedID)?leftID:rightID;
+  return {left:nextLeft,right:nextRight,selectedID:cut.selectedID,ownerID};
+}
+
 // Older works may contain several saved versions. Only the active version is
 // their first page; the other drafts remain available in version history.
 export function workPageIDs(work){
@@ -240,8 +418,11 @@ export function workPages(work){
 }
 
 export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}){
+  const linked=workLinkedPagePairs(work).find(pair=>pair[0]===afterID);
+  if(linked)afterID=linked[1];
   const leaf=resolveWorkLeaf(work,afterID);
-  if(leaf?.side==='left'&&leaf.id===afterID){
+  if(leaf?.page.virtualRight&&leaf.id===afterID)afterID=leaf.draftID;
+  else if(leaf?.side==='left'&&leaf.id===afterID){
     if(duplicate)throw Error('请在双页视图中复制整组双页');
     const pair=splitIndependentSpread(work,leaf.draftID);
     afterID=pair.left.id;
@@ -249,7 +430,12 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}
   const ids=workPageIDs(work),first=workPages(work)[0],
     source=work.drafts.find(page=>page.id===(resolveWorkLeaf(work,afterID)?.draftID||afterID))||first;
   if(!source)throw Error('当前作品没有可编辑页面');
-  if(ids.length>=100)throw Error('单个作品最多 100 页');
+  if(workLeafEntries(work).length>=100)throw Error('单个作品最多 100 页');
+  if(!duplicate&&source.virtualRight&&workDisplayMode(work)==='spread'){
+    source.virtualRight=false;work.activeDraftID=source.id;work.activeLeafSide='right';
+    (work.draftHistorySnapshots||={})[source.id]=structuredClone(source);
+    return source;
+  }
   const page=duplicate?structuredClone(source):draft({mode:'single',ratio:first.pageRatio,style:source.style});
   page.id=uid();page.createdAt=new Date().toISOString();
   if(duplicate){
@@ -258,6 +444,11 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}
   }else{
     page.paperColor=source.paperColor;page.paperPattern=source.paperPattern;
     page.paperBackground=structuredClone(source.paperBackground||null);
+    if(workDisplayMode(work)==='spread'){
+      page.canvas={...page.canvas,width:page.canvas.width*2};
+      page.pageMode='spread';page.virtualRight=true;
+      page.paperColors={left:page.paperColor,right:page.paperColor};
+    }
   }
   const at=Math.max(0,ids.indexOf(source.id)+1);
   ids.splice(at,0,page.id);
@@ -274,13 +465,17 @@ export function addWorkOverviewPage(work,leafID,{before=false}={}){
     const split=splitIndependentSpread(work,leaf.draftID);
     anchor=leaf.side==='left'?split.left.id:split.right.id;
   }
-  const insertionIndex=workPageIDs(work).indexOf(anchor);
-  const added=addWorkPage(work,{afterID:anchor});
-  if(before)moveWorkPage(work,added.id,insertionIndex);
+  const linked=workLinkedPagePairs(work).find(pair=>pair.includes(anchor));
+  const insertionIndex=workPageIDs(work).indexOf(linked?.[0]||anchor);
+  const added=addWorkPage(work,{afterID:before?linked?.[0]||anchor:linked?.[1]||anchor});
+  if(before)moveWorkPage(work,added.id,insertionIndex,{normalize:false});
+  if(workDisplayMode(work)==='spread')makeWorkPagesEditableAsSpreads(work);
   return added;
 }
 
-export function moveWorkPage(work,id,toIndex){
+export function moveWorkPage(work,id,toIndex,{normalize=true}={}){
+  if(workLinkedPagePairs(work).some(pair=>pair.includes(id)&&pair[0]!==pair[1]))
+    throw Error('跨页对象所在的两页需要一起移动');
   const leaf=resolveWorkLeaf(work,id);
   if(leaf&&leaf.side!=='page'&&leaf.id===id){
     if(spreadHasCrossPageContent(leaf.page))
@@ -293,13 +488,25 @@ export function moveWorkPage(work,id,toIndex){
   ids.splice(from,1);
   ids.splice(Math.max(0,Math.min(ids.length,toIndex)),0,id);
   work.pageDraftIDs=ids;
-  return ids;
+  if(normalize&&workDisplayMode(work)==='spread'&&workPages(work).some(page=>page.pageMode==='single'))
+    makeWorkPagesEditableAsSpreads(work);
+  return workPageIDs(work);
 }
 
 export function moveWorkVisiblePage(work,id,toIndex){
   const views=workVisiblePages(work),from=views.findIndex(view=>view.id===id);
   if(from<0)throw Error('页面不存在');
   const source=views[from];
+  const linked=workLinkedPagePairs(work).find(pair=>pair.includes(source.id)&&
+    pair.every(pageID=>!pageID.includes(LEAF_SEPARATOR)));
+  if(linked){
+    const remainder=views.filter(view=>!linked.includes(view.id));
+    const destination=remainder[Math.max(0,Math.min(remainder.length,toIndex))];
+    const groups=workOverviewGroups(work).filter(group=>group.id!==linked[0]);
+    const groupAt=destination?groups.findIndex(group=>group.pages.some(page=>page.id===destination.id)):
+      groups.length;
+    return moveWorkOverviewGroup(work,linked[0],groupAt<0?groups.length:groupAt);
+  }
   if(source.leaves.length===1&&source.side!=='page'&&
     spreadHasCrossPageContent(source.page))
     throw Error('跨页素材所在的两页需要一起移动，请切换双页视图');
@@ -316,7 +523,8 @@ export function moveWorkVisiblePage(work,id,toIndex){
         before.side==='left'?splitPair.left.id:splitPair.right.id:null));
     const at=anchor?remaining.indexOf(anchor):remaining.length;
     remaining.splice(Math.max(0,at),0,id);work.pageDraftIDs=remaining;
-    return remaining;
+    if(workDisplayMode(work)==='spread')makeWorkPagesEditableAsSpreads(work);
+    return workPageIDs(work);
   }
   const draftIDs=[...new Set(source.leaves.map(leaf=>leaf.draftID))];
   const remaining=workPageIDs(work).filter(pageID=>!draftIDs.includes(pageID));
@@ -324,7 +532,8 @@ export function moveWorkVisiblePage(work,id,toIndex){
   const at=before?remaining.indexOf(before.leaves[0].draftID):remaining.length;
   remaining.splice(Math.max(0,at),0,...draftIDs);
   work.pageDraftIDs=remaining;
-  return remaining;
+  if(workDisplayMode(work)==='spread')makeWorkPagesEditableAsSpreads(work);
+  return workPageIDs(work);
 }
 
 export function moveWorkOverviewGroup(work,id,toIndex){
@@ -336,7 +545,8 @@ export function moveWorkOverviewGroup(work,id,toIndex){
     if(page.pageMode!=='spread'||spreadHasCrossPageContent(page))continue;
     const leftID=workLeafID(page,'left'),rightID=workLeafID(page,'right');
     const split=splitIndependentSpread(work,page.id);
-    translated.set(leftID,split.left.id);translated.set(rightID,split.right.id);
+    translated.set(leftID,split.left.id);
+    if(split.right)translated.set(rightID,split.right.id);
   }
   const sourceID=translated.get(id)||id,groups=workOverviewGroups(work);
   const from=groups.findIndex(group=>group.id===sourceID);
@@ -344,7 +554,8 @@ export function moveWorkOverviewGroup(work,id,toIndex){
   const remaining=groups.filter(group=>group.id!==sourceID),
     position=Math.max(0,Math.min(remaining.length,Number(toIndex)||0));
   remaining.splice(position,0,groups[from]);
-  work.pageDraftIDs=remaining.map(group=>group.id);
+  work.pageDraftIDs=remaining.flatMap(group=>[...new Set(group.pages.map(page=>page.draftID))]);
+  if(workDisplayMode(work)==='spread')makeWorkPagesEditableAsSpreads(work);
   return work.pageDraftIDs;
 }
 
@@ -361,6 +572,11 @@ export function compatibleWorkPageTarget(source,target){
 
 function selectedDraftIDs(work,selectedIDs){
   const picked=new Set(selectedIDs||[]);
+  for(const [left,right] of workLinkedPagePairs(work)){
+    if(left.includes(LEAF_SEPARATOR)||right.includes(LEAF_SEPARATOR))continue;
+    if(picked.has(left)!==picked.has(right))
+      throw Error('这一组双页有跨页对象，请同时选择左右两页移动');
+  }
   // Validate every requested split before changing the work. Otherwise a
   // later spanning page could leave earlier pages split after an error.
   for(const page of workPages(work)){
@@ -391,29 +607,53 @@ function selectedDraftIDs(work,selectedIDs){
 
 export function moveWorkPagesToWork(source,target,selectedIDs){
   if(!compatibleWorkPageTarget(source,target))throw Error('只能移动到纸张尺寸相同的作品');
-  const picked=selectedDraftIDs(source,selectedIDs),ids=workPageIDs(source);
+  // Convert on copies: a failed pairing must leave both books untouched.
+  const from=structuredClone(source),to=structuredClone(target);
+  const sourceMode=workDisplayMode(from),targetMode=workDisplayMode(to);
+  const picked=selectedDraftIDs(from,selectedIDs),ids=workPageIDs(from);
   const moving=ids.filter(id=>picked.has(id));
   if(!moving.length)throw Error('请先选择要移动的页面');
   if(moving.length===ids.length)throw Error('原作品至少保留一页');
-  if(workPageIDs(target).length+moving.length>100)throw Error('目标作品最多 100 页');
-  const pages=new Map(source.drafts.map(page=>[page.id,page]));
-  const targetIDs=new Set(target.drafts.map(page=>page.id));
+  const pages=new Map(from.drafts.map(page=>[page.id,page]));
+  const targetIDs=new Set(to.drafts.map(page=>page.id));
   if(moving.some(id=>targetIDs.has(id)))throw Error('目标作品已有同名页面');
-  source.pageDraftIDs=ids.filter(id=>!picked.has(id));
-  source.drafts=source.drafts.filter(page=>!picked.has(page.id));
-  if(picked.has(source.activeDraftID))source.activeDraftID=source.pageDraftIDs[0];
-  target.pageDraftIDs=[...workPageIDs(target),...moving];
-  target.drafts.push(...moving.map(id=>pages.get(id)));
+  const movedPages=moving.map(id=>pages.get(id));
+  const movedLeaves=movedPages.reduce((count,page)=>count+
+    (page.pageMode==='spread'&&!page.virtualRight?2:1),0);
+  if(workLeafEntries(to).length+movedLeaves>100)throw Error('目标作品最多 100 页');
+  from.pageDraftIDs=ids.filter(id=>!picked.has(id));
+  from.drafts=from.drafts.filter(page=>!picked.has(page.id));
+  if(picked.has(from.activeDraftID))from.activeDraftID=from.pageDraftIDs[0];
+  // Expand the target to physical single pages before appending. This also
+  // fills an odd final spread instead of creating a second empty half.
+  makeWorkPagesEditableAsSingles(to);
+  to.pageDraftIDs=[...workPageIDs(to),...moving];
+  to.drafts.push(...movedPages);
   for(const id of moving){
-    if(source.draftHistorySnapshots?.[id]){
-      (target.draftHistorySnapshots||={})[id]=source.draftHistorySnapshots[id];
-      delete source.draftHistorySnapshots[id];
+    if(from.draftHistorySnapshots?.[id]){
+      (to.draftHistorySnapshots||={})[id]=from.draftHistorySnapshots[id];
+      delete from.draftHistorySnapshots[id];
+    }
+    const right=from.pageMergeSources?.[id];
+    if(right){
+      (to.pageMergeSources||={})[id]=right;
+      if(from.draftHistorySnapshots?.[right]){
+        (to.draftHistorySnapshots||={})[right]=from.draftHistorySnapshots[right];
+        delete from.draftHistorySnapshots[right];
+      }
+      delete from.pageMergeSources[id];
     }
   }
+  makeWorkPagesEditableAsSingles(to);
+  if(targetMode==='spread')makeWorkPagesEditableAsSpreads(to);
+  if(sourceMode==='spread')makeWorkPagesEditableAsSpreads(from);
+  Object.assign(source,from);Object.assign(target,to);
   return moving;
 }
 
-export function removeWorkPage(work,id){
+export function removeWorkPage(work,id,{allowLinked=false,normalize=true}={}){
+  if(!allowLinked&&workLinkedPagePairs(work).some(pair=>pair.includes(id)&&pair[0]!==pair[1]))
+    throw Error('跨页对象所在的两页需要一起删除');
   const leaf=resolveWorkLeaf(work,id);
   if(leaf&&leaf.side!=='page'&&leaf.id===id){
     const pair=splitIndependentSpread(work,leaf.draftID);
@@ -425,7 +665,13 @@ export function removeWorkPage(work,id){
   ids.splice(index,1);work.pageDraftIDs=ids;
   work.drafts=work.drafts.filter(page=>page.id!==id);
   if(work.draftHistorySnapshots)delete work.draftHistorySnapshots[id];
+  const formerRight=work.pageMergeSources?.[id];
+  if(formerRight){
+    delete work.pageMergeSources[id];
+    if(work.draftHistorySnapshots)delete work.draftHistorySnapshots[formerRight];
+  }
   if(work.activeDraftID===id)work.activeDraftID=ids[Math.min(index,ids.length-1)];
+  if(normalize&&workDisplayMode(work)==='spread')makeWorkPagesEditableAsSpreads(work);
   return work.activeDraftID;
 }
 
@@ -434,6 +680,7 @@ export function removeWorkLeaves(work,selectedIDs){
   const removing=ids.filter(id=>picked.has(id));
   if(!removing.length)throw Error('请先选择页面');
   if(removing.length>=ids.length)throw Error('作品至少保留一页');
-  for(const id of removing)removeWorkPage(work,id);
+  for(const id of removing)removeWorkPage(work,id,{allowLinked:true,normalize:false});
+  if(workDisplayMode(work)==='spread')makeWorkPagesEditableAsSpreads(work);
   return removing;
 }

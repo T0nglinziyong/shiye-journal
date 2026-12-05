@@ -54,7 +54,8 @@ export function importNativeProjectDocument(envelope,assets){
     !source.pageDraftIDs.length||new Set(source.pageDraftIDs).size!==source.pageDraftIDs.length||
     source.pageDraftIDs.some(id=>!draftIDs.has(id))))throw Error('工程包页面顺序无效');
   if(source.pageMergeSources&&Object.entries(source.pageMergeSources).some(([left,right])=>
-    !draftIDs.has(left)||!draftIDs.has(right)))throw Error('工程包双页来源引用无效');
+    !draftIDs.has(left)||(!draftIDs.has(right)&&!source.draftHistorySnapshots?.[right])))
+    throw Error('工程包双页来源引用无效');
   for(const draft of source.initialEditorSnapshot?.drafts||[])validateNativeDraft(draft,known);
   for(const draft of Object.values(source.draftHistorySnapshots||{}))validateNativeDraft(draft,known);
   if((source.manualArchives||[]).length>250)throw Error('手账存档数量超出限制');

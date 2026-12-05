@@ -4,7 +4,7 @@ import {DragDropProvider,DragOverlay} from '@dnd-kit/react';
 import {useSortable,isSortable} from '@dnd-kit/react/sortable';
 import {PointerSensor,KeyboardSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
 import {workPages,workOverviewPages,workOverviewGroups,workDisplayMode,compatibleWorkPageTarget,
-  spreadHasCrossPageContent,workLeafID,workLinkedPagePairs} from './work-pages.js';
+  workLeafEntries,workLinkedPagePairs} from './work-pages.js';
 import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
 import {craftSceneHash} from './craft-fingerprint.js';
 import {paperBackgroundCSS} from './paper-colors.js';
@@ -101,12 +101,11 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
   });
   const shownPages=showOnlySelected?pages.filter(page=>picked.includes(page.id)):pages;
   const shownGroups=showOnlySelected?groups.filter(group=>group.pages.some(page=>picked.includes(page.id))):groups;
-  const moveTargets=projects.filter(work=>!work.isDraftNotebook&&compatibleWorkPageTarget(project,work)&&
-    workPages(work).length+picked.length<=100);
   const pickedLeaves=picked.flatMap(id=>pages.find(page=>page.id===id)?.leaves.map(leaf=>leaf.id)||[]);
-  const incompleteCrossing=workPages(project).some(page=>page.pageMode==='spread'&&
-    spreadHasCrossPageContent(page)&&
-    pickedLeaves.includes(workLeafID(page,'left'))!==pickedLeaves.includes(workLeafID(page,'right')));
+  const moveTargets=projects.filter(work=>!work.isDraftNotebook&&compatibleWorkPageTarget(project,work)&&
+    workLeafEntries(work).length+pickedLeaves.length<=100);
+  const incompleteCrossing=linkedPairs.some(([left,right])=>
+    pickedLeaves.includes(left)!==pickedLeaves.includes(right));
   const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:shownPages.map(page=>page.id),
     selected:new Set(selected),onChange:next=>setSelected(normalizeSelection(next)),selector:'[data-page-id]',scroll:'container'});
   const act=(action,id,value)=>{setMoreOpen(false);setMoveOpen(false);setExportOpen(false);return onAction(action,id,value);};
@@ -174,7 +173,8 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
           <div {...selectionBrush} className="work-pages-list">{shownPages.map((page,index)=>
               <PageTile key={page.id} page={page} index={index} project={project}
                 loadAsset={loadAsset} cache={previewCache} selecting={selecting}
-                selected={picked.includes(page.id)} linkedSide={linkedByID.has(page.id)?page.side:null}
+                selected={picked.includes(page.id)} linkedSide={linkedByID.has(page.id)?
+                  linkedByID.get(page.id)[0]===page.id?'left':'right':null}
                 linkedDragOrigin={!!draggingPair?.group.pages.some(item=>item.id===page.id)}
                 onOpen={id=>{if(!skipClick.current)act('work-page-open',id);}}
                 onSelect={id=>{if(!skipClick.current)selectPage(id);}}/>)}
@@ -193,7 +193,8 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
                 `calc(-1 * (${draggingPair.width}px + ${draggingPair.gap}px))`:0}}>
               {draggingPair.group.pages.map(page=><PageTileView key={page.id} page={page}
                 project={project} loadAsset={loadAsset} cache={previewCache}
-                linkedSide={page.side} selecting={false} selected={false}
+                linkedSide={linkedByID.get(page.id)?.[0]===page.id?'left':'right'}
+                selecting={false} selected={false}
                 onOpen={()=>{}} onSelect={()=>{}}/>)}</div>:null}
           </DragOverlay>
       </DragDropProvider>

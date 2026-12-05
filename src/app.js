@@ -178,7 +178,7 @@ import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,r
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
   compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup,
   makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,
-  splitMovedCrossPageObject} from './work-pages.js';
+  splitMovedCrossPageObject,splitMovedLinkedFragment} from './work-pages.js';
 import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,
   missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
@@ -963,16 +963,41 @@ function render(){
       onFabricBeforeChange:id=>{
         checkpoint();
         const page=current(),project=state.activeProject;
-        pendingCrossPageTransform=typeof id==='string'&&page?.pageMode==='spread'&&
+        const linked=typeof id==='string'&&page?.pageMode==='single'&&
+          page.layers?.some(node=>node.id===id&&node.pageBridge);
+        pendingCrossPageTransform=linked?
+          {kind:'linked',draftID:page.id,nodeID:id,before:structuredClone(page)}:
+          typeof id==='string'&&page?.pageMode==='spread'&&
           workDisplayMode(project)==='single'&&page.layers?.some(node=>node.id===id)?
-          {draftID:page.id,nodeID:id,side:project.activeLeafSide||'left',before:structuredClone(page)}:null;
+          {kind:'legacy',draftID:page.id,nodeID:id,side:project.activeLeafSide||'left',before:structuredClone(page)}:null;
       },
       // Fabric already updates the changed layer in place. Persist its Scene
       // data without rebuilding the route during ink or text input.
       onFabricChange:(node,kind)=>{
         const pending=pendingCrossPageTransform;pendingCrossPageTransform=null;
         const project=state.activeProject,page=current();
-        if(kind==='transform'&&pending?.draftID===page?.id&&pending.nodeID===node?.id){
+        if(pending?.kind==='linked'&&pending.draftID===page?.id&&pending.nodeID===node?.id){
+          let cut;
+          try{
+            if(kind!=='transform')throw Error('请先切换双页模式编辑跨页对象');
+            cut=splitMovedLinkedFragment(project,pending.before,page,node.id,state.assets);
+          }catch(error){
+            project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
+            toast(error.message);saveProject();render();return;
+          }
+          if(cut){
+            if(!window.confirm('这个对象跨越两页。移动当前页的部分会将它分成两件，是否继续？')){
+              project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
+              saveProject();render();return;
+            }
+            project.drafts=project.drafts.map(item=>item.id===cut.left.id?cut.left:
+              item.id===cut.right.id?cut.right:item);
+            project.activeDraftID=cut.ownerID;project.activeLeafSide='page';
+            state.activeDraft=cut.ownerID;state.selected=cut.selectedID;
+            state.multiSelected=[cut.selectedID];saveProject();render();return;
+          }
+        }
+        if(kind==='transform'&&pending?.kind==='legacy'&&pending.draftID===page?.id&&pending.nodeID===node?.id){
           let cut;
           try{cut=splitMovedCrossPageObject(pending.before,page,node.id,pending.side,state.assets);}
           catch(error){
@@ -1954,7 +1979,7 @@ async function runAppAction(action,id,value){try{
       addWorkPage(p,{afterID:preceding||id,duplicate:action==='work-page-duplicate'});
     if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
-    state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
+    state.activeDraft=p.activeDraftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
