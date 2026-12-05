@@ -27,19 +27,22 @@ const click=selector=>$(selector).click();
 await waitFor(()=>!!win.document.querySelector('[data-route="works"]'));
 click('[data-route="works"]');
 await waitFor(()=>!!win.document.querySelector('.card[data-act="open-project"]'));
+const workCard=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
+  .find(card=>card.textContent.includes('秋日手账'));
+assert.ok(workCard);
 assert.equal(win.document.querySelector('.journal-books-page'),null);
 assert.equal(win.document.querySelector('#works-template-library'),null);
 assert.equal($('.work-entry h3').textContent,'新建手帐本');
 assert.ok($('.work-entry .work-book-create-cover svg'), 'new-work tile keeps a full book-shaped cover');
-assert.ok($('.card[data-act="open-project"] .work-book-shell .work-independent-cover'),
+assert.ok(workCard.querySelector('.work-book-shell .work-independent-cover'),
   'the catalog shows the independent notebook cover inside the book shell');
-assert.equal($('.card[data-act="open-project"] .card-body h3').textContent,'秋日手账');
-assert.equal($('.card[data-act="open-project"] .work-card-meta').textContent,'A5 · 148 × 210 mm');
-assert.equal($('.card[data-act="open-project"] .card-body').textContent.includes('可编辑作品'),false);
-assert.equal($('.card[data-act="open-project"] .card-body').textContent.includes('2026'),false);
-assert.ok($('.card[data-act="open-project"] .work-card-title-row .work-card-more'));
-assert.equal($('.card[data-act="open-project"] .work-card-more').textContent,'…');
-click('.card[data-act="open-project"]');
+assert.equal(workCard.querySelector('.card-body h3').textContent,'秋日手账');
+assert.equal(workCard.querySelector('.work-card-meta').textContent,'A5 · 148 × 210 mm');
+assert.equal(workCard.querySelector('.card-body').textContent.includes('可编辑作品'),false);
+assert.equal(workCard.querySelector('.card-body').textContent.includes('2026'),false);
+assert.ok(workCard.querySelector('.work-card-title-row .work-card-more'));
+assert.equal(workCard.querySelector('.work-card-more').textContent,'…');
+workCard.click();
 await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
 assert.equal($('.editor-page-counter').textContent.trim(),'1 / 1');
 assert.equal(win.document.querySelector('.journal-book-editor-nav'),null);
