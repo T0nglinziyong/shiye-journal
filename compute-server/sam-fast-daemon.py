@@ -283,13 +283,12 @@ def main():
                     item["geometry"] = geometry
                 return item
             def packed_subregion(node):
-                packed = packed_object(node["segmentation"])
-                if packed and node.get("subregions"):
-                    packed["subregions"] = [child for source in node["subregions"]
-                        if (child := packed_object(source["segmentation"]))]
-                return packed
+                # The wire format has one optional split tier. Nested FastSAM
+                # details are internal proposals, not a third material tier.
+                return packed_object(node["segmentation"])
             packing_started = time.perf_counter()
             objects = []
+            inverse_backgrounds = [(mask, int(mask.sum())) for mask in background_masks]
             for group_index, group in enumerate(groups):
                 mask = np.zeros((height, width), dtype=bool)
                 for member in group:
@@ -297,9 +296,19 @@ def main():
                 item = packed_object(mask, group[0].get("soft_logits") if len(group)==1 else None)
                 if item:
                     if hybrid and group_index < len(subregion_masks):
-                        item["subregions"] = [packed for child in subregion_masks[group_index]
+                        # Inverted SAM2 groups are sent as backgrounds, with
+                        # these first-level objects becoming their split tier.
+                        # Their own nested proposals would be a third tier.
+                        inverse_member = any(
+                            item["area"] < background_area * .75 and
+                            np.count_nonzero(mask & background) / max(1, item["area"]) >= .7
+                            for background, background_area in inverse_backgrounds)
+                        children = [] if inverse_member else [
+                            packed for child in subregion_masks[group_index]
                             if (packed := packed_subregion(child))]
-                        if group[0].get("defer_split_sources"):
+                        if children:
+                            item["subregions"] = children
+                        if children and group[0].get("defer_split_sources"):
                             item["deferSplitSources"] = True
                     elif not hybrid and 1 < len(group) <= 12:
                         item["subregions"] = [packed for member in group
@@ -317,8 +326,9 @@ def main():
             raise ValueError("Too many SAM materials")
         manifest = {"version": 2, "width": width, "height": height,
                     "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
-                    "objects": objects,
-                    "backgrounds": backgrounds}
+                    "objects": objects}
+        if backgrounds:
+            manifest["backgrounds"] = backgrounds
         (materials / "result.json").write_text(json.dumps(manifest))
         return {"objects": len(objects), "milliseconds": round((time.perf_counter() - started) * 1000),
                 "timing": hybrid_timings if hybrid else None}
