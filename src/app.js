@@ -23,7 +23,7 @@ import {isCreativePreset} from './creative-presets.js';
 import {advancedShapeControls,shapeRepeatCountPatch,validateShapeOptions} from './advanced-shape-options.js';
 import {applyInspectorVectorGeometry,applyInspectorVectorStyle} from './editor-vector-geometry.js';
 import {createElement} from 'react';
-import {BlankProjectDialog,ManualLayoutDialog,HelpDialog,OfflineImportDialog,MaterialPickerDialog,CreativeJSONDialog} from './react-utility-dialogs.jsx';
+import {ManualLayoutDialog,HelpDialog,OfflineImportDialog,MaterialPickerDialog,CreativeJSONDialog} from './react-utility-dialogs.jsx';
 import {SyncDetailsDialog,SyncErrorDialog,SyncMigrationDialog} from './react-sync-dialogs.jsx';
 import {OfflineHandoffLoading,OfflineHandoffReady,PreConflictDialog} from './react-offline-handoff.jsx';
 import {flushSync} from 'react-dom';
@@ -176,7 +176,9 @@ import {journalBookRecords} from './journal-books.js';
 import {paperPresets} from './paper-sizes.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
-  compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup} from './work-pages.js';
+  compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup,
+  makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,
+  splitMovedCrossPageObject,splitMovedLinkedFragment} from './work-pages.js';
 import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,
   missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
@@ -202,7 +204,7 @@ import {createEditorController,registerEditorActions} from './page-controllers/e
 import {createSettingsController,registerSettingsActions} from './page-controllers/settings-controller.js';
 import {createMatchingController,registerMatchingActions} from './page-controllers/matching-controller.js';
 import {mountReactShell,renderReactPage,unavailableRoute,setShellActions,updateShell,openOverlay,closeOverlay} from './react-shell.jsx';
-import {ProjectMetadataDialog} from './react-project-metadata.jsx';
+import {ProjectMetadataDialog,NewProjectDialog} from './react-project-metadata.jsx';
 import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
 import {prepareWorkCoverImage} from './work-cover-upload.js';
 import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
@@ -792,6 +794,7 @@ actionStore.subscribe(event=>{
   }
 });
 let renderInProgress=false,renderQueued=false;
+let pendingCrossPageTransform=null;
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -957,10 +960,66 @@ function render(){
           state.selected=next;state.multiSelected=ids;state.fabricSelectionBounds=bounds||null;
           if(changed&&!state.inspectorSession)state.fabricInspectorOpen=false;
           render();}},
-      onFabricBeforeChange:()=>checkpoint(),
+      onFabricBeforeChange:id=>{
+        checkpoint();
+        const page=current(),project=state.activeProject;
+        const linked=typeof id==='string'&&page?.pageMode==='single'&&
+          page.layers?.some(node=>node.id===id&&node.pageBridge);
+        pendingCrossPageTransform=linked?
+          {kind:'linked',draftID:page.id,nodeID:id,before:structuredClone(page)}:
+          typeof id==='string'&&page?.pageMode==='spread'&&
+          workDisplayMode(project)==='single'&&page.layers?.some(node=>node.id===id)?
+          {kind:'legacy',draftID:page.id,nodeID:id,side:project.activeLeafSide||'left',before:structuredClone(page)}:null;
+      },
       // Fabric already updates the changed layer in place. Persist its Scene
       // data without rebuilding the route during ink or text input.
-      onFabricChange:()=>saveProject(),
+      onFabricChange:(node,kind)=>{
+        const pending=pendingCrossPageTransform;pendingCrossPageTransform=null;
+        const project=state.activeProject,page=current();
+        if(pending?.kind==='linked'&&pending.draftID===page?.id&&pending.nodeID===node?.id){
+          let cut;
+          try{
+            if(kind!=='transform')throw Error('请先切换双页模式编辑跨页对象');
+            cut=splitMovedLinkedFragment(project,pending.before,page,node.id,state.assets);
+          }catch(error){
+            project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
+            toast(error.message);saveProject();render();return;
+          }
+          if(cut){
+            if(!window.confirm('这个对象跨越两页。移动当前页的部分会将它分成两件，是否继续？')){
+              project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
+              saveProject();render();return;
+            }
+            project.drafts=project.drafts.map(item=>item.id===cut.left.id?cut.left:
+              item.id===cut.right.id?cut.right:item);
+            project.activeDraftID=cut.ownerID;project.activeLeafSide='page';
+            state.activeDraft=cut.ownerID;state.selected=cut.selectedID;
+            state.multiSelected=[cut.selectedID];saveProject();render();return;
+          }
+        }
+        if(kind==='transform'&&pending?.kind==='legacy'&&pending.draftID===page?.id&&pending.nodeID===node?.id){
+          let cut;
+          try{cut=splitMovedCrossPageObject(pending.before,page,node.id,pending.side,state.assets);}
+          catch(error){
+            project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
+            toast(error.message);saveProject();render();return;
+          }
+          if(cut){
+            if(!window.confirm('这个对象跨越两页。移动当前页的部分会将它分成两件，是否继续？')){
+              project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
+              saveProject();render();return;
+            }
+            project.drafts=project.drafts.map(item=>item.id===page.id?cut.draft:item);
+            makeWorkPagesEditableAsSingles(project);
+            const owner=workPages(project).find(item=>findSceneNode(item,cut.selectedID));
+            if(owner){project.activeDraftID=owner.id;project.activeLeafSide=owner.pageMode==='spread'?pending.side:'page';
+              state.activeDraft=owner.id;}
+            state.selected=cut.selectedID;state.multiSelected=[cut.selectedID];
+            saveProject();render();return;
+          }
+        }
+        saveProject();
+      },
       onFabricIssue:error=>toast(error.message),
       onFabricViewportChange:((projectID,draftID)=>(scale,pan)=>{
         if(state.route!=='editor'||state.activeProject?.id!==projectID||state.activeDraft!==draftID)return;
@@ -1849,13 +1908,21 @@ async function runAppAction(action,id,value){try{
   case 'reset-match':if(!confirm('重新搭配？已有保存作品不会被删除。'))break;await matchingSession.reset(()=>{state.matchCore=null;state.basket=[];state.coreIDs=[];state.excludedAssetIDs=[];state.matchPlacements={};});render();break;
   case 'create-from-basket':captureMatchingDirection();await createFromBasket('stage');break;
   case 'new-project':{
-    openOverlay(createElement(BlankProjectDialog,{defaultSize:state.preferences.paperSize||'a4',
-      onClose:closeOverlay,onCreate:async({mode,ratio})=>{
+    openOverlay(createElement(NewProjectDialog,{defaultSize:state.preferences.paperSize||'a4',
+      source:image,onClose:closeOverlay,onSave:async({title,introduction,ratio,coverDesign,coverFile})=>{
         const opening=++editorOpenSequence;await flushSave();if(opening!==editorOpenSequence)return;
         // A user-created notebook is a destination for pages drafted in the
         // matching notebooks, even before its first page has content.
-        const p=project('未命名手账',{mode,ratio});p.isDraft=false;
-        p.coverDesign={kind:'preset',id:'linen-sage'};
+        if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
+        const coverBlob=coverFile?await prepareWorkCoverImage(coverFile):null;
+        if(opening!==editorOpenSequence)return;
+        const p=project(title,{mode:'single',ratio});p.isDraft=false;
+        p.introduction=introduction;
+        if(coverBlob){
+          const blobId=uid();await db.put('blobs',{id:blobId,data:coverBlob});
+          urls.set(blobId,URL.createObjectURL(coverBlob));
+          p.coverDesign={kind:'image',blobId};
+        }else p.coverDesign=coverDesign;
         state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;
         resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=1;
         saveProject();await flushSave();route('editor');
@@ -1869,7 +1936,14 @@ async function runAppAction(action,id,value){try{
   case 'work-display-mode':{
     const p=state.activeProject;if(!p||!['single','spread'].includes(id))break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    // Older books may already be displayed as spreads while their adjacent
+    // pages are still separate scenes. Selecting spread again explicitly
+    // upgrades those pairs to the editable spread representation.
+    if(workDisplayMode(p)===id&&id!=='spread')break;
+    if(id==='spread')makeWorkPagesEditableAsSpreads(p);
+    else makeWorkPagesEditableAsSingles(p);
     p.pageDisplayMode=id;state.selected=null;state.multiSelected=[];
+    state.activeDraft=p.activeDraftID;
     state.fabricInspectorOpen=false;state.zoom=1;
     saveProject();render();break;
   }
@@ -1905,7 +1979,7 @@ async function runAppAction(action,id,value){try{
       addWorkPage(p,{afterID:preceding||id,duplicate:action==='work-page-duplicate'});
     if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
-    state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
+    state.activeDraft=p.activeDraftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;

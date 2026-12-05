@@ -1,5 +1,4 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {paperPresets} from './paper-sizes.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {isTextSlot,resolveTemplateStyle,templatePalette} from '../creative-agent/library/template-elements.js';
 
@@ -20,7 +19,7 @@ function release(node){
   isolatedNodes.delete(node);
 }
 const focusable='button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
-export function Dialog({title,onClose,children,className='',closeId}){
+export function useDialogFocus(onClose,deps=[]){
   const panel=useRef(null),close=useRef(onClose);
   close.current=onClose;
   useEffect(()=>{
@@ -55,7 +54,11 @@ export function Dialog({title,onClose,children,className='',closeId}){
       if(!dialogStack.length){document.body.style.overflow=savedBodyOverflow??'';savedBodyOverflow=null;}
       if(prior?.isConnected&&!prior.inert)queueMicrotask(()=>prior.focus());
     };
-  },[]);
+  },deps);
+  return panel;
+}
+export function Dialog({title,onClose,children,className='',closeId}){
+  const panel=useDialogFocus(onClose);
   return <div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
     <section ref={panel} tabIndex={-1} className={`cloud-admin-panel utility-dialog ${className}`} role="dialog" aria-modal="true" aria-label={title}>
@@ -63,30 +66,6 @@ export function Dialog({title,onClose,children,className='',closeId}){
       {children}
     </section>
   </div>;
-}
-export function BlankProjectDialog({defaultSize,onClose,onCreate}){
-  const [mode,setMode]=useState('single'),[size,setSize]=useState(defaultSize?.startsWith('custom:')?'custom':defaultSize||'a4'),
-    [width,setWidth]=useState(210),[height,setHeight]=useState(297),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const submit=async()=>{
-    if(busy)return;
-    let ratio=size;
-    if(size==='custom'){
-      const w=Number(width),h=Number(height);
-      if(!Number.isInteger(w)||!Number.isInteger(h)||w<50||h<50||w>1000||h>1000){setError('纸张尺寸为 50–1000 mm 的整数');return;}
-      ratio=`custom:${w}x${h}`;
-    }
-    setBusy(true);setError('');
-    try{await onCreate({mode,ratio});onClose();}catch(cause){setError(cause.message||'创建草稿失败');setBusy(false);}
-  };
-  return <Dialog title="新建手帐本" onClose={onClose} closeId="blank-create-cancel"><h2>新建手帐本</h2>
-    <div className="stack"><label>页面数<select id="blank-page-count" value={mode} onChange={e=>setMode(e.target.value)}>
-      <option value="single">单页</option><option value="spread">双页</option></select></label>
-      <label>纸张尺寸<select id="blank-paper-size" value={size} onChange={e=>setSize(e.target.value)}>
-        {paperPresets.map(p=><option key={p.id} value={p.id}>{p.name} · {p.width} × {p.height} mm</option>)}
-        <option value="custom">自定义尺寸</option></select></label>
-      {size==='custom'?<div className="import-custom-size" id="blank-custom-size"><label>宽（mm）<input type="number" id="blank-custom-width" min="50" max="1000" value={width} onChange={e=>setWidth(e.target.value)}/></label><label>高（mm）<input type="number" id="blank-custom-height" min="50" max="1000" value={height} onChange={e=>setHeight(e.target.value)}/></label></div>:null}
-      {error?<p role="alert">{error}</p>:null}<button type="button" className="btn primary" id="blank-create-confirm" disabled={busy} onClick={()=>void submit()}>开始创作</button></div>
-  </Dialog>;
 }
 function TemplateGraphicPreview({slot,palette}){
   const geometry=slot.render.geometry,style=resolveTemplateStyle(slot.render.style||{},palette);

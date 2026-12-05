@@ -1534,6 +1534,10 @@ function EditorMobileMore({onAction,project,projects,pageID}){
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
     {open?<div ref={menuRef} className="mobile-editor-more-menu">
       {open==='main'?<>
+        <button type="button" aria-pressed={workDisplayMode(project)==='single'}
+          onClick={()=>act('work-display-mode','single')}>单页浏览{workDisplayMode(project)==='single'?' ✓':''}</button>
+        <button type="button" aria-pressed={workDisplayMode(project)==='spread'}
+          onClick={()=>act('work-display-mode','spread')}>双页浏览{workDisplayMode(project)==='spread'?' ✓':''}</button>
         <button type="button" disabled={!canRemovePage} onClick={()=>setOpen('move')}>将此页移至...</button>
         <button type="button" onClick={()=>act('work-page-add-before',pageID)}>在此页前插入</button>
         <button type="button" onClick={()=>act('work-page-add',pageID)}>在此页后插入</button>
@@ -1556,7 +1560,7 @@ function EditorMobileMore({onAction,project,projects,pageID}){
     </div>:null}</>;
 }
 
-function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert}){
+function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert,virtual=false}){
   const [image,setImage]=useState('');
   useEffect(()=>{
     if(!leaf)return;
@@ -1567,7 +1571,7 @@ function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen,onInsert}){
       .catch(()=>{if(alive)setImage('');});
     return ()=>{alive=false;};
   },[leaf?.id,loadAsset]);
-  return <button type="button" className="editor-neighbor-leaf" style={{width,height}}
+  return <button type="button" className={`editor-neighbor-leaf ${virtual?'editor-virtual-neighbor':''}`} style={{width,height}}
     aria-label={leaf?'打开相邻页面':'在此插入空白页'}
     onClick={()=>leaf?onOpen(leaf.id):onInsert?.()}>
     {leaf?(image?<img src={image} alt=""/>:null):
@@ -1618,6 +1622,10 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     leaf.draftID===draft.id&&leaf.side===activeSide)));
   const currentView=pages[pageIndex],pairedSingles=displayMode==='spread'&&
     currentView.leaves.every(leaf=>leaf.page.pageMode==='single');
+  const virtualSpread=displayMode==='spread'&&!!draft.virtualRight;
+  const leafCount=workLeafEntries(project).length;
+  const pageNumber=currentView.leaves.length===2?
+    `${currentView.index+1}–${currentView.index+2}`:`${currentView.index+1}`;
   const focusSide=displayMode==='single'&&draft.pageMode==='spread'?activeSide:null;
   const viewCanvasWidth=draft.canvas.width*(focusSide?.5:pairedSingles?2:1);
   const width=Math.max(160,Math.min(availableWidth,availableHeight*viewCanvasWidth/draft.canvas.height));
@@ -1655,16 +1663,16 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         forward,cache:flipCache.current,displayMode});
       if(ticket!==turnTicket.current)return;
       if(pendingTurns.current.length){
-        setPageTurn({frames:null,fromID:draft.id,ticket,phase:'turning',complete});
+        setPageTurn({frames:null,fromID:activeLeafID,ticket,phase:'turning',complete});
         complete();
         return;
       }
       turnComplete.current=complete;
       setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
-        fromID:draft.id,ticket,phase:'turning',complete});
+        fromID:activeLeafID,ticket,phase:'turning',complete});
     }catch(error){
       console.warn('页面翻页预览不可用，直接打开相邻页面',error);
-      setPageTurn({frames:null,fromID:draft.id,ticket,phase:'turning',complete});
+      setPageTurn({frames:null,fromID:activeLeafID,ticket,phase:'turning',complete});
       complete();
     }
   };
@@ -1677,10 +1685,14 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
       active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
       if(active.findControl(viewport,event.pointerType==='touch'))return true;
-      return active.containsPoint(point);
+      if(event.pointerType!=='touch')return active.containsPoint(point);
+      return [...canvas.getObjects()].some(object=>active.sceneMultiIDs.includes(object.sceneID)&&
+        selectableFabricObjectAt(canvas,object,point,viewport));
     }
     if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
-    return !!(active?.sceneID===state.selected&&active.containsPoint(point));
+    return !!(active?.sceneID===state.selected&&
+      (event.pointerType==='touch'?selectableFabricObjectAt(canvas,active,point,viewport):
+        active.containsPoint(point)));
   };
   const pageSwipeStart=event=>{
     editorPageSwipe=null;
@@ -1724,7 +1736,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     <div className="actions">
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         <button type="button" className="editor-page-overview-trigger" title="总览"
-          aria-label={`总览，第 ${pageIndex+1} / ${pages.length} 页`}
+          aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
@@ -1760,7 +1772,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       {pairedSingles&&currentView.leaves[0]?.draftID!==draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[0]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}/>:null}
-      <div className="page-wrap" style={{width:focusSide?width:pairedSingles?pageWidth:'100%',
+      <div className="page-wrap" style={{position:virtualSpread?'relative':undefined,
+        width:focusSide?width:pairedSingles?pageWidth:'100%',
         flex:focusSide||pairedSingles?'0 0 auto':'1 1 auto'}}
       key={activeLeafID}><FabricPageViewport draft={draft} width={pageWidth} height={height}
       focusSide={focusSide}
@@ -1818,17 +1831,25 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
               void warmPageFlipPages([currentView,pages[pageIndex-1],pages[pageIndex+1]],width,
                 loadFabricAsset,flipCache.current);
             },650);
-            if(pageTurn?.phase==='settling'&&readyID!==pageTurn.fromID&&
+            if(pageTurn?.phase==='settling'&&activeLeafID!==pageTurn.fromID&&
               pageTurn.ticket===turnTicket.current){
-              clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
-              setPageTurn(null);
+              // Fabric's callback means its pixels are ready, but WebKit may
+              // not have committed the frame yet. Keep the turn overlay until
+              // a painted frame is available underneath it.
+              requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                if(pageTurn.ticket!==turnTicket.current)return;
+                clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
+                setPageTurn(null);
+              }));
             }
           }}
           onReady={canvas=>{if(canvas)editorFabricCanvases.set(draft.id,canvas);
             else editorFabricCanvases.delete(draft.id);}}/>
         {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
-      </div></FabricPageViewport></div>
+      </div></FabricPageViewport>
+      {virtualSpread?<EditorNeighborLeaf leaf={null} virtual width="50%" height="100%"
+        onInsert={()=>onAction('work-page-add',activeLeafID)}/>:null}</div>
       {pairedSingles&&currentView.leaves[0]?.draftID===draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[1]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}
@@ -1837,8 +1858,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
         total={pageTurn.total} onDone={pageTurn.complete}/>:null}
       {!pageTurn?<span className="editor-page-counter" key={draft.id}
-        aria-label={`第 ${pageIndex+1} 页，共 ${pages.length} 页`}>
-        {pageIndex+1} / {pages.length}</span>:null}
+        aria-label={`第 ${pageNumber} 页，共 ${leafCount} 页`}>
+        {pageNumber} / {leafCount}</span>:null}
     </section></div>
     {state.fabricInspectorOpen?<FloatingInspectorPanel selected={selected} draft={draft}
       asset={asset} format={format} materials={materials} onChange={onInspectorChange}

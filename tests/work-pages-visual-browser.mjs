@@ -78,12 +78,19 @@ try{
         `journal title and more button must share the same vertical center: ${JSON.stringify(titleRow)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
-      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
+        ['单页浏览 ✓','双页浏览','将此页移至...','在此页前插入','在此页后插入',
+          '导出本页','导出全部','删除本页']);
+      await b.click('.mobile-editor-more-menu>button:nth-child(7)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
         ['‹ 返回','PDF','图像（ZIP）','导入 Goodnotes（PDF）']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      await b.click('.mobile-editor-more-menu>button:nth-child(2)');
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      assert.equal(await b.evaluate('document.querySelector(".mobile-editor-more-menu>button:nth-child(2)")?.textContent.trim()'),
+        '双页浏览 ✓','switching display mode should open a native two-page scene');
+      await b.click('.mobile-editor-more-menu>button:nth-child(1)');
       await b.sleep(100);
       const tools=await b.evaluate('(()=>{const bar=document.querySelector(".swift-editor-toolbar"),first=bar.querySelector(".editor-tools .btn");return {bar:bar.getBoundingClientRect().toJSON(),first:first.getBoundingClientRect().toJSON(),scrollLeft:bar.scrollLeft,buttons:bar.querySelectorAll(".editor-tools .btn").length}})()');
       assert.ok(tools.buttons>5&&tools.first.width>30&&tools.first.top>=tools.bar.top&&tools.first.bottom<=tools.bar.bottom,
@@ -102,12 +109,8 @@ try{
     const result=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/${width}.png`,Buffer.from(result.data,'base64'));
     if(width===390){
-      await b.click('.work-display-switch button:nth-child(2)');
-      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),2,
-        'overview must show both physical pages even when spread browsing is selected');
-      await b.click('.work-display-switch button:first-child');
-      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),2,
-        'returning to single view should restore both physical pages');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-display-switch").length'),0,
+        'display mode now belongs to the editor menu');
       const before=await b.evaluate('[...document.querySelectorAll(".work-page-tile")].map(tile=>tile.dataset.pageId)');
       const points=await b.evaluate('(()=>{const a=document.querySelector(".work-page-tile:first-child .work-page-select").getBoundingClientRect(),b=document.querySelector(".work-page-tile:nth-child(2)").getBoundingClientRect();return {from:{x:a.left+a.width/2,y:a.top+a.height/2},to:{x:b.left+b.width/2,y:b.top+b.height/2}}})()');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
@@ -121,14 +124,14 @@ try{
       assert.deepEqual(after,[before[1],before[0]],'touch drag must reorder pages');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
-      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button,.work-pages-export-wrap>button,.work-pages-more-wrap>button")].map(button=>button.textContent.trim())'),
+      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
         ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
       await b.click('.work-page-tile:first-child .work-page-select');
       await b.evaluate(`(()=>{const card=document.querySelector('.work-page-tile:nth-child(2) .work-page-select');
         card.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));})()`);
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),2,
         'Shift click should select the page range');
-      await b.click('.work-pages-selection-bar>button:nth-child(2)');
+      await b.click('.work-pages-selection-bar>button:nth-of-type(2)');
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),0);
       const brushPoints=await b.evaluate(`(()=>{const tiles=[...document.querySelectorAll(".work-page-tile")];
         return tiles.map(tile=>{const r=tile.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};});})()`);
@@ -139,12 +142,12 @@ try{
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),2,
         'horizontal touch brush should select adjacent pages');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
-      await b.click('.work-pages-selection-bar>button:nth-child(2)');
+      await b.click('.work-pages-selection-bar>button:nth-of-type(2)');
       await b.sleep(140);
       await b.click('.work-page-tile:first-child .work-page-select');
-      await b.click('.work-pages-more-wrap>button','.work-pages-batch-menu');
-      assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:first-child").disabled'),false);
-      assert.equal(await b.evaluate('document.querySelector(".work-pages-batch-menu>button:nth-child(2)").disabled'),false);
+      await b.click('.work-pages-selection-bar>button:nth-of-type(5)','.selection-more-menu');
+      assert.equal(await b.evaluate('document.querySelector(".selection-more-menu .popover-content>button:first-child").disabled'),false);
+      assert.equal(await b.evaluate('document.querySelector(".selection-more-menu .popover-content>button:nth-child(2)").disabled'),false);
       await b.click('.work-pages-select-toggle');
     }
     const geometry=await b.evaluate('(()=>{const p=document.querySelector(".work-pages-panel").getBoundingClientRect(),h=document.querySelector(".work-pages-panel>header").getBoundingClientRect(),e=document.querySelector(".swift-editor-head").getBoundingClientRect();return {panel:p.toJSON(),overviewHeader:h.toJSON(),head:e.toJSON(),viewport:innerWidth,scroll:document.documentElement.scrollWidth}})()');
@@ -192,17 +195,17 @@ try{
     await b.click('[data-act="back-works"]','.works-grid');
     if(width===390){
       await b.click('[data-id="visual-landscape"][data-act="open-project"]','#canvas-page');
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      await b.click('.mobile-editor-more-menu>button:first-child');
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
-      await b.click('.work-display-switch button:first-child');
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
         'old spread plus an independent page must expose three physical leaves');
       await b.click('.work-page-tile:nth-child(2) .work-page-select');
-      const singleCrop=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
-      assert.ok(singleCrop.canvas.width>singleCrop.wrap.width*1.8&&singleCrop.canvas.left<singleCrop.wrap.left,
-        `old spread should crop its right leaf without changing the saved scene: ${JSON.stringify(singleCrop)}`);
-      await b.click('.editor-page-overview-trigger','.work-pages-panel');
-      await b.click('.work-display-switch button:nth-child(2)');
-      await b.click('.work-pages-close');
+      const singleLeaf=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
+      assert.ok(singleLeaf.canvas.width<=singleLeaf.wrap.width+1&&singleLeaf.canvas.left>=singleLeaf.wrap.left-1,
+        `explicit single mode should give the right leaf its own editable scene: ${JSON.stringify(singleLeaf)}`);
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      await b.click('.mobile-editor-more-menu>button:nth-child(2)');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
       assert.ok(spreadLayout.page.width>=width*.88&&spreadLayout.page.width<=width,
         `landscape spread should use the phone width: ${JSON.stringify(spreadLayout)}`);
