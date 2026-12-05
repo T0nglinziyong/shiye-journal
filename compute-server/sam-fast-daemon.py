@@ -7,6 +7,7 @@ and the model resident avoids cold Python startup on every phone request.
 import argparse
 import base64
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import sys
@@ -18,6 +19,8 @@ import numpy as np
 import cv2
 from PIL import Image
 import torch
+
+from manual_prompt_policy import select_manual_prompt_prediction
 
 
 def preprocess_image(image, options):
@@ -64,6 +67,7 @@ def main():
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
     from fastsam_hybrid import FastSamHybrid
+    from manual_carrier import whole_carrier_in_manual_box
     from mask_alpha import encode_mask_alpha, remove_isolated_noise
     from electronic_materials import segment_electronic
 
@@ -148,29 +152,31 @@ def main():
                 box = job["box"]
                 if len(box) != 4 or not (0 <= box[0] < box[2] <= width and 0 <= box[1] < box[3] <= height):
                     raise ValueError("Invalid SAM box")
-                # The same corrected page is copied for each prompt. Reuse its
-                # encoded image features so later box edits only run the mask head.
-                key = (model_size, hashlib.sha256(source_bytes).digest(),
-                       tuple(preprocessing[name] for name in ("illumination", "denoise", "localContrast")))
-                predictor = prompt_cache.get(key)
-                if predictor is None:
-                    predictor = SAM2ImagePredictor(model)
-                    predictor.set_image(model_image)
-                    prompt_cache[key] = predictor
-                    if len(prompt_cache) > 2:
-                        _, evicted = prompt_cache.popitem(last=False)
-                        evicted.reset_predictor()
-                else:
-                    prompt_cache.move_to_end(key)
-                masks, scores, _ = predictor.predict(box=np.asarray(box, dtype=np.float32),
-                                                     multimask_output=True, return_logits=True)
-                best = int(np.argmax(scores))
-                mask, _, _ = largest_connected_component(masks[best] > 0)
+                with ThreadPoolExecutor(max_workers=1) as carrier_pool:
+                    carrier_future = carrier_pool.submit(
+                        whole_carrier_in_manual_box, image, box)
+                    # Reuse encoded SAM features for later edits on this page.
+                    # GrabCut works on the CPU while SAM encodes/predicts on GPU.
+                    key = (model_size, hashlib.sha256(source_bytes).digest(),
+                           tuple(preprocessing[name] for name in ("illumination", "denoise", "localContrast")))
+                    predictor = prompt_cache.get(key)
+                    if predictor is None:
+                        predictor = SAM2ImagePredictor(model)
+                        predictor.set_image(model_image)
+                        prompt_cache[key] = predictor
+                        if len(prompt_cache) > 2:
+                            _, evicted = prompt_cache.popitem(last=False)
+                            evicted.reset_predictor()
+                    else:
+                        prompt_cache.move_to_end(key)
+                    mask, soft_logits, score = select_manual_prompt_prediction(
+                        predictor.predict, box, image, largest_connected_component,
+                        carrier_future=carrier_future)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)
-                candidates = [{"segmentation": mask, "soft_logits": masks[best],
-                               "predicted_iou": float(scores[best]),
+                candidates = [{"segmentation": mask, "soft_logits": soft_logits,
+                               "predicted_iou": score,
                                "container_id": None, "source_file": "prompt"}]
                 groups = [candidates] if np.any(mask) else []
             elif digital_items is not None:
