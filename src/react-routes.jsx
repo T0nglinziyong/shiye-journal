@@ -44,9 +44,12 @@ import {SceneCover} from './scene-cover.jsx';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
-import {workPages,compatibleWorkPageTarget} from './work-pages.js';
+import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
+  spreadHasCrossPageContent,
+  compatibleWorkPageTarget} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
+import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {searchableSeries,seriesInventoryTotals} from './library-model.js';
 import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
@@ -796,7 +799,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         const pageHeight=size?.height||draft?.physicalPageHeightMM;
         const sizeName=paperPreset(draft?.pageRatio)?.name||'自定义尺寸';
         const sizeLabel=draft&&!project.isSnapshot&&pageWidth&&pageHeight?
-          `${draft.pageMode==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
+          `${workDisplayMode(project)==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
           project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,project.activeDraftID]);
@@ -1507,7 +1510,9 @@ function EditorMobileMore({onAction,project,projects,pageID}){
       document.removeEventListener('keydown',closeEscape);};
   },[open]);
   const pages=workPages(project);
-  const canRemovePage=pages.length>1;
+  const current=workLeafEntries(project).find(leaf=>leaf.id===pageID||leaf.draftID===pageID);
+  const canRemovePage=workLeafEntries(project).length>1&&
+    !(current?.side!=='page'&&spreadHasCrossPageContent(current?.page));
   const moveTargets=projects.filter(work=>!work.isDraftNotebook&&
     compatibleWorkPageTarget(project,work)&&workPages(work).length<100);
   const act=(action,id,value)=>{setOpen(null);onAction(action,id,value);};
@@ -1530,7 +1535,7 @@ function EditorMobileMore({onAction,project,projects,pageID}){
         <strong>移至其他作品末尾</strong>
         {moveTargets.length?moveTargets.map(work=><button key={work.id} type="button"
           onClick={()=>act('work-page-move-to-work',[pageID],work.id)}>{work.title||'未命名手帐本'}</button>):
-          <p>没有相同纸张尺寸和单双页模式的作品</p>}
+          <p>没有相同纸张尺寸的作品</p>}
       </>:<>
         <button type="button" onClick={()=>setOpen('main')}>‹ 返回</button>
         <button type="button" onClick={()=>open==='export-page'?exportPage('pdf'):exportAll('export-pdf')}>PDF</button>
@@ -1538,6 +1543,23 @@ function EditorMobileMore({onAction,project,projects,pageID}){
         <button type="button" onClick={()=>open==='export-page'?exportPage('goodnotes'):exportAll('export-goodnotes')}>导入 Goodnotes（PDF）</button>
       </>}
     </div>:null}</>;
+}
+
+function EditorNeighborLeaf({leaf,width,height,loadAsset,onOpen}){
+  const [image,setImage]=useState('');
+  useEffect(()=>{
+    if(!leaf)return;
+    let alive=true;setImage('');
+    void renderSceneCanvas(leaf.page,{scale:Math.min(1,Math.max(160,width)/leaf.page.canvas.width),
+      waitForFonts:false,loadMaterialImage:async(id,node)=>decodeSceneImage(await loadAsset(id,node))})
+      .then(result=>{if(alive)setImage(result.canvas.toDataURL('image/webp',.82));})
+      .catch(()=>{if(alive)setImage('');});
+    return ()=>{alive=false;};
+  },[leaf?.id,loadAsset]);
+  return <button type="button" className="editor-neighbor-leaf" style={{width,height}}
+    aria-label={leaf?'打开相邻页面':'空白页'} disabled={!leaf} onClick={()=>onOpen(leaf.id)}>
+    {image?<img src={image} alt=""/>:null}
+  </button>;
 }
 
 export function EditorPage({state,draft,editorEntry,asset,source,format,
@@ -1555,8 +1577,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   useEffect(()=>{flipCache.current.clear();},[project?.id]);
   useEffect(()=>{
     if(!project||!draft||pageTurn||turnBusy.current||!pendingTurns.current.length)return;
-    const currentPages=workPages(project);
-    const currentIndex=currentPages.findIndex(page=>page.id===draft.id);
+    const currentPages=workVisiblePages(project);
+    const currentIndex=currentPages.findIndex(page=>page.leaves.some(leaf=>
+      leaf.draftID===draft.id&&(leaf.side==='page'||leaf.side===(project.activeLeafSide||'left'))));
     while(pendingTurns.current.length){
       const forward=pendingTurns.current.shift();
       if(!forward&&currentIndex<=0)continue;
@@ -1576,10 +1599,18 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72)-
     (state.pageOverviewOpen&&window.innerWidth>700?264:0));
   const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?154:166));
-  const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
-  const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
-  const pages=workPages(project);
-  const pageIndex=Math.max(0,pages.findIndex(page=>page.id===draft.id));
+  const pages=workVisiblePages(project),displayMode=workDisplayMode(project),
+    activeSide=draft.pageMode==='spread'?(project.activeLeafSide||'left'):'page';
+  const pageIndex=Math.max(0,pages.findIndex(page=>page.leaves.some(leaf=>
+    leaf.draftID===draft.id&&leaf.side===activeSide)));
+  const currentView=pages[pageIndex],pairedSingles=displayMode==='spread'&&
+    currentView.leaves.every(leaf=>leaf.page.pageMode==='single');
+  const focusSide=displayMode==='single'&&draft.pageMode==='spread'?activeSide:null;
+  const viewCanvasWidth=draft.canvas.width*(focusSide?.5:pairedSingles?2:1);
+  const width=Math.max(160,Math.min(availableWidth,availableHeight*viewCanvasWidth/draft.canvas.height));
+  const scale=width/viewCanvasWidth,height=draft.canvas.height*scale;
+  const pageWidth=draft.canvas.width*scale;
+  const activeLeafID=workLeafID(draft,activeSide);
   const openAdjacentPage=async(forward)=>{
     if(turnBusy.current){
       pendingTurns.current.push(forward);
@@ -1600,15 +1631,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       settleTimer.current=setTimeout(()=>{if(ticket===turnTicket.current){
         turnTicket.current++;turnBusy.current=false;setPageTurn(null);
       }},8000);
-      void Promise.resolve(next?onAction('work-page-open',next.id,{animated:true}):
-        onAction('work-page-add',draft.id,{animated:true})).catch(()=>{
+      void Promise.resolve(next?onAction('work-page-open',next.leaves[0].id,{animated:true}):
+        onAction('work-page-add',activeLeafID,{animated:true})).catch(()=>{
         if(ticket===turnTicket.current){clearTimeout(settleTimer.current);
           turnTicket.current++;turnBusy.current=false;setPageTurn(null);}
       });
     };
     try{
-      const frames=await pageFlipFrames(draft,next,{width,loadAsset:loadFabricAsset,
-        forward,cache:flipCache.current});
+      const frames=await pageFlipFrames(currentView,next,{width,loadAsset:loadFabricAsset,
+        forward,cache:flipCache.current,displayMode});
       if(ticket!==turnTicket.current)return;
       if(pendingTurns.current.length){
         setPageTurn({frames:null,fromID:draft.id,ticket,phase:'turning',complete});
@@ -1685,7 +1716,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
-          pageID={draft.id}/>
+          pageID={activeLeafID}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
@@ -1711,8 +1742,13 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className="page-wrap"
-      key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
+    </div><div className="editor-facing-pages" style={{width,height}}>
+      {pairedSingles&&currentView.leaves[0]?.draftID!==draft.id?<EditorNeighborLeaf
+        leaf={currentView.leaves[0]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
+        onOpen={id=>onAction('work-page-open',id)}/>:null}
+      <div className="page-wrap" style={{width:focusSide?width:pageWidth,flex:'0 0 auto'}}
+      key={activeLeafID}><FabricPageViewport draft={draft} width={pageWidth} height={height}
+      focusSide={focusSide}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         const canvas=editorFabricCanvases.get(draft.id);
@@ -1734,8 +1770,11 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       }}
       canTransform={canTransformSelected}
       zoom={state.zoom} resetSignal={state.fabricFitRevision||0}
-      initialPan={state.canvasViewports?.get(project.id+':'+draft.id)}
-      onViewportChange={onFabricViewportChange}><div className="fabric-scene-scale" style={{position:'absolute',left:0,top:0,
+      initialPan={state.canvasViewports?.get(project.id+':'+draft.id+':'+activeSide+':'+displayMode)}
+      onViewportChange={(nextScale,pan)=>{
+        onFabricViewportChange(nextScale,pan);
+        state.canvasViewports?.set(project.id+':'+draft.id+':'+activeSide+':'+displayMode,{...pan,scale:nextScale});
+      }}><div className="fabric-scene-scale" style={{position:'absolute',left:0,top:0,
         width:draft.canvas.width,height:draft.canvas.height,transform:`scale(${scale})`,transformOrigin:'left top'}}>
         <FabricSceneStage draft={draft} sceneRevision={sceneRevision} tool={state.tool}
           selectedID={state.selected}
@@ -1761,7 +1800,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
             clearTimeout(warmTimer.current);
             warmTimer.current=setTimeout(()=>{
               if(turnBusy.current||document.visibilityState==='hidden')return;
-              void warmPageFlipPages([draft,pages[pageIndex-1],pages[pageIndex+1]],width,
+              void warmPageFlipPages([currentView,pages[pageIndex-1],pages[pageIndex+1]],width,
                 loadFabricAsset,flipCache.current);
             },650);
             if(pageTurn?.phase==='settling'&&readyID!==pageTurn.fromID&&
@@ -1775,6 +1814,10 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport></div>
+      {pairedSingles&&currentView.leaves[0]?.draftID===draft.id?<EditorNeighborLeaf
+        leaf={currentView.leaves[1]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
+        onOpen={id=>onAction('work-page-open',id)}/>:null}
+    </div>
       {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
         total={pageTurn.total} onDone={pageTurn.complete}/>:null}
       {!pageTurn?<span className="editor-page-counter" key={draft.id}

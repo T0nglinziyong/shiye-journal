@@ -88,6 +88,12 @@ try{
     const result=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/${width}.png`,Buffer.from(result.data,'base64'));
     if(width===390){
+      await b.click('.work-display-switch button:nth-child(2)');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),1,
+        'two independent leaves should be shown together in spread view');
+      await b.click('.work-display-switch button:first-child');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),2,
+        'returning to single view should restore both physical pages');
       const before=await b.evaluate('[...document.querySelectorAll(".work-page-tile")].map(tile=>tile.dataset.pageId)');
       const points=await b.evaluate('(()=>{const a=document.querySelector(".work-page-tile:first-child .work-page-select").getBoundingClientRect(),b=document.querySelector(".work-page-tile:nth-child(2)").getBoundingClientRect();return {from:{x:a.left+a.width/2,y:a.top+a.height/2},to:{x:b.left+b.width/2,y:b.top+b.height/2}}})()');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
@@ -133,8 +139,11 @@ try{
       'mobile overview header must cover the editor toolbar: '+JSON.stringify(geometry));
     await b.click('.work-pages-close');
     if(width===390){
+      await b.click('.editor-page-overview-trigger','.work-pages-panel');
+      await b.click('.work-page-tile:first-child .work-page-select','#canvas-page');
+      await b.evaluate('document.querySelector(".work-pages-close")?.click()');
       const swipe=async(forward,expected)=>{
-        const point=await b.evaluate(`(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*${forward?.72:.28},y:Math.max(s.top+20,r.top-45)}})()`);
+        const point=await b.evaluate(`(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*${forward?.58:.42},y:Math.max(s.top+20,r.top-45)}})()`);
         const dx=forward?-110:110;
         await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:2}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
@@ -153,6 +162,7 @@ try{
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
       await swipe(true,'1 / 2');
       await swipe(true,'2 / 3');
+      await b.sleep(350);
       await swipe(false,'3 / 3');
       await swipe(false,'2 / 3');
       const returned=await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,stage:document.querySelector(".editor-stage").getBoundingClientRect().toJSON(),wrapsRect:[...document.querySelectorAll(".page-wrap")].map(x=>x.getBoundingClientRect().toJSON()),counter:document.querySelector(".editor-page-counter")?.textContent.trim()}))()');
@@ -168,6 +178,17 @@ try{
     await b.click('[data-act="back-works"]','.works-grid');
     if(width===390){
       await b.click('[data-id="visual-landscape"][data-act="open-project"]','#canvas-page');
+      await b.click('.editor-page-overview-trigger','.work-pages-panel');
+      await b.click('.work-display-switch button:first-child');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
+        'old spread plus an independent page must expose three physical leaves');
+      await b.click('.work-page-tile:nth-child(2) .work-page-select');
+      const singleCrop=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
+      assert.ok(singleCrop.canvas.width>singleCrop.wrap.width*1.8&&singleCrop.canvas.left<singleCrop.wrap.left,
+        `old spread should crop its right leaf without changing the saved scene: ${JSON.stringify(singleCrop)}`);
+      await b.click('.editor-page-overview-trigger','.work-pages-panel');
+      await b.click('.work-display-switch button:nth-child(2)');
+      await b.click('.work-pages-close');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
       assert.ok(spreadLayout.page.width>=width*.88&&spreadLayout.page.width<=width,
         `landscape spread should use the phone width: ${JSON.stringify(spreadLayout)}`);

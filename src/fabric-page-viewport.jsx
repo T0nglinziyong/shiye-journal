@@ -5,7 +5,7 @@ import {paperBackgroundCSS} from './paper-colors.js';
 // Constrain the proposed transform before painting it. No out-of-bounds frame
 // or delayed correction is ever sent to CSS, including during a pinch.
 export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewportChange,
-  onCanvasTap,canTransform,tool='select',resetSignal=0,children}){
+  onCanvasTap,canTransform,tool='select',resetSignal=0,focusSide=null,children}){
   const pageRef=useRef(null),controller=useRef(null),latest=useRef(null);
   latest.current={onViewportChange,onCanvasTap,canTransform,tool};
   useLayoutEffect(()=>{
@@ -24,7 +24,8 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
         Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
       latest.current.onCanvasTap?.(event);
     };
-    let pose={scale:zoom,x:initialPan?.x||0,y:initialPan?.y||0};
+    const focus=focusSide==='left'?width/4:focusSide==='right'?-width/4:0;
+    let pose={scale:zoom,x:initialPan?.x??focus,y:initialPan?.y||0};
     const paint=next=>{
       const w=host.clientWidth,h=host.clientHeight,pw=page.offsetWidth,ph=page.offsetHeight;
       pose=boundedCanvasViewport(next,{width:pw,height:ph,hostWidth:w,hostHeight:h});
@@ -39,7 +40,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       const dx=cx-host.clientWidth/2,dy=cy-host.clientHeight/2;
       paint({scale,x:pose.x+dx/scale-dx/pose.scale,y:pose.y+dy/scale-dy/pose.scale});
     };
-    controller.current={zoom:scale=>zoomAt(scale),reset:()=>paint({scale:1,x:0,y:0})};
+    controller.current={zoom:scale=>zoomAt(scale),reset:()=>paint({scale:1,x:focus,y:0})};
     const stop=event=>{event.preventDefault();event.stopImmediatePropagation();};
     const iPad=isIPadPointerDevice(navigator);
     const down=event=>{
@@ -183,7 +184,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       host.removeEventListener('touchstart',touchStart,true);host.removeEventListener('touchmove',touchMove,true);
       host.removeEventListener('touchend',touchEnd,true);host.removeEventListener('touchcancel',touchEnd,true);
       host.removeEventListener('wheel',wheel,true);};
-  },[draft.id]);
+  },[draft.id,focusSide]);
   useLayoutEffect(()=>{controller.current?.zoom(zoom);},[zoom]);
   useLayoutEffect(()=>{if(resetSignal)controller.current?.reset();},[resetSignal]);
   return <div ref={pageRef} id="canvas-page" className={`canvas-page ${draft.paperPattern}`}

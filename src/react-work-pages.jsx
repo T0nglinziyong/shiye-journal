@@ -2,15 +2,17 @@ import React,{useEffect,useRef,useState} from 'react';
 import {DragDropProvider} from '@dnd-kit/react';
 import {useSortable,isSortable} from '@dnd-kit/react/sortable';
 import {PointerSensor,KeyboardSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
-import {workPages,compatibleWorkPageTarget} from './work-pages.js';
+import {workPages,workVisiblePages,workDisplayMode,compatibleWorkPageTarget,
+  spreadHasCrossPageContent,workLeafID} from './work-pages.js';
 import {renderSceneCanvas,decodeSceneImage} from './scene-renderer.js';
+import {craftSceneHash} from './craft-fingerprint.js';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 
-function PagePreview({page,loadAsset,cache}){
+function PageLeafImage({leaf,loadAsset,cache}){
   // Reordering updates the project timestamp but not the paper itself. Keep
   // its rendered thumbnail for the whole overview session and drag overlay.
-  const key=page.id;
+  const page=leaf.page,key=page.id+':'+craftSceneHash(page);
   const [preview,setPreview]=useState(()=>cache.current.get(key)||'');
   useEffect(()=>{
     let alive=true;
@@ -27,18 +29,27 @@ function PagePreview({page,loadAsset,cache}){
       }catch{if(alive)setPreview('');}
     })();
     return ()=>{alive=false;};
-  },[page.id,cache]);
-  return <div className="work-page-preview" style={{aspectRatio:`${page.canvas.width}/${page.canvas.height}`,
-    '--paper-color':paperBackgroundCSS(page)}}>{preview?<img src={preview} alt=""/>:null}</div>;
+  },[key,cache]);
+  return <span className={`work-page-preview-leaf ${leaf.page.pageMode==='spread'?'spread':''} ${leaf.side==='right'?'right':''}`}
+    style={{background:paperBackgroundCSS(page)}}>{preview?<img src={preview} alt=""/>:null}</span>;
+}
+
+function PagePreview({page,loadAsset,cache}){
+  const width=page.leaves.reduce((sum,leaf)=>sum+leaf.page.canvas.width/
+    (leaf.page.pageMode==='spread'?2:1),0);
+  return <div className="work-page-preview" style={{aspectRatio:`${width}/${page.page.canvas.height}`}}>
+    {page.leaves.map(leaf=><PageLeafImage key={leaf.id} leaf={leaf} loadAsset={loadAsset} cache={cache}/>)}
+  </div>;
 }
 
 function PageTile({page,index,project,loadAsset,cache,selecting,selected,onOpen,onSelect}){
   const sortable=useSortable({id:page.id,index,group:'work-pages',
-    disabled:selecting,
+    disabled:selecting||page.leaves.length===1&&page.side!=='page'&&spreadHasCrossPageContent(page.page),
     transition:{duration:180,easing:'cubic-bezier(.2,.75,.25,1)',idle:true}});
-  const label=page.title||page.name||(index===0?'封面':`第 ${index+1} 页`);
+  const label=page.page.title||page.page.name||(index===0?'封面':`第 ${index+1} 页`);
   return <div ref={sortable.ref} data-page-id={page.id}
-    className={`work-page-tile ${page.id===project.activeDraftID?'active':''} ${selected?'selected':''} ${sortable.isDragSource?'dragging':''}`}>
+    className={`work-page-tile ${page.leaves.some(leaf=>leaf.draftID===project.activeDraftID&&
+      (leaf.side==='page'||leaf.side===(project.activeLeafSide||'left')))?'active':''} ${selected?'selected':''} ${sortable.isDragSource?'dragging':''}`}>
     <button ref={sortable.handleRef} type="button" className="work-page-select"
       aria-label={`${selecting?'选择':'打开'}${label}`}
       aria-pressed={selecting?selected:undefined}
@@ -51,7 +62,7 @@ function PageTile({page,index,project,loadAsset,cache,selecting,selected,onOpen,
 }
 
 export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose}){
-  const pages=workPages(project),[selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
+  const pages=workVisiblePages(project),[selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
     [moreOpen,setMoreOpen]=useState(false),[moveOpen,setMoveOpen]=useState(false),
     [exportOpen,setExportOpen]=useState(false),
     [showOnlySelected,setShowOnlySelected]=useState(false);
@@ -65,6 +76,10 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
   const shownPages=showOnlySelected?pages.filter(page=>picked.includes(page.id)):pages;
   const moveTargets=projects.filter(work=>!work.isDraftNotebook&&compatibleWorkPageTarget(project,work)&&
     workPages(work).length+picked.length<=100);
+  const pickedLeaves=picked.flatMap(id=>pages.find(page=>page.id===id)?.leaves.map(leaf=>leaf.id)||[]);
+  const incompleteCrossing=workPages(project).some(page=>page.pageMode==='spread'&&
+    spreadHasCrossPageContent(page)&&
+    pickedLeaves.includes(workLeafID(page,'left'))!==pickedLeaves.includes(workLeafID(page,'right')));
   const selectionBrush=useBatchSelectionGesture({enabled:selecting,ids:shownPages.map(page=>page.id),
     selected:new Set(selected),onChange:next=>setSelected([...next]),selector:'[data-page-id]',scroll:'container'});
   const act=(action,id,value)=>{setMoreOpen(false);setMoveOpen(false);setExportOpen(false);return onAction(action,id,value);};
@@ -73,6 +88,12 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
     <aside className={`work-pages-panel ${selecting?'selecting':''}`} aria-label="总览">
       <header><button type="button" className="work-pages-close" aria-label="返回创作页面" onClick={onClose}>返回</button>
         <div><strong>总览</strong><span>{pages.length} 页</span></div>
+        <div className="work-display-switch" role="group" aria-label="页面展示方式">
+          <button type="button" aria-pressed={workDisplayMode(project)==='single'}
+            onClick={()=>act('work-display-mode','single')}>单页</button>
+          <button type="button" aria-pressed={workDisplayMode(project)==='spread'}
+            onClick={()=>act('work-display-mode','spread')}>双页</button>
+        </div>
         <button type="button" className="work-pages-select-toggle" aria-pressed={selecting}
           onClick={()=>{setSelecting(!selecting);setSelected([]);setShowOnlySelected(false);setMoreOpen(false);setMoveOpen(false);setExportOpen(false);}}>{selecting?'完成':'选择'}</button>
       </header>
@@ -97,33 +118,34 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
           </div>
       </DragDropProvider>
       {selecting?<footer className="work-pages-selection-bar">
+        {incompleteCrossing?<p className="work-pages-crossing-note">跨页素材所在的左右两页需要一起移动或删除</p>:null}
         <button type="button" onClick={()=>setSelected(pages.map(page=>page.id))}>全选页面</button>
         <button type="button" disabled={!picked.length} onClick={()=>{setSelected([]);setShowOnlySelected(false);}}>清空选择</button>
         <button type="button" disabled={!picked.length} onClick={()=>setShowOnlySelected(value=>!value)}>{showOnlySelected?'查看全部':'查看所选'}</button>
         <div className="work-pages-export-wrap"><button type="button" disabled={!picked.length}
           aria-expanded={exportOpen} onClick={()=>{setExportOpen(!exportOpen);setMoreOpen(false);setMoveOpen(false);}}>导出页面</button>
           {exportOpen?<div className="work-pages-batch-menu" role="menu">
-            <button type="button" onClick={()=>act('work-page-export-selected',picked,'pdf')}>PDF</button>
-            <button type="button" onClick={()=>act('work-page-export-selected',picked,'image')}>图像（ZIP）</button>
-            <button type="button" onClick={()=>act('work-page-export-selected',picked,'goodnotes')}>导入 Goodnotes（PDF）</button>
+            <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'pdf')}>PDF</button>
+            <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'image')}>图像（ZIP）</button>
+            <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'goodnotes')}>导入 Goodnotes（PDF）</button>
           </div>:null}</div>
         <div className="work-pages-more-wrap"><button type="button" aria-expanded={moreOpen||moveOpen}
           onClick={()=>{setMoreOpen(!moreOpen);setMoveOpen(false);setExportOpen(false);}}>更多操作</button>
           {moveOpen?<div className="work-pages-batch-menu work-pages-move-list" role="dialog" aria-label="移动页面到作品">
             <strong>移动到作品末尾</strong>
             {moveTargets.length?moveTargets.map(work=><button type="button" key={work.id}
-              onClick={async()=>{await act('work-page-move-to-work',picked,work.id);setSelected([]);setShowOnlySelected(false);}}>
-              {work.title||'未命名手账'}</button>):<p>没有相同纸张尺寸和单双页模式的作品</p>}
+              onClick={async()=>{await act('work-page-move-to-work',pickedLeaves,work.id);setSelected([]);setShowOnlySelected(false);}}>
+              {work.title||'未命名手账'}</button>):<p>没有相同纸张尺寸的作品</p>}
             <button type="button" onClick={()=>setMoveOpen(false)}>返回</button>
           </div>:null}
           {moreOpen?<div className="work-pages-batch-menu">
-            <button type="button" disabled={!picked.length||picked.length===pages.length}
+            <button type="button" disabled={!picked.length||picked.length===pages.length||incompleteCrossing}
               onClick={()=>{setMoreOpen(false);setMoveOpen(true);}}>移至其他作品</button>
             <button type="button" disabled={!only} onClick={()=>act('work-page-add-before',only)}>在该页前插入</button>
             <button type="button" disabled={!only} onClick={()=>act('work-page-add',only)}>在该页后插入</button>
           </div>:null}</div>
-        <button type="button" className="danger" disabled={!picked.length||picked.length===pages.length}
-          onClick={async()=>{await act('work-page-delete-selected',picked);setSelected([]);setShowOnlySelected(false);}}>删除页面</button>
+        <button type="button" className="danger" disabled={!picked.length||picked.length===pages.length||incompleteCrossing}
+          onClick={async()=>{await act('work-page-delete-selected',pickedLeaves);setSelected([]);setShowOnlySelected(false);}}>删除页面</button>
       </footer>:null}
     </aside></>;
 }

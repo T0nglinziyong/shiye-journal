@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {project} from '../src/domain.js';
-import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage,
-  compatibleWorkPageTarget,moveWorkPagesToWork} from '../src/work-pages.js';
+import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workLeafID,
+  addWorkPage,moveWorkPage,removeWorkPage,compatibleWorkPageTarget,
+  moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
 test('an existing work starts with its active version as one page',()=>{
@@ -18,7 +19,7 @@ test('one work owns multiple editable pages without changing their physical size
   const second=addWorkPage(work);
   assert.equal(work.id.length>0,true);
   assert.equal(workPages(work).length,2);
-  assert.equal(second.pageMode,'spread');
+  assert.equal(second.pageMode,'single');
   assert.equal(second.pageRatio,'a5');
   assert.equal(second.paperColor,first.paperColor);
   moveWorkPage(work,second.id,0);
@@ -65,15 +66,76 @@ test('selected pages move to a compatible work in source order while both works 
   assert.equal(target.drafts[1].pageRatio,'b6');
 });
 
-test('cross-work page move rejects incompatible paper and moving every page',()=>{
+test('cross-work page move accepts the same paper size across display modes',()=>{
   const source=project('原作',{mode:'single',ratio:'a5'});
   const spread=project('跨页',{mode:'spread',ratio:'a5'});
   const otherSize=project('不同尺寸',{mode:'single',ratio:'a4'});
-  assert.equal(compatibleWorkPageTarget(source,spread),false);
+  assert.equal(compatibleWorkPageTarget(source,spread),true);
   assert.equal(compatibleWorkPageTarget(source,otherSize),false);
-  assert.throws(()=>moveWorkPagesToWork(source,spread,[source.activeDraftID]),/尺寸/);
+  assert.throws(()=>moveWorkPagesToWork(source,spread,[source.activeDraftID]),/至少保留一页/);
   const same=project('同尺寸',{mode:'single',ratio:'a5'});
   assert.throws(()=>moveWorkPagesToWork(source,same,[source.activeDraftID]),/至少保留一页/);
   assert.equal(workPageIDs(source).length,1);
   assert.equal(workPageIDs(same).length,1);
+});
+
+test('legacy spread exposes stable physical leaves without changing its scene',()=>{
+  const work=project('跨页',{mode:'spread',ratio:'a4'}),page=work.drafts[0];
+  page.layers=[{id:'bridge',type:'shape',x:page.canvas.width/2,y:100,width:80,height:40,rotation:0}];
+  const before=structuredClone(page.layers);
+  assert.deepEqual(workLeafEntries(work).map(leaf=>leaf.id),
+    [workLeafID(page,'left'),workLeafID(page,'right')]);
+  assert.equal(workVisiblePages(work).length,1);
+  work.pageDisplayMode='single';
+  assert.equal(workVisiblePages(work).length,2);
+  assert.equal(spreadHasCrossPageContent(page),true);
+  assert.throws(()=>moveWorkPagesToWork(work,project('目标',{mode:'single'}),
+    [workLeafID(page,'left')]),/同时选择/);
+  assert.deepEqual(page.layers,before);
+});
+
+test('independent spread leaves can move alone with right-hand coordinates translated',()=>{
+  const source=project('原作',{mode:'spread',ratio:'a4'}),target=project('目标',{mode:'single',ratio:'a4'});
+  const page=source.drafts[0],half=page.canvas.width/2;
+  page.layers=[
+    {id:'left-object',type:'shape',x:half/2,y:100,width:30,height:20,rotation:0},
+    {id:'right-object',type:'shape',x:half+50,y:100,width:30,height:20,rotation:0}
+  ];
+  const right=workLeafID(page,'right');
+  assert.equal(spreadHasCrossPageContent(page),false);
+  const moved=moveWorkPagesToWork(source,target,[right]);
+  assert.equal(moved.length,1);
+  assert.equal(workPageIDs(source).length,1);
+  assert.equal(source.drafts.find(d=>d.id===page.id).layers[0].id,'left-object');
+  const destination=target.drafts.find(d=>d.id===moved[0]);
+  assert.equal(destination.pageMode,'single');
+  assert.equal(destination.layers[0].id,'right-object');
+  assert.equal(destination.layers[0].x,50);
+});
+
+test('a spanning scene moves as a pair without changing its object coordinates',()=>{
+  const source=project('原作',{mode:'spread',ratio:'a5'}),target=project('目标',{mode:'single',ratio:'a5'});
+  const page=source.drafts[0],seam=page.canvas.width/2;
+  page.layers=[{id:'crossing',type:'shape',x:seam,y:100,width:90,height:50,rotation:0}];
+  addWorkPage(source);
+  const ids=[workLeafID(page,'left'),workLeafID(page,'right')];
+  const moved=moveWorkPagesToWork(source,target,ids);
+  assert.deepEqual(moved,[page.id]);
+  assert.deepEqual(workPageIDs(source),[source.activeDraftID]);
+  assert.equal(target.drafts.find(d=>d.id===page.id).layers[0].x,seam);
+  assert.equal(workLeafEntries(target).filter(leaf=>leaf.draftID===page.id).length,2);
+});
+
+test('a rejected spanning selection does not partially split another spread',()=>{
+  const source=project('原作',{mode:'spread',ratio:'a5'}),target=project('目标',{mode:'single',ratio:'a5'});
+  const first=source.drafts[0],second=structuredClone(first);
+  second.id='second-spread';second.layers=[{id:'crossing',type:'shape',x:second.canvas.width/2,
+    y:100,width:90,height:50,rotation:0}];
+  source.drafts.push(second);source.pageDraftIDs=[first.id,second.id];
+  const selection=[workLeafID(first,'left'),workLeafID(second,'left')];
+  assert.throws(()=>moveWorkPagesToWork(source,target,selection),/同时选择/);
+  assert.deepEqual(workPageIDs(source),[first.id,second.id]);
+  assert.equal(first.pageMode,'spread');
+  assert.throws(()=>removeWorkLeaves(source,selection),/同时选择/);
+  assert.deepEqual(workPageIDs(source),[first.id,second.id]);
 });

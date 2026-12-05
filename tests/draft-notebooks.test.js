@@ -1,25 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {missingDraftNotebooks} from '../src/draft-notebooks.js';
+import {missingDraftNotebooks,draftNotebookForSize,mergeDraftNotebookPages} from '../src/draft-notebooks.js';
 import {paperPresets} from '../src/paper-sizes.js';
 import {addWorkPage,moveWorkPagesToWork,workPageIDs} from '../src/work-pages.js';
 import {project} from '../src/domain.js';
 import {editorExitDecision} from '../src/editor-exit-policy.js';
 
-test('each supported size and page mode has one stable draft notebook',async()=>{
+test('each supported size has one stable draft notebook with a display choice',async()=>{
   const books=await missingDraftNotebooks('account-a',[]);
-  assert.equal(books.length,paperPresets.length*2);
+  assert.equal(books.length,paperPresets.length);
   assert.equal(new Set(books.map(book=>book.id)).size,books.length);
   assert.ok(books.every(book=>book.isDraft&&book.isDraftNotebook&&workPageIDs(book).length===1));
   assert.equal((await missingDraftNotebooks('account-a',books)).length,0);
   const same=await missingDraftNotebooks('account-a',books.slice(1));
   assert.equal(same.length,1);
   assert.equal(same[0].id,books[0].id);
+  assert.equal(draftNotebookForSize(books,'a4')?.draftNotebookKey,'a4:pages');
 });
 
 test('draft notebook survives exit and can move its created page to a compatible work',async()=>{
   const [book]=(await missingDraftNotebooks('account-a',[]))
-    .filter(row=>row.draftNotebookKey==='a4:single');
+    .filter(row=>row.draftNotebookKey==='a4:pages');
   const added=addWorkPage(book,{afterID:book.activeDraftID});
   added.layers.push({id:'shape-1',type:'shape',kind:'rectangle',x:10,y:10,
     width:20,height:20,rotation:0,zIndex:1});
@@ -31,4 +32,18 @@ test('draft notebook survives exit and can move its created page to a compatible
   assert.equal(workPageIDs(book).length,1);
   assert.equal(workPageIDs(target).length,2);
   assert.ok(target.drafts.some(page=>page.id===added.id));
+});
+
+test('legacy single and spread draft pages merge without changing their scenes',()=>{
+  const primary=project('A4单页手帐本',{ratio:'a4',mode:'single'});
+  primary.isDraftNotebook=true;primary.draftNotebookKey='a4:single';
+  const legacy=project('A4双页手帐本',{ratio:'a4',mode:'spread'});
+  legacy.isDraftNotebook=true;legacy.draftNotebookKey='a4:spread';
+  const spread=legacy.drafts[0],width=spread.canvas.width;
+  spread.layers=[{id:'crossing',type:'shape',x:width/2,y:100,width:80,height:30}];
+  assert.equal(mergeDraftNotebookPages(primary,legacy),1);
+  assert.equal(legacy.mergedDraftNotebookInto,primary.id);
+  assert.equal(primary.drafts[1].canvas.width,width);
+  assert.equal(primary.drafts[1].layers[0].id,'crossing');
+  assert.equal(mergeDraftNotebookPages(primary,legacy),0);
 });
