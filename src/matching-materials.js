@@ -13,9 +13,9 @@ const roleOf=asset=>rolesOf(asset)[0]||kindRole[asset.kind]||'accent';
 const complements={background:['focal','information','connector'],focal:['background','structure','accent'],information:['background','connector','accent'],structure:['focal','information'],connector:['background','information'],accent:['focal','information']};
 const shared=(left,right)=>left.some(value=>right.includes(value));
 
-export const recommendationDirections=Object.freeze(['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','不使用']);
+export const recommendationDirections=Object.freeze(['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','换一个']);
 export const recommendationWeights=Object.freeze({'配色协调':.30,'主题呼应':.26,'风格材质':.20,'结构补足':.14,'尺寸节奏':.10});
-const legacyDirections={'配色关系':'配色协调','内容呼应':'主题呼应','材质':'风格材质','同系列':'主题呼应','尺寸层次':'尺寸节奏'};
+const legacyDirections={'配色关系':'配色协调','内容呼应':'主题呼应','材质':'风格材质','同系列':'主题呼应','尺寸层次':'尺寸节奏','不使用':'换一个'};
 export const normalizeRecommendationDirection=value=>legacyDirections[value]||(recommendationDirections.includes(value)?value:'全部');
 
 // Weighted nearest anchor prevents unrelated basket items from washing out a
@@ -168,7 +168,7 @@ export function diversifyRecommendations(rows,{limit=rows.length,perKind=Infinit
 }
 export function rankRecommendationCandidates(scored,direction='全部'){
  const mode=normalizeRecommendationDirection(direction);
- if(mode==='不使用')return [];
+ if(mode==='换一个')return [];
  const ranked=scored.filter(row=>mode==='全部'||row.directionScores[mode]>0).map(row=>mode==='全部'?row:{...row,score:row.directionScores[mode]+row.penalty,reasons:row.directionReasons[mode]})
   .sort((a,b)=>b.score-a.score||String(a.asset.id).localeCompare(String(b.asset.id)));
  const front=diversifyRecommendations(ranked.slice(0,96),{limit:18}),chosen=new Set(front.map(row=>row.asset.id));
@@ -176,7 +176,7 @@ export function rankRecommendationCandidates(scored,direction='全部'){
 }
 export function buildRecommendationRankings(options={}){
  const scored=scoreRecommendationCandidates(options);
- return Object.fromEntries(recommendationDirections.filter(direction=>direction!=='不使用').map(direction=>[direction,rankRecommendationCandidates(scored,direction)]));
+ return Object.fromEntries(recommendationDirections.filter(direction=>direction!=='换一个').map(direction=>[direction,rankRecommendationCandidates(scored,direction)]));
 }
 export function recommendForDirection(options={}){return rankRecommendationCandidates(scoreRecommendationCandidates(options),options.direction);}
 export function buildMaterialScope({basket=[],coreIDs=[],recommendations=[],excluded=[],autoIncludeRecommendations=false,requireAllCandidates=false,automaticPresets=[]}={}){

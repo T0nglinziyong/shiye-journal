@@ -63,15 +63,12 @@ function horizontalExtent(page,node){
 }
 export function spreadHasCrossPageContent(page){
   if(page?.pageMode!=='spread')return false;
-  if(page.craftScraps?.length||page.paperBackground)return true;
   const seam=page.canvas.width/2;
-  // A leaf mask is local to that leaf's geometry and can move with it. A
-  // group-level mask can cover an entire spread, so keep such groups linked.
-  const masked=node=>node.type==='group'&&!!node.vectorMask||(node.children||[]).some(masked);
+  // Paper styling is not a cross-page object. Only a scene object that really
+  // occupies both physical leaves makes those leaves an inseparable pair.
   return (page.layers||[]).some(node=>{
-    if(masked(node))return true;
     try{const [left,right]=horizontalExtent(page,node);return left<seam-1&&right>seam+1;}
-    catch{return true;}
+    catch{return false;}
   });
 }
 
@@ -85,8 +82,7 @@ export function workLinkedPagePairs(work){
   for(let index=0;index<pages.length-1;index++){
     const left=pages[index],right=pages[index+1];
     if(left.pageMode!=='single'||right.pageMode!=='single')continue;
-    const linked=new Set((left.layers||[]).map(node=>node.pageBridge?.linkId).filter(Boolean));
-    if((right.layers||[]).some(node=>linked.has(node.pageBridge?.linkId)))
+    if(displayPairLinks(left,right).linked.length)
       spreads.push([left.id,right.id]);
   }
   return spreads;
@@ -211,29 +207,28 @@ function splitSpread(work,id,{linked=false}={}){
 export function splitIndependentSpread(work,id){return splitSpread(work,id);}
 
 function displayPairLinks(left,right){
-  const linked=(left?.layers||[]).filter(node=>node.pageBridge?.side==='left');
+  const linked=[];
   const partnerIDs=new Set();
-  for(const node of linked){
+  for(const node of left?.layers||[]){
+    if(node.pageBridge?.side!=='left')continue;
     const other=right?.layers?.find(item=>item.pageBridge?.linkId===node.pageBridge.linkId&&
       item.pageBridge.side==='right');
+    // A changed or deleted fragment is now an independent object. Keep both
+    // actual scene nodes and drop their old bridge metadata on conversion.
     if(!other||bridgeSignature(node)!==node.pageBridge.signature||
-      bridgeSignature(other)!==other.pageBridge.signature)
-      throw Error('跨页对象在单页中发生修改，请先完成分割或撤销修改');
+      bridgeSignature(other)!==other.pageBridge.signature)continue;
+    linked.push(node);
     partnerIDs.add(other.id);
   }
-  if((right?.layers||[]).some(node=>node.pageBridge&&!partnerIDs.has(node.id)))
-    throw Error('跨页对象的左右两片不完整，无法合并');
   return {linked,partnerIDs};
 }
 function mergeDisplayPair(work,leftID,rightID){
   const left=work.drafts.find(page=>page.id===leftID),right=work.drafts.find(page=>page.id===rightID);
   const {linked,partnerIDs}=displayPairLinks(left,right);
   const merged=mergeIndependentSingles(work,leftID,rightID);
-  if(linked.length){
-    merged.layers=merged.layers.filter(node=>!partnerIDs.has(node.id));
-    for(const node of merged.layers)if(node.pageBridge)delete node.pageBridge;
-    (work.draftHistorySnapshots||={})[merged.id]=structuredClone(merged);
-  }
+  if(linked.length)merged.layers=merged.layers.filter(node=>!partnerIDs.has(node.id));
+  for(const node of merged.layers)if(node.pageBridge)delete node.pageBridge;
+  (work.draftHistorySnapshots||={})[merged.id]=structuredClone(merged);
   return merged;
 }
 function makeVirtualSpread(work,id){

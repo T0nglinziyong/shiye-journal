@@ -154,6 +154,11 @@ try{
     assert.ok(geometry.panel.width<=width&&geometry.scroll<=width+1,JSON.stringify(geometry));
     if(width<700)assert.ok(geometry.panel.top<=1&&geometry.overviewHeader.top<=1&&geometry.overviewHeader.bottom>=56,
       'mobile overview header must cover the editor toolbar: '+JSON.stringify(geometry));
+    if(width===390){
+      const headerCenters=await b.evaluate('(()=>{const header=document.querySelector(".work-pages-panel>header"),title=header.querySelector("strong"),back=header.querySelector(".work-pages-close"),select=header.querySelector(".work-pages-select-toggle");return [title,back,select].map(node=>{const r=node.getBoundingClientRect();return (r.top+r.bottom)/2;});})()');
+      assert.ok(Math.max(...headerCenters)-Math.min(...headerCenters)<2,
+        `overview title must align with both actions: ${JSON.stringify(headerCenters)}`);
+    }
     await b.click('.work-pages-close');
     if(width===390){
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
@@ -228,6 +233,14 @@ try{
         {pages:1,wraps:1,canvases:1},'landscape return must restore a single page without a blank stacked canvas');
       assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
+      await b.click('.editor-page-overview-trigger','.work-pages-panel');
+      await b.click('.work-page-tile:nth-child(3) .work-page-select','#canvas-page');
+      const virtualLayout=await b.evaluate('(()=>{const stage=document.querySelector(".editor-stage").getBoundingClientRect(),wrap=document.querySelector(".page-wrap").getBoundingClientRect(),paper=document.querySelector("#canvas-page").getBoundingClientRect(),add=document.querySelector(".editor-virtual-neighbor").getBoundingClientRect();return {stage:stage.toJSON(),wrap:wrap.toJSON(),paper:paper.toJSON(),add:add.toJSON()};})()');
+      assert.ok(Math.abs(virtualLayout.add.height-virtualLayout.paper.height)<2&&
+        Math.abs(virtualLayout.add.width-virtualLayout.paper.width/2)<2&&
+        Math.abs(virtualLayout.add.right-virtualLayout.paper.right)<2&&
+        virtualLayout.wrap.top>=virtualLayout.stage.top&&virtualLayout.wrap.bottom<=virtualLayout.stage.bottom,
+      `temporary right leaf must occupy only the missing paper half: ${JSON.stringify(virtualLayout)}`);
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
       await b.click('[data-act="back-works"]','.works-grid');

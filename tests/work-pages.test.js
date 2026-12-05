@@ -326,6 +326,28 @@ test('a legacy pair automatically unlinks when no object crosses the seam',()=>{
   assert.deepEqual(workPages(work).map(item=>item.pageMode),['spread']);
 });
 
+test('paper styling and a masked object confined to one leaf do not bind two pages',()=>{
+  const work=project('独立页面',{mode:'spread',ratio:'a5'}),page=work.drafts[0];
+  page.paperBackground={kind:'image',assetID:'paper'};
+  page.layers=[{id:'local-mask',type:'shape',kind:'rectangle',x:80,y:80,
+    width:60,height:40,rotation:0,vectorMask:{outer:[[0,0],[1,0],[1,1],[0,1]]}}];
+  assert.equal(spreadHasCrossPageContent(page),false);
+  assert.deepEqual(workLinkedPagePairs(work),[]);
+});
+
+test('an edited cross-page fragment releases the pair without losing either object',()=>{
+  const work=project('跨页片段',{mode:'spread',ratio:'a5'}),page=work.drafts[0];
+  page.layers=[{id:'whole',type:'shape',kind:'rectangle',x:page.canvas.width/2,y:80,
+    width:100,height:40,rotation:0}];
+  makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+  assert.equal(workLinkedPagePairs(work).length,1);
+  workPages(work)[0].layers[0].x-=40;
+  assert.deepEqual(workLinkedPagePairs(work),[]);
+  makeWorkPagesEditableAsSpreads(work);work.pageDisplayMode='spread';
+  assert.equal(workPages(work)[0].layers.length,2);
+  assert.ok(workPages(work)[0].layers.every(node=>!node.pageBridge));
+});
+
 test('independent spread leaves can move alone with right-hand coordinates translated',()=>{
   const source=project('原作',{mode:'spread',ratio:'a4'}),target=project('目标',{mode:'single',ratio:'a4'});
   const page=source.drafts[0],half=page.canvas.width/2;

@@ -46,7 +46,7 @@ function PagePreview({page,loadAsset,cache}){
 }
 
 function PageTileView({page,project,loadAsset,cache,selecting,selected,linkedSide,
-  tileRef,handleRef,dragging=false,dragOrigin=false,onOpen,onSelect}){
+  tileRef,handleRef,dragging=false,dragOrigin=false,previewOnly=false,onOpen,onSelect}){
   const label=page.page.title||page.page.name||`第 ${page.index+1} 页`;
   return <div ref={tileRef} data-page-id={page.id}
     className={`work-page-tile ${linkedSide?'linked linked-'+linkedSide:''} ${page.leaves.some(leaf=>leaf.draftID===project.activeDraftID&&
@@ -56,8 +56,8 @@ function PageTileView({page,project,loadAsset,cache,selecting,selected,linkedSid
       aria-pressed={selecting?selected:undefined}
       onClick={event=>selecting?onSelect(page.id,event):onOpen(page.id)}>
       <PagePreview page={page} loadAsset={loadAsset} cache={cache}/>
-      {linkedSide?<span className="work-page-linked-badge" aria-label="与相邻页面相连">{linkedSide==='left'?'1':'2'}/2</span>:null}
-      <span className="work-page-label">{label}</span>
+      {linkedSide&&!previewOnly?<span className="work-page-linked-badge" aria-label="与相邻页面相连">{linkedSide==='left'?'1':'2'}/2</span>:null}
+      {!previewOnly?<span className="work-page-label">{label}</span>:null}
       {selecting?<span className="work-page-check" aria-hidden="true">{selected?'✓':''}</span>:null}
     </button>
   </div>;
@@ -194,7 +194,7 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
               {draggingPair.group.pages.map(page=><PageTileView key={page.id} page={page}
                 project={project} loadAsset={loadAsset} cache={previewCache}
                 linkedSide={linkedByID.get(page.id)?.[0]===page.id?'left':'right'}
-                selecting={false} selected={false}
+                selecting={false} selected={false} previewOnly
                 onOpen={()=>{}} onSelect={()=>{}}/>)}</div>:null}
           </DragOverlay>
       </DragDropProvider>

@@ -1023,7 +1023,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
 
 const matchingPurposes=purposeGroups.flatMap(group=>group.options);
 const recommendationFilters=recommendationDirections;
-const recommendationDescriptions={全部:'综合属性向量、用途互补与尺寸的加权评分',结构补足:'补充画面作用与版面承载关系',配色协调:'按颜色属性子空间寻找协调素材',主题呼应:'按图像语义和页面想法寻找呼应素材',风格材质:'按风格、材质和氛围属性子空间搭配',尺寸节奏:'结合形状属性与真实尺寸形成层次',不使用:'查看已排除的素材'};
+const recommendationDescriptions={全部:'综合属性向量、用途互补与尺寸的加权评分',结构补足:'补充画面作用与版面承载关系',配色协调:'按颜色属性子空间寻找协调素材',主题呼应:'按图像语义和页面想法寻找呼应素材',风格材质:'按风格、材质和氛围属性子空间搭配',尺寸节奏:'结合形状属性与真实尺寸形成层次',换一个:'查看换下的素材，也可重新加入推荐'};
 function DirectionGroup({groups,values,type,onChange}){
   return groups.map(group=><label key={group.id}>{group.label}<select className="match-direction-choice"
     data-direction={type} data-group={group.id} aria-label={group.label}
@@ -1287,8 +1287,8 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
             {shelfTab==='used'?<button className="match-rec-select" type="button" aria-label={`在画布选中${asset.title}`} onClick={()=>setActiveMaterial(asset.id)}/>:null}
             <RouteImage asset={asset} source={source}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
             {materialSizeLabel(asset)?<small className="match-material-size">{materialSizeLabel(asset)}</small>:null}
-            {isExcluded?<small className="match-priority excluded">不可以使用</small>:null}
-            <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeMaterial===asset.id)setActiveMaterial(null);onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'恢复推荐':'不使用'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
+            {isExcluded?<small className="match-priority excluded">已换下</small>:null}
+            <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeMaterial===asset.id)setActiveMaterial(null);onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
         }):<p className="match-shelf-empty">{query?'没有匹配的素材':shelfTab==='used'?'本页尚未选择素材':'这一方向暂时没有候选'}</p>}</div>
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
@@ -1767,14 +1767,13 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className="editor-facing-pages" style={{width:focusSide||pairedSingles?width:'100%',
-      height:focusSide||pairedSingles?height:'100%'}}>
+    </div><div className="editor-facing-pages" style={{width,height}}>
       {pairedSingles&&currentView.leaves[0]?.draftID!==draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[0]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}/>:null}
       <div className="page-wrap" style={{position:virtualSpread?'relative':undefined,
-        width:focusSide?width:pairedSingles?pageWidth:'100%',
-        flex:focusSide||pairedSingles?'0 0 auto':'1 1 auto'}}
+        width:focusSide?width:pairedSingles?pageWidth:width,
+        flex:'0 0 auto'}}
       key={activeLeafID}><FabricPageViewport draft={draft} width={pageWidth} height={height}
       focusSide={focusSide}
       tool={state.tool} onCanvasTap={event=>{
@@ -1848,7 +1847,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport>
-      {virtualSpread?<EditorNeighborLeaf leaf={null} virtual width="50%" height="100%"
+      {virtualSpread?<EditorNeighborLeaf leaf={null} virtual width={width/2} height={height}
         onInsert={()=>onAction('work-page-add',activeLeafID)}/>:null}</div>
       {pairedSingles&&currentView.leaves[0]?.draftID===draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[1]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
