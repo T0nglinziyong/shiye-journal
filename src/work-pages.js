@@ -316,6 +316,18 @@ export function makeWorkPagesEditableAsSingles(work){
     splitSpread(work,page.id,{linked:spreadHasCrossPageContent(page)});
 }
 
+// Keep the persisted scene representation and the requested viewing mode in
+// sync. Reopening the already active mode should not reconvert every page.
+export function setWorkDisplayMode(work,mode){
+  if(!['single','spread'].includes(mode))throw Error('未知页面显示模式');
+  const pages=workPages(work);
+  if(workDisplayMode(work)===mode&&pages.every(page=>page.pageMode===mode))return false;
+  if(mode==='spread')makeWorkPagesEditableAsSpreads(work);
+  else makeWorkPagesEditableAsSingles(work);
+  work.pageDisplayMode=mode;
+  return true;
+}
+
 // Single-page browsing crops a spanning object visually, without changing
 // its source. The first actual move of one cropped half calls this operation
 // only after confirmation. A cut is made from the pre-drag scene, then the
@@ -412,7 +424,7 @@ export function workPages(work){
   return workPageIDs(work).map(id=>drafts.get(id)).filter(Boolean);
 }
 
-export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}){
+export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false,fillVirtualRight=true}={}){
   const linked=workLinkedPagePairs(work).find(pair=>pair[0]===afterID);
   if(linked)afterID=linked[1];
   const leaf=resolveWorkLeaf(work,afterID);
@@ -426,7 +438,7 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}
     source=work.drafts.find(page=>page.id===(resolveWorkLeaf(work,afterID)?.draftID||afterID))||first;
   if(!source)throw Error('当前作品没有可编辑页面');
   if(workLeafEntries(work).length>=100)throw Error('单个作品最多 100 页');
-  if(!duplicate&&source.virtualRight&&workDisplayMode(work)==='spread'){
+  if(!duplicate&&fillVirtualRight&&source.virtualRight&&workDisplayMode(work)==='spread'){
     source.virtualRight=false;work.activeDraftID=source.id;work.activeLeafSide='right';
     (work.draftHistorySnapshots||={})[source.id]=structuredClone(source);
     return source;
@@ -439,7 +451,7 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}
   }else{
     page.paperColor=source.paperColor;page.paperPattern=source.paperPattern;
     page.paperBackground=structuredClone(source.paperBackground||null);
-    if(workDisplayMode(work)==='spread'){
+    if(workDisplayMode(work)==='spread'&&source.pageMode==='spread'){
       page.canvas={...page.canvas,width:page.canvas.width*2};
       page.pageMode='spread';page.virtualRight=true;
       page.paperColors={left:page.paperColor,right:page.paperColor};

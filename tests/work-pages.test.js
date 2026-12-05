@@ -5,7 +5,7 @@ import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workLeafID,
   workOverviewPages,workOverviewGroups,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkOverviewGroup,removeWorkPage,compatibleWorkPageTarget,
   moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent,workLinkedPagePairs,
-  makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,
+  makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,setWorkDisplayMode,
   splitMovedCrossPageObject,splitMovedLinkedFragment} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
@@ -31,6 +31,36 @@ test('one work owns multiple editable pages without changing their physical size
   assert.deepEqual(workPageIDs(work),[first.id]);
   assert.equal(work.activeDraftID,first.id);
   assert.throws(()=>removeWorkPage(work,first.id),/至少保留一页/);
+});
+
+test('adding a physical page after the left leaf keeps the spread editor canonical',()=>{
+  const work=project('加页',{mode:'spread',ratio:'a5'});
+  const firstID=work.drafts[0].id;
+  for(let count=3;count<=9;count++){
+    const anchor=workLeafID(workPages(work).at(-1),'left');
+    addWorkPage(work,{afterID:anchor});
+    setWorkDisplayMode(work,'spread');
+    assert.equal(workLeafEntries(work).length,count);
+    assert.ok(workPages(work).every(page=>page.pageMode==='spread'));
+    assert.equal(workVisiblePages(work).flatMap(view=>view.leaves).length,count);
+  }
+  assert.ok(workPages(work).some(page=>page.id===firstID));
+});
+
+test('matching can append a full spread without overwriting a trailing virtual leaf',()=>{
+  const work=project('搭配草稿',{mode:'single',ratio:'a5'});
+  addWorkPage(work);addWorkPage(work);
+  const original=workLeafEntries(work).map(leaf=>leaf.id);
+  assert.equal(setWorkDisplayMode(work,'spread'),true);
+  const last=workPageIDs(work).at(-1);
+  assert.equal(workPages(work).at(-1).virtualRight,true);
+  const appended=addWorkPage(work,{afterID:last,fillVirtualRight:false});
+  assert.equal(appended.id!==last,true);
+  appended.virtualRight=false;
+  assert.equal(work.pageDisplayMode,'spread');
+  assert.ok(workPages(work).every(page=>page.pageMode==='spread'));
+  assert.equal(workLeafEntries(work).length,original.length+2);
+  assert.equal(setWorkDisplayMode(work,'spread'),false,'reopening the active mode is fast');
 });
 
 test('explicit display switch merges adjacent single scenes and preserves editable cross-page layers',()=>{

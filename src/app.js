@@ -177,9 +177,9 @@ import {paperPresets} from './paper-sizes.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
   compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup,
-  makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,
+  makeWorkPagesEditableAsSingles,setWorkDisplayMode,
   splitMovedCrossPageObject,splitMovedLinkedFragment} from './work-pages.js';
-import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,
+import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,appendMatchingDraftPage,
   missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
 import {imageProvenance,projectForReconstruction} from './image-workflow.js';
@@ -1936,13 +1936,8 @@ async function runAppAction(action,id,value){try{
   case 'work-display-mode':{
     const p=state.activeProject;if(!p||!['single','spread'].includes(id))break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    // Older books may already be displayed as spreads while their adjacent
-    // pages are still separate scenes. Selecting spread again explicitly
-    // upgrades those pairs to the editable spread representation.
-    if(workDisplayMode(p)===id&&id!=='spread')break;
-    if(id==='spread')makeWorkPagesEditableAsSpreads(p);
-    else makeWorkPagesEditableAsSingles(p);
-    p.pageDisplayMode=id;state.selected=null;state.multiSelected=[];
+    if(!setWorkDisplayMode(p,id))break;
+    state.selected=null;state.multiSelected=[];
     state.activeDraft=p.activeDraftID;
     state.fabricInspectorOpen=false;state.zoom=1;
     saveProject();render();break;
@@ -1977,7 +1972,9 @@ async function runAppAction(action,id,value){try{
     const preceding=beforeIndex>0?visible[beforeIndex-1]?.leaves.at(-1)?.id:null;
     const page=overviewInsertion?addWorkOverviewPage(p,id,{before:action==='work-page-add-before'}):
       addWorkPage(p,{afterID:preceding||id,duplicate:action==='work-page-duplicate'});
-    if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
+    if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)
+      moveWorkPage(p,page.id,0,{normalize:false});
+    if(workDisplayMode(p)==='spread')setWorkDisplayMode(p,'spread');
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
     state.activeDraft=p.activeDraftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
@@ -2057,6 +2054,11 @@ async function runAppAction(action,id,value){try{
     // metadata again before its document adds a network/cache round trip.
     p=state.projects.find(project=>project.id===id)||p;
     if(p.projectDocumentPath){toast('正在读取完整作品…');p=await db.completeProject(p);if(opening!==editorOpenSequence)break;if(!p)throw Error('作品完整数据尚未载入');state.projects=state.projects.map(old=>old.id===p.id?p:old);}
+    // Older add-page paths could persist a mixture of single and spread
+    // scenes under one display mode. Repair it once before the editor paints.
+    if(workPages(p).some(page=>page.pageMode!==workDisplayMode(p))){
+      setWorkDisplayMode(p,workDisplayMode(p));saveSpecificProject(p);
+    }
     state.pageOverviewOpen=false;rememberProjectSaveBaseline(p);
     state.editorEntryPreview=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID?
       {draftID:p.activeDraftID,src:value.entryPreview}:null;
@@ -3071,14 +3073,9 @@ async function createFromBasket(selectedTemplate=null){
     if(!notebook)throw Error('草稿手帐本尚未载入，请重试');
     state.projects=state.projects.map(work=>work.id===notebook.id?notebook:work);
   }
-  const last=workPageIDs(notebook).at(-1);
-  const page=addWorkPage(notebook,{afterID:last});
-  const newID=page.id;
-  Object.assign(page,structuredClone(draft),{id:newID});
-  notebook.draftHistorySnapshots[newID]=structuredClone(page);
-  notebook.activeDraftID=newID;
+  const page=appendMatchingDraftPage(notebook,draft),newID=page.id;
   saveSpecificProject(notebook);await flushSave();
-  state.activeProject=notebook;state.activeDraft=newID;
+  state.activeProject=notebook;state.activeDraft=newID;state.zoom=1;
   state.offlineEditingReturnID=notebook.id;resetEditorHistory(state);state.tool='select';
   route('editor');
   void matchingSession.persist().catch(error=>console.warn('搭配会话暂存失败',error));
@@ -3564,15 +3561,15 @@ function openProjectMetadata(){
   openOverlay(createElement(ProjectMetadataDialog,{
     project,source:image,onClose:closeOverlay,
     onSave:async({title,introduction,coverDesign,coverFile})=>{
-      if(!title)throw Error('请填写作品名称');
+      if(!title)throw Error('请填写手帐名称');
       if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
       if(!coverFile&&title===project.title&&introduction===(project.introduction||'')&&
         JSON.stringify(coverDesign)===JSON.stringify(workCoverDesign(project))){
-        toast('作品信息未变化');return;
+        toast('手帐信息未变化');return;
       }
       const account=state.accountId;
       const coverBlob=coverFile?await prepareWorkCoverImage(coverFile):null;
-      if(account!==state.accountId)throw Error('账号已变化，请重新打开作品信息');
+      if(account!==state.accountId)throw Error('账号已变化，请重新打开手帐信息');
       const blobId=coverBlob?uid():null;
       const next={...project,title,introduction,
         coverDesign:blobId?{kind:'image',blobId}:coverDesign,
@@ -3583,10 +3580,10 @@ function openProjectMetadata(){
         tx.objectStore('projects').put(next);
       });
       else await db.put('projects',next);
-      if(account!==state.accountId)throw Error('账号已变化，请重新打开作品信息');
+      if(account!==state.accountId)throw Error('账号已变化，请重新打开手帐信息');
       if(coverBlob)urls.set(blobId,URL.createObjectURL(coverBlob));
       Object.assign(project,next);
-      render();toast('作品信息已保存');
+      render();toast('手帐信息已保存');
     }
   }));
 }

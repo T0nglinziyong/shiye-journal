@@ -1,5 +1,6 @@
 import {project} from './domain.js';
 import {paperPresets} from './paper-sizes.js';
+import {addWorkPage,setWorkDisplayMode,workPageIDs,workPages} from './work-pages.js';
 
 // The paper size defines a draft notebook. Single and facing-page views are
 // presentation choices inside that notebook, including for legacy spreads.
@@ -25,6 +26,27 @@ export function mergeDraftNotebookPages(primary,legacy){
     (primary.draftHistorySnapshots||={})[page.id]=structuredClone(legacy.draftHistorySnapshots[page.id]);
   legacy.mergedDraftNotebookInto=primary.id;
   return incoming.length;
+}
+
+export function appendMatchingDraftPage(notebook,draft){
+  if(!notebook||!draft||!['single','spread'].includes(draft.pageMode))
+    throw Error('搭配草稿页面不可用');
+  if(workPages(notebook)[0]?.pageRatio!==draft.pageRatio)
+    throw Error('搭配草稿与手帐本尺寸不一致');
+  setWorkDisplayMode(notebook,draft.pageMode);
+  const last=workPageIDs(notebook).at(-1);
+  // A matching composition is a new page (or spread), even when the
+  // notebook ends with a temporary empty half.
+  const created=addWorkPage(notebook,{afterID:last,fillVirtualRight:false});
+  const page={...structuredClone(draft),id:created.id};
+  delete page.virtualRight;
+  // Replace the shell rather than assigning onto it: a virtual spread shell
+  // carries virtualRight, which would cover half of a real matching spread.
+  notebook.drafts=notebook.drafts.map(item=>item.id===created.id?page:item);
+  (notebook.draftHistorySnapshots||={})[page.id]=structuredClone(page);
+  notebook.activeDraftID=page.id;
+  notebook.activeLeafSide=draft.pageMode==='spread'?'left':'page';
+  return page;
 }
 
 async function stableNotebookID(account,key){

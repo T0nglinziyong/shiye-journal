@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {missingDraftNotebooks,draftNotebookForSize,mergeDraftNotebookPages} from '../src/draft-notebooks.js';
+import {missingDraftNotebooks,draftNotebookForSize,mergeDraftNotebookPages,
+  appendMatchingDraftPage} from '../src/draft-notebooks.js';
 import {paperPresets} from '../src/paper-sizes.js';
-import {addWorkPage,moveWorkPagesToWork,workPageIDs} from '../src/work-pages.js';
+import {addWorkPage,moveWorkPagesToWork,workPageIDs,workPages,workLeafEntries,
+  workDisplayMode} from '../src/work-pages.js';
 import {project} from '../src/domain.js';
 import {editorExitDecision} from '../src/editor-exit-policy.js';
 
@@ -46,4 +48,26 @@ test('legacy single and spread draft pages merge without changing their scenes',
   assert.equal(primary.drafts[1].canvas.width,width);
   assert.equal(primary.drafts[1].layers[0].id,'crossing');
   assert.equal(mergeDraftNotebookPages(primary,legacy),0);
+});
+
+test('matching opens its chosen display mode and never retains a virtual overlay on a real spread',()=>{
+  const notebook=project('A5手帐本',{ratio:'a5',mode:'single'});
+  addWorkPage(notebook);addWorkPage(notebook);
+  const spreadSource=project('搭配',{ratio:'a5',mode:'spread'}).drafts[0];
+  spreadSource.layers=[{id:'spanning-image',type:'shape',kind:'rectangle',x:spreadSource.canvas.width/2,
+    y:100,width:100,height:70,rotation:0}];
+  const spread=appendMatchingDraftPage(notebook,spreadSource);
+  assert.equal(workDisplayMode(notebook),'spread');
+  assert.equal(spread.pageMode,'spread');
+  assert.equal(spread.virtualRight,undefined);
+  assert.equal(notebook.activeLeafSide,'left');
+  assert.equal(workLeafEntries(notebook).length,5);
+  assert.ok(workPages(notebook).every(page=>page.pageMode==='spread'));
+  const singleSource=project('搭配',{ratio:'a5',mode:'single'}).drafts[0];
+  const single=appendMatchingDraftPage(notebook,singleSource);
+  assert.equal(workDisplayMode(notebook),'single');
+  assert.equal(single.pageMode,'single');
+  assert.equal(notebook.activeLeafSide,'page');
+  assert.ok(workPages(notebook).every(page=>page.pageMode==='single'));
+  assert.equal(workLeafEntries(notebook).length,6);
 });
