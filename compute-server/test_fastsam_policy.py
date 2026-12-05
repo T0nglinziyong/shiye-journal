@@ -248,6 +248,24 @@ class FastSamPolicyTests(unittest.TestCase):
         self.assertEqual(len(carriers), 2)
         self.assertEqual([int(mask.sum()) for mask in carriers], [7350, 7350])
 
+    def test_background_inverse_tolerates_one_unmasked_page_edge(self):
+        shape = (160, 240)
+        background = np.ones(shape, dtype=bool)
+        background[-3:] = False
+        background[20:125, 20:90] = False
+        background[20:125, 145:215] = False
+        pieces = [self.item(shape, x, y, x+18, y+24)
+                  for x in (25, 150) for y in (27, 59)]
+        sam = {"segmentation": background, "area": int(background.sum())}
+        groups = inverted_sam_carriers([sam], pieces, 240, 160)
+        self.assertEqual(len(groups), 2)
+        self.assertEqual([int(mask.sum()) for mask in groups], [7350, 7350])
+        direct = self.item(shape, 145, 20, 215, 125)
+        direct["complete_sheet"] = True
+        remaining = inverted_sam_carriers([sam], [*pieces, direct], 240, 160)
+        self.assertEqual(len(remaining), 1)
+        self.assertTrue(remaining[0][30, 30])
+
     def test_incomplete_child_coverage_still_recovers_whole_sheet(self):
         shape = (160, 240)
         background = np.ones(shape, dtype=bool)
