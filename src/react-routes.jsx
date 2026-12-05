@@ -1674,7 +1674,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     };
     try{
       const frames=await pageFlipFrames(currentView,next,{width,loadAsset:loadFabricAsset,
-        forward,cache:flipCache.current,displayMode});
+        height,forward,cache:flipCache.current,displayMode});
       if(ticket!==turnTicket.current)return;
       turnComplete.current=complete;
       setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
@@ -1779,6 +1779,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           pageID={activeLeafID}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
+      visibleSide={focusSide}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
     <FabricCutPanel state={state} draft={draft} onAction={onAction}/>
     {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}

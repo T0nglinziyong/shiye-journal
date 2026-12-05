@@ -24,12 +24,12 @@ async function imageOf(page,width,loadAsset,{background=false}={}){
 }
 
 function leafImage(canvas,left,spread){
-  if(!spread)return canvas.toDataURL('image/webp',.94);
+  if(!spread)return canvas.toDataURL('image/png');
   const leaf=document.createElement('canvas');
   leaf.width=Math.ceil(canvas.width/2);leaf.height=canvas.height;
   leaf.getContext('2d').drawImage(canvas,left?0:canvas.width/2,0,canvas.width/2,canvas.height,
     0,0,leaf.width,leaf.height);
-  return leaf.toDataURL('image/webp',.94);
+  return leaf.toDataURL('image/png');
 }
 
 async function decodeLeaves(sources){
@@ -51,7 +51,7 @@ function cachedPage(page,width,loadAsset,cache,{background=false}={}){
   }
   const pending=imageOf(page,size,loadAsset,{background}).then(async canvas=>{
     const prepared={
-      source:page.pageMode==='spread'?null:canvas.toDataURL('image/webp',.94),
+      source:page.pageMode==='spread'?null:canvas.toDataURL('image/png'),
       left:page.pageMode==='spread'?leafImage(canvas,true,true):null,
       right:page.pageMode==='spread'?leafImage(canvas,false,true):null,
       width:canvas.width,height:canvas.height
@@ -100,12 +100,12 @@ function blankLeaf(width,height){
   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(width));
   canvas.height=Math.max(1,Math.round(height));
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fcfaf0';ctx.fillRect(0,0,canvas.width,canvas.height);
-  return canvas.toDataURL('image/webp',.8);
+  return canvas.toDataURL('image/png');
 }
 
 // Only two adjacent logical pages are ever present in a turn. The live Fabric
 // canvas stays mounted underneath and is swapped after the animation settles.
-export async function pageFlipFrames(from,to,{width,loadAsset,forward=true,cache,displayMode}={}){
+export async function pageFlipFrames(from,to,{width,height:displayHeight,loadAsset,forward=true,cache,displayMode}={}){
   const source=viewOf(from),target=to?viewOf(to):viewOf(emptyNextPage(source.leaves[0].page));
   const spread=displayMode?displayMode==='spread':source.leaves.length===2;
   const leafWidth=spread?width/2:width;
@@ -113,7 +113,7 @@ export async function pageFlipFrames(from,to,{width,loadAsset,forward=true,cache
     viewLeafImages(source,leafWidth,loadAsset,cache),
     viewLeafImages(target,leafWidth,loadAsset,cache)
   ]);
-  const height=Math.round(leafWidth*source.leaves[0].page.canvas.height/
+  const height=displayHeight??Math.round(leafWidth*source.leaves[0].page.canvas.height/
     (source.leaves[0].page.canvas.width/(source.leaves[0].page.pageMode==='spread'?2:1)));
   const blank=spread?blankLeaf(leafWidth,height):null;
   const leaves=spread?[first[0],first[1]||blank,second[0],second[1]||blank]:

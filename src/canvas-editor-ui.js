@@ -294,11 +294,11 @@ export function mountCanvasEditor(c){
     const show=()=>{
       controls.hidden=tab!=='all';
       const key=JSON.stringify([state.accountId||'',state.activeProject?.id,d.id,tab,series,kind,status,sortBasis,sortOrder,
-        d.items.map(i=>[i.id,i.assetID,!!i.isParked,i.cropRect,i.materialMask,i.splitPartIndex]),state.assets.map(a=>[a.id,a.blobId,a.updatedAt]),state.activeProject?.requiredAssetIDs||[]]);
+        d.items.map(i=>[i.id,i.assetID,!!i.isParked,i.cropRect,i.materialMask,i.splitPartIndex]),state.assets.map(a=>[a.id,a.blobId,a.updatedAt])]);
       let rows=pickerRows.get(key);
       if(!rows){
         let list=tab==='used'?d.items.filter(i=>!i.isParked).map(item=>({a:asset(item.assetID),item}))
-          :tab==='standby'?standbyMaterialRows(d,state.assets,state.activeProject?.requiredAssetIDs||[])
+          :tab==='standby'?standbyMaterialRows(d,state.assets)
             .map(({asset:a,item})=>({a,item}))
           :state.assets.filter(a=>!a.isProjectInternal&&(series==='all'||(series==='none'?!a.seriesID:a.seriesID===series))&&(kind==='all'||a.kind===kind)&&
             (status==='all'||(status==='preset'?a.isCreativePreset:status==='ready'?a.reviewStatus==='ready'&&!a.isCreativePreset:status==='pendingReview'?a.reviewStatus!=='ready'&&!a.isCreativePreset:
@@ -342,7 +342,7 @@ export function mountCanvasEditor(c){
     statusSelect.onchange=()=>{status=statusSelect.value;show();};
     basisSelect.onchange=()=>{sortBasis=basisSelect.value;show();};
     orderSelect.onchange=()=>{sortOrder=orderSelect.value;show();};
-    for(const [id,name] of [['used','已使用素材'],['standby','备选素材'],['all','所有素材']]){
+    for(const [id,name] of [['used','本页使用'],['standby','本页备选'],['all','所有素材']]){
       const b=button(name,()=>{tab=id;show();});b.dataset.tab=id;tabs.append(b);
     }
     show();

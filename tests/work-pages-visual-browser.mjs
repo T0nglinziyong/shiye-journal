@@ -174,12 +174,14 @@ try{
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await b.wait('.work-page-flip-overlay');
-        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")];return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter}})()');
+        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")],paper=document.querySelector("#canvas-page").getBoundingClientRect(),underlay=document.querySelector(".work-page-flip-underlay").getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter,paper:[paper.x,paper.y,paper.width,paper.height],underlay:[underlay.x,underlay.y,underlay.width,underlay.height]}})()');
         assert.equal(during.text,expected);
         assert.ok(during.left<80&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
         assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
         assert.ok(during.imagesReady&&during.filter==='none',
           `decoded pages should paint without a flattening filter: ${JSON.stringify(during)}`);
+        assert.ok(during.paper.every((value,index)=>Math.abs(value-during.underlay[index])<.5),
+        `page preview must stay on the live paper pixels: ${JSON.stringify(during)}`);
         for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
         assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
         assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,'page number must remain visible after the turn');
