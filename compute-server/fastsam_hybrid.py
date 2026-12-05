@@ -228,12 +228,12 @@ def collapse_complete_sheets(items, subregions, backgrounds, sam_items, width, h
 
 
 def inverted_sam_carriers(sam_items, materials, width, height):
-    """Find complete material regions inside a SAM page-background mask.
+    """Find material groups in holes of a SAM page-background mask.
 
-    SAM's automatic masks have no semantic background label. Only a mask that
-    reaches all four image edges can be inverted, and each resulting interior
-    component must be a compact carrier containing at least two existing
-    material proposals. Keep those proposals separate for later re-splitting.
+    SAM's automatic masks have no semantic background label. A corrected A4
+    can leave a narrow unmasked strip on one edge, so require substantial
+    background coverage on three edges instead of any pixel on all four.
+    Interior components must still be compact and contain multiple proposals.
     """
     page_area = width * height
     found = []
@@ -242,8 +242,9 @@ def inverted_sam_carriers(sam_items, materials, width, height):
         if mask.shape != (height, width) or not .12 <= sam["area"] / page_area <= .9:
             continue
         edge = max(2, round(min(width, height) * .004))
-        if not (mask[:edge].any() and mask[-edge:].any() and
-                mask[:, :edge].any() and mask[:, -edge:].any()):
+        border_coverage = (mask[:edge].mean(), mask[-edge:].mean(),
+                           mask[:, :edge].mean(), mask[:, -edge:].mean())
+        if sum(coverage >= .25 for coverage in border_coverage) < 3:
             continue
         count, labels, stats, _ = cv2.connectedComponentsWithStats(
             (~mask).astype(np.uint8), connectivity=8)
@@ -666,8 +667,10 @@ class FastSamHybrid:
         timings["completeSheets"] = sum(bool(item.get("complete_sheet")) for item in joined)
         inverted = inverted_sam_carriers(sam_items, joined, width, height)
         timings["invertedSamCarriers"] = len(inverted)
-        # The client contract accepts at most twelve carriers. Preserve the
-        # SAM-confirmed regions first and leave FastSAM's weaker hints last.
-        backgrounds = backgrounds[:max(0, 12 - len(inverted))]
-        return (joined, inverted + backgrounds, joined_subregions,
-                ["sam2-auto"] * len(inverted) + ["fastsam"] * len(backgrounds))
+        # FastSAM carriers are useful as SAM box prompts and as sources of
+        # nested small proposals, but an unconfirmed large mask must not be
+        # offered as a mergeable backing. Direct SAM sheets are in `joined`;
+        # only SAM-confirmed inverted sheets remain in the background list.
+        timings["fastCarrierHints"] = len(backgrounds)
+        return (joined, inverted, joined_subregions,
+                ["sam2-auto"] * len(inverted))
