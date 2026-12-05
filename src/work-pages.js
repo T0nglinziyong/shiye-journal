@@ -1,7 +1,9 @@
 import {draft,uid} from './domain.js';
 import {worldBox,convertNodeFrame,IDENTITY,rigidMatrix} from './scene-spatial.js';
 import {paperColorFor} from './paper-colors.js';
-import {planSceneCut} from './scene-cut-ops.js';
+import {planSceneCut,localPointToScene} from './scene-cut-ops.js';
+import {itemSourceGeometry} from './craft-region-ops.js';
+import {normalizeGeometry,geometryBounds,geometryIntersection,transformGeometry} from './craft-topology.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 
@@ -343,7 +345,7 @@ export function splitMovedCrossPageObject(before,after,nodeID,side,assets=[]){
   if(Math.hypot(dx,dy)<.5||['width','height','rotation'].some(key=>
     Math.abs((changed[key]||0)-(original[key]||0))>.001))return null;
   const plan=planSceneCut(before,{operation:'split',scope:'object',selectedID:nodeID,
-    pathType:'line',points:[{x:seam,y:-100},{x:seam,y:before.canvas.height+100}]},assets);
+    sceneVerticalSplitX:seam,pathType:'line',points:[{x:seam,y:0},{x:seam,y:before.canvas.height}]},assets);
   const groupIndex=plan.draft.layers.findIndex(node=>node.cutSourceID===nodeID);
   if(groupIndex<0)throw Error('跨页对象未能分成两片');
   const group=plan.draft.layers[groupIndex],candidates=plan.pieces.filter(piece=>{
@@ -356,6 +358,34 @@ export function splitMovedCrossPageObject(before,after,nodeID,side,assets=[]){
   group.children.forEach(node=>{delete node.creativeGroupID;});
   plan.draft.layers.splice(groupIndex,1,...group.children);
   return {draft:plan.draft,selectedID:moved.id};
+}
+
+function visibleMaterialSide(node,seam,assets){
+  if(node.type!=='material')return null;
+  const asset=assets.find(item=>item.id===node.assetID);
+  if(!(asset?.physicalWidthMM>0&&asset?.physicalHeightMM>0))return null;
+  const crop=node.cropRect||{x:0,y:0,width:1,height:1};
+  let geometry=itemSourceGeometry(node,asset);
+  if(asset.sourceSilhouette?.length){
+    const silhouette=transformGeometry(asset.sourceSilhouette,p=>
+      [p[0]*asset.physicalWidthMM,p[1]*asset.physicalHeightMM]);
+    geometry=geometryIntersection(geometry,silhouette);
+  }
+  if(node.vectorMask?.outer?.length){
+    const mask=normalizeGeometry([[node.vectorMask.outer,...node.vectorMask.holes||[]]]);
+    const physicalMask=transformGeometry(mask,p=>[
+      (crop.x+p[0]*crop.width)*asset.physicalWidthMM,
+      (crop.y+p[1]*crop.height)*asset.physicalHeightMM]);
+    geometry=geometryIntersection(geometry,physicalMask);
+  }
+  if(!geometry.length)return null;
+  const scene=transformGeometry(geometry,p=>localPointToScene(node,[
+    (p[0]/asset.physicalWidthMM-crop.x)/crop.width,
+    (p[1]/asset.physicalHeightMM-crop.y)/crop.height]));
+  const box=geometryBounds(scene);
+  if(box.x+box.width<=seam+1)return 'left';
+  if(box.x>=seam-1)return 'right';
+  return null;
 }
 
 // A single-page scene can hold a temporary half of a cross-page root. On the
@@ -385,7 +415,21 @@ export function splitMovedLinkedFragment(work,beforePage,afterPage,nodeID,assets
   const source={...structuredClone(left),pageMode:'spread',
     canvas:{...left.canvas,width:half*2},layers:[original]};
   const moved=structuredClone(source);moved.layers[0].x+=dx;moved.layers[0].y+=dy;
-  const cut=splitMovedCrossPageObject(source,moved,original.id,bridge.side,assets);
+  let cut;
+  try{cut=splitMovedCrossPageObject(source,moved,original.id,bridge.side,assets);}
+  catch(error){
+    // A rectangular source can cross the seam while all its visible pixels
+    // live on just one page. It has no second physical fragment to cut.
+    if(!String(error.message).includes('切线没有把可见对象分成两片')||
+      visibleMaterialSide(original,half,assets)!==bridge.side)throw error;
+    const nextLeft=structuredClone(left),nextRight=structuredClone(right);
+    nextLeft.layers=nextLeft.layers.filter(node=>node.pageBridge?.linkId!==bridge.linkId);
+    nextRight.layers=nextRight.layers.filter(node=>node.pageBridge?.linkId!==bridge.linkId);
+    const independent=structuredClone(changed);delete independent.pageBridge;
+    const owner=bridge.side==='left'?nextLeft:nextRight;
+    owner.layers.push(independent);
+    return {left:nextLeft,right:nextRight,selectedID:independent.id,ownerID:owner.id};
+  }
   if(!cut)throw Error('这个跨页对象暂时无法自动分割，请切换双页模式编辑');
   const nextLeft=structuredClone(left),nextRight=structuredClone(right),
     leftAt=nextLeft.layers.findIndex(node=>node.pageBridge?.linkId===bridge.linkId),

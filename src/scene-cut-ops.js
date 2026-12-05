@@ -69,6 +69,23 @@ export function sourceOutline(node,asset,override=null){
   return square;
 }
 function regionFor(node,spec,asset){
+  if(Number.isFinite(spec.sceneVerticalSplitX)){
+    // A page seam is a half-plane, not a user-drawn knife stroke. Clip the
+    // unit square directly so a sparse material mask need not intersect a
+    // continuous line for the two visible page fragments to be found.
+    const seam=spec.sceneVerticalSplitX,vertices=[[0,0],[1,0],[1,1],[0,1]];
+    const sceneX=p=>localPointToScene(node,p)[0];
+    const clipped=[];
+    for(let index=0;index<vertices.length;index++){
+      const a=vertices[index],b=vertices[(index+1)%vertices.length],ax=sceneX(a),bx=sceneX(b);
+      if(ax<=seam)clipped.push(a);
+      if((ax<seam&&bx>seam)||(ax>seam&&bx<seam)){
+        const t=(seam-ax)/(bx-ax);
+        clipped.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+      }
+    }
+    return clipped.length>=3?[normalizeGeometry([[clipped]])]:[];
+  }
   if(spec.preset)return [presetRegion(spec.preset,spec.inset)];
   const local=(spec.points||[]).map(p=>scenePointToLocal(node,p));
   if(local.length<2)return [];
