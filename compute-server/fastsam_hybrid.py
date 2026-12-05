@@ -310,9 +310,11 @@ def inverted_sam_carriers(sam_items, materials, width, height):
             carrier[y0:y1, x0:x1] = component
             proposal = {"segmentation": carrier, "bbox_xyxy": [x0, y0, x1, y1],
                         "area": area}
+            # A smaller SAM-confirmed group may sit inside this larger group.
+            # Suppress only an already-published sheet covering most of the
+            # inverse group, not every contained complete sheet.
             if any(material.get("complete_sheet") and
-                   overlap_count(proposal, material) /
-                   min(area, material["area"]) >= .75
+                   overlap_count(proposal, material) / area >= .75
                    for material in materials):
                 continue
             if any(overlap_count(proposal, other) /
