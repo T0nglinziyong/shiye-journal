@@ -5,7 +5,7 @@ import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workLeafID,
   workOverviewPages,workOverviewGroups,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkOverviewGroup,removeWorkPage,compatibleWorkPageTarget,
   moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent,workLinkedPagePairs,
-  makeWorkPagesEditableAsSpreads,setWorkDisplayMode} from '../src/work-pages.js';
+  makeWorkPagesEditableAsSpreads,setWorkDisplayMode,rememberWorkLinkedPairs} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
 test('an existing work starts with its active version as one page',()=>{
@@ -259,17 +259,31 @@ test('paper styling and a masked object confined to one leaf do not bind two pag
   assert.deepEqual(workLinkedPagePairs(work),[]);
 });
 
-test('cross-page pair unlinks only after its single shared object leaves the seam',()=>{
+test('cross-page pair stays linked in single browsing until the next spread switch',()=>{
   const work=project('跨页对象',{mode:'spread',ratio:'a5'}),page=work.drafts[0];
   page.layers=[{id:'whole',type:'shape',kind:'rectangle',x:page.canvas.width/2,y:80,
     width:100,height:40,rotation:0}];
   setWorkDisplayMode(work,'single');
   assert.equal(workLinkedPagePairs(work).length,1);
   page.layers[0].x=80;
-  assert.deepEqual(workLinkedPagePairs(work),[]);
+  assert.equal(workLinkedPagePairs(work).length,1);
+  assert.equal(workOverviewGroups(work).length,1);
   assert.equal(page.layers.length,1);
   setWorkDisplayMode(work,'spread');
+  assert.deepEqual(workLinkedPagePairs(work),[]);
   assert.equal(page.layers.length,1);
+});
+
+test('a new crossing made while browsing singly is remembered after it moves off the seam',()=>{
+  const work=project('新跨页',{mode:'spread',ratio:'a5'}),page=work.drafts[0];
+  setWorkDisplayMode(work,'single');
+  page.layers=[{id:'new-bridge',type:'shape',kind:'rectangle',x:page.canvas.width/2,
+    y:80,width:90,height:40,rotation:0}];
+  rememberWorkLinkedPairs(work);
+  page.layers[0].x=80;
+  assert.equal(workLinkedPagePairs(work).length,1);
+  setWorkDisplayMode(work,'spread');
+  assert.deepEqual(workLinkedPagePairs(work),[]);
 });
 
 test('independent spread leaves can move alone with right-hand coordinates translated',()=>{

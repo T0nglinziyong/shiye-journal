@@ -47,7 +47,7 @@ import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
-  spreadHasCrossPageContent,
+  spreadHasCrossPageContent,workLinkedPagePairs,
   compatibleWorkPageTarget} from './work-pages.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
@@ -1589,7 +1589,6 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const turnComplete=useRef(null),pendingTurns=useRef([]);
   const releaseTurnRef=useRef(null);
   const paintedTurnDraft=useRef(null);
-  const overlayGesture=useRef(false),deferredTurnComplete=useRef(null);
   const flipCache=useRef(new Map()),warmTimer=useRef(null);
   useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
     clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
@@ -1597,7 +1596,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   useEffect(()=>{
     if(!draft||pageTurn?.phase!=='settling')return;
     const side=draft.pageMode==='spread'?(project?.activeLeafSide||'left'):'page';
-    if(workLeafID(draft,side)!==pageTurn.fromID&&paintedTurnDraft.current===draft.id)
+    if(workLeafID(draft,side)!==pageTurn.fromID&&
+      (paintedTurnDraft.current===draft.id||pageTurn.fromDraftID===draft.id))
       releaseTurnRef.current?.(pageTurn);
   },[draft?.id,project?.activeLeafSide,pageTurn?.phase,pageTurn?.ticket]);
   useEffect(()=>{flipCache.current.clear();},[project?.id]);
@@ -1612,7 +1612,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       void openAdjacentPage(forward);
       break;
     }
-  },[draft?.id,pageTurn]);
+  },[draft?.id,project?.activeLeafSide,pageTurn]);
   if(!project||!draft)return null;
   const selected=inspectorSelection(draft,state.selected);
   const selectedGroup=findSceneNode(draft,state.selected)?.type==='group';
@@ -1636,11 +1636,13 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const pageNumber=currentView.leaves.length===2?
     `${currentView.index+1}–${currentView.index+2}`:`${currentView.index+1}`;
   const focusSide=displayMode==='single'&&draft.pageMode==='spread'?activeSide:null;
+  const activeLeafID=workLeafID(draft,activeSide);
+  const materialSide=focusSide&&workLinkedPagePairs(project).some(pair=>pair.includes(activeLeafID))?
+    null:focusSide;
   const viewCanvasWidth=draft.canvas.width*(focusSide?.5:pairedSingles?2:1);
   const width=Math.max(160,Math.min(availableWidth,availableHeight*viewCanvasWidth/draft.canvas.height));
   const scale=width/viewCanvasWidth,height=draft.canvas.height*scale;
   const pageWidth=draft.canvas.width*scale;
-  const activeLeafID=workLeafID(draft,activeSide);
   const openAdjacentPage=async(forward)=>{
     if(turnBusy.current){
       pendingTurns.current.push(forward);
@@ -1654,10 +1656,6 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     const ticket=++turnTicket.current;
     let completed=false;
     const complete=()=>{
-      if(overlayGesture.current){
-        deferredTurnComplete.current=complete;
-        return;
-      }
       if(completed)return;
       completed=true;
       turnComplete.current=null;
@@ -1689,13 +1687,9 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       if(turn.ticket!==turnTicket.current)return;
       clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
-      let nextDirection;
-      while(pendingTurns.current.length){
-        const direction=pendingTurns.current.shift();
-        if(direction||pageIndex>0){nextDirection=direction;break;}
-      }
-      if(nextDirection===undefined)setPageTurn(null);
-      else void openAdjacentPage(nextDirection);
+      // Let the next render choose the target from the committed active leaf.
+      // This callback may still close over the page index from the old leaf.
+      setPageTurn(null);
     }));
   };
   releaseTurnRef.current=releaseTurnOverlay;
@@ -1779,7 +1773,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           pageID={activeLeafID}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
-      visibleSide={focusSide}
+      visibleSide={materialSide}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
     <FabricCutPanel state={state} draft={draft} onAction={onAction}/>
     {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
@@ -1897,12 +1891,10 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     </div>
       {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
         total={pageTurn.total} onDone={pageTurn.complete}
-        onTouchStart={event=>{overlayGesture.current=true;pageSwipeStart(event);}}
+        onTouchStart={pageSwipeStart}
         onTouchMove={pageSwipeMove}
-        onTouchEnd={event=>{pageSwipeEnd(event);overlayGesture.current=false;
-          const finish=deferredTurnComplete.current;deferredTurnComplete.current=null;finish?.();}}
-        onTouchCancel={()=>{editorPageSwipe=null;overlayGesture.current=false;
-          const finish=deferredTurnComplete.current;deferredTurnComplete.current=null;finish?.();}}/>:null}
+        onTouchEnd={pageSwipeEnd}
+        onTouchCancel={()=>{editorPageSwipe=null;}}/>:null}
       {!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageNumber} 页，共 ${leafCount} 页`}>
         {pageNumber} / {leafCount}</span>:null}

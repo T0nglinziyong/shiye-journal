@@ -124,14 +124,15 @@ export async function pageFlipFrames(from,to,{width,height:displayHeight,loadAss
   };
 }
 
-export function WorkPageFlip({frames,number,total,onDone,onTouchStart,onTouchEnd,onTouchCancel}){
+export function WorkPageFlip({frames,number,total,onDone,onTouchStart,onTouchMove,onTouchEnd,onTouchCancel}){
   const host=useRef(null);
   const finish=useRef(onDone);
   finish.current=onDone;
   useLayoutEffect(()=>{
     const element=host.current;
     if(!element)return;
-    let active=true,book,timer;
+    let active=true,book,timer,watchdog,ended=false;
+    const done=()=>{if(active&&!ended){ended=true;clearTimeout(watchdog);finish.current();}};
     try{
       for(const source of frames.leaves){
         const page=document.createElement('div');
@@ -149,23 +150,28 @@ export function WorkPageFlip({frames,number,total,onDone,onTouchStart,onTouchEnd
       const run=()=>{
         if(!active)return;
         const motion=frames.forward?book.flipNext():book.flipPrev();
-        Promise.resolve(motion).then(()=>{if(active)finish.current();},()=>{if(active)finish.current();});
+        // Some mobile browsers never settle the animation promise when a new
+        // flip interrupts it. Always release the overlay after its 220 ms turn.
+        watchdog=setTimeout(done,600);
+        Promise.resolve(motion).then(done,done);
       };
       // The decoded source image is already visible under the book. One frame
       // is enough to lay out the page before starting the next turn.
       timer=requestAnimationFrame(run);
     }catch{
-      if(active)finish.current();
+      done();
     }
     return ()=>{
       active=false;
       if(timer)cancelAnimationFrame(timer);
+      clearTimeout(watchdog);
       book?.destroy();
     };
   },[frames]);
   const start=frames.forward?0:frames.spread?2:1;
   return <div className='work-page-flip-overlay' aria-hidden='true'
-    onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={onTouchCancel}>
+    onTouchStart={onTouchStart} onTouchMove={onTouchMove}
+    onTouchEnd={onTouchEnd} onTouchCancel={onTouchCancel}>
     <div className='work-page-flip-underlay' style={{width:frames.width,height:frames.height}}>
       {frames.leaves.slice(start,start+(frames.spread?2:1)).map((src,index)=><img
         key={index} src={src} alt="" draggable="false"/>)}

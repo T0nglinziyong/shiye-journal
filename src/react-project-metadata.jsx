@@ -57,7 +57,7 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
       <div className="dialog-head"><h2>{creating?'新建手帐本':'手帐信息'}</h2>
         <button type="button" id="project-dialog-close" aria-label="取消编辑" onClick={onClose}>取消</button></div>
       <div className="stack">
-        {creating?<><label>纸张尺寸 <small>（创建后不可更改）</small><select id="blank-paper-size" value={size} onChange={event=>setSize(event.target.value)}>
+        {creating?<><label>纸张尺寸（创建后不可更改）<select id="blank-paper-size" value={size} onChange={event=>setSize(event.target.value)}>
           {paperPresets.map(preset=><option key={preset.id} value={preset.id}>{preset.name} · {preset.width} × {preset.height} mm</option>)}
           <option value="custom">自定义尺寸</option></select></label>
           {size==='custom'?<div className="import-custom-size" id="blank-custom-size">
@@ -69,12 +69,11 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
         <label>手帐介绍<textarea id="project-meta-introduction" value={introduction}
           maxLength={2000} onChange={event=>setIntroduction(event.target.value)}/></label>
         <div className="project-cover-section"><strong>手帐封面</strong>
-          <p>封面独立保存；更换封面不会修改手帐页面。</p>
           <button type="button" className="project-cover-selected" onClick={()=>setCoverPickerOpen(true)}>
             <IndependentWorkCover design={coverDesign} title={title||project?.title||'新手帐本'}
               source={source} previewUrl={previewUrl}/>
             <span><strong>{coverDesign?.kind==='image'?'我的图片':'当前封面'}</strong>
-              <small>按系列浏览封面款式</small></span><b>{coverDesign?.kind==='image'?'更换封面':'选择 / 更换封面'} ›</b>
+              <small>按系列浏览封面款式</small></span><b>更换封面 ›</b>
           </button>
         </div>
         <button type="button" className="btn primary" id={creating?'blank-create-confirm':'project-meta-save'} disabled={busy}

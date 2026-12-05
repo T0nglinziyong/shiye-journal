@@ -177,7 +177,7 @@ import {paperPresets} from './paper-sizes.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
   compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup,
-  setWorkDisplayMode} from './work-pages.js';
+  setWorkDisplayMode,rememberWorkLinkedPairs} from './work-pages.js';
 import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,appendMatchingDraftPage,
   missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
@@ -1533,6 +1533,7 @@ async function flushSave(){
   try{await saveChain;if(!savingProjects&&!dirtyProjects.size&&!dirtyUsageAssets.size){syncDisplay.localPending=false;updateSyncIndicator();saveStatus(cloudEnabled?'修改已暂存 · 后台同步中':(await db.storageMode())==='server'?'已保存到服务器':'已保存到本机');}}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'save'});syncDisplay.error=e;updateSyncIndicator();saveStatus('暂存失败 · 修改仍在当前页面');toast('修改暂存失败，暂勿关闭页面：'+e.message);throw e;}
 }
 function saveSpecificProject(p){if(!p)return false;delete p.isTemplate;
+  rememberWorkLinkedPairs(p);
   const projectIndex=state.projects.findIndex(item=>item.id===p.id);
   if(projectIndex>=0&&state.projects[projectIndex]!==p)state.projects[projectIndex]=p;
   pinProjectMaterialImages(p,asset);
