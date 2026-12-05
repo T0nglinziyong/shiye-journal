@@ -85,6 +85,12 @@ try{
         ['‹ 返回','PDF','图像（ZIP）','导入 Goodnotes（PDF）']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      await b.click('.mobile-editor-more-menu>button:nth-child(2)');
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      assert.equal(await b.evaluate('document.querySelector(".mobile-editor-more-menu>button:nth-child(2)")?.textContent.trim()'),
+        '双页浏览 ✓','switching display mode should open a native two-page scene');
+      await b.click('.mobile-editor-more-menu>button:nth-child(1)');
       await b.sleep(100);
       const tools=await b.evaluate('(()=>{const bar=document.querySelector(".swift-editor-toolbar"),first=bar.querySelector(".editor-tools .btn");return {bar:bar.getBoundingClientRect().toJSON(),first:first.getBoundingClientRect().toJSON(),scrollLeft:bar.scrollLeft,buttons:bar.querySelectorAll(".editor-tools .btn").length}})()');
       assert.ok(tools.buttons>5&&tools.first.width>30&&tools.first.top>=tools.bar.top&&tools.first.bottom<=tools.bar.bottom,
