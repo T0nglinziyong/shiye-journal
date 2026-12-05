@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {stubCanvas} from './dom-canvas-stub.mjs';
 import {builtApp,waitFor} from './built-app.mjs';
 import {project} from '../src/domain.js';
+import {addWorkPage,moveWorkPage} from '../src/work-pages.js';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const root=new URL('../dist/',import.meta.url),html=await readFile(new URL('index.html',root),'utf8');
@@ -20,7 +21,12 @@ const linkedWork=project('跨页测试',{mode:'spread',ratio:'a5'});linkedWork.i
 const linkedPage=linkedWork.drafts[0];
 linkedPage.layers=[{id:'bridge',type:'shape',x:linkedPage.canvas.width/2,y:100,
   width:80,height:40,rotation:0}];
-installUiCloudBase(win,{projects:[work,linkedWork]});
+const insertWork=project('补页测试',{mode:'spread',ratio:'a5'});insertWork.isDraft=false;
+const pair=insertWork.drafts[0];
+pair.layers=[{id:'joined',type:'shape',x:pair.canvas.width/2,y:100,width:80,height:40,rotation:0}];
+const preceding=addWorkPage(insertWork,{afterID:pair.id});moveWorkPage(insertWork,preceding.id,0);
+insertWork.activeDraftID=preceding.id;
+installUiCloudBase(win,{projects:[work,linkedWork,insertWork]});
 win.eval(await builtApp(root,html,win));
 const $=selector=>{const node=win.document.querySelector(selector);assert.ok(node,`missing ${selector}`);return node;};
 const click=selector=>$(selector).click();
@@ -117,9 +123,10 @@ assert.ok(linkedCard);linkedCard.click();
 await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
 click('.editor-page-overview-trigger');
 await waitFor(()=>!!win.document.querySelector('.work-display-switch'));
-click('.work-display-switch button:first-child');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
 assert.equal(win.document.querySelectorAll('.work-page-tile.linked').length,2);
+assert.equal(win.document.querySelectorAll('.work-page-pair').length,1);
+assert.equal($('.work-page-pair-handle').getAttribute('aria-label'),'长按移动这组连页');
 assert.deepEqual([...win.document.querySelectorAll('.work-page-linked-badge')]
   .map(badge=>badge.textContent),['连页 1/2','连页 2/2']);
 click('.work-pages-select-toggle');
@@ -131,7 +138,21 @@ await waitFor(()=>win.document.querySelectorAll('.work-page-tile.selected').leng
 click('.work-page-tile:last-child .work-page-select');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile.selected').length===2);
 click('.work-display-switch button:last-child');
-await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===1);
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
 assert.equal(win.document.querySelectorAll('.work-page-tile.selected').length,0);
+click('.work-pages-close');
+await waitFor(()=>!win.document.querySelector('.work-pages-panel'));
+click('[data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.works-grid'));
+const insertCard=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
+  .find(card=>card.textContent.includes('补页测试'));
+assert.ok(insertCard);insertCard.click();
+await waitFor(()=>!!win.document.querySelector('.editor-neighbor-insert'));
+assert.equal($('.editor-neighbor-insert small').textContent,'插入空白页');
+assert.equal(insertWork.pageDraftIDs.length,2,'the placeholder is not a stored page');
+click('.editor-neighbor-leaf[aria-label="在此插入空白页"]');
+await waitFor(()=>win.document.querySelector('.editor-page-counter')?.textContent.includes('/ 2'));
+click('.editor-page-overview-trigger');
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===4);
 console.log('Multipage work UI: overview, add tile, selection actions and close');
 await win.happyDOM.abort();process.exit(0);

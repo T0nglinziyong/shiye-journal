@@ -13,15 +13,25 @@ export function workLeafEntries(work){
     {id:workLeafID(page,'right'),draftID:page.id,side:'right',page}
   ]:[{id:page.id,draftID:page.id,side:'page',page}]);
 }
+export function workOverviewPages(work){
+  return workLeafEntries(work).map((leaf,index)=>({...leaf,index,leaves:[leaf]}));
+}
 export function resolveWorkLeaf(work,id){
   return workLeafEntries(work).find(entry=>entry.id===id||entry.draftID===id)||null;
 }
 export function workVisiblePages(work){
   const leaves=workLeafEntries(work);
-  if(workDisplayMode(work)==='single')return leaves.map((leaf,index)=>({...leaf,index,leaves:[leaf]}));
+  if(workDisplayMode(work)==='single')return workOverviewPages(work);
   const visible=[];
   for(let index=0;index<leaves.length;){
     const first=leaves[index],second=leaves[index+1];
+    // A legacy spread with content across the seam is an indivisible pair.
+    // If it begins after an unpaired leaf, leave a visual blank alongside
+    // that leaf rather than showing the two halves on different spreads.
+    if(second?.page.pageMode==='spread'&&second.side==='left'&&
+      spreadHasCrossPageContent(second.page)){
+      visible.push({...first,index,leaves:[first]});index++;continue;
+    }
     if(first.page.pageMode==='spread'&&second?.draftID===first.draftID){
       visible.push({...first,id:first.draftID,index,leaves:[first,second]});index+=2;
     }else if(second&&first.page.pageMode==='single'&&second.page.pageMode==='single'){
@@ -54,6 +64,18 @@ export function workLinkedPagePairs(work){
   return workPages(work).filter(spreadHasCrossPageContent).map(page=>[
     workLeafID(page,'left'),workLeafID(page,'right')
   ]);
+}
+
+export function workOverviewGroups(work){
+  const pages=workOverviewPages(work),linked=new Set(workLinkedPagePairs(work).map(pair=>pair[0]));
+  const groups=[];
+  for(let index=0;index<pages.length;){
+    const first=pages[index],second=pages[index+1];
+    if(linked.has(first.id)&&second?.draftID===first.draftID){
+      groups.push({id:first.draftID,pages:[first,second],linked:true});index+=2;
+    }else{groups.push({id:first.id,pages:[first],linked:false});index++;}
+  }
+  return groups;
 }
 
 // Split only when every root object belongs to exactly one leaf. A spanning
@@ -133,6 +155,20 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false}={}
   return page;
 }
 
+export function addWorkOverviewPage(work,leafID,{before=false}={}){
+  const leaf=resolveWorkLeaf(work,leafID);
+  if(!leaf)throw Error('页面不存在');
+  let anchor=leaf.draftID;
+  if(leaf.side!=='page'&&!spreadHasCrossPageContent(leaf.page)){
+    const split=splitIndependentSpread(work,leaf.draftID);
+    anchor=leaf.side==='left'?split.left.id:split.right.id;
+  }
+  const insertionIndex=workPageIDs(work).indexOf(anchor);
+  const added=addWorkPage(work,{afterID:anchor});
+  if(before)moveWorkPage(work,added.id,insertionIndex);
+  return added;
+}
+
 export function moveWorkPage(work,id,toIndex){
   const leaf=resolveWorkLeaf(work,id);
   if(leaf&&leaf.side!=='page'&&leaf.id===id){
@@ -178,6 +214,27 @@ export function moveWorkVisiblePage(work,id,toIndex){
   remaining.splice(Math.max(0,at),0,...draftIDs);
   work.pageDraftIDs=remaining;
   return remaining;
+}
+
+export function moveWorkOverviewGroup(work,id,toIndex){
+  // Normalize independently movable legacy halves once. This preserves their
+  // objects but gives every drag unit a stable draft ID. Cross-page spreads
+  // remain one draft and therefore move atomically.
+  const translated=new Map();
+  for(const page of [...workPages(work)]){
+    if(page.pageMode!=='spread'||spreadHasCrossPageContent(page))continue;
+    const leftID=workLeafID(page,'left'),rightID=workLeafID(page,'right');
+    const split=splitIndependentSpread(work,page.id);
+    translated.set(leftID,split.left.id);translated.set(rightID,split.right.id);
+  }
+  const sourceID=translated.get(id)||id,groups=workOverviewGroups(work);
+  const from=groups.findIndex(group=>group.id===sourceID);
+  if(from<0)throw Error('页面不存在');
+  const remaining=groups.filter(group=>group.id!==sourceID),
+    position=Math.max(0,Math.min(remaining.length,Number(toIndex)||0));
+  remaining.splice(position,0,groups[from]);
+  work.pageDraftIDs=remaining.map(group=>group.id);
+  return work.pageDraftIDs;
 }
 
 export function compatibleWorkPageTarget(source,target){
