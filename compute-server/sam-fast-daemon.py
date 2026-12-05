@@ -62,7 +62,7 @@ def main():
     from proposal_policy import largest_connected_component, select_proposals
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
-    from fastsam_hybrid import FastSamHybrid
+    from fastsam_hybrid import FastSamHybrid, physical_split_sources
     from mask_alpha import encode_mask_alpha, remove_isolated_noise
     from electronic_materials import segment_electronic
 
@@ -290,6 +290,13 @@ def main():
                 mask = np.zeros((height, width), dtype=bool)
                 for member in group:
                     mask |= member["segmentation"]
+                split_sources = (physical_split_sources(mask, subregion_masks[group_index])
+                    if hybrid and group_index < len(subregion_masks)
+                    and not group[0].get("complete_sheet") else [])
+                if split_sources:
+                    objects.extend(packed for child in split_sources
+                        if (packed := packed_subregion(child)))
+                    continue
                 item = packed_object(mask, group[0].get("soft_logits") if len(group)==1 else None)
                 if item:
                     if hybrid and group_index < len(subregion_masks):

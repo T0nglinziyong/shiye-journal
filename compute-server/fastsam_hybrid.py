@@ -49,6 +49,39 @@ def _possible_composite_carrier(result, width, height):
     return False
 
 
+def physical_split_sources(parent_mask, children):
+    """Promote touching physical pieces when the split covers their parent.
+
+    FastSAM sometimes returns both a union of adjacent cards and the complete
+    individual cards. Only complete, mostly rectangular, nonoverlapping masks
+    may replace that union. Printed details occupy too little of the parent.
+    """
+    if not 2 <= len(children) <= 12:
+        return []
+    parent_area = int(np.count_nonzero(parent_mask))
+    if parent_area == 0:
+        return []
+    masks = []
+    for child in children:
+        mask = child["segmentation"]
+        box = mask_box(mask)
+        if box is None:
+            return []
+        x0, y0, x1, y1 = box
+        area = int(np.count_nonzero(mask))
+        if (area < parent_area * .085 or
+                area / max(1, (x1-x0) * (y1-y0)) < .88 or
+                np.count_nonzero(mask & parent_mask) / area < .9):
+            return []
+        if any(np.count_nonzero(mask & prior) /
+               max(1, min(area, int(np.count_nonzero(prior)))) > .08
+               for prior in masks):
+            return []
+        masks.append(mask)
+    coverage = np.count_nonzero(np.logical_or.reduce(masks) & parent_mask) / parent_area
+    return children if coverage >= .82 else []
+
+
 def reconcile_sam_candidates(fast_items, fast_subregions, sam_items, width, height):
     """Keep small FastSAM pieces; use SAM16 to recover sparse, large cards.
 
