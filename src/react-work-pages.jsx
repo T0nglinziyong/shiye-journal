@@ -102,9 +102,9 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
         <div><strong>总览</strong><span>{pages.length} 页</span></div>
         <div className="work-display-switch" role="group" aria-label="页面展示方式">
           <button type="button" aria-pressed={workDisplayMode(project)==='single'}
-            onClick={()=>act('work-display-mode','single')}>单页</button>
+            onClick={()=>{setSelected([]);setShowOnlySelected(false);act('work-display-mode','single');}}>单页</button>
           <button type="button" aria-pressed={workDisplayMode(project)==='spread'}
-            onClick={()=>act('work-display-mode','spread')}>双页</button>
+            onClick={()=>{setSelected([]);setShowOnlySelected(false);act('work-display-mode','spread');}}>双页</button>
         </div>
         <button type="button" className="work-pages-select-toggle" aria-pressed={selecting}
           onClick={()=>{setSelecting(!selecting);setSelected([]);setShowOnlySelected(false);setMoreOpen(false);setMoveOpen(false);setExportOpen(false);}}>{selecting?'完成':'选择'}</button>
