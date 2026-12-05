@@ -6,7 +6,7 @@ import {detectRemovedPhysicalInterior} from './material-physical-mask-guard.js';
 import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 
 export function expandSavedRegions(region,depth=0){
-  if(depth>4)return [region];
+  if(depth>8)return [region];
   if(region.deferSplitSources)return [region];
   const sources=splitSources(region);
   if(sources.length>1)return sources.flatMap(source=>expandSavedRegions(source,depth+1));
@@ -112,5 +112,7 @@ export function mergeSharedCarriers(raw,backgrounds){
     for(const index of result.absorbedIndices||group)used.add(index);
     merged.push(result);
   }
-  return [...raw.filter((_,index)=>!used.has(index)),...merged];
+  // The largest confirmed carrier is the first material-group choice. Its
+  // splitSources retain any smaller groups and their own source proposals.
+  return [...merged,...raw.filter((_,index)=>!used.has(index))];
 }
