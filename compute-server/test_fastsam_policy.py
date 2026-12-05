@@ -14,7 +14,8 @@ if sam_root.exists():
 try:
     from fastsam_hybrid import (_possible_composite_carrier, _proposals,
                                 reconcile_sam_candidates, collapse_complete_sheets,
-                                _carrier_prompt_boxes, _complete_sheet_candidate)
+                                _carrier_prompt_boxes, _complete_sheet_candidate,
+                                inverted_sam_carriers)
     from mask_alpha import remove_isolated_noise
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2", "sam2"):
@@ -234,6 +235,44 @@ class FastSamPolicyTests(unittest.TestCase):
                          [sheet['bbox_xyxy'] for sheet in sheets])
         self.assertEqual([len(group) for group in children], [3, 3, 3])
         self.assertEqual(backgrounds, [])
+
+    def test_background_inverse_recovers_each_sheet_with_multiple_children(self):
+        shape = (160, 240)
+        background = np.ones(shape, dtype=bool)
+        background[20:125, 20:90] = False
+        background[20:125, 145:215] = False
+        pieces = [self.item(shape, x, y, x+18, y+24)
+                  for x in (25, 150) for y in (27, 59)]
+        sam = {"segmentation": background, "area": int(background.sum())}
+        carriers = inverted_sam_carriers([sam], pieces, 240, 160)
+        self.assertEqual(len(carriers), 2)
+        self.assertEqual([int(mask.sum()) for mask in carriers], [7350, 7350])
+
+    def test_incomplete_child_coverage_still_recovers_whole_sheet(self):
+        shape = (160, 240)
+        background = np.ones(shape, dtype=bool)
+        background[20:125, 20:105] = False
+        pieces = [self.item(shape, 27, 29, 43, 48),
+                  self.item(shape, 71, 88, 89, 107)]
+        sam = {"segmentation": background, "area": int(background.sum())}
+        carriers = inverted_sam_carriers([sam], pieces, 240, 160)
+        self.assertEqual(len(carriers), 1)
+        self.assertTrue(carriers[0][60, 60])
+        self.assertLess(sum(item["area"] for item in pieces),
+                        int(carriers[0].sum()) * .1)
+
+    def test_inverse_rejects_one_child_and_existing_complete_sheet(self):
+        shape = (160, 240)
+        background = np.ones(shape, dtype=bool)
+        background[20:125, 20:105] = False
+        child = self.item(shape, 27, 29, 43, 48)
+        sam = {"segmentation": background, "area": int(background.sum())}
+        self.assertEqual(inverted_sam_carriers([sam], [child], 240, 160), [])
+        sheet = self.item(shape, 20, 20, 105, 125)
+        sheet["complete_sheet"] = True
+        self.assertEqual(inverted_sam_carriers([sam], [child, sheet], 240, 160), [])
+        other = self.item(shape, 71, 88, 89, 107)
+        self.assertEqual(inverted_sam_carriers([sam], [child, other, sheet], 240, 160), [])
 
     def test_output_mask_drops_tiny_island_but_keeps_substantial_component(self):
         mask = np.zeros((160, 240), dtype=bool)
