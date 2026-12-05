@@ -124,7 +124,7 @@ export async function pageFlipFrames(from,to,{width,loadAsset,forward=true,cache
   };
 }
 
-export function WorkPageFlip({frames,number,total,onDone}){
+export function WorkPageFlip({frames,number,total,onDone,onTouchStart,onTouchEnd,onTouchCancel}){
   const host=useRef(null);
   const finish=useRef(onDone);
   finish.current=onDone;
@@ -143,7 +143,7 @@ export function WorkPageFlip({frames,number,total,onDone}){
         width:frames.spread?frames.width/2:frames.width,
         height:frames.height,size:'fixed',layout:frames.spread?'spread':'single',
         cover:false,startPage:frames.forward?0:(frames.spread?2:1),
-        flipDuration:320,easing:t=>t*t*(3-2*t),autoSize:false,
+        flipDuration:220,easing:t=>t*t*(3-2*t),autoSize:false,
         click:'off',drag:false,swipe:false,hover:false,shadows:true
       });
       const run=()=>{
@@ -151,8 +151,9 @@ export function WorkPageFlip({frames,number,total,onDone}){
         const motion=frames.forward?book.flipNext():book.flipPrev();
         Promise.resolve(motion).then(()=>{if(active)finish.current();},()=>{if(active)finish.current();});
       };
-      // Give the browser one painted frame of the starting spread before folding.
-      timer=requestAnimationFrame(()=>{timer=requestAnimationFrame(run);});
+      // The decoded source image is already visible under the book. One frame
+      // is enough to lay out the page before starting the next turn.
+      timer=requestAnimationFrame(run);
     }catch{
       if(active)finish.current();
     }
@@ -162,7 +163,13 @@ export function WorkPageFlip({frames,number,total,onDone}){
       book?.destroy();
     };
   },[frames]);
-  return <div className='work-page-flip-overlay' aria-hidden='true'>
+  const start=frames.forward?0:frames.spread?2:1;
+  return <div className='work-page-flip-overlay' aria-hidden='true'
+    onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={onTouchCancel}>
+    <div className='work-page-flip-underlay' style={{width:frames.width,height:frames.height}}>
+      {frames.leaves.slice(start,start+(frames.spread?2:1)).map((src,index)=><img
+        key={index} src={src} alt="" draggable="false"/>)}
+    </div>
     <div ref={host} className='work-page-flip-book' style={{
       width:frames.width,height:frames.height
     }}/>

@@ -177,8 +177,7 @@ import {paperPresets} from './paper-sizes.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
   compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup,
-  makeWorkPagesEditableAsSingles,setWorkDisplayMode,
-  splitMovedCrossPageObject,splitMovedLinkedFragment} from './work-pages.js';
+  setWorkDisplayMode} from './work-pages.js';
 import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,appendMatchingDraftPage,
   missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
@@ -794,7 +793,6 @@ actionStore.subscribe(event=>{
   }
 });
 let renderInProgress=false,renderQueued=false;
-let pendingCrossPageTransform=null;
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -960,66 +958,10 @@ function render(){
           state.selected=next;state.multiSelected=ids;state.fabricSelectionBounds=bounds||null;
           if(changed&&!state.inspectorSession)state.fabricInspectorOpen=false;
           render();}},
-      onFabricBeforeChange:id=>{
-        checkpoint();
-        const page=current(),project=state.activeProject;
-        const linked=typeof id==='string'&&page?.pageMode==='single'&&
-          page.layers?.some(node=>node.id===id&&node.pageBridge);
-        pendingCrossPageTransform=linked?
-          {kind:'linked',draftID:page.id,nodeID:id,before:structuredClone(page)}:
-          typeof id==='string'&&page?.pageMode==='spread'&&
-          workDisplayMode(project)==='single'&&page.layers?.some(node=>node.id===id)?
-          {kind:'legacy',draftID:page.id,nodeID:id,side:project.activeLeafSide||'left',before:structuredClone(page)}:null;
-      },
+      onFabricBeforeChange:()=>checkpoint(),
       // Fabric already updates the changed layer in place. Persist its Scene
       // data without rebuilding the route during ink or text input.
-      onFabricChange:(node,kind)=>{
-        const pending=pendingCrossPageTransform;pendingCrossPageTransform=null;
-        const project=state.activeProject,page=current();
-        if(pending?.kind==='linked'&&pending.draftID===page?.id&&pending.nodeID===node?.id){
-          let cut;
-          try{
-            if(kind!=='transform')throw Error('请先切换双页模式编辑跨页对象');
-            cut=splitMovedLinkedFragment(project,pending.before,page,node.id,state.assets);
-          }catch(error){
-            project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
-            toast(error.message);saveProject();render();return;
-          }
-          if(cut){
-            if(!window.confirm('这个对象跨越两页。移动当前页的部分会将它分成两件，是否继续？')){
-              project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
-              saveProject();render();return;
-            }
-            project.drafts=project.drafts.map(item=>item.id===cut.left.id?cut.left:
-              item.id===cut.right.id?cut.right:item);
-            project.activeDraftID=cut.ownerID;project.activeLeafSide='page';
-            state.activeDraft=cut.ownerID;state.selected=cut.selectedID;
-            state.multiSelected=[cut.selectedID];saveProject();render();return;
-          }
-        }
-        if(kind==='transform'&&pending?.kind==='legacy'&&pending.draftID===page?.id&&pending.nodeID===node?.id){
-          let cut;
-          try{cut=splitMovedCrossPageObject(pending.before,page,node.id,pending.side,state.assets);}
-          catch(error){
-            project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
-            toast(error.message);saveProject();render();return;
-          }
-          if(cut){
-            if(!window.confirm('这个对象跨越两页。移动当前页的部分会将它分成两件，是否继续？')){
-              project.drafts=project.drafts.map(item=>item.id===page.id?pending.before:item);
-              saveProject();render();return;
-            }
-            project.drafts=project.drafts.map(item=>item.id===page.id?cut.draft:item);
-            makeWorkPagesEditableAsSingles(project);
-            const owner=workPages(project).find(item=>findSceneNode(item,cut.selectedID));
-            if(owner){project.activeDraftID=owner.id;project.activeLeafSide=owner.pageMode==='spread'?pending.side:'page';
-              state.activeDraft=owner.id;}
-            state.selected=cut.selectedID;state.multiSelected=[cut.selectedID];
-            saveProject();render();return;
-          }
-        }
-        saveProject();
-      },
+      onFabricChange:()=>saveProject(),
       onFabricIssue:error=>toast(error.message),
       onFabricViewportChange:((projectID,draftID)=>(scale,pan)=>{
         if(state.route!=='editor'||state.activeProject?.id!==projectID||state.activeDraft!==draftID)return;
@@ -1972,6 +1914,8 @@ async function runAppAction(action,id,value){try{
     const preceding=beforeIndex>0?visible[beforeIndex-1]?.leaves.at(-1)?.id:null;
     const page=overviewInsertion?addWorkOverviewPage(p,id,{before:action==='work-page-add-before'}):
       addWorkPage(p,{afterID:preceding||id,duplicate:action==='work-page-duplicate'});
+    if(value?.keepCurrent&&page.id===p.activeDraftID&&page.pageMode==='spread')
+      p.activeLeafSide='left';
     if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)
       moveWorkPage(p,page.id,0,{normalize:false});
     if(workDisplayMode(p)==='spread')setWorkDisplayMode(p,'spread');
@@ -2054,11 +1998,6 @@ async function runAppAction(action,id,value){try{
     // metadata again before its document adds a network/cache round trip.
     p=state.projects.find(project=>project.id===id)||p;
     if(p.projectDocumentPath){toast('正在读取完整作品…');p=await db.completeProject(p);if(opening!==editorOpenSequence)break;if(!p)throw Error('作品完整数据尚未载入');state.projects=state.projects.map(old=>old.id===p.id?p:old);}
-    // Older add-page paths could persist a mixture of single and spread
-    // scenes under one display mode. Repair it once before the editor paints.
-    if(workPages(p).some(page=>page.pageMode!==workDisplayMode(p))){
-      setWorkDisplayMode(p,workDisplayMode(p));saveSpecificProject(p);
-    }
     state.pageOverviewOpen=false;rememberProjectSaveBaseline(p);
     state.editorEntryPreview=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID?
       {draftID:p.activeDraftID,src:value.entryPreview}:null;
