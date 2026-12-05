@@ -90,7 +90,7 @@ function batchBlobRecord(id){
 const editorBases=new Map();
 const editorSceneBases=new Map();
 const remoteProjectWinners=new Map();
-const projectMetadataFields=['title','introduction','styleTags','isUsed','isDraft','isFavorite'];
+const projectMetadataFields=['title','introduction','coverDesign','styleTags','isUsed','isDraft','isFavorite'];
 const sceneFingerprint=record=>projectSemanticFingerprint({drafts:record.drafts});
 const sameField=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function mergeProjectMetadata(base,local,remote,sceneSource){
@@ -1072,6 +1072,7 @@ function auxiliaryBlobIDs(operations){
       for(const key of ['blobId','originalBlobId','originalCutoutBlobId'])add(display,item[key]);
     }else if(op.store==='projects'){
       add(auxiliary,item.originalImportPhotoBlobID);
+      if(item.coverDesign?.kind==='image')add(display,item.coverDesign.blobId);
       for(const key of ['snapshotBlobId','previewBlobId'])add(display,item[key]);
     }else if(op.store==='meta'){
       for(const key of ['templateBlobId','exampleBlobId'])add(display,item[key]);
@@ -1086,7 +1087,8 @@ async function encode(store,record,{makePreview=true}={}){
   if(store==='trash'&&record.kind==='project'&&record.item){
     const project=await encode('projects',record.item,{makePreview:false});
     record={...record,item:project.projectDocumentPath?{
-      id:project.id,title:project.title,isDraft:project.isDraft,isSnapshot:project.isSnapshot,
+      id:project.id,title:project.title,coverDesign:project.coverDesign,
+      isDraft:project.isDraft,isSnapshot:project.isSnapshot,
       createdAt:project.createdAt,updatedAt:project.updatedAt,
       activeDraftID:project.activeDraftID,snapshotBlobId:project.snapshotBlobId,
       projectDocumentPath:project.projectDocumentPath,

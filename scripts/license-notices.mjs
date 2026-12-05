@@ -10,4 +10,6 @@ for(const [path,entry] of Object.entries(lock.packages)){
   for(const name of files.filter(n=>/^(license|licence|notice|copying)(\.|$)/i.test(n)))sections.push(await readFile(join(path,name),'utf8'));
 }
 for(const font of journalBundledFonts)sections.push('\n===== '+font.family+' =====\n'+await readFile(join('src/assets/fonts',font.license),'utf8'));
+sections.push('\n===== Pattern Monster cover motifs (MIT) =====\n'+
+  await readFile('src/cover-patterns/LICENSE.md','utf8'));
 await writeFile('dist/THIRD_PARTY_NOTICES.txt',sections.join('\n'));

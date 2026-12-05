@@ -51,6 +51,16 @@ try{await waitFor(()=>window.document.querySelector('#view').dataset.renderedRou
 catch(error){console.error('Blank exit diagnostic',window.document.querySelector('#view')?.dataset.renderedRoute,window.document.querySelector('#toast')?.textContent,window.happyDOM.virtualConsolePrinter.readAsString());throw error;}
 assert.equal(window.document.querySelectorAll('[data-act="open-project"]').length,1,
   'a user-created empty notebook remains available for moving drafted pages');
+assert.ok(window.document.querySelector('.works-grid .work-independent-cover'),
+  'new notebooks start with an independent cover');
+window.document.querySelector('.works-grid .work-card-more').click();
+await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+window.document.querySelector('[data-cover-id="rose-stars"]').click();
+await waitFor(()=>window.document.querySelector('[data-cover-id="rose-stars"]')?.getAttribute('aria-pressed')==='true');
+window.document.querySelector('#project-meta-save').click();
+await waitFor(()=>!window.document.querySelector('#project-meta-save'));
+assert.match(window.document.querySelector('.works-grid .work-independent-cover')?.getAttribute('aria-label')||'',
+  /粉色星点/);
 window.document.querySelector('#top-settings').click();
 window.document.querySelector('[data-val="数据与诊断"]').click();
 await waitFor(()=>!!window.document.querySelector('#storage-location'));

@@ -133,6 +133,8 @@ window.document.querySelector('.main-nav [data-route="works"]').click();
 await waitFor(()=>!!window.document.querySelector('.works-page'));
 assert.equal(window.document.querySelector('.works-grid [data-act="open-project"]')?.dataset.id,work.id,
   'works must sort by creation, even when the older work was opened and modified more recently');
+assert.equal(window.document.querySelectorAll('.works-grid [data-act="open-project"] .work-independent-cover').length,2,
+  'legacy notebooks use independent covers instead of their first-page snapshots');
 assert.match(window.document.querySelector('.works-page .catalog-sort-pill')?.textContent||'',/最近创建/);
 window.document.querySelector('.main-nav [data-route="matching"]').click();
 await waitFor(()=>!!window.document.querySelector('.matching-page'));
