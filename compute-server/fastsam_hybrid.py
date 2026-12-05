@@ -163,7 +163,7 @@ def _complete_sheet_candidate(item, width, height):
     page_area = width * height
     x0, y0, x1, y1 = item["bbox_xyxy"]
     box_area = (x1-x0)*(y1-y0)
-    return (box_area > 0 and .16*page_area <= item["area"] <= .48*page_area
+    return (box_area > 0 and .04*page_area <= item["area"] <= .65*page_area
             and item["area"] / box_area >= .84
             # A material may be almost flush with the corrected A4 boundary.
             # Reject actual boundary masks, not valid sheets within a few px.
@@ -225,6 +225,67 @@ def collapse_complete_sheets(items, subregions, backgrounds, sam_items, width, h
                    for index in eligible)
     remaining = [mask for mask in backgrounds if not matched_background(mask)]
     return result, result_subregions, remaining
+
+
+def inverted_sam_carriers(sam_items, materials, width, height):
+    """Find complete material regions inside a SAM page-background mask.
+
+    SAM's automatic masks have no semantic background label. Only a mask that
+    reaches all four image edges can be inverted, and each resulting interior
+    component must be a compact carrier containing at least two existing
+    material proposals. Keep those proposals separate for later re-splitting.
+    """
+    page_area = width * height
+    found = []
+    for sam in sam_items:
+        mask = sam["segmentation"]
+        if mask.shape != (height, width) or not .12 <= sam["area"] / page_area <= .9:
+            continue
+        edge = max(2, round(min(width, height) * .004))
+        if not (mask[:edge].any() and mask[-edge:].any() and
+                mask[:, :edge].any() and mask[:, -edge:].any()):
+            continue
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+            (~mask).astype(np.uint8), connectivity=8)
+        for label in range(1, count):
+            x0, y0, box_width, box_height, area = map(int, stats[label])
+            x1, y1 = x0 + box_width, y0 + box_height
+            if (not .015 * page_area <= area <= .65 * page_area or
+                    min(x0, y0, width-x1, height-y1) < edge or
+                    area / (box_width * box_height) < .82):
+                continue
+            component = labels[y0:y1, x0:x1] == label
+            children = 0
+            for material in materials:
+                if material.get("complete_sheet"):
+                    continue
+                mx0, my0, mx1, my1 = material["bbox_xyxy"]
+                if (mx0 < x0 or my0 < y0 or mx1 > x1 or my1 > y1 or
+                        material["area"] >= area * .7):
+                    continue
+                overlap = np.count_nonzero(
+                    component[my0-y0:my1-y0, mx0-x0:mx1-x0] &
+                    material["segmentation"][my0:my1, mx0:mx1])
+                if overlap / max(1, material["area"]) >= .75:
+                    children += 1
+                    if children >= 2:
+                        break
+            if children < 2:
+                continue
+            carrier = np.zeros((height, width), dtype=bool)
+            carrier[y0:y1, x0:x1] = component
+            proposal = {"segmentation": carrier, "bbox_xyxy": [x0, y0, x1, y1],
+                        "area": area}
+            if any(material.get("complete_sheet") and
+                   overlap_count(proposal, material) /
+                   min(area, material["area"]) >= .75
+                   for material in materials):
+                continue
+            if any(overlap_count(proposal, other) /
+                   min(area, other["area"]) >= .75 for other in found):
+                continue
+            found.append(proposal)
+    return [item["segmentation"] for item in found[:12]]
 
 
 def _carrier_prompt_boxes(backgrounds, sam_items, width, height):
@@ -603,4 +664,10 @@ class FastSamHybrid:
         joined, joined_subregions, backgrounds = collapse_complete_sheets(
             joined, joined_subregions, backgrounds, sam_items, width, height)
         timings["completeSheets"] = sum(bool(item.get("complete_sheet")) for item in joined)
-        return joined, backgrounds, joined_subregions, ["fastsam"] * len(backgrounds)
+        inverted = inverted_sam_carriers(sam_items, joined, width, height)
+        timings["invertedSamCarriers"] = len(inverted)
+        # The client contract accepts at most twelve carriers. Preserve the
+        # SAM-confirmed regions first and leave FastSAM's weaker hints last.
+        backgrounds = backgrounds[:max(0, 12 - len(inverted))]
+        return (joined, inverted + backgrounds, joined_subregions,
+                ["sam2-auto"] * len(inverted) + ["fastsam"] * len(backgrounds))
