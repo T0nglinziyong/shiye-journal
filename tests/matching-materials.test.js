@@ -6,7 +6,7 @@ import {matchingAttributes,matchingVectorModel,matchedOptions,projectedAttribute
 const make=(id,kind,title,tags=[])=>({id,kind,title,tags,reviewStatus:'ready',physicalWidthMM:30,physicalHeightMM:40,supply:{quantity:1}});
 const assets=[make('paper','paper','浅绿方格纸',['清单']),make('photo','photo','旅途照片',['旅行']),make('ticket','paper','车票',['旅途']),make('flower','sticker','花朵贴纸',['植物']),make('hidden','photo','私人照片')];
 test('direction order, descending weights and pre-encoded attribute descriptions stay aligned',()=>{
- assert.deepEqual(recommendationDirections,['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','不使用']);
+ assert.deepEqual(recommendationDirections,['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','换一个']);
  assert.deepEqual(Object.values(recommendationWeights),[.30,.26,.20,.14,.10]);
  assert.equal(Object.values(recommendationWeights).reduce((sum,weight)=>sum+weight,0),1);
  assert.equal(matchingAttributes.color.options.length,21);
@@ -91,6 +91,7 @@ test('each recommendation direction has its own ranking and all uses the publish
   assert.ok(Math.abs(row.score-weighted)<1e-9);}
  assert.equal(normalizeRecommendationDirection('配色关系'),'配色协调');
  assert.equal(normalizeRecommendationDirection('尺寸层次'),'尺寸节奏');
+ assert.equal(normalizeRecommendationDirection('不使用'),'换一个');
 });
 
 test('direction switches reuse precomputed scores until recommendation inputs change',()=>{
@@ -109,6 +110,8 @@ test('direction switches reuse precomputed scores until recommendation inputs ch
  const updated=matchingRecommendations(state);
  state.excludedAssetIDs=['theme'];
  assert.notStrictEqual(matchingRecommendations(state),updated);
+ assert.equal(matchingViewModel({...state,recommendFilter:'换一个'}).filtered[0].asset.id,'theme');
+ assert.ok(matchingRecommendations(state).every(row=>row.asset.id!=='theme'));
 });
 test('large libraries keep every candidate without template matching',()=>{
  const many=Array.from({length:300},(_,index)=>make('large-'+index,'paper','素材 '+index));
