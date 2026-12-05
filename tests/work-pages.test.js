@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {project} from '../src/domain.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workLeafID,
   addWorkPage,moveWorkPage,removeWorkPage,compatibleWorkPageTarget,
-  moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent} from '../src/work-pages.js';
+  moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent,workLinkedPagePairs} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
 test('an existing work starts with its active version as one page',()=>{
@@ -89,6 +89,7 @@ test('legacy spread exposes stable physical leaves without changing its scene',(
   work.pageDisplayMode='single';
   assert.equal(workVisiblePages(work).length,2);
   assert.equal(spreadHasCrossPageContent(page),true);
+  assert.deepEqual(workLinkedPagePairs(work),[[workLeafID(page,'left'),workLeafID(page,'right')]]);
   assert.throws(()=>moveWorkPagesToWork(work,project('目标',{mode:'single'}),
     [workLeafID(page,'left')]),/同时选择/);
   assert.deepEqual(page.layers,before);
@@ -103,6 +104,7 @@ test('independent spread leaves can move alone with right-hand coordinates trans
   ];
   const right=workLeafID(page,'right');
   assert.equal(spreadHasCrossPageContent(page),false);
+  assert.deepEqual(workLinkedPagePairs(source),[]);
   const moved=moveWorkPagesToWork(source,target,[right]);
   assert.equal(moved.length,1);
   assert.equal(workPageIDs(source).length,1);

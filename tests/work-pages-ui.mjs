@@ -16,7 +16,11 @@ Object.defineProperty(win.document,'fonts',{value:{load:async()=>[]},configurabl
 Object.assign(win,{indexedDB,IDBKeyRange,structuredClone});
 win.URL.createObjectURL=()=>`blob:page-${Math.random()}`;win.URL.revokeObjectURL=()=>{};
 const work=project('秋日手账',{mode:'single',ratio:'a5'});work.isDraft=false;
-installUiCloudBase(win,{projects:[work]});
+const linkedWork=project('跨页测试',{mode:'spread',ratio:'a5'});linkedWork.isDraft=false;
+const linkedPage=linkedWork.drafts[0];
+linkedPage.layers=[{id:'bridge',type:'shape',x:linkedPage.canvas.width/2,y:100,
+  width:80,height:40,rotation:0}];
+installUiCloudBase(win,{projects:[work,linkedWork]});
 win.eval(await builtApp(root,html,win));
 const $=selector=>{const node=win.document.querySelector(selector);assert.ok(node,`missing ${selector}`);return node;};
 const click=selector=>$(selector).click();
@@ -104,5 +108,22 @@ $('.swift-editor-toolbar').dispatchEvent(new win.PointerEvent('pointerdown',{bub
 await waitFor(()=>!win.document.querySelector('.mobile-editor-more-menu'));
 click('[data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.works-grid'));
+const linkedCard=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
+  .find(card=>card.textContent.includes('跨页测试'));
+assert.ok(linkedCard);linkedCard.click();
+await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
+click('.editor-page-overview-trigger');
+await waitFor(()=>!!win.document.querySelector('.work-display-switch'));
+click('.work-display-switch button:first-child');
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
+assert.equal(win.document.querySelectorAll('.work-page-tile.linked').length,2);
+assert.deepEqual([...win.document.querySelectorAll('.work-page-linked-badge')]
+  .map(badge=>badge.textContent),['连页 1/2','连页 2/2']);
+click('.work-pages-select-toggle');
+await waitFor(()=>$('.work-pages-select-toggle').getAttribute('aria-pressed')==='true');
+click('.work-page-tile:first-child .work-page-select');
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile.selected').length===2);
+click('.work-page-tile:last-child .work-page-select');
+await waitFor(()=>win.document.querySelectorAll('.work-page-tile.selected').length===0);
 console.log('Multipage work UI: overview, add tile, selection actions and close');
 await win.happyDOM.abort();process.exit(0);

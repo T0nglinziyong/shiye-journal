@@ -48,6 +48,14 @@ export function spreadHasCrossPageContent(page){
   });
 }
 
+// Legacy spread scenes can own objects that cross the centre fold. Their two
+// leaves are one movable unit until those objects are explicitly separated.
+export function workLinkedPagePairs(work){
+  return workPages(work).filter(spreadHasCrossPageContent).map(page=>[
+    workLeafID(page,'left'),workLeafID(page,'right')
+  ]);
+}
+
 // Split only when every root object belongs to exactly one leaf. A spanning
 // object stays one object in its original two-leaf scene; moving one leaf then
 // requires selecting the pair, so its image and coordinates are never cropped.
