@@ -801,6 +801,9 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         const pageWidth=size?.width||Math.round((draft?.physicalPageHeightMM||297)*
           (draft?.canvas?.width||0)/(draft?.canvas?.height||1)/(draft?.pageMode==='spread'?2:1));
         const pageHeight=size?.height||draft?.physicalPageHeightMM;
+        const coverRatio=pageWidth>0&&pageHeight>0?pageWidth/pageHeight:3/4;
+        const coverGeometry={width:`${Math.min(1,coverRatio/(3/4))*100}%`,
+          height:`${Math.min(1,(3/4)/coverRatio)*100}%`,aspectRatio:coverRatio};
         const sizeName=paperPreset(draft?.pageRatio)?.name||'自定义尺寸';
         const sizeLabel=draft&&!project.isSnapshot&&pageWidth&&pageHeight?
           `${workDisplayMode(project)==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
@@ -828,7 +831,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
                 cover.currentSrc:null});
             }
           }}>
-          <div className="card-image"><div className="work-book-shell"><div className="thumb-sheet" style={{background:draft?paperBackgroundCSS(draft):'#fff'}}>
+          <div className="card-image"><div className="work-book-shell" style={coverGeometry}><div className="thumb-sheet" style={{background:draft?paperBackgroundCSS(draft):'#fff'}}>
             {independent?<IndependentWorkCover design={coverDesign} title={project.title} source={source}/>:null}
             {staticCover?<img className="work-reference" loading={index<4?'eager':'lazy'} decoding="async"
               src={staticCover} alt={`${project.title} ${project.isSnapshot?'快照':'完整预览'}`}/>:null}
