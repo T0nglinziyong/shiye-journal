@@ -30,7 +30,7 @@ assert.ok($('.work-entry .work-book-create-cover svg'), 'new-work tile keeps a f
 assert.ok($('.card[data-act="open-project"] .work-book-shell .work-independent-cover'),
   'the catalog shows the independent notebook cover inside the book shell');
 assert.equal($('.card[data-act="open-project"] .card-body h3').textContent,'秋日手账');
-assert.equal($('.card[data-act="open-project"] .work-card-meta').textContent,'单页 · A5 · 148 × 210 mm');
+assert.equal($('.card[data-act="open-project"] .work-card-meta').textContent,'A5 · 148 × 210 mm');
 assert.equal($('.card[data-act="open-project"] .card-body').textContent.includes('可编辑作品'),false);
 assert.equal($('.card[data-act="open-project"] .card-body').textContent.includes('2026'),false);
 assert.ok($('.card[data-act="open-project"] .work-card-title-row .work-card-more'));
