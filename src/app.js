@@ -172,9 +172,12 @@ const runCreativeAgent=async(...args)=>(await import('./creative-runner.js')).ru
 import {materialAliases} from './material-alias.js';
 import {snapshotRecord,workInTab} from './work-collections.js';
 import {journalBookRecords} from './journal-books.js';
-import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage,
+import {paperPresets} from './paper-sizes.js';
+import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
+  addWorkPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
   compatibleWorkPageTarget,moveWorkPagesToWork} from './work-pages.js';
-import {draftNotebookKey,missingDraftNotebooks} from './draft-notebooks.js';
+import {draftNotebookKey,draftNotebookForSize,mergeDraftNotebookPages,
+  missingDraftNotebooks} from './draft-notebooks.js';
 import {generationProfile} from './creation-methods.js';
 import {imageProvenance,projectForReconstruction} from './image-workflow.js';
 import {generatePageImage} from './ai-image-generation.js';
@@ -1462,13 +1465,35 @@ async function ensureDraftNotebooks(){
   const account=state.accountId;
   draftNotebookCreation=(async()=>{
     const missing=await missingDraftNotebooks(account,state.projects);
-    if(!missing.length||account!==state.accountId)return;
-    await db.transaction(['projects'],tx=>{
+    if(account!==state.accountId)return;
+    if(missing.length)await db.transaction(['projects'],tx=>{
       for(const book of missing)tx.objectStore('projects').put(book);
     });
     if(account!==state.accountId)return;
     const known=new Set(state.projects.map(book=>book.id));
     state.projects.push(...missing.filter(book=>!known.has(book.id)));
+    for(const preset of paperPresets){
+      let primary=draftNotebookForSize(state.projects,preset.id);
+      if(!primary)continue;
+      const legacy=state.projects.filter(work=>work.isDraftNotebook&&!work.mergedDraftNotebookInto&&
+        work.id!==primary.id&&[`${preset.id}:single`,`${preset.id}:spread`].includes(work.draftNotebookKey));
+      const canonical=draftNotebookKey(preset.id),title=`${preset.name}手帐本`;
+      if(!legacy.length&&primary.draftNotebookKey===canonical&&primary.title===title)continue;
+      if(primary.projectDocumentPath)primary=await db.completeProject(primary);
+      if(!primary||account!==state.accountId)return;
+      const sources=[];
+      for(const record of legacy){
+        const source=record.projectDocumentPath?await db.completeProject(record):record;
+        if(!source||account!==state.accountId)return;
+        mergeDraftNotebookPages(primary,source);sources.push(source);
+      }
+      primary.draftNotebookKey=canonical;
+      primary.title=title;
+      primary.pageDisplayMode||='single';
+      saveSpecificProject(primary);await flushSave();
+      for(const source of sources)saveSpecificProject(source);
+      await flushSave();
+    }
     if(state.route==='works'&&parity.workTab==='draft')render();
   })().finally(()=>{draftNotebookCreation=null;});
   return draftNotebookCreation;
@@ -1837,15 +1862,30 @@ async function runAppAction(action,id,value){try{
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
     state.pageOverviewOpen=!state.pageOverviewOpen;render();break;
   }
+  case 'work-display-mode':{
+    const p=state.activeProject;if(!p||!['single','spread'].includes(id))break;
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    p.pageDisplayMode=id;state.selected=null;state.multiSelected=[];
+    state.fabricInspectorOpen=false;state.zoom=1;
+    saveProject();render();break;
+  }
   case 'work-page-open':{
-    const p=state.activeProject;if(!p||!workPageIDs(p).includes(id)||id===state.activeDraft)break;
+    const p=state.activeProject,leaf=resolveWorkLeaf(p,id);
+    if(!p||!leaf)break;
+    if(leaf.draftID===state.activeDraft&&
+      (leaf.side==='page'||leaf.side===p.activeLeafSide)){
+      state.pageOverviewOpen=false;render();break;
+    }
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    const visible=workVisiblePages(p),current=visible.findIndex(page=>page.leaves.some(item=>
+      item.draftID===state.activeDraft&&item.side===(p.activeLeafSide||'left')));
     state.pageFlipDirection=value?.animated?null:
-      workPageIDs(p).indexOf(id)>workPageIDs(p).indexOf(state.activeDraft)?'next':'previous';
-    p.activeDraftID=id;state.activeDraft=id;state.selected=null;state.multiSelected=[];
+      visible.findIndex(page=>page.leaves.some(item=>item.id===leaf.id))>current?'next':'previous';
+    p.activeDraftID=leaf.draftID;p.activeLeafSide=leaf.side;
+    state.activeDraft=leaf.draftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);
-    state.zoom=state.canvasViewports?.get(p.id+':'+id)?.scale||1;
+    state.zoom=state.canvasViewports?.get(p.id+':'+leaf.draftID+':'+leaf.side+':'+workDisplayMode(p))?.scale||1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
@@ -1853,9 +1893,10 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject;if(!p)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    const ids=workPageIDs(p);
-    const beforeIndex=action==='work-page-add-before'?ids.indexOf(id):-1;
-    const page=addWorkPage(p,{afterID:beforeIndex>=0?ids[beforeIndex-1]:id,
+    const visible=workVisiblePages(p),beforeIndex=action==='work-page-add-before'?
+      visible.findIndex(page=>page.id===id||page.leaves.some(leaf=>leaf.id===id)):-1;
+    const preceding=beforeIndex>0?visible[beforeIndex-1]?.leaves.at(-1)?.id:null;
+    const page=addWorkPage(p,{afterID:preceding||id,
       duplicate:action==='work-page-duplicate'});
     if(action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
@@ -1866,7 +1907,8 @@ async function runAppAction(action,id,value){try{
   }
   case 'work-page-move':{
     const p=state.activeProject;if(!p)break;
-    moveWorkPage(p,id,Number(value));saveProject();render();break;
+    moveWorkVisiblePage(p,id,Number(value));state.activeDraft=p.activeDraftID;
+    saveProject();render();break;
   }
   case 'work-page-move-to-work':{
     const source=state.activeProject,selected=Array.isArray(id)?id:[],targetID=value;
@@ -1876,7 +1918,7 @@ async function runAppAction(action,id,value){try{
     await flushSave();
     const targetSummary=state.projects.find(work=>work.id===targetID);
     if(!targetSummary||!compatibleWorkPageTarget(source,targetSummary))
-      throw Error('目标作品的纸张尺寸或单双页模式与当前作品不同');
+      throw Error('目标作品的纸张尺寸与当前作品不同');
     const target=targetSummary.projectDocumentPath?
       await db.completeProject(targetSummary):targetSummary;
     if(!target||!compatibleWorkPageTarget(source,target))
@@ -1911,18 +1953,20 @@ async function runAppAction(action,id,value){try{
     state.fabricInspectorOpen=false;resetEditorHistory(state);saveProject();render();break;
   }
   case 'work-page-delete-selected':{
-    const p=state.activeProject,ids=workPageIDs(p),selected=[...new Set(Array.isArray(id)?id:[])]
-      .filter(pageID=>ids.includes(pageID));
-    if(!selected.length||selected.length>=ids.length)break;
+    const p=state.activeProject,selected=[...new Set(Array.isArray(id)?id:[])]
+      .filter(pageID=>!!resolveWorkLeaf(p,pageID));
+    if(!selected.length||selected.length>=workLeafEntries(p).length)break;
     if(!confirm(`删除选中的 ${selected.length} 页？此操作无法撤销。`))break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    for(const pageID of selected)state.activeDraft=removeWorkPage(p,pageID);
+    removeWorkLeaves(p,selected);state.activeDraft=p.activeDraftID;
     state.selected=null;state.multiSelected=[];state.fabricInspectorOpen=false;
     resetEditorHistory(state);saveProject();render();break;
   }
   case 'work-page-export-selected':{
     const p=state.activeProject,selected=new Set(Array.isArray(id)?id:[]);
-    const pages=workPages(p).filter(page=>selected.has(page.id));
+    const pages=workVisiblePages(p).flatMap(view=>view.leaves)
+      .filter(leaf=>selected.has(leaf.id)||selected.has(leaf.draftID))
+      .map(leaf=>({page:leaf.page,side:leaf.side}));
     if(!pages.length)break;
     if(value==='image')await exportPageImages(pages,`${p.title}-所选页面`);
     else await exportPDFPages(pages,`${p.title}-所选页面.pdf`,{share:value==='goodnotes'});
@@ -2947,8 +2991,7 @@ async function createFromBasket(selectedTemplate=null){
     {requiredAssetIDs:p.requiredAssetIDs,choice:typeof selectedTemplate==='object'?selectedTemplate:null});
   else draft.items=[];
   await ensureDraftNotebooks();
-  const key=draftNotebookKey(draft.pageRatio,draft.pageMode);
-  let notebook=state.projects.find(work=>work.isDraftNotebook&&work.draftNotebookKey===key);
+  let notebook=draftNotebookForSize(state.projects,draft.pageRatio);
   if(!notebook)throw Error('未找到对应纸张规格的草稿手帐本');
   if(notebook.projectDocumentPath){
     notebook=await db.completeProject(notebook);
@@ -4456,10 +4499,12 @@ async function exportPDFPages(selectedPages,filename,{share=false}={}){
   await flushSave();
   const {pagePDF,canvasPDFPage}=await import('./pdf-export.js');
   const pages=[];
-  for(const d of selectedPages){
-    const height=d.physicalPageHeightMM||297,width=height*d.canvas.width/d.canvas.height;
+  for(const entry of selectedPages){
+    const d=entry.page||entry,side=entry.side||'page',
+      height=d.physicalPageHeightMM||297,
+      width=height*d.canvas.width/d.canvas.height/(side==='page'?1:2);
     const scale=Math.min(height*300/25.4/d.canvas.height,8192/Math.max(d.canvas.width,d.canvas.height));
-    pages.push(await canvasPDFPage(await rasterize(d,scale),width,height));
+    pages.push(await canvasPDFPage(await rasterizeExportPage(entry,scale),width,height));
   }
   const blob=await pagePDF(pages);
   if(share&&typeof File!=='undefined'&&navigator.canShare&&navigator.share){
@@ -4474,20 +4519,30 @@ async function exportPDFPages(selectedPages,filename,{share=false}={}){
 async function exportPageImages(selectedPages,basename){
   await flushSave();
   if(selectedPages.length===1){
-    const canvas=await rasterize(selectedPages[0],Math.min(3,4096/Math.max(selectedPages[0].canvas.width,selectedPages[0].canvas.height)));
+    const page=selectedPages[0].page||selectedPages[0];
+    const canvas=await rasterizeExportPage(selectedPages[0],Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height)));
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw Error('图像生成失败');
     download(blob,basename+'.png');return;
   }
   const {zipSync}=await import('fflate'),files={};
   for(let index=0;index<selectedPages.length;index++){
-    const page=selectedPages[index],scale=Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height));
-    const canvas=await rasterize(page,scale);
+    const page=selectedPages[index].page||selectedPages[index],scale=Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height));
+    const canvas=await rasterizeExportPage(selectedPages[index],scale);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw Error(`第 ${index+1} 页图像生成失败`);
     files[String(index+1).padStart(3,'0')+'.png']=new Uint8Array(await blob.arrayBuffer());
   }
   download(new Blob([zipSync(files,{level:0})],{type:'application/zip'}),basename+'-图像.zip');
+}
+async function rasterizeExportPage(entry,scale){
+  const page=entry.page||entry,side=entry.side||'page',whole=await rasterize(page,scale);
+  if(side==='page')return whole;
+  const canvas=document.createElement('canvas'),half=whole.width/2;
+  canvas.width=Math.round(half);canvas.height=whole.height;
+  canvas.getContext('2d').drawImage(whole,side==='left'?0:half,0,half,whole.height,
+    0,0,canvas.width,canvas.height);
+  return canvas;
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
 async function rasterize(d,scale,{preview=false}={}){

@@ -7,7 +7,7 @@ import {craftSceneHash} from './craft-fingerprint.js';
 const MAX_CACHED_FLIP_PAGES=6;
 
 function emptyNextPage(source){
-  const page=newDraft({mode:source.pageMode,ratio:source.pageRatio,style:source.style});
+  const page=newDraft({mode:'single',ratio:source.pageRatio,style:source.style});
   page.paperColor=source.paperColor;
   page.paperPattern=source.paperPattern;
   page.paperBackground=structuredClone(source.paperBackground||null);
@@ -70,24 +70,57 @@ function cachedPage(page,width,loadAsset,cache,{background=false}={}){
 // Prepare the current and neighboring pages after the live canvas paints. A
 // pending render is shared with a swipe instead of starting a second render.
 export async function warmPageFlipPages(pages,width,loadAsset,cache){
-  await Promise.allSettled(pages.filter(Boolean).map(page=>
-    cachedPage(page,width,loadAsset,cache,{background:true})));
+  const pending=pages.filter(Boolean).flatMap(view=>{
+    const entry=viewOf(view),leafWidth=entry.leaves.length===2?width/2:width;
+    return entry.leaves.map(leaf=>cachedPage(leaf.page,
+      leaf.page.pageMode==='spread'?leafWidth*2:leafWidth,
+      loadAsset,cache,{background:true}));
+  });
+  await Promise.allSettled(pending);
+}
+
+function viewOf(value){
+  if(value?.leaves)return value;
+  if(value?.pageMode==='spread')return {leaves:[{page:value,side:'left'},
+    {page:value,side:'right'}]};
+  return {leaves:[{page:value,side:'page'}]};
+}
+
+async function viewLeafImages(view,leafWidth,loadAsset,cache){
+  const result=[];
+  for(const leaf of view.leaves){
+    const prepared=await cachedPage(leaf.page,
+      leaf.page.pageMode==='spread'?leafWidth*2:leafWidth,loadAsset,cache);
+    result.push(leaf.side==='left'?prepared.left:leaf.side==='right'?prepared.right:prepared.source);
+  }
+  return result;
+}
+
+function blankLeaf(width,height){
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(width));
+  canvas.height=Math.max(1,Math.round(height));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fcfaf0';ctx.fillRect(0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/webp',.8);
 }
 
 // Only two adjacent logical pages are ever present in a turn. The live Fabric
 // canvas stays mounted underneath and is swapped after the animation settles.
-export async function pageFlipFrames(from,to,{width,loadAsset,forward=true,cache}={}){
-  const target=to||emptyNextPage(from);
+export async function pageFlipFrames(from,to,{width,loadAsset,forward=true,cache,displayMode}={}){
+  const source=viewOf(from),target=to?viewOf(to):viewOf(emptyNextPage(source.leaves[0].page));
+  const spread=displayMode?displayMode==='spread':source.leaves.length===2;
+  const leafWidth=spread?width/2:width;
   const [first,second]=await Promise.all([
-    cachedPage(from,width,loadAsset,cache),cachedPage(target,width,loadAsset,cache)
+    viewLeafImages(source,leafWidth,loadAsset,cache),
+    viewLeafImages(target,leafWidth,loadAsset,cache)
   ]);
-  const spread=from.pageMode==='spread';
-  const leaves=spread?
-    [first.left,first.right,second.left,second.right]:
-    [first.source,second.source];
+  const height=Math.round(leafWidth*source.leaves[0].page.canvas.height/
+    (source.leaves[0].page.canvas.width/(source.leaves[0].page.pageMode==='spread'?2:1)));
+  const blank=spread?blankLeaf(leafWidth,height):null;
+  const leaves=spread?[first[0],first[1]||blank,second[0],second[1]||blank]:
+    [first[0],second[0]];
   return {
     leaves:forward?leaves:spread?[...leaves.slice(2),...leaves.slice(0,2)]:leaves.reverse(),
-    spread,width:first.width,height:first.height,forward
+    spread,width,height,forward
   };
 }
 
