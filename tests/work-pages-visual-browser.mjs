@@ -195,9 +195,9 @@ try{
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
         'old spread plus an independent page must expose three physical leaves');
       await b.click('.work-page-tile:nth-child(2) .work-page-select');
-      const singleCrop=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
-      assert.ok(singleCrop.canvas.width>singleCrop.wrap.width*1.8&&singleCrop.canvas.left<singleCrop.wrap.left,
-        `old spread should crop its right leaf without changing the saved scene: ${JSON.stringify(singleCrop)}`);
+      const singleLeaf=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
+      assert.ok(singleLeaf.canvas.width<=singleLeaf.wrap.width+1&&singleLeaf.canvas.left>=singleLeaf.wrap.left-1,
+        `explicit single mode should give the right leaf its own editable scene: ${JSON.stringify(singleLeaf)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       await b.click('.mobile-editor-more-menu>button:nth-child(2)');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
