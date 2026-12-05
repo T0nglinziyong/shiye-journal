@@ -788,11 +788,12 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       sortOptions={sorts} sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>change('sort',value+'-'+sortOrder)}
       onAscendingChange={value=>change('sort',sortBasis+'-'+(value?'asc':'desc'))}/>
-    </div><div {...selectionBrush} className={`grid works-grid ${selectionActive(selection,'work')?'batch-brush-enabled':''}`}>
+    </div><div {...selectionBrush} className={`grid works-grid work-book-gallery ${selectionActive(selection,'work')?'batch-brush-enabled':''}`}>
       {tab==='all'?<>
-        <button type="button" className="card work-entry" disabled={selectionActive(selection,'work')}
+        <button type="button" className="card work-entry work-book-card" disabled={selectionActive(selection,'work')}
           onClick={()=>onAction('new-project')}>
-          <div className="card-image">＋</div><div className="card-body"><h3>新建手帐本</h3></div>
+          <div className="card-image"><span className="work-book-create-cover" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 7v26M7 20h26"/></svg></span></div>
+          <div className="card-body"><h3>新建手帐本</h3></div>
         </button></>:null}
       {tab!=='templates'&&visible.map((project,index)=>{
         const draft=workPages(project)[0]||project.drafts[0];
@@ -811,7 +812,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         const coverDesign=workCoverDesign(project);
         const staticCover=project.isSnapshot?source(project.snapshotBlobId):null;
         const choosing=selectionActive(selection,'work');
-        return <PressCard key={project.id} className={`card ${choosing&&selection.selected.has(project.id)?'batch-selected':''}`}
+        return <PressCard key={project.id} className={`card work-book-card ${choosing&&selection.selected.has(project.id)?'batch-selected':''}`}
           data-work-revision={revision} aria-pressed={choosing?selection.selected.has(project.id):undefined}
           data-act="open-project" data-id={project.id} data-react-action="true"
           onPointerEnter={()=>onPrefetchWork?.(project.id)}
@@ -827,7 +828,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
                 cover.currentSrc:null});
             }
           }}>
-          <div className="card-image"><div className="thumb-sheet" style={{width:'75%',background:draft?paperBackgroundCSS(draft):'#fff'}}>
+          <div className="card-image"><div className="work-book-shell"><div className="thumb-sheet" style={{background:draft?paperBackgroundCSS(draft):'#fff'}}>
             {independent?<IndependentWorkCover design={coverDesign} title={project.title} source={source}/>:null}
             {staticCover?<img className="work-reference" loading={index<4?'eager':'lazy'} decoding="async"
               src={staticCover} alt={`${project.title} ${project.isSnapshot?'快照':'完整预览'}`}/>:null}
@@ -835,7 +836,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
-          </div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
+          </div></div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
             {!project.isDraft?<button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button>:null}</div>
             {sizeLabel?<p className="work-card-meta" title={sizeLabel}>{sizeLabel}</p>:null}</div>
         </PressCard>;

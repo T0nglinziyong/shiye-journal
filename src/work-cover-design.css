@@ -53,3 +53,30 @@
 .project-cover-upload-note{display:block;margin:0 24px;color:#899489;font-size:11px}
 .project-cover-library-error{margin:8px 24px 18px;color:#ae3c3c}
 @media(max-width:600px){.project-cover-library{width:100%;height:92dvh;max-height:92dvh;border-radius:18px 18px 0 0}.cloud-admin-backdrop:has(.project-cover-library){align-items:end;padding:0}.project-cover-library-head{min-height:58px;padding:0 18px}.project-cover-library-intro{margin:14px 18px 0}.project-cover-collection-head{margin-left:18px;margin-right:18px}.project-cover-row{gap:8px;padding-left:18px;padding-right:18px}.project-cover-choice,.project-cover-upload-card{flex-basis:112px}.project-cover-upload-note{margin-left:18px}.project-cover-selected{gap:10px}.project-cover-selected>b{font-size:12px}}
+
+/* The works catalog presents the independent cover as a notebook, not a page preview. */
+.works-grid.work-book-gallery{align-items:start;gap:24px 16px}
+.works-grid.work-book-gallery .work-book-card{min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;overflow:visible;box-shadow:none}
+.works-grid.work-book-gallery .work-book-card>.card-image{display:flex;align-items:stretch;justify-content:center;width:100%;height:auto;min-height:0;aspect-ratio:3/4;padding:0;background:transparent;border:0;border-radius:0;overflow:visible}
+.works-grid.work-book-gallery .work-book-shell{position:relative;width:calc(100% - 8px);height:100%;margin-right:8px;aspect-ratio:3/4;filter:drop-shadow(0 5px 7px #24342929)}
+.works-grid.work-book-gallery .work-book-shell::before{content:'';position:absolute;inset:0 auto 0 0;z-index:3;width:8%;background:linear-gradient(90deg,#14251b36,#ffffff30 44%,transparent);border-radius:2px 0 0 2px;pointer-events:none}
+.works-grid.work-book-gallery .work-book-shell::after{content:'';position:absolute;z-index:0;top:5px;right:-6px;bottom:-3px;width:8px;border:1px solid #d5d9ce;border-radius:0 4px 4px 0;background:repeating-linear-gradient(180deg,#fffefa 0 2px,#e9e9df 3px 4px);transform:skewY(-3deg);pointer-events:none}
+.works-grid.work-book-gallery .work-book-shell>.thumb-sheet{position:relative;z-index:1;display:block;width:100%!important;height:100%!important;max-width:none;max-height:none;aspect-ratio:auto!important;margin:0;border-radius:2px 5px 5px 2px;overflow:hidden;background:#fffefa}
+.works-grid.work-book-gallery .work-book-shell .work-independent-cover,
+.works-grid.work-book-gallery .work-book-shell .work-independent-image{display:block;width:100%;height:100%;max-width:none;aspect-ratio:auto;margin:0;border-radius:inherit;box-shadow:none}
+.works-grid.work-book-gallery .work-book-shell .work-independent-cover{display:grid}
+.works-grid.work-book-gallery .work-book-shell .work-reference{width:100%;height:100%;object-fit:contain}
+.works-grid.work-book-gallery .work-book-card>.card-body{padding:11px 1px 0;min-height:38px}
+.works-grid.work-book-gallery .work-book-card .work-card-title-row{padding-right:28px}
+.works-grid.work-book-gallery .work-book-card .work-card-title-row h3,
+.works-grid.work-book-gallery .work-entry .card-body h3{margin:0;color:#2e4032;font-size:14px;line-height:20px;font-weight:650}
+.works-grid.work-book-gallery .work-book-card .work-card-meta{margin-top:1px;font-size:11px;line-height:16px}
+.works-grid.work-book-gallery .work-book-card .work-card-more{top:5px;right:0}
+.works-grid.work-book-gallery .work-entry>.card-image{display:flex;align-items:stretch;justify-content:center}
+.works-grid.work-book-gallery .work-book-create-cover{display:grid;place-items:center;width:calc(100% - 8px);height:100%;margin-right:8px;border:1px dashed #b5c4b1;border-radius:3px 6px 6px 3px;background:#e8eee3;color:#52634b;font-size:42px;font-weight:200;box-shadow:4px 4px 0 #d6ded3,0 5px 9px #24342916}
+.works-grid.work-book-gallery .work-book-create-cover svg{width:40px;height:40px}
+.works-grid.work-book-gallery .work-book-card.batch-selected::after{display:none}
+.works-grid.work-book-gallery .work-book-card.batch-selected .work-book-shell{outline:3px solid #52634b;outline-offset:3px;border-radius:3px}
+.works-grid.work-book-gallery .work-book-card:focus-visible .work-book-shell,
+.works-grid.work-book-gallery .work-entry:focus-visible .work-book-create-cover{outline:3px solid #52634b;outline-offset:3px}
+@media(max-width:600px){.works-grid.work-book-gallery{gap:20px 12px}.works-grid.work-book-gallery .work-book-card>.card-body{padding-top:10px}}

@@ -65,7 +65,10 @@ function decorate(node){
     const wrapper=node.ownerDocument.createElement('span');wrapper.className='shiye-search';node.before(wrapper);wrapper.append(node);putIcon(wrapper,'search');return;
   }
   if(node.matches('.brand>b')){putIcon(node,'leaf',true);return;}
-  if(node.matches('.series-entry-cover,.action-card>.card-image,.work-entry>.card-image')){if(iconOnly.test(node.textContent))putIcon(node,'plus',true);return;}
+  if(node.matches('.series-entry-cover,.action-card>.card-image,.work-entry>.card-image')){
+    if(node.querySelector('.work-book-create-cover'))return;
+    if(iconOnly.test(node.textContent))putIcon(node,'plus',true);return;
+  }
   if(node.matches('.matching-page .basket>h3')){putIcon(node,'basket');return;}
   if(node.matches('.matching-page .match-panel-head>h3')){putIcon(node,'sparkles');return;}
   if(node.matches('.library-select-toggle')){putIcon(node,'checkCircle');return;}

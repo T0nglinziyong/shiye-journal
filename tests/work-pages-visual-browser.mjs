@@ -52,6 +52,9 @@ try{
     await b.click('[data-route="works"]','.works-grid');
     assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
       'work import entry stays hidden');
+    const gallery=await b.evaluate('(()=>{const cover=document.querySelector(".work-book-shell"),create=document.querySelector(".work-book-create-cover"),card=document.querySelector(".work-book-card[data-act=open-project]");if(!cover||!create||!card)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
+    assert.ok(gallery&&Math.abs(gallery.ratio-.75)<.08&&gallery.createWidth>=gallery.coverWidth*.85&&gallery.overflow<=1,
+      `works gallery should show full portrait notebooks without a narrow create tile or horizontal overflow: ${JSON.stringify(gallery)}`);
     const libraryShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/works-${width}.png`,Buffer.from(libraryShot.data,'base64'));
     await b.click('[data-id="visual-multipage"][data-act="open-project"]','#canvas-page');
