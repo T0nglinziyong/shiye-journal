@@ -18,6 +18,9 @@ addWorkPage(spread);
 spread.activeDraftID=spread.drafts[0].id;
 const longWork=project('长页总览',{mode:'single',ratio:'a5'});longWork.id='visual-long';longWork.isDraft=false;
 for(let index=0;index<15;index++)addWorkPage(longWork);
+const slimWork=project('细长手帐',{mode:'single',ratio:'a5-slim'});slimWork.id='visual-slim';slimWork.isDraft=false;
+const wideWork=project('方形手帐',{mode:'single',ratio:'hb-wa5'});wideWork.id='visual-wide';wideWork.isDraft=false;
+slimWork.createdAt='2026-12-05T12:00:02.000Z';wideWork.createdAt='2026-12-05T12:00:01.000Z';
 const b=await browserHarness('shiye-work-pages-visual',url);
 try{
   await b.wait('.series-grid');
@@ -39,7 +42,7 @@ try{
     const request=indexedDB.open('shiye-pwa-full-v1',1);
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
   });await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');
-    for(const work of ${JSON.stringify([work,spread,longWork])})tx.objectStore('projects').put(work);
+    for(const work of ${JSON.stringify([work,spread,longWork,slimWork,wideWork])})tx.objectStore('projects').put(work);
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
   });db.close();})()`);
   await b.command('Page.reload');
@@ -52,6 +55,17 @@ try{
     await b.click('[data-route="works"]','.works-grid');
     assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
       'work import entry stays hidden');
+    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".work-book-create-cover"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:parseFloat(getComputedStyle(grid).columnGap),cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
+    assert.ok(gallery&&gallery.ratio>0&&gallery.ratio<1&&gallery.createWidth>=gallery.coverWidth*.85&&gallery.overflow<=1,
+      `works gallery should show full portrait notebooks without a narrow create tile or horizontal overflow: ${JSON.stringify(gallery)}`);
+    if(width<=600){
+      assert.equal(gallery.columns,2,'phone catalog should show two notebooks per row');
+      assert.ok(gallery.columnGap>=20&&gallery.stageWidth<=150,
+        `phone notebooks need breathing room without oversizing the covers: ${JSON.stringify(gallery)}`);
+    }
+    const coverRatios=await b.evaluate('(()=>Object.fromEntries(["visual-slim","visual-wide"].map(id=>{const element=document.querySelector(`[data-id="${id}"] .work-book-shell`),rect=element?.getBoundingClientRect();return [id,rect?rect.width/rect.height:null]})))()');
+    assert.ok(Math.abs(coverRatios['visual-slim']-110/210)<.02&&Math.abs(coverRatios['visual-wide']-148/171)<.02,
+      `notebook covers should reflect their actual closed-page proportions: ${JSON.stringify(coverRatios)}`);
     const libraryShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/works-${width}.png`,Buffer.from(libraryShot.data,'base64'));
     await b.click('[data-id="visual-multipage"][data-act="open-project"]','#canvas-page');
