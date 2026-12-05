@@ -11,7 +11,8 @@ console.log(await b.evaluate(`(async()=>{
 await b.command('Page.reload');await b.wait('.series-grid');await b.click('[data-route="matching"]','.match-result');await b.click('[data-act="match-open-result"]','#canvas-page');await b.wait('.upper-canvas');
 await b.click('.mobile-editor-more','.mobile-editor-more-menu');
 assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim())`),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+  ['单页浏览 ✓','双页浏览','将此页移至...','在此页前插入','在此页后插入',
+    '导出本页','导出全部','删除本页']);
 await b.click('[data-act="back-works"]','.match-previews');
 const saved=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return await db.get('projects','return-check')})()`);assert.equal(saved.isDraft,true);
 await b.click('[data-act="match-open-result"]','#canvas-page');await b.click('[data-act="back-works"]','.match-previews');

@@ -4,7 +4,9 @@ import {project} from '../src/domain.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workLeafID,
   workOverviewPages,workOverviewGroups,
   addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkOverviewGroup,removeWorkPage,compatibleWorkPageTarget,
-  moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent,workLinkedPagePairs} from '../src/work-pages.js';
+  moveWorkPagesToWork,removeWorkLeaves,spreadHasCrossPageContent,workLinkedPagePairs,
+  makeWorkPagesEditableAsSpreads,makeWorkPagesEditableAsSingles,
+  splitMovedCrossPageObject} from '../src/work-pages.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
 test('an existing work starts with its active version as one page',()=>{
@@ -29,6 +31,65 @@ test('one work owns multiple editable pages without changing their physical size
   assert.deepEqual(workPageIDs(work),[first.id]);
   assert.equal(work.activeDraftID,first.id);
   assert.throws(()=>removeWorkPage(work,first.id),/至少保留一页/);
+});
+
+test('explicit display switch merges adjacent single scenes and preserves editable cross-page layers',()=>{
+  const work=project('跨页编辑',{mode:'single',ratio:'a5'}),left=work.drafts[0];
+  const right=addWorkPage(work),half=left.canvas.width;
+  left.layers.push({id:'left-shape',type:'shape',kind:'rectangle',x:half-20,y:100,width:30,height:30,rotation:0});
+  right.layers.push({id:'right-shape',type:'shape',kind:'rectangle',x:40,y:100,width:30,height:30,rotation:0});
+  work.activeDraftID=right.id;
+  makeWorkPagesEditableAsSpreads(work);work.pageDisplayMode='spread';
+  assert.equal(workPageIDs(work).length,1);
+  const merged=workPages(work)[0];
+  assert.equal(merged.pageMode,'spread');
+  assert.equal(work.activeDraftID,merged.id);assert.equal(work.activeLeafSide,'right');
+  assert.equal(merged.layers.find(node=>node.id==='right-shape').x,half+40);
+  const imported=importNativeProjectDocument(createNativeProjectDocument(work),[]);
+  assert.equal(Object.keys(imported.pageMergeSources).length,1);
+  assert.equal(workPages(imported).length,1);
+  makeWorkPagesEditableAsSingles(imported);
+  assert.equal(workPages(imported).length,2);
+  merged.layers.find(node=>node.id==='right-shape').x=half-10;
+  assert.equal(spreadHasCrossPageContent(merged),true);
+  makeWorkPagesEditableAsSingles(work);
+  assert.equal(workPageIDs(work).length,1,'spanning content stays in one scene');
+  merged.layers.find(node=>node.id==='right-shape').x=half+40;
+  makeWorkPagesEditableAsSingles(work);
+  assert.deepEqual(workPageIDs(work),[left.id,right.id]);
+  assert.equal(workPages(work)[1].layers.find(node=>node.id==='right-shape').x,40);
+});
+
+test('moving one visible half of a cross-page shape splits it only after the move is committed',()=>{
+  const work=project('单页裁片',{mode:'spread'}),page=work.drafts[0],seam=page.canvas.width/2;
+  page.layers=[{id:'bridge',type:'shape',kind:'rectangle',x:seam,y:100,
+    width:80,height:30,rotation:0,zIndex:1}];
+  const before=structuredClone(page),after=structuredClone(page);
+  after.layers[0].x-=25;
+  const result=splitMovedCrossPageObject(before,after,'bridge','left');
+  assert.ok(result);
+  assert.equal(before.layers.length,1,'the source remains intact for cancellation');
+  assert.equal(result.draft.layers.length,2);
+  work.drafts[0]=result.draft;
+  makeWorkPagesEditableAsSingles(work);
+  assert.equal(workPages(work).length,2);
+  const left=workPages(work)[0].layers[0],right=workPages(work)[1].layers[0];
+  assert.equal(left.x,seam-25);assert.equal(right.x,0);
+});
+
+test('cross-page material split keeps both physical fragments and makes the leaves independent',()=>{
+  const work=project('素材跨页',{mode:'spread'}),page=work.drafts[0],seam=page.canvas.width/2;
+  const asset={id:'paper',physicalWidthMM:100,physicalHeightMM:80};
+  const before=structuredClone(page);
+  before.layers=[{id:'material',type:'material',assetID:'paper',x:seam,y:180,
+    width:180,height:120,rotation:0,zIndex:1,cropRect:null,materialMask:null}];
+  const after=structuredClone(before);after.layers[0].x-=20;
+  const result=splitMovedCrossPageObject(before,after,'material','left',[asset]);
+  assert.ok(result);assert.equal(result.draft.layers.length,2);
+  work.drafts[0]=result.draft;
+  makeWorkPagesEditableAsSingles(work);
+  assert.equal(workPages(work).length,2);
+  assert.equal(workPages(work).flatMap(item=>item.layers).filter(node=>node.type==='material').length,2);
 });
 
 test('duplicating a page gives each scene node a new identity',()=>{

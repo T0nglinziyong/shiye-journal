@@ -59,34 +59,34 @@ assert.equal(win.document.querySelector('.work-pages-panel>footer'),null);
 click('.work-page-add-tile');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
 assert.match($('.work-pages-panel>header').textContent,/2 页/);
-assert.match($('.work-page-tile:first-child .work-page-select').textContent,/封面/);
+assert.match($('.work-page-tile:first-child .work-page-select').textContent,/第 1 页/);
 assert.equal($('.editor-page-counter').textContent.trim(),'2 / 2');
 click('.work-pages-select-toggle');
 await waitFor(()=>!!win.document.querySelector('.work-pages-selection-bar'));
 click('.work-page-tile:first-child .work-page-select');
 await waitFor(()=>$('.work-page-tile:first-child .work-page-select').getAttribute('aria-pressed')==='true');
-assert.deepEqual([...win.document.querySelectorAll('.work-pages-selection-bar>button, .work-pages-export-wrap>button, .work-pages-more-wrap>button')]
+assert.deepEqual([...win.document.querySelectorAll('.work-pages-selection-bar>button')]
   .map(button=>button.textContent.trim()),
   ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
-click('.work-pages-selection-bar>button:nth-child(3)');
+click('.work-pages-selection-bar>button:nth-of-type(3)');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===1);
-click('.work-pages-selection-bar>button:nth-child(3)');
+click('.work-pages-selection-bar>button:nth-of-type(3)');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
-assert.equal(win.document.querySelector('.work-pages-batch-menu'),null);
-click('.work-pages-more-wrap>button');
-await waitFor(()=>!!win.document.querySelector('.work-pages-batch-menu'));
-assert.equal($('.work-pages-batch-menu').parentElement.className,'work-pages-more-wrap');
-assert.equal($('.work-pages-batch-menu button:first-child').disabled,false);
-assert.equal($('.work-pages-batch-menu button:first-child').textContent,'移至其他作品');
-assert.equal($('.work-pages-batch-menu button:nth-child(2)').disabled,false);
-click('.work-pages-batch-menu button:nth-child(3)');
+assert.equal(win.document.querySelector('.selection-more-menu'),null);
+click('.work-pages-selection-bar>button:nth-of-type(5)');
+await waitFor(()=>!!win.document.querySelector('.selection-more-menu'));
+assert.equal($('.selection-more-menu').parentElement,win.document.body);
+assert.equal($('.selection-more-menu .popover-content button:first-child').disabled,false);
+assert.equal($('.selection-more-menu .popover-content button:first-child').textContent,'移至其他作品 ›');
+assert.equal($('.selection-more-menu .popover-content button:nth-child(2)').disabled,false);
+click('.selection-more-menu .popover-content button:nth-child(3)');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===3);
 if($('.work-pages-select-toggle').getAttribute('aria-pressed')!=='true')click('.work-pages-select-toggle');
 await waitFor(()=>$('.work-pages-select-toggle').getAttribute('aria-pressed')==='true'&&
   !!win.document.querySelector('.work-pages-selection-bar'));
-if(!win.document.querySelector('.work-pages-selection-bar button:nth-child(2)').disabled){
-  click('.work-pages-selection-bar button:nth-child(2)');
-  await waitFor(()=>win.document.querySelector('.work-pages-selection-bar button:nth-child(2)')?.disabled===true);
+if(!win.document.querySelector('.work-pages-selection-bar button:nth-of-type(2)').disabled){
+  click('.work-pages-selection-bar button:nth-of-type(2)');
+  await waitFor(()=>win.document.querySelector('.work-pages-selection-bar button:nth-of-type(2)')?.disabled===true);
 }
 click('.work-page-tile:first-child .work-page-select');
 await waitFor(()=>win.document.querySelector('.work-pages-selection-bar>button.danger')?.disabled===false);
@@ -100,17 +100,17 @@ await waitFor(()=>!win.document.querySelector('.work-pages-panel'));
 click('.mobile-editor-more');
 await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu'));
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
-click('.mobile-editor-more-menu>button:nth-child(4)');
+  ['单页浏览 ✓','双页浏览','将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+click('.mobile-editor-more-menu>button:nth-child(6)');
 await waitFor(()=>win.document.querySelector('.mobile-editor-more-menu>button:nth-child(2)')?.textContent==='PDF');
 click('.mobile-editor-more-menu>button:first-child');
-await waitFor(()=>win.document.querySelector('.mobile-editor-more-menu>button:nth-child(2)')?.textContent==='在此页前插入');
-click('.mobile-editor-more-menu>button:nth-child(2)');
+await waitFor(()=>win.document.querySelector('.mobile-editor-more-menu>button:nth-child(4)')?.textContent==='在此页前插入');
+click('.mobile-editor-more-menu>button:nth-child(4)');
 await waitFor(()=>/\/ 3/.test(win.document.querySelector('.editor-page-counter')?.textContent||''));
 await waitFor(()=>!win.document.querySelector('.mobile-editor-more-menu'));
 click('.mobile-editor-more');
-await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu>button:nth-child(6)'));
-click('.mobile-editor-more-menu>button:nth-child(6)');
+await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu>button:nth-child(8)'));
+click('.mobile-editor-more-menu>button:nth-child(8)');
 await waitFor(()=>/\/ 2/.test(win.document.querySelector('.editor-page-counter')?.textContent||''));
 click('.mobile-editor-more');
 $('.swift-editor-toolbar').dispatchEvent(new win.PointerEvent('pointerdown',{bubbles:true}));
@@ -122,13 +122,11 @@ const linkedCard=[...win.document.querySelectorAll('.card[data-act="open-project
 assert.ok(linkedCard);linkedCard.click();
 await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
 click('.editor-page-overview-trigger');
-await waitFor(()=>!!win.document.querySelector('.work-display-switch'));
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
 assert.equal(win.document.querySelectorAll('.work-page-tile.linked').length,2);
-assert.equal(win.document.querySelectorAll('.work-page-pair').length,1);
-assert.equal($('.work-page-pair-handle').getAttribute('aria-label'),'长按移动这组连页');
+assert.equal(win.document.querySelectorAll('.work-page-pair').length,0);
 assert.deepEqual([...win.document.querySelectorAll('.work-page-linked-badge')]
-  .map(badge=>badge.textContent),['连页 1/2','连页 2/2']);
+  .map(badge=>badge.textContent),['1/2','2/2']);
 click('.work-pages-select-toggle');
 await waitFor(()=>$('.work-pages-select-toggle').getAttribute('aria-pressed')==='true');
 click('.work-page-tile:first-child .work-page-select');
@@ -137,9 +135,6 @@ click('.work-page-tile:last-child .work-page-select');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile.selected').length===0);
 click('.work-page-tile:last-child .work-page-select');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile.selected').length===2);
-click('.work-display-switch button:last-child');
-await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===2);
-assert.equal(win.document.querySelectorAll('.work-page-tile.selected').length,0);
 click('.work-pages-close');
 await waitFor(()=>!win.document.querySelector('.work-pages-panel'));
 click('[data-act="back-works"]');
@@ -151,7 +146,7 @@ await waitFor(()=>!!win.document.querySelector('.editor-neighbor-insert'));
 assert.equal($('.editor-neighbor-insert small').textContent,'插入空白页');
 assert.equal(insertWork.pageDraftIDs.length,2,'the placeholder is not a stored page');
 click('.editor-neighbor-leaf[aria-label="在此插入空白页"]');
-await waitFor(()=>win.document.querySelector('.editor-page-counter')?.textContent.includes('/ 2'));
+await waitFor(()=>win.document.querySelector('.editor-page-counter')?.textContent.includes('/ 4'));
 click('.editor-page-overview-trigger');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===4);
 console.log('Multipage work UI: overview, add tile, selection actions and close');

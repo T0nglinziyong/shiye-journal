@@ -43,7 +43,8 @@ click('[data-shape-kind]');
 click('.mobile-editor-more');
 await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu button'));
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu button')].map(button=>button.textContent),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+  ['单页浏览 ✓','双页浏览','将此页移至...','在此页前插入','在此页后插入',
+    '导出本页','导出全部','删除本页']);
 click('.mobile-editor-more');
 click('.swift-editor-head [data-act="back-works"]');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');

@@ -1,6 +1,7 @@
 import {draft,uid} from './domain.js';
 import {worldBox,convertNodeFrame,IDENTITY,rigidMatrix} from './scene-spatial.js';
 import {paperColorFor} from './paper-colors.js';
+import {planSceneCut} from './scene-cut-ops.js';
 
 const LEAF_SEPARATOR='::leaf:';
 export const workDisplayMode=work=>work?.pageDisplayMode||workPages(work)[0]?.pageMode||'single';
@@ -46,14 +47,26 @@ function bounds(box){
   const extent=(box.w||0)*c/2+(box.h||0)*s/2;
   return [box.cx-extent,box.cx+extent];
 }
+function horizontalExtent(page,node){
+  if(node.type!=='group'&&node.vectorMask?.outer?.length&&
+    Number.isFinite(node.x)&&Number.isFinite(node.width)&&Number.isFinite(node.height)){
+    const angle=(node.rotation||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+    const values=node.vectorMask.outer.map(([x,y])=>node.x+(x-.5)*node.width*c-
+      (y-.5)*node.height*s);
+    return [Math.min(...values),Math.max(...values)];
+  }
+  return bounds(worldBox(page,node.id));
+}
 export function spreadHasCrossPageContent(page){
   if(page?.pageMode!=='spread')return false;
   if(page.craftScraps?.length||page.paperBackground)return true;
   const seam=page.canvas.width/2;
-  const masked=node=>!!node.vectorMask||(node.children||[]).some(masked);
+  // A leaf mask is local to that leaf's geometry and can move with it. A
+  // group-level mask can cover an entire spread, so keep such groups linked.
+  const masked=node=>node.type==='group'&&!!node.vectorMask||(node.children||[]).some(masked);
   return (page.layers||[]).some(node=>{
     if(masked(node))return true;
-    try{const [left,right]=bounds(worldBox(page,node.id));return left<seam-1&&right>seam+1;}
+    try{const [left,right]=horizontalExtent(page,node);return left<seam-1&&right>seam+1;}
     catch{return true;}
   });
 }
@@ -86,16 +99,22 @@ export function splitIndependentSpread(work,id){
   if(!source||source.pageMode!=='spread')throw Error('双页不存在');
   if(spreadHasCrossPageContent(source))throw Error('这一组双页有跨页对象，请同时选择左右两页移动');
   const half=source.canvas.width/2;
-  const left=structuredClone(source),right=structuredClone(source);
-  right.id=uid();right.createdAt=new Date().toISOString();
+  const sourceRightID=work.pageMergeSources?.[source.id];
+  const left=structuredClone(source),right=structuredClone(
+    work.drafts.find(page=>page.id===sourceRightID)||source);
+  right.id=sourceRightID&&work.drafts.some(page=>page.id===sourceRightID)?sourceRightID:uid();
+  right.createdAt=new Date().toISOString();
   left.canvas={...left.canvas,width:half};right.canvas={...right.canvas,width:half};
   left.pageMode=right.pageMode='single';
   left.paperColor=paperColorFor(source,'left');right.paperColor=paperColorFor(source,'right');
+  right.paperPattern=source.paperPattern;right.paperColumns=source.paperColumns;
+  right.paperRuling=structuredClone(source.paperRuling);
+  right.drawCenterGutter=source.drawCenterGutter;
   delete left.paperColors;delete right.paperColors;
   left.layers=[];right.layers=[];
   for(const original of source.layers||[]){
-    const node=structuredClone(original),box=worldBox(source,original.id);
-    if(box.cx<half)left.layers.push(node);
+    const node=structuredClone(original),[min,max]=horizontalExtent(source,original);
+    if((min+max)/2<half)left.layers.push(node);
     else{
       convertNodeFrame(node,IDENTITY,rigidMatrix(half,0),source.canvas);
       if(node.type==='material'&&Number.isFinite(node.generationBaseline?.x))
@@ -104,13 +123,105 @@ export function splitIndependentSpread(work,id){
     }
   }
   const ids=workPageIDs(work),at=ids.indexOf(id);
-  work.drafts=work.drafts.map(page=>page.id===id?left:page);work.drafts.push(right);
+  if(work.pageMergeSources)delete work.pageMergeSources[source.id];
+  work.drafts=work.drafts.map(page=>page.id===id?left:page.id===right.id?right:page);
+  if(!work.drafts.some(page=>page.id===right.id))work.drafts.push(right);
   work.pageDraftIDs=[...ids.slice(0,at),left.id,right.id,...ids.slice(at+1)];
   if(work.activeDraftID===id&&work.activeLeafSide==='right')work.activeDraftID=right.id;
   if(work.activeDraftID===left.id||work.activeDraftID===right.id)work.activeLeafSide='page';
   (work.draftHistorySnapshots||={})[left.id]=structuredClone(left);
   work.draftHistorySnapshots[right.id]=structuredClone(right);
   return {left,right};
+}
+
+// An explicit switch to two-page editing gives adjacent independent leaves
+// one shared scene. This is the same representation used by the original
+// spread editor, so an object can cross the fold without a static neighbour.
+// Keep the former right draft as an inactive recovery copy and reuse its ID
+// if the pair is later separated without cross-page content.
+function assertMergeCompatible(work,leftID,rightID){
+  const ids=workPageIDs(work),at=ids.indexOf(leftID);
+  if(at<0||ids[at+1]!==rightID)throw Error('只能合并相邻的两个页面');
+  const left=work.drafts.find(page=>page.id===leftID),right=work.drafts.find(page=>page.id===rightID);
+  if(left?.pageMode!=='single'||right?.pageMode!=='single'||
+    left.canvas.width!==right.canvas.width||left.canvas.height!==right.canvas.height||
+    left.pageRatio!==right.pageRatio)throw Error('页面尺寸不同，无法组成双页');
+  const paperFields=['paperPattern','paperColumns','paperRuling','drawCenterGutter'];
+  if(paperFields.some(key=>JSON.stringify(left[key]??null)!==JSON.stringify(right[key]??null))||
+    left.paperBackground||right.paperBackground||left.craftScraps?.length||right.craftScraps?.length)
+    throw Error('两页纸张样式不同，暂时无法在同一画布跨页编辑');
+  const nodeIDs=(nodes,result)=>{for(const node of nodes||[]){result.push(node.id);nodeIDs(node.children,result);}};
+  const idsInLayers=[];nodeIDs(left.layers,idsInLayers);nodeIDs(right.layers,idsInLayers);
+  if(new Set(idsInLayers).size!==idsInLayers.length)throw Error('两个页面有相同图层编号，暂时不能合并');
+  return {ids,at,left,right};
+}
+export function mergeIndependentSingles(work,leftID,rightID){
+  const {ids,at,left,right}=assertMergeCompatible(work,leftID,rightID);
+  const half=left.canvas.width,merged=structuredClone(left);
+  merged.canvas={...merged.canvas,width:half*2};merged.pageMode='spread';
+  merged.paperColors={left:left.paperColor||'#fcfaf0',right:right.paperColor||'#fcfaf0'};
+  merged.paperColor=merged.paperColors.left;
+  merged.layers=[...(left.layers||[]).map(node=>structuredClone(node)),...(right.layers||[]).map(original=>{
+    const node=structuredClone(original);
+    convertNodeFrame(node,IDENTITY,rigidMatrix(-half,0),right.canvas);
+    if(node.type==='material'&&Number.isFinite(node.generationBaseline?.x))
+      node.generationBaseline.x+=half;
+    return node;
+  })];
+  work.drafts=work.drafts.map(page=>page.id===left.id?merged:page);
+  work.pageDraftIDs=[...ids.slice(0,at),left.id,...ids.slice(at+2)];
+  (work.pageMergeSources||={})[left.id]=right.id;
+  if(work.activeDraftID===right.id){work.activeDraftID=left.id;work.activeLeafSide='right';}
+  else if(work.activeDraftID===left.id)work.activeLeafSide='left';
+  (work.draftHistorySnapshots||={})[merged.id]=structuredClone(merged);
+  return merged;
+}
+
+export function makeWorkPagesEditableAsSpreads(work){
+  // Check every pair before changing any project state, so an unsupported
+  // paper style cannot leave a half-converted book behind.
+  const pairs=[...workVisiblePages({...work,pageDisplayMode:'spread'})]
+    .filter(view=>view.leaves.length===2&&view.leaves.every(leaf=>leaf.page.pageMode==='single'))
+    .map(view=>view.leaves.map(leaf=>leaf.draftID));
+  for(const [left,right] of pairs)assertMergeCompatible(work,left,right);
+  for(const [left,right] of pairs)mergeIndependentSingles(work,left,right);
+}
+
+export function makeWorkPagesEditableAsSingles(work){
+  for(const page of [...workPages(work)]){
+    if(page.pageMode==='spread'&&!spreadHasCrossPageContent(page))
+      splitIndependentSpread(work,page.id);
+  }
+}
+
+// Single-page browsing crops a spanning object visually, without changing
+// its source. The first actual move of one cropped half calls this operation
+// only after confirmation. A cut is made from the pre-drag scene, then the
+// delta is applied to the fragment on the visible side.
+export function splitMovedCrossPageObject(before,after,nodeID,side,assets=[]){
+  if(before?.pageMode!=='spread'||!['left','right'].includes(side))return null;
+  const original=before.layers?.find(node=>node.id===nodeID),changed=after.layers?.find(node=>node.id===nodeID);
+  if(!original||!changed||!['material','shape','text','ink'].includes(original.type))return null;
+  const seam=before.canvas.width/2,[min,max]=horizontalExtent(before,original);
+  if(!(min<seam-1&&max>seam+1))return null;
+  if(original.type==='ink')return null;
+  const dx=changed.x-original.x,dy=changed.y-original.y;
+  if(Math.hypot(dx,dy)<.5||['width','height','rotation'].some(key=>
+    Math.abs((changed[key]||0)-(original[key]||0))>.001))return null;
+  const plan=planSceneCut(before,{operation:'split',scope:'object',selectedID:nodeID,
+    pathType:'line',points:[{x:seam,y:-100},{x:seam,y:before.canvas.height+100}]},assets);
+  const groupIndex=plan.draft.layers.findIndex(node=>node.cutSourceID===nodeID);
+  if(groupIndex<0)throw Error('跨页对象未能分成两片');
+  const group=plan.draft.layers[groupIndex],candidates=plan.pieces.filter(piece=>{
+    const mean=piece.outline.reduce((sum,point)=>sum+point[0],0)/piece.outline.length;
+    return side==='left'?mean<seam:mean>=seam;
+  }).sort((a,b)=>b.area-a.area);
+  const piece=candidates[0],moved=group.children.find(node=>node.id===piece?.nodeID);
+  if(!moved)throw Error('未找到当前页面的裁片');
+  moved.x+=dx;moved.y+=dy;
+  group.children.forEach(node=>{delete node.creativeGroupID;});
+  plan.draft.layers.splice(groupIndex,1,...group.children);
+  return {draft:plan.draft,selectedID:moved.id};
 }
 
 // Older works may contain several saved versions. Only the active version is

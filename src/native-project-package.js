@@ -53,6 +53,8 @@ export function importNativeProjectDocument(envelope,assets){
   if(source.pageDraftIDs!==undefined&&(!Array.isArray(source.pageDraftIDs)||
     !source.pageDraftIDs.length||new Set(source.pageDraftIDs).size!==source.pageDraftIDs.length||
     source.pageDraftIDs.some(id=>!draftIDs.has(id))))throw Error('工程包页面顺序无效');
+  if(source.pageMergeSources&&Object.entries(source.pageMergeSources).some(([left,right])=>
+    !draftIDs.has(left)||!draftIDs.has(right)))throw Error('工程包双页来源引用无效');
   for(const draft of source.initialEditorSnapshot?.drafts||[])validateNativeDraft(draft,known);
   for(const draft of Object.values(source.draftHistorySnapshots||{}))validateNativeDraft(draft,known);
   if((source.manualArchives||[]).length>250)throw Error('手账存档数量超出限制');
@@ -78,6 +80,9 @@ export function importNativeProjectDocument(envelope,assets){
   };
   project.drafts.forEach(remapDraft);
   if(Array.isArray(project.pageDraftIDs))project.pageDraftIDs=project.pageDraftIDs.map(id=>mapped(draftMap,id));
+  if(project.pageMergeSources)project.pageMergeSources=Object.fromEntries(
+    Object.entries(project.pageMergeSources).map(([left,right])=>
+      [mapped(draftMap,left),mapped(draftMap,right)]));
   if(project.initialEditorSnapshot){project.initialEditorSnapshot.drafts?.forEach(remapDraft);project.initialEditorSnapshot.activeDraftID=mapped(draftMap,project.initialEditorSnapshot.activeDraftID);}
   if(project.draftHistorySnapshots){const histories={};for(const [oldID,draft] of Object.entries(project.draftHistorySnapshots)){remapDraft(draft);histories[mapped(draftMap,oldID)]=draft;}project.draftHistorySnapshots=histories;}
   const reviseReferences=d=>{
