@@ -103,8 +103,8 @@ try{
     await writeFile(`/tmp/shiye-work-pages/${width}.png`,Buffer.from(result.data,'base64'));
     if(width===390){
       await b.click('.work-display-switch button:nth-child(2)');
-      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),1,
-        'two independent leaves should be shown together in spread view');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),2,
+        'overview must show both physical pages even when spread browsing is selected');
       await b.click('.work-display-switch button:first-child');
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),2,
         'returning to single view should restore both physical pages');
