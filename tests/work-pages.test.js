@@ -221,6 +221,38 @@ test('cross-page material split keeps both physical fragments and makes the leav
   assert.equal(workPages(work).flatMap(item=>item.layers).filter(node=>node.type==='material').length,2);
 });
 
+test('moving a linked material beyond the page edge still splits at the full page seam',()=>{
+  const work=project('页外跨页素材',{mode:'spread'}),page=work.drafts[0],seam=page.canvas.width/2;
+  const asset={id:'outside',physicalWidthMM:100,physicalHeightMM:80};
+  page.layers=[{id:'outside-material',type:'material',assetID:asset.id,x:seam,
+    y:page.canvas.height+200,width:180,height:120,rotation:0,zIndex:1}];
+  makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+  const left=workPages(work)[0],before=structuredClone(left),after=structuredClone(left);
+  after.layers[0].x-=20;
+  const cut=splitMovedLinkedFragment(work,before,after,'outside-material',[asset]);
+  assert.ok(cut);
+  assert.equal(cut.left.layers.length,1);
+  assert.equal(cut.right.layers.length,1);
+  assert.ok(!cut.left.layers[0].pageBridge&&!cut.right.layers[0].pageBridge);
+});
+
+test('a transparent cross-page material with visible pixels on one leaf moves without a false cut',()=>{
+  const work=project('透明素材',{mode:'spread'}),page=work.drafts[0],seam=page.canvas.width/2;
+  const asset={id:'one-sided',physicalWidthMM:100,physicalHeightMM:80,
+    sourceSilhouette:[[[[0,0],[.4,0],[.4,1],[0,1]]]]};
+  page.layers=[{id:'one-sided-material',type:'material',assetID:asset.id,x:seam,
+    y:180,width:180,height:120,rotation:0,zIndex:1}];
+  makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+  const left=workPages(work)[0],before=structuredClone(left),after=structuredClone(left);
+  after.layers[0].x-=20;
+  const cut=splitMovedLinkedFragment(work,before,after,'one-sided-material',[asset]);
+  assert.ok(cut);
+  assert.equal(cut.left.layers.length,1);
+  assert.equal(cut.right.layers.length,0);
+  assert.equal(cut.left.layers[0].x,seam-20);
+  assert.equal(cut.left.layers[0].pageBridge,undefined);
+});
+
 test('duplicating a page gives each scene node a new identity',()=>{
   const work=project('复制页'),first=work.drafts[0];
   first.layers=[{id:'original',type:'shape',children:[{id:'child',type:'shape'}]}];
