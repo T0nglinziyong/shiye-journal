@@ -49,3 +49,16 @@ def soft_mask_alpha(mask, logits=None):
 def encode_mask_alpha(mask, logits=None):
     alpha = soft_mask_alpha(mask, logits)
     return base64.b64encode(zlib.compress(alpha.tobytes(), level=3)).decode("ascii")
+
+
+def decode_mask_binary(item, height, width):
+    """Decode either wire-mask version for orientation and other server readers."""
+    if "maskAlphaZlib" in item:
+        raw = zlib.decompress(base64.b64decode(item["maskAlphaZlib"]))
+        if len(raw) != height * width:
+            raise ValueError("Invalid mask alpha size")
+        return np.frombuffer(raw, dtype=np.uint8).reshape(height, width) >= 128
+    packed = np.frombuffer(base64.b64decode(item["maskBits"]), dtype=np.uint8)
+    if packed.size != (height * width + 7) // 8:
+        raise ValueError("Invalid mask bits size")
+    return np.unpackbits(packed, bitorder="little")[:height * width].reshape(height, width).astype(bool)

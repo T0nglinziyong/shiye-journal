@@ -15,7 +15,7 @@ try:
     from fastsam_hybrid import (_possible_composite_carrier, _proposals,
                                 reconcile_sam_candidates, collapse_complete_sheets,
                                 _carrier_prompt_boxes, _complete_sheet_candidate,
-                                inverted_sam_carriers)
+                                inverted_sam_carriers, physical_split_sources)
     from mask_alpha import remove_isolated_noise
 except ModuleNotFoundError as error:
     if error.name in ("proposal_policy", "ultralytics", "torch", "cv2", "sam2"):
@@ -328,6 +328,24 @@ class FastSamPolicyTests(unittest.TestCase):
         observed = first | second
         for item in selected:
             self.assertFalse(np.any(item["segmentation"] & ~observed))
+
+    def test_complete_touching_cards_replace_union(self):
+        left = np.zeros((100, 100), dtype=bool)
+        right = np.zeros_like(left)
+        left[20:80, 20:50] = True
+        right[20:80, 50:80] = True
+        children = [{"segmentation": left}, {"segmentation": right}]
+        self.assertEqual(physical_split_sources(left | right, children), children)
+
+    def test_printed_details_do_not_replace_card(self):
+        card = np.zeros((100, 100), dtype=bool)
+        card[20:80, 20:80] = True
+        first = np.zeros_like(card)
+        second = np.zeros_like(card)
+        first[30:40, 30:40] = True
+        second[50:60, 50:60] = True
+        self.assertEqual(physical_split_sources(card,
+            [{"segmentation": first}, {"segmentation": second}]), [])
 
 
 if __name__ == "__main__":

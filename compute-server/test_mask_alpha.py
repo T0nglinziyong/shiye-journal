@@ -2,10 +2,26 @@ import unittest
 
 import numpy as np
 
-from mask_alpha import soft_mask_alpha
+import base64
+
+from mask_alpha import soft_mask_alpha, encode_mask_alpha, decode_mask_binary
 
 
 class MaskAlphaTest(unittest.TestCase):
+    def test_compact_alpha_decodes_for_orientation(self):
+        mask = np.zeros((9, 11), dtype=bool)
+        mask[2:8, 1:9] = True
+        mask[4:6, 4:7] = False
+        encoded = {"maskAlphaZlib": encode_mask_alpha(mask)}
+        self.assertTrue(np.array_equal(decode_mask_binary(encoded, 9, 11), mask))
+
+    def test_legacy_bits_still_decode_for_orientation(self):
+        mask = np.zeros((5, 7), dtype=bool)
+        mask[1:4, 2:6] = True
+        encoded = {"maskBits": base64.b64encode(
+            np.packbits(mask.ravel(), bitorder="little").tobytes()).decode()}
+        self.assertTrue(np.array_equal(decode_mask_binary(encoded, 5, 7), mask))
+
     def test_logits_only_change_the_boundary(self):
         mask = np.zeros((20, 20), dtype=bool)
         mask[3:17, 3:17] = True
