@@ -89,12 +89,16 @@ test('automatic carrier grouping uses child structure rather than paper brightne
   const background=(x)=>({...frame,x:x/100,y:.1,w:.25,h:.25,
     mask:{width:25,height:25,alpha:new Uint8Array(625).fill(255)}});
   const raw=[child(12,13),child(23,15),child(52,13),child(63,15)];
-  const joined=mergeSharedCarriers(raw,[background(10),background(50)]);
+  assert.deepEqual(mergeSharedCarriers(raw,[background(10),background(50)]),raw,
+    'FastSAM-only backing cannot merge otherwise valid small pieces');
+  const joined=mergeSharedCarriers(raw,[
+    {...background(10),carrierModel:'sam2-auto'},
+    {...background(50),carrierModel:'sam2-auto'}]);
   assert.equal(joined.length,2);
   assert.ok(joined.every(region=>region.manuallyMerged));
   const distinct=[child(12,13,12),child(24,13,10)];
-  assert.deepEqual(mergeSharedCarriers(distinct,[background(10)]),distinct,
-    'large pieces on a shared carrier remain separate');
+  assert.equal(mergeSharedCarriers(distinct,[{...background(10),carrierModel:'sam2-auto'}]).length,1,
+    'SAM2-confirmed carrier can preserve large children as split sources');
 });
 
 test('SAM2 carrier groups dense collage pieces while an untrusted carrier does not',()=>{
