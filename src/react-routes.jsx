@@ -1684,12 +1684,14 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
       active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
       if(active.findControl(viewport,event.pointerType==='touch'))return true;
+      if(event.pointerType!=='touch')return active.containsPoint(point);
       return [...canvas.getObjects()].some(object=>active.sceneMultiIDs.includes(object.sceneID)&&
         selectableFabricObjectAt(canvas,object,point,viewport));
     }
     if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
     return !!(active?.sceneID===state.selected&&
-      selectableFabricObjectAt(canvas,active,point,viewport));
+      (event.pointerType==='touch'?selectableFabricObjectAt(canvas,active,point,viewport):
+        active.containsPoint(point)));
   };
   const pageSwipeStart=event=>{
     editorPageSwipe=null;
