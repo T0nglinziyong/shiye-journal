@@ -19,7 +19,7 @@ function release(node){
   isolatedNodes.delete(node);
 }
 const focusable='button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
-export function Dialog({title,onClose,children,className='',closeId}){
+export function useDialogFocus(onClose,deps=[]){
   const panel=useRef(null),close=useRef(onClose);
   close.current=onClose;
   useEffect(()=>{
@@ -54,7 +54,11 @@ export function Dialog({title,onClose,children,className='',closeId}){
       if(!dialogStack.length){document.body.style.overflow=savedBodyOverflow??'';savedBodyOverflow=null;}
       if(prior?.isConnected&&!prior.inert)queueMicrotask(()=>prior.focus());
     };
-  },[]);
+  },deps);
+  return panel;
+}
+export function Dialog({title,onClose,children,className='',closeId}){
+  const panel=useDialogFocus(onClose);
   return <div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
     <section ref={panel} tabIndex={-1} className={`cloud-admin-panel utility-dialog ${className}`} role="dialog" aria-modal="true" aria-label={title}>

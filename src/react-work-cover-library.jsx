@@ -2,8 +2,8 @@ import React from 'react';
 import {WORK_COVER_COLLECTIONS,WORK_COVER_PRESETS} from './work-cover-design.js';
 import {IndependentWorkCover} from './react-work-cover.jsx';
 
-export function WorkCoverLibrary({title,design,source,previewUrl,onSelect,onBack,onUpload,error}){
-  return <section className="cloud-admin-panel project-cover-library" role="dialog" aria-modal="true" aria-label="选择手帐封面">
+export function WorkCoverLibrary({dialogRef,title,design,source,previewUrl,onSelect,onBack,onUpload,error}){
+  return <section ref={dialogRef} tabIndex={-1} className="cloud-admin-panel project-cover-library" role="dialog" aria-modal="true" aria-label="选择手帐封面">
     <header className="project-cover-library-head">
       <button type="button" className="project-cover-library-back" onClick={onBack}>‹ 返回</button>
       <h2>选择封面</h2><span aria-hidden="true"/>

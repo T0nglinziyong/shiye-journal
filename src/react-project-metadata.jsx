@@ -4,6 +4,7 @@ import {workCoverDesign} from './work-cover-design.js';
 import {IndependentWorkCover} from './react-work-cover.jsx';
 import {WorkCoverLibrary} from './react-work-cover-library.jsx';
 import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
+import {useDialogFocus} from './react-utility-dialogs.jsx';
 
 function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4',creating=false}){
   const initialCover=creating?{kind:'preset',id:'linen-sage'}:workCoverDesign(project);
@@ -16,6 +17,7 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
     [coverFile,setCoverFile]=useState(null),[previewUrl,setPreviewUrl]=useState(''),
     [busy,setBusy]=useState(false),[error,setError]=useState(''),
     [coverPickerOpen,setCoverPickerOpen]=useState(false);
+  const dialogPanel=useDialogFocus(onClose,[coverPickerOpen]);
   useEffect(()=>{
     if(!coverFile)return;
     const url=URL.createObjectURL(coverFile);setPreviewUrl(url);
@@ -46,12 +48,12 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
   };
   return <div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
-    {coverPickerOpen?<WorkCoverLibrary title={title||project?.title||'新手帐本'} design={coverDesign}
+    {coverPickerOpen?<WorkCoverLibrary dialogRef={dialogPanel} title={title||project?.title||'新手帐本'} design={coverDesign}
       source={source} previewUrl={previewUrl} error={error}
       onBack={()=>{setCoverPickerOpen(false);setError('');}}
       onSelect={id=>{setCoverDesign({kind:'preset',id});setCoverFile(null);setPreviewUrl('');setError('');setCoverPickerOpen(false);}}
       onUpload={upload}/>:<>
-    <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label={creating?'新建手帐本':'作品信息'}>
+    <section ref={dialogPanel} tabIndex={-1} className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label={creating?'新建手帐本':'作品信息'}>
       <div className="dialog-head"><h2>{creating?'新建手帐本':'作品信息'}</h2>
         <button type="button" id="project-dialog-close" aria-label="取消编辑" onClick={onClose}>取消</button></div>
       <div className="stack">
