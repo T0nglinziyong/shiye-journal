@@ -55,12 +55,23 @@ assert.ok(window.document.querySelector('.works-grid .work-independent-cover'),
   'new notebooks start with an independent cover');
 window.document.querySelector('.works-grid .work-card-more').click();
 await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
-window.document.querySelector('[data-cover-id="rose-stars"]').click();
-await waitFor(()=>window.document.querySelector('[data-cover-id="rose-stars"]')?.getAttribute('aria-pressed')==='true');
+const originalTitle=window.document.querySelector('#project-meta-title').value;
+window.document.querySelector('.project-cover-selected').click();
+await waitFor(()=>!!window.document.querySelector('.project-cover-library'));
+assert.equal(window.document.querySelectorAll('.project-cover-collection').length,7);
+window.document.querySelector('.project-cover-library-back').click();
+await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+assert.equal(window.document.querySelector('#project-meta-title').value,originalTitle);
+window.document.querySelector('.project-cover-selected').click();
+await waitFor(()=>!!window.document.querySelector('[data-cover-id="line-blue"]'));
+window.document.querySelector('[data-cover-id="line-blue"]').click();
+await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+assert.equal(window.document.querySelector('.project-cover-selected .work-independent-cover-frame'),null,
+  'line series includes a conventional cover without title');
 window.document.querySelector('#project-meta-save').click();
 await waitFor(()=>!window.document.querySelector('#project-meta-save'));
 assert.match(window.document.querySelector('.works-grid .work-independent-cover')?.getAttribute('aria-label')||'',
-  /粉色星点/);
+  /蓝色圆弧/);
 window.document.querySelector('#top-settings').click();
 window.document.querySelector('[data-val="数据与诊断"]').click();
 await waitFor(()=>!!window.document.querySelector('#storage-location'));
