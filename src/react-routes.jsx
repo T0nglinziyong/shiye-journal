@@ -41,6 +41,8 @@ import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
 import {selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
 import {SceneCover} from './scene-cover.jsx';
+import {IndependentWorkCover} from './react-work-cover.jsx';
+import {workCoverDesign} from './work-cover-design.js';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
@@ -264,9 +266,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
       {visible.length?visible.map(entry=>{
         const record=entry.item;
         const draft=workPages(record)[0]||record.drafts?.[0];
-        const staticCover=record.coverStaticPath&&record.updatedAt===record.coverBaselineUpdatedAt
-          ?record.coverStaticPath:null;
-        const src=record.isSnapshot?source(record.snapshotBlobId):staticCover;
+        const src=record.isSnapshot?source(record.snapshotBlobId):null;
         return <article key={entry.id} className={`card deleted-row ${choosing&&selected.has(entry.id)?'batch-selected':''}`}
           data-trash-id={entry.id} aria-label={`${record.title}，${new Date(entry.date).toLocaleDateString()} 删除`}
           aria-selected={choosing&&selected.has(entry.id)}
@@ -275,11 +275,14 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
             {kind==='asset'?<RouteImage asset={record} source={source}/>:<div className="thumb-sheet"
               style={{aspectRatio:draft?`${draft.canvas.width}/${draft.canvas.height}`:undefined,
                 background:draft?paperBackgroundCSS(draft):'#fff'}}>
-              {src?<img className="work-reference" src={src} alt={record.title}/>:<SceneCover
+              {!record.isSnapshot?<IndependentWorkCover design={workCoverDesign(record)}
+                title={record.title} source={source}/>:null}
+              {src?<img className="work-reference" src={src} alt={record.title}/>:null}
+              {record.isSnapshot&&!src?<SceneCover
                 draft={draft} asset={id=>state.assets.find(item=>item.id===id)} source={source}
                 snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover?.(record)}
                 loadLocalCover={loadLocalCover?()=>loadLocalCover(record):undefined}
-                projectID={record.id} revision={record.updatedAt}/>}
+                projectID={record.id} revision={record.updatedAt}/>:null}
             </div>}
             {choosing?<span className="batch-check">{selected.has(entry.id)?'☑':'□'}</span>:null}
           </div>
@@ -802,9 +805,11 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           `${workDisplayMode(project)==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
-          project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,project.activeDraftID]);
-        const staticCover=project.isSnapshot?source(project.snapshotBlobId):
-          project.coverStaticPath&&project.updatedAt===project.coverBaselineUpdatedAt?project.coverStaticPath:null;
+          project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,
+          project.activeDraftID,project.coverDesign]);
+        const independent=!project.isSnapshot;
+        const coverDesign=workCoverDesign(project);
+        const staticCover=project.isSnapshot?source(project.snapshotBlobId):null;
         const choosing=selectionActive(selection,'work');
         return <PressCard key={project.id} className={`card ${choosing&&selection.selected.has(project.id)?'batch-selected':''}`}
           data-work-revision={revision} aria-pressed={choosing?selection.selected.has(project.id):undefined}
@@ -818,13 +823,15 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               window.dispatchEvent(new Event('shiye-selection-refresh'));}
             else{
               const cover=event.currentTarget.querySelector('.work-reference');
-              onAction('open-project',project.id,{entryPreview:cover?.complete&&cover.naturalWidth>1?cover.currentSrc:null});
+              onAction('open-project',project.id,{entryPreview:!independent&&cover?.complete&&cover.naturalWidth>1?
+                cover.currentSrc:null});
             }
           }}>
           <div className="card-image"><div className="thumb-sheet" style={{width:'75%',background:draft?paperBackgroundCSS(draft):'#fff'}}>
+            {independent?<IndependentWorkCover design={coverDesign} title={project.title} source={source}/>:null}
             {staticCover?<img className="work-reference" loading={index<4?'eager':'lazy'} decoding="async"
               src={staticCover} alt={`${project.title} ${project.isSnapshot?'快照':'完整预览'}`}/>:null}
-            {!staticCover?<SceneCover draft={draft} asset={asset} source={source} priority={index<4}
+            {!staticCover&&!independent?<SceneCover draft={draft} asset={asset} source={source} priority={index<4}
               snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
@@ -1935,8 +1942,9 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
 export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCover,cloudEnabled,onAction}){
   const asset=id=>assets.find(entry=>entry.id===id);
   const draft=project.drafts.find(entry=>entry.id===project.activeDraftID)||project.drafts[0];
-  const original=project.coverStaticPath&&project.updatedAt===project.coverBaselineUpdatedAt;
-  const staticCover=project.isSnapshot?source(project.snapshotBlobId):original?project.coverStaticPath:null;
+  const independent=!project.isSnapshot;
+  const coverDesign=workCoverDesign(project);
+  const staticCover=project.isSnapshot?source(project.snapshotBlobId):null;
   const tags=[...(project.styleTags||[]),...(project.tags||[])]
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index);
   const action=name=>()=>onAction(name);
@@ -1948,12 +1956,14 @@ export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCo
       aria-pressed={!!project.isFavorite} onClick={action('snapshot-favorite')}>{project.isFavorite?'♥':'♡'}</button>:null}
     {button('preview-back','关闭')}
   </div><div className="project-preview-cover"><div className="preview-paper"
-    style={{background:paperBackgroundCSS(draft),aspectRatio:`${draft.canvas.width}/${draft.canvas.height}`,
-      width:`${Math.min(window.innerHeight*.55,500)*draft.canvas.width/draft.canvas.height}px`,
+    style={{background:paperBackgroundCSS(draft),aspectRatio:independent?'3/4':`${draft.canvas.width}/${draft.canvas.height}`,
+      width:independent?`${Math.min(window.innerHeight*.55,500)*.75}px`:
+        `${Math.min(window.innerHeight*.55,500)*draft.canvas.width/draft.canvas.height}px`,
       maxWidth:'90%',height:'auto',maxHeight:'100%'}}>
+    {independent?<IndependentWorkCover design={coverDesign} title={project.title} source={source}/>:null}
     {staticCover?<img className="work-reference" loading="eager" fetchPriority="high" decoding="async"
       src={staticCover} alt={`${project.title} ${project.isSnapshot?'快照':'完整预览'}`}/>:null}
-    {!staticCover?<SceneCover draft={draft} asset={asset} source={source} priority
+    {!staticCover&&!independent?<SceneCover draft={draft} asset={asset} source={source} priority
       snapshotOnly cloudEnabled={cloudEnabled} localCover={()=>localCover(project)}
       loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
       projectID={project.id} revision={project.updatedAt}/>:null}

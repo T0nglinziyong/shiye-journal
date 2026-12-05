@@ -89,10 +89,6 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-pages-panel>footer button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px}
 .work-pages-panel>footer button:not(.primary){border:0;background:#e9eee3;color:#52634b;border-radius:10px}
 .work-pages-panel>footer .shiye-icon{width:17px;height:17px}
-.work-cover-styles{display:grid;gap:8px;padding:4px 2px 8px;color:#52634b;font-size:12px}
-.work-cover-styles>div{display:flex;justify-content:space-between;gap:6px}
-.work-cover-styles button{display:grid;place-items:center;width:31px;height:38px;border:1px solid #cbd6c9;border-radius:5px;color:#52634b;box-shadow:0 1px 3px #22332420;cursor:pointer}
-.work-cover-styles button:hover,.work-cover-styles button:focus-visible{outline:2px solid #52694e;outline-offset:2px}
 .editor-page-counter{position:absolute;left:clamp(16px,4vw,44px);bottom:clamp(18px,5vh,44px);z-index:4;pointer-events:none;color:#687169;font-size:17px;font-weight:500;letter-spacing:.02em}
 .work-page-flip-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:hidden;touch-action:none;background:#f7f7f2}
 .work-page-flip-book{position:relative;flex:none}

@@ -73,6 +73,7 @@ import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organiz
 import {AssetOrganizationContext} from './react-organization.jsx';
 import './material-match.css';
 import './work-pages.css';
+import './work-cover-design.css';
 import './catalog-navigation.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
@@ -202,6 +203,8 @@ import {createSettingsController,registerSettingsActions} from './page-controlle
 import {createMatchingController,registerMatchingActions} from './page-controllers/matching-controller.js';
 import {mountReactShell,renderReactPage,unavailableRoute,setShellActions,updateShell,openOverlay,closeOverlay} from './react-shell.jsx';
 import {ProjectMetadataDialog} from './react-project-metadata.jsx';
+import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
+import {prepareWorkCoverImage} from './work-cover-upload.js';
 import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
 
 import {installRuntimeDiagnostics,recordRuntimeIssue,runtimeIssueSnapshot} from './runtime-diagnostics.js';
@@ -1852,6 +1855,7 @@ async function runAppAction(action,id,value){try{
         // A user-created notebook is a destination for pages drafted in the
         // matching notebooks, even before its first page has content.
         const p=project('未命名手账',{mode,ratio});p.isDraft=false;
+        p.coverDesign={kind:'preset',id:'linen-sage'};
         state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;
         resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=1;
         saveProject();await flushSave();route('editor');
@@ -1932,17 +1936,6 @@ async function runAppAction(action,id,value){try{
     state.selected=null;state.multiSelected=[];state.fabricInspectorOpen=false;
     resetEditorHistory(state);
     await flushSave();render();toast(`已将 ${moved.length} 页移到「${targetNext.title}」末尾`);break;
-  }
-  case 'work-page-set-cover':{
-    const p=state.activeProject;if(!p)break;
-    moveWorkPage(p,id,0);saveProject();render();break;
-  }
-  case 'work-cover-style':{
-    const p=state.activeProject,cover=p?.drafts?.find(page=>page.id===workPageIDs(p)[0]);
-    if(!cover||id!==cover.id||!value||!['plain','grid','dots'].includes(value.pattern)||
-      !/^#[0-9a-f]{6}$/i.test(value.color))break;
-    cover.paperColor=value.color;cover.paperPattern=value.pattern;
-    saveProject();render();break;
   }
   case 'work-page-delete':{
     const p=state.activeProject;if(!p)break;
@@ -3489,15 +3482,29 @@ function openProjectMetadata(){
   const project=state.projects.find(item=>item.id===state.previewProjectID);
   if(!project||project.isDraft)return;
   openOverlay(createElement(ProjectMetadataDialog,{
-    project,onClose:closeOverlay,
-    onSave:async({title,introduction})=>{
+    project,source:image,onClose:closeOverlay,
+    onSave:async({title,introduction,coverDesign,coverFile})=>{
       if(!title)throw Error('请填写作品名称');
-      if(title===project.title&&introduction===(project.introduction||'')){
+      if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
+      if(!coverFile&&title===project.title&&introduction===(project.introduction||'')&&
+        JSON.stringify(coverDesign)===JSON.stringify(workCoverDesign(project))){
         toast('作品信息未变化');return;
       }
-      const next={...project,title,introduction,updatedAt:new Date().toISOString()};
+      const account=state.accountId;
+      const coverBlob=coverFile?await prepareWorkCoverImage(coverFile):null;
+      if(account!==state.accountId)throw Error('账号已变化，请重新打开作品信息');
+      const blobId=coverBlob?uid():null;
+      const next={...project,title,introduction,
+        coverDesign:blobId?{kind:'image',blobId}:coverDesign,
+        updatedAt:new Date().toISOString()};
       delete next.isTemplate;
-      await db.put('projects',next);
+      if(coverBlob)await db.transaction(['blobs','projects'],tx=>{
+        tx.objectStore('blobs').put({id:blobId,data:coverBlob});
+        tx.objectStore('projects').put(next);
+      });
+      else await db.put('projects',next);
+      if(account!==state.accountId)throw Error('账号已变化，请重新打开作品信息');
+      if(coverBlob)urls.set(blobId,URL.createObjectURL(coverBlob));
       Object.assign(project,next);
       render();toast('作品信息已保存');
     }

@@ -30,6 +30,8 @@ export function sceneMaterialIDs(project){
 
 export function sceneMaterialBlobIDs(project){
   const ids=new Set();
+  if(project?.coverDesign?.kind==='image'&&project.coverDesign.blobId)
+    ids.add(project.coverDesign.blobId);
   const visit=nodes=>{
     for(const node of nodes||[]){
       if(node?.type==='material'&&typeof node.sourceBlobId==='string'&&node.sourceBlobId)
