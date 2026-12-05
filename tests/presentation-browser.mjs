@@ -13,9 +13,10 @@ const series='[data-act="series-detail"][data-id="cache-test-series"]';
 const work='[data-act="open-project"][data-id="cache-test-project"]';
 const matchingAsset='[data-match-asset="cache-test-asset"]';
 async function decoded(selector){await b.wait(selector);await b.evaluate(`(async()=>{for(let i=0;i<400;i++){const images=[...document.querySelectorAll(${JSON.stringify(selector+' img')})];if(images.length&&images.every(im=>im.complete&&im.naturalWidth>0&&!im.src.includes('#shiye-image=')))return;await new Promise(r=>setTimeout(r,25));}const images=[...document.querySelectorAll(${JSON.stringify(selector+' img')})];throw Error('Cache fixture images did not decode: '+JSON.stringify({selector:${JSON.stringify(selector)},html:document.querySelector(${JSON.stringify(selector)})?.innerHTML.slice(0,500),images:images.map(im=>({complete:im.complete,width:im.naturalWidth,src:im.src.slice(0,100)}))}));})()`);}
+async function independentCover(selector){await b.wait(`${selector} .work-independent-cover`);assert.equal(await b.evaluate(`(()=>{const cover=document.querySelector(${JSON.stringify(`${selector} .work-independent-cover`)}),rect=cover?.getBoundingClientRect();return !!cover&&rect.width>0&&rect.height>0&&cover.textContent.includes('缓存测试作品')&&!cover.parentElement.querySelector('.work-reference');})()`),true,'notebook card must display an independent cover instead of a page preview');}
 async function trip(){
  await b.click('[data-route="library"]','.series-grid');await b.evaluate(`document.querySelector(${JSON.stringify(series)}).scrollIntoView({block:'center'})`);await decoded(series);
- await b.click('[data-route="works"]','.works-grid');await b.evaluate(`document.querySelector(${JSON.stringify(work)}).scrollIntoView({block:'center'})`);await decoded(work);
+ await b.click('[data-route="works"]','.works-grid');await b.evaluate(`document.querySelector(${JSON.stringify(work)}).scrollIntoView({block:'center'})`);await independentCover(work);
  await b.click('[data-route="matching"]','.matching-page');await b.click('.match-shelf-tabs [role="tab"]:nth-child(2)');
  await b.evaluate(`document.querySelector(${JSON.stringify(matchingAsset)}).scrollIntoView({block:'center'})`);await decoded(matchingAsset);
 }
