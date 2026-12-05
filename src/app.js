@@ -172,6 +172,7 @@ const runCreativeAgent=async(...args)=>(await import('./creative-runner.js')).ru
 import {materialAliases} from './material-alias.js';
 import {snapshotRecord,workInTab} from './work-collections.js';
 import {journalBookRecords} from './journal-books.js';
+import {paperPresets} from './paper-sizes.js';
 import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
   addWorkPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
   compatibleWorkPageTarget,moveWorkPagesToWork} from './work-pages.js';
