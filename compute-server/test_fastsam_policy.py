@@ -266,6 +266,19 @@ class FastSamPolicyTests(unittest.TestCase):
         self.assertEqual(len(remaining), 1)
         self.assertTrue(remaining[0][30, 30])
 
+    def test_background_inverse_tolerates_both_short_edges_unmasked(self):
+        shape = (160, 240)
+        background = np.ones(shape, dtype=bool)
+        background[:3] = False
+        background[-3:] = False
+        background[20:125, 20:200] = False
+        sam = {"segmentation": background, "area": int(background.sum())}
+        pieces = [self.item(shape, 40, 40, 65, 65),
+                  self.item(shape, 130, 70, 165, 95)]
+        carriers = inverted_sam_carriers([sam], pieces, 240, 160)
+        self.assertEqual(len(carriers), 1)
+        self.assertEqual(int(carriers[0].sum()), 105 * 180)
+
     def test_incomplete_child_coverage_still_recovers_whole_sheet(self):
         shape = (160, 240)
         background = np.ones(shape, dtype=bool)
@@ -291,6 +304,19 @@ class FastSamPolicyTests(unittest.TestCase):
         self.assertEqual(inverted_sam_carriers([sam], [child, sheet], 240, 160), [])
         other = self.item(shape, 71, 88, 89, 107)
         self.assertEqual(inverted_sam_carriers([sam], [child, other, sheet], 240, 160), [])
+
+    def test_inverse_keeps_outer_group_when_a_smaller_complete_sheet_is_inside(self):
+        shape = (160, 240)
+        background = np.ones(shape, dtype=bool)
+        background[20:125, 20:200] = False
+        sam = {"segmentation": background, "area": int(background.sum())}
+        inner = self.item(shape, 20, 20, 100, 125)
+        inner["complete_sheet"] = True
+        pieces = [self.item(shape, 125, 30, 145, 55),
+                  self.item(shape, 160, 70, 185, 100)]
+        groups = inverted_sam_carriers([sam], [inner, *pieces], 240, 160)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(int(groups[0].sum()), 105 * 180)
 
     def test_output_mask_drops_tiny_island_but_keeps_substantial_component(self):
         mask = np.zeros((160, 240), dtype=bool)

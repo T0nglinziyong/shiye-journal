@@ -114,3 +114,20 @@ test('SAM2 carrier groups dense collage pieces while an untrusted carrier does n
   assert.equal(merged[0].mergeBasis,'sam-background');
   assert.equal(merged[0].pixels,4900);
 });
+
+test('largest SAM2 carrier appears first and retains nested split levels',()=>{
+  const frame={segmentationFrameWidth:100,segmentationFrameHeight:100,
+    segmentationMethod:'fastsam-sam2-small'};
+  const region=(x,y,size)=>({...frame,x:x/100,y:y/100,w:size/100,h:size/100,
+    pixels:size*size,mask:{width:size,height:size,
+      alpha:new Uint8Array(size*size).fill(255)}});
+  const inner={...region(12,12,20),splitSources:[region(13,13,5),region(19,19,5)]};
+  const raw=[inner,region(44,12,20),region(90,90,5)];
+  const carrier={...region(10,10,60),carrierModel:'sam2-auto'};
+  const grouped=mergeSharedCarriers(raw,[carrier]);
+  assert.equal(grouped.length,2);
+  assert.equal(grouped[0].pixels,3600);
+  assert.equal(grouped[0].splitSources.length,2);
+  assert.equal(grouped[0].splitSources[0].splitSources.length,2);
+  assert.equal(grouped[1],raw[2]);
+});

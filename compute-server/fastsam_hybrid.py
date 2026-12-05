@@ -264,9 +264,9 @@ def inverted_sam_carriers(sam_items, materials, width, height):
     """Find material groups in holes of a SAM page-background mask.
 
     SAM's automatic masks have no semantic background label. A corrected A4
-    can leave a narrow unmasked strip on one edge, so require substantial
-    background coverage on three edges instead of any pixel on all four.
-    Interior components must still be compact and contain multiple proposals.
+    can leave narrow unmasked strips along either short edge, so require
+    substantial coverage on one opposing edge pair. Interior components
+    must still be enclosed, compact, and contain multiple proposals.
     """
     page_area = width * height
     found = []
@@ -277,7 +277,8 @@ def inverted_sam_carriers(sam_items, materials, width, height):
         edge = max(2, round(min(width, height) * .004))
         border_coverage = (mask[:edge].mean(), mask[-edge:].mean(),
                            mask[:, :edge].mean(), mask[:, -edge:].mean())
-        if sum(coverage >= .25 for coverage in border_coverage) < 3:
+        if max(min(border_coverage[0], border_coverage[1]),
+               min(border_coverage[2], border_coverage[3])) < .25:
             continue
         count, labels, stats, _ = cv2.connectedComponentsWithStats(
             (~mask).astype(np.uint8), connectivity=8)
@@ -310,9 +311,11 @@ def inverted_sam_carriers(sam_items, materials, width, height):
             carrier[y0:y1, x0:x1] = component
             proposal = {"segmentation": carrier, "bbox_xyxy": [x0, y0, x1, y1],
                         "area": area}
+            # A smaller SAM-confirmed group may sit inside this larger group.
+            # Suppress only an already-published sheet covering most of the
+            # inverse group, not every contained complete sheet.
             if any(material.get("complete_sheet") and
-                   overlap_count(proposal, material) /
-                   min(area, material["area"]) >= .75
+                   overlap_count(proposal, material) / area >= .75
                    for material in materials):
                 continue
             if any(overlap_count(proposal, other) /
