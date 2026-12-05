@@ -60,6 +60,56 @@ test('explicit display switch merges adjacent single scenes and preserves editab
   assert.equal(workPages(work)[1].layers.find(node=>node.id==='right-shape').x,40);
 });
 
+test('cross-page text, material, shape and group survive single/spread display round trips unchanged',()=>{
+  const examples=[
+    {id:'text',type:'text',x:0,y:120,width:130,height:48,rotation:0,text:'跨页文字',fontFamily:'serif'},
+    {id:'material',type:'material',x:0,y:120,width:130,height:70,rotation:0,
+      assetID:'sticker',cropRect:{x:0,y:0,width:1,height:1},opacity:.75},
+    {id:'shape',type:'shape',kind:'ellipse',x:0,y:120,width:130,height:70,rotation:0,
+      fill:'#aabbcc'},
+    {id:'group',type:'group',localTransform:[1,0,0,1,0,120],
+      layoutBox:{width:130,height:70},children:[
+        {id:'group-text',type:'text',x:0,y:0,width:80,height:30,rotation:0,text:'组合文字'},
+        {id:'group-shape',type:'shape',kind:'rectangle',x:15,y:0,width:70,height:45,rotation:0}
+      ]}
+  ];
+  for(const example of examples){
+    const work=project('跨页往返',{mode:'spread'}),page=work.drafts[0],seam=page.canvas.width/2;
+    example.type==='group'?example.localTransform[4]=seam:example.x=seam;
+    page.layers=[example];
+    const original=structuredClone(page),originalIDs=workPageIDs(work);
+    assert.equal(spreadHasCrossPageContent(page),true,example.type);
+    makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+    assert.deepEqual(workPageIDs(work),originalIDs,example.type);
+    assert.deepEqual(workPages(work)[0],original,example.type);
+    makeWorkPagesEditableAsSpreads(work);work.pageDisplayMode='spread';
+    assert.deepEqual(workPageIDs(work),originalIDs,example.type);
+    assert.deepEqual(workPages(work)[0],original,example.type);
+  }
+});
+
+test('independent text, material, shape and group keep their geometry after spread/single conversion',()=>{
+  const work=project('独立页面往返',{mode:'single'}),left=work.drafts[0],right=addWorkPage(work);
+  const half=left.canvas.width;
+  left.layers=[{id:'left-text',type:'text',x:50,y:80,width:90,height:30,rotation:0,text:'左页'}];
+  right.layers=[
+    {id:'right-text',type:'text',x:50,y:80,width:90,height:30,rotation:0,text:'右页'},
+    {id:'right-material',type:'material',x:70,y:160,width:75,height:65,rotation:0,
+      assetID:'sticker',generationBaseline:{x:70,y:160,width:75,height:65}},
+    {id:'right-shape',type:'shape',kind:'rectangle',x:120,y:240,width:65,height:45,rotation:0},
+    {id:'right-group',type:'group',localTransform:[1,0,0,1,130,320],
+      layoutBox:{width:80,height:50},children:[
+        {id:'right-group-child',type:'shape',kind:'ellipse',x:0,y:0,width:45,height:30,rotation:0}
+      ]}
+  ];
+  const originalLeft=structuredClone(left.layers),originalRight=structuredClone(right.layers);
+  makeWorkPagesEditableAsSpreads(work);work.pageDisplayMode='spread';
+  assert.equal(workPages(work).length,1);
+  assert.equal(workPages(work)[0].layers.find(node=>node.id==='right-material').x,half+70);
+  makeWorkPagesEditableAsSingles(work);work.pageDisplayMode='single';
+  assert.deepEqual(workPages(work).map(page=>page.layers),[originalLeft,originalRight]);
+});
+
 test('moving one visible half of a cross-page shape splits it only after the move is committed',()=>{
   const work=project('单页裁片',{mode:'spread'}),page=work.drafts[0],seam=page.canvas.width/2;
   page.layers=[{id:'bridge',type:'shape',kind:'rectangle',x:seam,y:100,
