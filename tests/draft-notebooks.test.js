@@ -68,7 +68,8 @@ test('matching opens its chosen display mode and never retains a virtual overlay
   assert.equal(workDisplayMode(notebook),'single');
   assert.equal(single.pageMode,'single');
   assert.equal(notebook.activeLeafSide,'page');
-  assert.ok(workPages(notebook).every(page=>page.pageMode==='single'));
+  assert.ok(workPages(notebook).some(page=>page.id===spread.id&&page.pageMode==='spread'),
+    'the cross-page composition remains one shared scene in single view');
   assert.equal(workLeafEntries(notebook).length,6);
 });
 

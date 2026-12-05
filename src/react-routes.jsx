@@ -1587,10 +1587,19 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
   const turnBusy=useRef(false),turnTicket=useRef(0),settleTimer=useRef(null);
   const turnComplete=useRef(null),pendingTurns=useRef([]);
+  const releaseTurnRef=useRef(null);
+  const paintedTurnDraft=useRef(null);
+  const overlayGesture=useRef(false),deferredTurnComplete=useRef(null);
   const flipCache=useRef(new Map()),warmTimer=useRef(null);
   useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
     clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
   const project=state.activeProject;
+  useEffect(()=>{
+    if(!draft||pageTurn?.phase!=='settling')return;
+    const side=draft.pageMode==='spread'?(project?.activeLeafSide||'left'):'page';
+    if(workLeafID(draft,side)!==pageTurn.fromID&&paintedTurnDraft.current===draft.id)
+      releaseTurnRef.current?.(pageTurn);
+  },[draft?.id,project?.activeLeafSide,pageTurn?.phase,pageTurn?.ticket]);
   useEffect(()=>{flipCache.current.clear();},[project?.id]);
   useEffect(()=>{
     if(!project||!draft||pageTurn||turnBusy.current||!pendingTurns.current.length)return;
@@ -1641,9 +1650,14 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     const next=pages[pageIndex+(forward?1:-1)];
     if(!next&&!forward)return;
     turnBusy.current=true;
+    paintedTurnDraft.current=null;
     const ticket=++turnTicket.current;
     let completed=false;
     const complete=()=>{
+      if(overlayGesture.current){
+        deferredTurnComplete.current=complete;
+        return;
+      }
       if(completed)return;
       completed=true;
       turnComplete.current=null;
@@ -1660,22 +1674,31 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     };
     try{
       const frames=await pageFlipFrames(currentView,next,{width,loadAsset:loadFabricAsset,
-        forward,cache:flipCache.current,displayMode});
+        height,forward,cache:flipCache.current,displayMode});
       if(ticket!==turnTicket.current)return;
-      if(pendingTurns.current.length){
-        setPageTurn({frames:null,fromID:activeLeafID,ticket,phase:'turning',complete});
-        complete();
-        return;
-      }
       turnComplete.current=complete;
       setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
-        fromID:activeLeafID,ticket,phase:'turning',complete});
+        fromID:activeLeafID,fromDraftID:draft.id,ticket,phase:'turning',complete});
     }catch(error){
       console.warn('页面翻页预览不可用，直接打开相邻页面',error);
-      setPageTurn({frames:null,fromID:activeLeafID,ticket,phase:'turning',complete});
+      setPageTurn({frames:null,fromID:activeLeafID,fromDraftID:draft.id,ticket,phase:'turning',complete});
       complete();
     }
   };
+  const releaseTurnOverlay=turn=>{
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(turn.ticket!==turnTicket.current)return;
+      clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
+      let nextDirection;
+      while(pendingTurns.current.length){
+        const direction=pendingTurns.current.shift();
+        if(direction||pageIndex>0){nextDirection=direction;break;}
+      }
+      if(nextDirection===undefined)setPageTurn(null);
+      else void openAdjacentPage(nextDirection);
+    }));
+  };
+  releaseTurnRef.current=releaseTurnOverlay;
   const canTransformSelected=event=>{
     if(!state.selected&&(state.multiSelected||[]).length<2)return false;
     const canvas=editorFabricCanvases.get(draft.id);
@@ -1712,6 +1735,18 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
     void openAdjacentPage(dx<0);
   };
+  const pageSwipeMove=event=>{
+    const start=editorPageSwipe;
+    if(!start||event.touches.length!==1)return;
+    const touch=[...event.touches].find(item=>item.identifier===start.id);
+    if(!touch)return;
+    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+    if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
+    // The previous flip can replace its overlay before touchend fires. Queue
+    // the next turn as soon as the gesture is unambiguously horizontal.
+    editorPageSwipe=null;
+    void openAdjacentPage(dx<0);
+  };
   const tapCutPreview=event=>{
     if(!state.cutPreview)return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1744,6 +1779,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           pageID={activeLeafID}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
+      visibleSide={focusSide}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
     <FabricCutPanel state={state} draft={draft} onAction={onAction}/>
     {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
@@ -1760,8 +1796,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       onClose={()=>{document.activeElement?.blur?.();onAction('work-pages-toggle');}}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor"><section className="editor-stage"
-      onTouchStartCapture={pageSwipeStart}
-      onTouchEndCapture={pageSwipeEnd}
+      onTouchStartCapture={event=>{
+        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeStart(event);
+      }}
+      onTouchMoveCapture={event=>{
+        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeMove(event);
+      }}
+      onTouchEndCapture={event=>{
+        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeEnd(event);
+      }}
       onTouchCancelCapture={()=>{editorPageSwipe=null;}}><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
@@ -1774,7 +1817,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <div className="page-wrap" style={{position:virtualSpread?'relative':undefined,
         width:focusSide?width:pairedSingles?pageWidth:width,
         flex:'0 0 auto'}}
-      key={activeLeafID}><FabricPageViewport draft={draft} width={pageWidth} height={height}
+      key={draft.id}><FabricPageViewport draft={draft} width={pageWidth} height={height}
       focusSide={focusSide}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
@@ -1823,23 +1866,21 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           assetURL={loadFabricAsset} retainAssets={retainFabricAssets} onSelection={onFabricSelection}
           onBeforeChange={onFabricBeforeChange} onChange={onFabricChange} onIssue={onFabricIssue}
           onInitialPaint={readyID=>{
+            paintedTurnDraft.current=readyID;
             if(entryCover?.draftID===readyID)setEntryCover(null);
             clearTimeout(warmTimer.current);
             warmTimer.current=setTimeout(()=>{
               if(turnBusy.current||document.visibilityState==='hidden')return;
-              void warmPageFlipPages([currentView,pages[pageIndex-1],pages[pageIndex+1]],width,
+              void warmPageFlipPages([currentView,pages[pageIndex+1],pages[pageIndex-1],
+                pages[pageIndex+2],pages[pageIndex-2]],width,
                 loadFabricAsset,flipCache.current);
-            },650);
+            },100);
             if(pageTurn?.phase==='settling'&&activeLeafID!==pageTurn.fromID&&
               pageTurn.ticket===turnTicket.current){
               // Fabric's callback means its pixels are ready, but WebKit may
               // not have committed the frame yet. Keep the turn overlay until
               // a painted frame is available underneath it.
-              requestAnimationFrame(()=>requestAnimationFrame(()=>{
-                if(pageTurn.ticket!==turnTicket.current)return;
-                clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
-                setPageTurn(null);
-              }));
+              releaseTurnOverlay(pageTurn);
             }
           }}
           onReady={canvas=>{if(canvas)editorFabricCanvases.set(draft.id,canvas);
@@ -1848,14 +1889,20 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport>
       {virtualSpread?<EditorNeighborLeaf leaf={null} virtual width={width/2} height={height}
-        onInsert={()=>onAction('work-page-add',activeLeafID)}/>:null}</div>
+        onInsert={()=>onAction('work-page-add',activeLeafID,{keepCurrent:true})}/>:null}</div>
       {pairedSingles&&currentView.leaves[0]?.draftID===draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[1]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}
         onInsert={()=>onAction('work-page-add',currentView.leaves[0].id)}/>:null}
     </div>
       {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
-        total={pageTurn.total} onDone={pageTurn.complete}/>:null}
+        total={pageTurn.total} onDone={pageTurn.complete}
+        onTouchStart={event=>{overlayGesture.current=true;pageSwipeStart(event);}}
+        onTouchMove={pageSwipeMove}
+        onTouchEnd={event=>{pageSwipeEnd(event);overlayGesture.current=false;
+          const finish=deferredTurnComplete.current;deferredTurnComplete.current=null;finish?.();}}
+        onTouchCancel={()=>{editorPageSwipe=null;overlayGesture.current=false;
+          const finish=deferredTurnComplete.current;deferredTurnComplete.current=null;finish?.();}}/>:null}
       {!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageNumber} 页，共 ${leafCount} 页`}>
         {pageNumber} / {leafCount}</span>:null}

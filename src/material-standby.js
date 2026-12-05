@@ -1,13 +1,16 @@
-// A deleted layer releases its source material. Required sources that are no
-// longer represented in the Scene remain available in the editor's tray.
-export function standbyMaterialRows(draft,assets,requiredAssetIDs=[]){
+// The editor trays belong to the visible physical page. A spanning piece is
+// visible in both halves of a spread; sources from other pages stay in All.
+export function materialOnVisiblePage(draft,item,side=null){
+ if(!side||draft.pageMode!=='spread')return true;
+ if(!Number.isFinite(item.x)||!Number.isFinite(item.width)||!Number.isFinite(item.height))return true;
+ const angle=(item.rotation||0)*Math.PI/180;
+ const halfWidth=(Math.abs(item.width*Math.cos(angle))+Math.abs(item.height*Math.sin(angle)))/2;
+ const seam=draft.canvas.width/2;
+ return side==='left'?item.x-halfWidth<seam:item.x+halfWidth>seam;
+}
+
+export function standbyMaterialRows(draft,assets,side=null){
  const byID=new Map(assets.map(asset=>[asset.id,asset]));
- const rows=draft.items.filter(item=>item.isParked)
+ return draft.items.filter(item=>item.isParked&&materialOnVisiblePage(draft,item,side))
   .map(item=>({asset:byID.get(item.assetID),item})).filter(row=>row.asset);
- const represented=new Set(draft.items.map(item=>item.assetID));
- for(const id of new Set(requiredAssetIDs)){
-  const asset=byID.get(id);
-  if(asset&&!represented.has(id))rows.push({asset,item:null});
- }
- return rows;
 }

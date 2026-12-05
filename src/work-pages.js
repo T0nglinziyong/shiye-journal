@@ -1,9 +1,6 @@
 import {draft,uid} from './domain.js';
 import {worldBox,convertNodeFrame,IDENTITY,rigidMatrix} from './scene-spatial.js';
 import {paperColorFor} from './paper-colors.js';
-import {planSceneCut,localPointToScene} from './scene-cut-ops.js';
-import {itemSourceGeometry} from './craft-region-ops.js';
-import {normalizeGeometry,geometryBounds,geometryIntersection,transformGeometry} from './craft-topology.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 
@@ -306,151 +303,16 @@ export function makeWorkPagesEditableAsSpreads(work){
   for(const page of [...workPages(work)])if(page.pageMode==='single')makeVirtualSpread(work,page.id);
 }
 
-export function makeWorkPagesEditableAsSingles(work){
-  // The active single-page document contains only single-page scenes. Each
-  // spanning root is represented by two canvas-clipped, reversibly linked
-  // fragments; the spread itself is no longer an active draft.
-  const spreads=workPages(work).filter(page=>page.pageMode==='spread');
-  if(spreads.some(page=>page.craftScraps?.length||page.paperBackground))
-    throw Error('当前双页使用整页背景或碎片，暂时不能无损转换为单页');
-  for(const page of spreads)for(const node of page.layers||[])horizontalExtent(page,node);
-  for(const page of spreads)
-    splitSpread(work,page.id,{linked:spreadHasCrossPageContent(page)});
-}
-
-// Keep the persisted scene representation and the requested viewing mode in
-// sync. Reopening the already active mode should not reconvert every page.
+// Single-page mode is a viewport onto each physical half of the same Scene.
+// A spanning object retains one identity and transform across both leaves.
 export function setWorkDisplayMode(work,mode){
   if(!['single','spread'].includes(mode))throw Error('未知页面显示模式');
   const pages=workPages(work);
-  if(workDisplayMode(work)===mode&&pages.every(page=>page.pageMode===mode))return false;
+  if(workDisplayMode(work)===mode&&
+    (mode==='single'||pages.every(page=>page.pageMode==='spread')))return false;
   if(mode==='spread')makeWorkPagesEditableAsSpreads(work);
-  else makeWorkPagesEditableAsSingles(work);
   work.pageDisplayMode=mode;
   return true;
-}
-
-// Single-page browsing crops a spanning object visually, without changing
-// its source. The first actual move of one cropped half calls this operation
-// only after confirmation. A cut is made from the pre-drag scene, then the
-// delta is applied to the fragment on the visible side.
-export function splitMovedCrossPageObject(before,after,nodeID,side,assets=[]){
-  if(before?.pageMode!=='spread'||!['left','right'].includes(side))return null;
-  const original=before.layers?.find(node=>node.id===nodeID),changed=after.layers?.find(node=>node.id===nodeID);
-  if(!original||!changed||!['material','shape','text','ink'].includes(original.type))return null;
-  const seam=before.canvas.width/2,[min,max]=horizontalExtent(before,original);
-  if(!(min<seam-1&&max>seam+1))return null;
-  if(original.type==='ink')return null;
-  const dx=changed.x-original.x,dy=changed.y-original.y;
-  if(Math.hypot(dx,dy)<.5||['width','height','rotation'].some(key=>
-    Math.abs((changed[key]||0)-(original[key]||0))>.001))return null;
-  const plan=planSceneCut(before,{operation:'split',scope:'object',selectedID:nodeID,
-    sceneVerticalSplitX:seam,pathType:'line',points:[{x:seam,y:0},{x:seam,y:before.canvas.height}]},assets);
-  const groupIndex=plan.draft.layers.findIndex(node=>node.cutSourceID===nodeID);
-  if(groupIndex<0)throw Error('跨页对象未能分成两片');
-  const group=plan.draft.layers[groupIndex],candidates=plan.pieces.filter(piece=>{
-    const mean=piece.outline.reduce((sum,point)=>sum+point[0],0)/piece.outline.length;
-    return side==='left'?mean<seam:mean>=seam;
-  }).sort((a,b)=>b.area-a.area);
-  const piece=candidates[0],moved=group.children.find(node=>node.id===piece?.nodeID);
-  if(!moved)throw Error('未找到当前页面的裁片');
-  moved.x+=dx;moved.y+=dy;
-  group.children.forEach(node=>{delete node.creativeGroupID;});
-  plan.draft.layers.splice(groupIndex,1,...group.children);
-  return {draft:plan.draft,selectedID:moved.id};
-}
-
-function visibleMaterialSide(node,seam,assets){
-  if(node.type!=='material')return null;
-  const asset=assets.find(item=>item.id===node.assetID);
-  if(!(asset?.physicalWidthMM>0&&asset?.physicalHeightMM>0))return null;
-  const crop=node.cropRect||{x:0,y:0,width:1,height:1};
-  let geometry=itemSourceGeometry(node,asset);
-  if(asset.sourceSilhouette?.length){
-    const silhouette=transformGeometry(asset.sourceSilhouette,p=>
-      [p[0]*asset.physicalWidthMM,p[1]*asset.physicalHeightMM]);
-    geometry=geometryIntersection(geometry,silhouette);
-  }
-  if(node.vectorMask?.outer?.length){
-    const mask=normalizeGeometry([[node.vectorMask.outer,...node.vectorMask.holes||[]]]);
-    const physicalMask=transformGeometry(mask,p=>[
-      (crop.x+p[0]*crop.width)*asset.physicalWidthMM,
-      (crop.y+p[1]*crop.height)*asset.physicalHeightMM]);
-    geometry=geometryIntersection(geometry,physicalMask);
-  }
-  if(!geometry.length)return null;
-  const scene=transformGeometry(geometry,p=>localPointToScene(node,[
-    (p[0]/asset.physicalWidthMM-crop.x)/crop.width,
-    (p[1]/asset.physicalHeightMM-crop.y)/crop.height]));
-  const box=geometryBounds(scene);
-  if(box.x+box.width<=seam+1)return 'left';
-  if(box.x>=seam-1)return 'right';
-  return null;
-}
-
-// A single-page scene can hold a temporary half of a cross-page root. On the
-// first committed move, cut the original at the physical seam, then replace
-// both temporary halves together. Until that confirmation the linked pair is
-// only a reversible display conversion.
-export function splitMovedLinkedFragment(work,beforePage,afterPage,nodeID,assets=[]){
-  const previous=beforePage?.layers?.find(node=>node.id===nodeID),
-    changed=afterPage?.layers?.find(node=>node.id===nodeID),bridge=previous?.pageBridge;
-  if(!bridge||!changed)throw Error('跨页对象片段不存在');
-  if(!['material','shape','text'].includes(previous.type))
-    throw Error('这个跨页组合或笔迹请切换双页模式后编辑');
-  const pair=workLinkedPagePairs(work).find(ids=>ids.includes(afterPage.id));
-  if(!pair)throw Error('跨页对象的两页关联已丢失');
-  const [leftID,rightID]=pair,left=work.drafts.find(page=>page.id===leftID),
-    right=work.drafts.find(page=>page.id===rightID);
-  const leftNode=(bridge.side==='left'?previous:left.layers.find(node=>node.pageBridge?.linkId===bridge.linkId));
-  const rightNode=(bridge.side==='right'?previous:right.layers.find(node=>node.pageBridge?.linkId===bridge.linkId));
-  if(!leftNode||!rightNode)throw Error('跨页对象的左右两片不完整');
-  const same=structuredClone(changed);same.x=previous.x;same.y=previous.y;
-  if(bridgeSignature(same)!==bridgeSignature(previous))
-    throw Error('请先切换双页模式调整跨页对象的大小或角度');
-  const dx=changed.x-previous.x,dy=changed.y-previous.y;
-  if(Math.hypot(dx,dy)<1e-6)return null;
-  const half=left.canvas.width,original=structuredClone(leftNode);
-  delete original.pageBridge;
-  const source={...structuredClone(left),pageMode:'spread',
-    canvas:{...left.canvas,width:half*2},layers:[original]};
-  const moved=structuredClone(source);moved.layers[0].x+=dx;moved.layers[0].y+=dy;
-  let cut;
-  try{cut=splitMovedCrossPageObject(source,moved,original.id,bridge.side,assets);}
-  catch(error){
-    // A rectangular source can cross the seam while all its visible pixels
-    // live on just one page. It has no second physical fragment to cut.
-    if(!String(error.message).includes('切线没有把可见对象分成两片')||
-      visibleMaterialSide(original,half,assets)!==bridge.side)throw error;
-    const nextLeft=structuredClone(left),nextRight=structuredClone(right);
-    nextLeft.layers=nextLeft.layers.filter(node=>node.pageBridge?.linkId!==bridge.linkId);
-    nextRight.layers=nextRight.layers.filter(node=>node.pageBridge?.linkId!==bridge.linkId);
-    const independent=structuredClone(changed);delete independent.pageBridge;
-    const owner=bridge.side==='left'?nextLeft:nextRight;
-    owner.layers.push(independent);
-    return {left:nextLeft,right:nextRight,selectedID:independent.id,ownerID:owner.id};
-  }
-  if(!cut)throw Error('这个跨页对象暂时无法自动分割，请切换双页模式编辑');
-  const nextLeft=structuredClone(left),nextRight=structuredClone(right),
-    leftAt=nextLeft.layers.findIndex(node=>node.pageBridge?.linkId===bridge.linkId),
-    rightAt=nextRight.layers.findIndex(node=>node.pageBridge?.linkId===bridge.linkId),
-    leftPieces=[],rightPieces=[];
-  for(const piece of cut.draft.layers){
-    const node=structuredClone(piece),[min,max]=horizontalExtent(cut.draft,piece);
-    if((min+max)/2<half)leftPieces.push(node);
-    else{
-      convertNodeFrame(node,IDENTITY,rigidMatrix(half,0),source.canvas);
-      if(node.type==='material'&&Number.isFinite(node.generationBaseline?.x))
-        node.generationBaseline.x-=half;
-      rightPieces.push(node);
-    }
-  }
-  if(leftAt<0||rightAt<0||!leftPieces.length||!rightPieces.length)
-    throw Error('跨页对象未能完整分成左右两片');
-  nextLeft.layers.splice(leftAt,1,...leftPieces);
-  nextRight.layers.splice(rightAt,1,...rightPieces);
-  const ownerID=leftPieces.some(node=>node.id===cut.selectedID)?leftID:rightID;
-  return {left:nextLeft,right:nextRight,selectedID:cut.selectedID,ownerID};
 }
 
 // Older works may contain several saved versions. Only the active version is
@@ -482,7 +344,7 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false,fil
     source=work.drafts.find(page=>page.id===(resolveWorkLeaf(work,afterID)?.draftID||afterID))||first;
   if(!source)throw Error('当前作品没有可编辑页面');
   if(workLeafEntries(work).length>=100)throw Error('单个作品最多 100 页');
-  if(!duplicate&&fillVirtualRight&&source.virtualRight&&workDisplayMode(work)==='spread'){
+  if(!duplicate&&fillVirtualRight&&source.virtualRight){
     source.virtualRight=false;work.activeDraftID=source.id;work.activeLeafSide='right';
     (work.draftHistorySnapshots||={})[source.id]=structuredClone(source);
     return source;
@@ -495,7 +357,7 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false,fil
   }else{
     page.paperColor=source.paperColor;page.paperPattern=source.paperPattern;
     page.paperBackground=structuredClone(source.paperBackground||null);
-    if(workDisplayMode(work)==='spread'&&source.pageMode==='spread'){
+    if(source.pageMode==='spread'){
       page.canvas={...page.canvas,width:page.canvas.width*2};
       page.pageMode='spread';page.virtualRight=true;
       page.paperColors={left:page.paperColor,right:page.paperColor};
@@ -504,6 +366,7 @@ export function addWorkPage(work,{afterID=work.activeDraftID,duplicate=false,fil
   const at=Math.max(0,ids.indexOf(source.id)+1);
   ids.splice(at,0,page.id);
   work.drafts.push(page);work.pageDraftIDs=ids;work.activeDraftID=page.id;
+  work.activeLeafSide=page.pageMode==='spread'?'left':'page';
   (work.draftHistorySnapshots||={})[page.id]=structuredClone(page);
   return page;
 }
@@ -675,9 +538,8 @@ export function moveWorkPagesToWork(source,target,selectedIDs){
   from.pageDraftIDs=ids.filter(id=>!picked.has(id));
   from.drafts=from.drafts.filter(page=>!picked.has(page.id));
   if(picked.has(from.activeDraftID))from.activeDraftID=from.pageDraftIDs[0];
-  // Expand the target to physical single pages before appending. This also
-  // fills an odd final spread instead of creating a second empty half.
-  makeWorkPagesEditableAsSingles(to);
+  // Preserve each source Scene while appending. A spread remains one editable
+  // Scene even when the target book currently uses single-page viewing.
   to.pageDraftIDs=[...workPageIDs(to),...moving];
   to.drafts.push(...movedPages);
   for(const id of moving){
@@ -695,7 +557,6 @@ export function moveWorkPagesToWork(source,target,selectedIDs){
       delete from.pageMergeSources[id];
     }
   }
-  makeWorkPagesEditableAsSingles(to);
   if(targetMode==='spread')makeWorkPagesEditableAsSpreads(to);
   if(sourceMode==='spread')makeWorkPagesEditableAsSpreads(from);
   Object.assign(source,from);Object.assign(target,to);

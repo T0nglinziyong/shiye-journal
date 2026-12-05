@@ -121,7 +121,10 @@ try{
       await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       await b.sleep(100);
       const after=await b.evaluate('[...document.querySelectorAll(".work-page-tile")].map(tile=>tile.dataset.pageId)');
-      assert.deepEqual(after,[before[1],before[0]],'touch drag must reorder pages');
+      assert.equal(after.length,2);
+      assert.equal(after[1],before[0].split('::leaf:')[0],
+        'touch drag must move the right physical leaf before the original left leaf');
+      assert.notEqual(after[0],after[1]);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
@@ -171,12 +174,14 @@ try{
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await b.wait('.work-page-flip-overlay');
-        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")];return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter}})()');
+        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")],paper=document.querySelector("#canvas-page").getBoundingClientRect(),underlay=document.querySelector(".work-page-flip-underlay").getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter,paper:[paper.x,paper.y,paper.width,paper.height],underlay:[underlay.x,underlay.y,underlay.width,underlay.height]}})()');
         assert.equal(during.text,expected);
         assert.ok(during.left<80&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
         assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
         assert.ok(during.imagesReady&&during.filter==='none',
           `decoded pages should paint without a flattening filter: ${JSON.stringify(during)}`);
+        assert.ok(during.paper.every((value,index)=>Math.abs(value-during.underlay[index])<.5),
+        `page preview must stay on the live paper pixels: ${JSON.stringify(during)}`);
         for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
         assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
         assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,'page number must remain visible after the turn');
@@ -195,6 +200,24 @@ try{
         'the only page must remain inside the editor viewport');
       const returnShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/return-390.png',Buffer.from(returnShot.data,'base64'));
+      const rapidPoint=await b.evaluate('(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*.58,y:Math.max(s.top+20,r.top-45)}})()');
+      const rapidSwipe=async id=>{
+        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...rapidPoint,id}]});
+        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:rapidPoint.x-110,y:rapidPoint.y,id}]});
+        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      };
+      await rapidSwipe(12);
+      await b.wait('.work-page-flip-overlay');
+      await b.sleep(110);
+      await rapidSwipe(13);
+      for(let tries=0;tries<150;tries++){
+        const ready=await b.evaluate('document.querySelector(".editor-page-counter")?.textContent.trim()==="3 / 3"&&!document.querySelector(".work-page-flip-overlay")');
+        if(ready)break;
+        await b.sleep(20);
+      }
+      const rapidResult=await b.evaluate('({counter:document.querySelector(".editor-page-counter")?.textContent.trim(),turn:document.querySelector(".work-page-flip-counter")?.textContent.trim()})');
+      assert.equal(rapidResult.counter,'3 / 3',
+        `a second swipe during the first animation must reach the next page: ${JSON.stringify(rapidResult)}`);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
     await b.click('[data-act="back-works"]','.works-grid');
@@ -207,8 +230,9 @@ try{
         'old spread plus an independent page must expose three physical leaves');
       await b.click('.work-page-tile:nth-child(2) .work-page-select');
       const singleLeaf=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
-      assert.ok(singleLeaf.canvas.width<=singleLeaf.wrap.width+1&&singleLeaf.canvas.left>=singleLeaf.wrap.left-1,
-        `explicit single mode should give the right leaf its own editable scene: ${JSON.stringify(singleLeaf)}`);
+      assert.ok(Math.abs(singleLeaf.canvas.width-singleLeaf.wrap.width*2)<2&&
+        Math.abs(singleLeaf.canvas.right-singleLeaf.wrap.right)<2,
+      `single mode should show the right half of the shared spread scene: ${JSON.stringify(singleLeaf)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       await b.click('.mobile-editor-more-menu>button:nth-child(2)');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
@@ -243,9 +267,16 @@ try{
       `temporary right leaf must occupy only the missing paper half: ${JSON.stringify(virtualLayout)}`);
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
+      const placeholder=virtualLayout.add;
       await b.click('.editor-virtual-neighbor');
       assert.equal(await b.evaluate('!!document.querySelector(".editor-virtual-neighbor")'),false,
         'filling the temporary right leaf must remove its insert overlay');
+      const filled=await b.evaluate('(()=>{const paper=document.querySelector("#canvas-page").getBoundingClientRect();return {left:paper.left+paper.width/2,right:paper.right,top:paper.top,bottom:paper.bottom}})()');
+      assert.ok(Math.abs(filled.left-placeholder.left)<2&&
+        Math.abs(filled.right-placeholder.right)<2&&
+        Math.abs(filled.top-placeholder.top)<2&&
+        Math.abs(filled.bottom-placeholder.bottom)<2,
+      `inserted page must replace the placeholder at the same position: ${JSON.stringify({placeholder,filled})}`);
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
       await b.click('.work-page-tile:first-child .work-page-select','#canvas-page');
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
