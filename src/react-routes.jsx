@@ -1742,11 +1742,13 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <button className="btn mini" data-act="paper-menu">纸张</button>
       <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
       <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
-    </div><div className="editor-facing-pages" style={{width,height}}>
+    </div><div className="editor-facing-pages" style={{width:focusSide||pairedSingles?width:'100%',
+      height:focusSide||pairedSingles?height:'100%'}}>
       {pairedSingles&&currentView.leaves[0]?.draftID!==draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[0]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
         onOpen={id=>onAction('work-page-open',id)}/>:null}
-      <div className="page-wrap" style={{width:focusSide?width:pageWidth,flex:'0 0 auto'}}
+      <div className="page-wrap" style={{width:focusSide?width:pairedSingles?pageWidth:'100%',
+        flex:focusSide||pairedSingles?'0 0 auto':'1 1 auto'}}
       key={activeLeafID}><FabricPageViewport draft={draft} width={pageWidth} height={height}
       focusSide={focusSide}
       tool={state.tool} onCanvasTap={event=>{
