@@ -49,6 +49,49 @@ try{
   await tap(paperBlank);
   assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,
     'Tapping blank paper clears the selected object');
+
+  await addShape();
+  const zoomPoint=await evaluate(`(()=>{const r=document.querySelector('#canvas-page').getBoundingClientRect();
+    return {x:r.left+r.width*.1,y:r.top+r.height*.1};})()`);
+  await command('Input.dispatchMouseEvent',{type:'mouseWheel',...zoomPoint,
+    deltaX:0,deltaY:-480,modifiers:2});
+  await sleep(120);
+  const before=await evaluate(`(()=>{const p=document.querySelector('#canvas-page');
+    const m=new DOMMatrix(getComputedStyle(p).transform);
+    return {scale:m.a,x:m.e,y:m.f};})()`);
+  assert.ok(before.scale>1.5,'Set up a zoomed page so panning has room to move');
+  const panStart=await evaluate(`(()=>{
+    const host=document.querySelector('.page-wrap').getBoundingClientRect();
+    const page=document.querySelector('#canvas-page').getBoundingClientRect();
+    const points=[{x:host.left+15,y:host.top+15},{x:host.right-15,y:host.top+15},
+      {x:host.left+15,y:host.bottom-15}];
+    return points.find(p=>p.x<page.left||p.x>page.right||p.y<page.top||p.y>page.bottom)
+      ||{x:page.left+page.width*.08,y:page.top+page.height*.08};
+  })()`);
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...panStart,id:31}]});
+  await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[
+    {x:panStart.x+55,y:panStart.y+45,id:31}]});
+  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await sleep(100);
+  const after=await evaluate(`(()=>{const m=new DOMMatrix(getComputedStyle(
+    document.querySelector('#canvas-page')).transform);return {scale:m.a,x:m.e,y:m.f};})()`);
+  assert.ok(Math.abs(after.x-before.x)+Math.abs(after.y-before.y)>8,
+    'A selected object must not block panning the main canvas');
+  assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),true,
+    'Panning the canvas keeps the object selected');
+  const pinch=await evaluate(`(()=>{const r=document.querySelector('.page-wrap').getBoundingClientRect();
+    return {x:r.left+r.width*.5,y:r.top+r.height*.3};})()`);
+  const touch=(id,x,y)=>({id,x,y});
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch(41,pinch.x-30,pinch.y)]});
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+    touch(41,pinch.x-30,pinch.y),touch(42,pinch.x+30,pinch.y)]});
+  await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[
+    touch(41,pinch.x-60,pinch.y),touch(42,pinch.x+60,pinch.y)]});
+  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await sleep(100);
+  assert.ok(await evaluate(`new DOMMatrix(getComputedStyle(document.querySelector(
+    '#canvas-page')).transform).a`)>after.scale+.05,
+    'A selected object must not block two-finger canvas zoom');
   assert.deepEqual(browser.errors,[]);
-  console.log('Editor deselection browser passed: workspace and blank paper taps.');
+  console.log('Editor canvas browser passed: deselection, selected-object pan and pinch.');
 }finally{await browser.close();}

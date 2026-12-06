@@ -24,12 +24,14 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
         Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
       latest.current.onCanvasTap?.(event);
     };
-    const backgroundTap=event=>{
-      const dismissed=dismissedLayerTap;
-      dismissedLayerTap=null;
-      if(dismissed&&performance.now()<dismissed.until&&
-        Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
-      latest.current.onBackgroundTap?.(event);
+    const releaseTap=(event,outside)=>{
+      if(outside){
+        const dismissed=dismissedLayerTap;
+        dismissedLayerTap=null;
+        if(dismissed&&performance.now()<dismissed.until&&
+          Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
+        latest.current.onBackgroundTap?.(event);
+      }else canvasTap(event);
     };
     const focus=focusSide==='left'?width/4:focusSide==='right'?-width/4:0;
     let pose={scale:zoom,x:initialPan?.x??focus,y:initialPan?.y||0};
@@ -50,16 +52,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     controller.current={zoom:scale=>zoomAt(scale),reset:()=>paint({scale:1,x:focus,y:0})};
     const stop=event=>{event.preventDefault();event.stopImmediatePropagation();};
     const iPad=isIPadPointerDevice(navigator);
-    let backgroundPress=null;
     const down=event=>{
-      // The virtual page-insertion button shares this host with the canvas.
-      // A host-level pointer capture would steal its click before React sees it.
-      if(!page.contains(event.target)){
-        if(backgroundPress)backgroundPress.moved=true;
-        else if(event.target===host&&event.button===0)
-          backgroundPress={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
-        return;
-      }
       // The first page gesture after a menu dismissal is a new selection
       // gesture. The dismissal itself never reaches this handler.
       dismissedLayerTap=null;
@@ -71,12 +64,12 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(!active.size&&navigate&&event.button!==1&&latest.current.canTransform?.(event)){
         if(event.pointerType==='touch'){
           active.set(event.pointerId,{x:event.clientX,y:event.clientY,navigate:false});
-          starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:true});
+          starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:true,outside:!page.contains(event.target)});
         }
         return;
       }
       active.set(event.pointerId,{x:event.clientX,y:event.clientY,navigate});
-      starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:false});
+      starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:false,outside:!page.contains(event.target)});
       if(!navigate&&active.size<2)return;
       if(active.size>1){
         for(const start of starts.values())start.moved=true;
@@ -94,9 +87,6 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
     };
     const move=event=>{
-      if(backgroundPress?.id===event.pointerId&&
-        Math.hypot(event.clientX-backgroundPress.x,event.clientY-backgroundPress.y)>5)
-        backgroundPress.moved=true;
       const old=active.get(event.pointerId);if(!old)return;
       const before=[...active.values()].map(p=>({...p}));
       const start=starts.get(event.pointerId);
@@ -117,10 +107,6 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     };
     const end=event=>{
       if(cancelingInk)return;
-      if(backgroundPress?.id===event.pointerId){
-        const press=backgroundPress;backgroundPress=null;
-        if(!press.moved&&event.type==='pointerup')backgroundTap(event);
-      }
       const p=active.get(event.pointerId),start=starts.get(event.pointerId);
       active.delete(event.pointerId);starts.delete(event.pointerId);
       if(!p?.navigate)return;
@@ -128,10 +114,9 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(event.pointerType==='touch'&&start?.moved)
         completedTouchPan={x:event.clientX,y:event.clientY,time:performance.now()};
       if(start&&!start.moved&&event.type==='pointerup'&&!active.size&&event.button!==1)
-        canvasTap(event);
+        releaseTap(event,start.outside);
     };
     const click=event=>{
-      if(!page.contains(event.target))return;
       if(completedTouchPan&&performance.now()-completedTouchPan.time<650&&
         Math.hypot(event.clientX-completedTouchPan.x,event.clientY-completedTouchPan.y)<30){
         stop(event);completedTouchPan=null;
@@ -142,21 +127,16 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     // Some WebKit and embedded browsers dispatch TouchEvents without the
     // corresponding PointerEvents. Keep the release-to-select contract there
     // instead of letting Fabric select and move an unselected object on touch.
-    const fallbackTouches=new Map();let fallbackMoved=false;
+    const fallbackTouches=new Map();let fallbackMoved=false,fallbackStartedOutside=false;
     const pointerNavigates=()=>[...active.values()].some(point=>point.navigate);
     const touchStart=event=>{
-      if(event.target===host&&!backgroundPress){
-        const touch=event.changedTouches[0];
-        if(touch)backgroundPress={id:null,touchID:touch.identifier,x:touch.clientX,y:touch.clientY,moved:false};
-        return;
-      }
-      if(!page.contains(event.target))return;
       dismissedLayerTap=null;
       // Fabric listens for both pointer and touch events. Suppress its touch
       // path whenever the pointer path owns this page gesture.
       if(active.size){if(pointerNavigates())stop(event);return;}
       if(latest.current.tool!=='select')return;
       const first=event.changedTouches[0];if(!first)return;
+      if(!fallbackTouches.size)fallbackStartedOutside=!page.contains(event.target);
       if(!fallbackTouches.size&&latest.current.canTransform?.({
         clientX:first.clientX,clientY:first.clientY,pointerType:'touch',button:0}))return;
       for(const touch of event.changedTouches)
@@ -165,12 +145,6 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
     };
     const touchMove=event=>{
-      if(backgroundPress?.id===null){
-        const touch=[...event.changedTouches].find(item=>item.identifier===backgroundPress.touchID);
-        if(touch&&Math.hypot(touch.clientX-backgroundPress.x,touch.clientY-backgroundPress.y)>5)
-          backgroundPress.moved=true;
-        return;
-      }
       if(active.size){if(pointerNavigates())stop(event);return;}
       if(!fallbackTouches.size)return;
       const before=[...fallbackTouches.values()];
@@ -191,14 +165,6 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
     };
     const touchEnd=event=>{
-      if(backgroundPress?.id===null){
-        const touch=[...event.changedTouches].find(item=>item.identifier===backgroundPress.touchID);
-        if(touch){
-          const press=backgroundPress;backgroundPress=null;
-          if(!press.moved&&event.type==='touchend')backgroundTap({clientX:touch.clientX,clientY:touch.clientY,pointerType:'touch'});
-        }
-        return;
-      }
       if(active.size){if(pointerNavigates())stop(event);return;}
       if(!fallbackTouches.size)return;
       const touch=event.changedTouches[0];
@@ -206,8 +172,9 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
       if(!fallbackTouches.size){
         if(!fallbackMoved&&event.type==='touchend'&&touch)
-          canvasTap({clientX:touch.clientX,clientY:touch.clientY,pointerType:'touch',button:0});
+          releaseTap({clientX:touch.clientX,clientY:touch.clientY,pointerType:'touch',button:0},fallbackStartedOutside);
         fallbackMoved=false;
+        fallbackStartedOutside=false;
       }
     };
     const observer=new ResizeObserver(()=>paint(pose));observer.observe(host);observer.observe(page);
