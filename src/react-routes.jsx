@@ -1591,6 +1591,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const turnComplete=useRef(null),pendingTurns=useRef([]);
   const releaseTurnRef=useRef(null);
   const paintedTurnDraft=useRef(null);
+  const stageBlankPress=useRef(null);
   const flipCache=useRef(new Map()),warmTimer=useRef(null);
   useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
     clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
@@ -1693,18 +1694,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     const canvas=editorFabricCanvases.get(draft.id);
     if(!canvas)return false;
     const {scene:point,viewport}=fabricPointer(canvas,event);
+    if(state.tool==='lasso')return !!canvas.sceneLassoContains?.(point);
     const active=canvas.getActiveObject();
     if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
       active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
       if(active.findControl(viewport,event.pointerType==='touch'))return true;
-      if(event.pointerType!=='touch')return active.containsPoint(point);
-      return [...canvas.getObjects()].some(object=>active.sceneMultiIDs.includes(object.sceneID)&&
-        selectableFabricObjectAt(canvas,object,point,viewport));
+      return active.containsPoint(point);
     }
     if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
-    return !!(active?.sceneID===state.selected&&
-      (event.pointerType==='touch'?selectableFabricObjectAt(canvas,active,point,viewport):
-        active.containsPoint(point)));
+    return !!(active?.sceneID===state.selected&&active.containsPoint(point));
   };
   const pageSwipeStart=event=>{
     editorPageSwipe=null;
@@ -1785,6 +1783,18 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       onClose={()=>{document.activeElement?.blur?.();onAction('work-pages-toggle');}}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor"><section className="editor-stage"
+      onPointerDown={event=>{
+        stageBlankPress.current=event.target===event.currentTarget?
+          {id:event.pointerId,x:event.clientX,y:event.clientY}:null;
+      }}
+      onPointerUp={event=>{
+        const start=stageBlankPress.current;stageBlankPress.current=null;
+        if(event.target!==event.currentTarget||start?.id!==event.pointerId||
+          Math.hypot(event.clientX-start.x,event.clientY-start.y)>5)return;
+        if(!state.inspectorSession&&(state.selected||state.multiSelected?.length))
+          onAction('fabric-clear-selection');
+      }}
+      onPointerCancel={()=>{stageBlankPress.current=null;}}
       onTouchStartCapture={event=>{
         if(!event.target.closest('.work-page-flip-overlay'))pageSwipeStart(event);
       }}
@@ -1835,6 +1845,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         canvas.requestRenderAll();
       }}
       canTransform={canTransformSelected}
+      selectionFrameActive={state.tool==='lasso'&&!!(state.selected||state.multiSelected?.length)}
       zoom={state.zoom} resetSignal={state.fabricFitRevision||0}
       initialPan={state.canvasViewports?.get(project.id+':'+draft.id)}
       onViewportChange={onFabricViewportChange}><div className="fabric-scene-scale" style={{position:'absolute',left:0,top:0,

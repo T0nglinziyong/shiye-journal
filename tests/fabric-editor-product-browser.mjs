@@ -393,20 +393,20 @@ try{
   await sleep(200);
   assert.ok(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")&&!!document.querySelector("[aria-label=删除套选对象]")&&!!document.querySelector("[aria-label=组合所选对象]")'),
     'Lasso selection must expose copy, delete and group controls');
-  const shapeBeforeMove=(await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id).x;
+  const shapeBeforeMove=(await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id);
   const center={x:(lasso[0].x+lasso[2].x)/2,y:(lasso[0].y+lasso[2].y)/2};
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...center});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:center.x+15,y:center.y+8});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:center.x+15,y:center.y+8});
   await sleep(700);
-  assert.ok((await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id).x>shapeBeforeMove,
+  const shapeAfterMove=(await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id);
+  assert.ok(shapeAfterMove.x>shapeBeforeMove.x,
     'Dragging inside the lasso must move its Scene objects');
-  const beforeRotate=(await projects())[0].drafts[0],selectedShapeIDs=shapes.map(shape=>shape.id);
-  const frame=sceneLassoBounds(beforeRotate,selectedShapeIDs);
+  const beforeRotate=(await projects())[0].drafts[0];
   const canvasRect=await evaluate('document.querySelector(".upper-canvas").getBoundingClientRect().toJSON()');
   const canvasWidth=beforeRotate.canvas.width,frameScale=canvasRect.width/canvasWidth;
-  const turnStart={x:canvasRect.left+(frame.x+frame.width)*frameScale,
-    y:canvasRect.top+(frame.y+frame.height)*frameScale};
+  const turnStart={x:lasso[2].x+(shapeAfterMove.x-shapeBeforeMove.x)*frameScale,
+    y:lasso[2].y+(shapeAfterMove.y-shapeBeforeMove.y)*frameScale};
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...turnStart});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:turnStart.x-35,y:turnStart.y+8});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:turnStart.x-35,y:turnStart.y+8});

@@ -187,6 +187,7 @@ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 0;
   width:min(480px,calc(100vw - 24px));max-width:calc(100vw - 24px);margin:0;transform:translateX(-50%)}
 .work-pages-panel>.work-pages-selection-bar>strong{grid-column:1/-1;text-align:center}
 .work-pages-panel>.work-pages-selection-bar>button.btn{width:100%;min-width:0;max-width:none;min-height:36px;flex:auto}
+.work-pages-panel>.work-pages-selection-bar>button.btn.danger{color:#b7483d}
 .work-pages-panel>.work-pages-selection-bar>button:disabled{opacity:.42;cursor:default}
 .work-pages-crossing-note{grid-column:1/-1;margin:0;color:#9c594a;font-size:12px;line-height:1.35}
 body:has(.work-pages-panel) .selection-more-menu,
