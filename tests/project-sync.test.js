@@ -36,20 +36,22 @@ test('a missing material keeps its original error and a durable, delayed retry',
   assert.ok(sync.status().nextAttemptAt>=31000);
 });
 
-test('a changed work forks durably before the editor is redirected',async()=>{
+test('a changed work remains in its original durable row for automatic retry',async()=>{
   let disk=[{record:{id:'project:old',kind:'project',payload:{id:'old',title:'local'}},
     serial:1,baseRevision:2,operationID:'source-op'}],revision=3;
-  const events=[],uploads=[];
+  const uploads=[];
   const sync=createProjectSync({load:async()=>structuredClone(disk),reload:async()=>structuredClone(disk),
-    write:async rows=>{disk=structuredClone(rows);events.push('persist');},
-    revision:()=>revision,reconcile:async record=>record.payload.id==='old'?'conflict':'rebase',
-    onConflict:async()=>({id:'project:fork',kind:'project',payload:{id:'fork',title:'local · 另一编辑版本'}}),
-    onForked:()=>events.push('redirect'),
+    write:async rows=>{disk=structuredClone(rows);},
+    revision:()=>revision,reconcile:async()=> 'conflict',retryConflicts:()=>true,
     commit:async record=>{uploads.push(record.payload.id);revision++;}});
-  await sync.flush();
-  assert.deepEqual(uploads,['fork']);
-  assert.ok(events.indexOf('persist')<events.indexOf('redirect'));
-  assert.deepEqual(disk,[]);
+  await assert.rejects(sync.flush(),/自动重试/);
+  assert.deepEqual(uploads,[]);
+  assert.equal(disk.length,1);
+  assert.equal(disk[0].record.id,'project:old');
+  assert.equal(disk[0].record.payload.title,'local');
+  assert.equal(sync.status().conflicts,0);
+  assert.ok(sync.status().nextAttemptAt);
+  sync.pause();
 });
 test('a merged cloud scene is published to the editor only after the replacement is durable',async()=>{
   let disk=[{record:{id:'project:p',kind:'project',payload:{id:'p',title:'local'}},
@@ -357,20 +359,19 @@ test('background sync refreshes durable rows after acquiring the cross-tab lease
 });
 
 
-test('stale edited project is saved under a new ID without overwriting cloud original',async()=>{
+test('stale edited project never creates a new ID during a conflict',async()=>{
   let revision=990,rows=[{record:{id:'original',title:'my offline draft'},serial:1,baseRevision:600,operationID:'op'}];
   const committed=[];
   const sync=createProjectSync({
     load:async()=>structuredClone(rows),reload:async()=>structuredClone(rows),
     write:async next=>{rows=structuredClone(next);},revision:()=>revision,
-    reconcile:async()=> 'conflict',
-    onConflict:async record=>({...record,id:'safe-copy',title:record.title+'（同步冲突副本）'}),
+    reconcile:async()=> 'conflict',retryConflicts:()=>true,
     commit:async record=>{committed.push(record);revision++;}
   });
-  await sync.flush();
-  assert.deepEqual(committed.map(r=>r.id),['safe-copy']);
-  assert.equal(committed[0].title,'my offline draft（同步冲突副本）');
-  assert.equal(rows.length,0);
+  await assert.rejects(sync.flush(),/自动重试/);
+  assert.deepEqual(committed,[]);
+  assert.deepEqual(rows.map(row=>row.record.id),['original']);
+  sync.pause();
 });
 test('unresolved change cannot stop independent later queued changes',async()=>{
   let revision=990,rows=[
@@ -553,7 +554,6 @@ test('newer cloud editor revision wins without creating a conflict copy',async()
     write:async value=>{rows=structuredClone(value)},
     revision:()=>12,reconcile:async()=> 'remote',
     onSuperseded:record=>superseded.push(record.id),
-    onConflict:async()=>{throw Error('No fork expected')},
     commit:async record=>commits.push(record.id)
   });
   await sync.flush();
@@ -580,34 +580,6 @@ test('a multi-store mutation keeps newer operations and drops older ones',async(
   assert.deepEqual(committed,[['recent']]);
   assert.deepEqual(rows,[]);
 });
-
-test('manual conflict choices preserve queue bytes until a reviewed serial is confirmed',async()=>{
- const clone=x=>structuredClone(x);
- for(const choice of ['cloud','local','both']){
-  let rows=[],serverRevision=9;
-  const sync=createProjectSync({
-   load:async()=>clone(rows),reload:async()=>clone(rows),
-   write:async next=>{rows=clone(next);},
-   commit:async()=>{serverRevision++;},revision:()=>serverRevision,
-   reconcile:async()=> 'conflict',autoFlushDelayMs:3600000
-  });
-  await sync.stage({id:'local-scene',title:'local words'},{baseRevision:2});
-  const pending=(await sync.pending())[0];
-  await assert.rejects(sync.resolvePending('local-scene',pending.serial+10,
-    {record:{id:'lost-scene'},baseRevision:serverRevision}),/发生了新修改/);
-  assert.equal(rows[0].record.title,'local words');
-  const selected=choice==='cloud'?null:choice==='local'?{id:'local-scene',title:'local words'}:
-    {id:'independent-copy',title:'both'};
-  await sync.resolvePending('local-scene',pending.serial,
-    {record:selected,baseRevision:serverRevision});
-  const actual=await sync.pending();
-  if(choice==='cloud')assert.deepEqual(actual,[]);
-  else{assert.equal(actual.length,1);assert.equal(actual[0].record.id,selected.id);
-    assert.equal(actual[0].baseRevision,9);}
-  sync.pause();
- }
-});
-
 
 test('independent upload preparation runs before the shared account commit lock',async()=>{
   let revision=0,lease=Promise.resolve(),held=false,preparing=[];
@@ -806,18 +778,17 @@ test('background processing holds known oversize row but commits unrelated chang
  assert.deepEqual(committed,['independent']);assert.equal(disk.length,1);
  assert.equal(disk[0].operationID,'oversize-op');assert.equal(disk[0].lastFailureClass,'oversize');
 });
-test('403 CloudBase function denial never forks or discards a local pending operation',async()=>{
- const denial=Object.assign(Error('forbidden'),{status:403,code:'OPERATION_FORBIDDEN'});
- let disk=[],reconciles=0,forks=0,attempts=0;
+test('403 CloudBase function denial never discards a local pending operation',async()=>{
+  const denial=Object.assign(Error('forbidden'),{status:403,code:'OPERATION_FORBIDDEN'});
+ let disk=[],reconciles=0,attempts=0;
  const sync=createProjectSync({load:async()=>structuredClone(disk),reload:async()=>structuredClone(disk),
   write:async rows=>{disk=structuredClone(rows)},revision:()=>7,authoritativeCommit:true,
   commit:async()=>{attempts++;throw denial},reconcile:async()=>{reconciles++;return 'conflict'},
-  onConflict:async()=>{forks++;return {id:'new',kind:'project'}},
   setTimer:()=>1,clearTimer:()=>{}});
  await sync.stage({id:'pending',kind:'project'});
  const before=disk[0].operationID;
  await assert.rejects(sync.flush(),error=>error.status===403);
- assert.equal(attempts,1);assert.equal(reconciles,0);assert.equal(forks,0);
+ assert.equal(attempts,1);assert.equal(reconciles,0);
  assert.equal(disk.length,1);assert.equal(disk[0].operationID,before);
  assert.equal(disk[0].lastFailureClass,'auth');
 });

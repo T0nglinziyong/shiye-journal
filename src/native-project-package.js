@@ -53,6 +53,9 @@ export function importNativeProjectDocument(envelope,assets){
   if(source.pageDraftIDs!==undefined&&(!Array.isArray(source.pageDraftIDs)||
     !source.pageDraftIDs.length||new Set(source.pageDraftIDs).size!==source.pageDraftIDs.length||
     source.pageDraftIDs.some(id=>!draftIDs.has(id))))throw Error('工程包页面顺序无效');
+  if(source.pageMergeSources&&Object.entries(source.pageMergeSources).some(([left,right])=>
+    !draftIDs.has(left)||(!draftIDs.has(right)&&!source.draftHistorySnapshots?.[right])))
+    throw Error('工程包双页来源引用无效');
   for(const draft of source.initialEditorSnapshot?.drafts||[])validateNativeDraft(draft,known);
   for(const draft of Object.values(source.draftHistorySnapshots||{}))validateNativeDraft(draft,known);
   if((source.manualArchives||[]).length>250)throw Error('手账存档数量超出限制');
@@ -78,6 +81,9 @@ export function importNativeProjectDocument(envelope,assets){
   };
   project.drafts.forEach(remapDraft);
   if(Array.isArray(project.pageDraftIDs))project.pageDraftIDs=project.pageDraftIDs.map(id=>mapped(draftMap,id));
+  if(project.pageMergeSources)project.pageMergeSources=Object.fromEntries(
+    Object.entries(project.pageMergeSources).map(([left,right])=>
+      [mapped(draftMap,left),mapped(draftMap,right)]));
   if(project.initialEditorSnapshot){project.initialEditorSnapshot.drafts?.forEach(remapDraft);project.initialEditorSnapshot.activeDraftID=mapped(draftMap,project.initialEditorSnapshot.activeDraftID);}
   if(project.draftHistorySnapshots){const histories={};for(const [oldID,draft] of Object.entries(project.draftHistorySnapshots)){remapDraft(draft);histories[mapped(draftMap,oldID)]=draft;}project.draftHistorySnapshots=histories;}
   const reviseReferences=d=>{
@@ -109,7 +115,7 @@ export function importNativeProjectDocument(envelope,assets){
   for(const draft of project.initialEditorSnapshot?.drafts||[])reviseReferences(draft);
   for(const draft of Object.values(project.draftHistorySnapshots||{}))reviseReferences(draft);
 
-  project.id=uid();delete project.__cloudBaseRevision;delete project.__cloudSessionId;project.title=project.title.slice(0,80);project.isSnapshot=false;project.isDraft=true;project.projectDocumentPath=null;project.deliveryBlobId=null;project.activeDraftID=mapped(draftMap,source.activeDraftID);project.editHistory={undo:[],redo:[]};
+  project.id=uid();delete project.__cloudBaseRevision;delete project.__cloudSessionId;project.title=project.title.slice(0,80);project.isSnapshot=false;project.isDraft=false;project.projectDocumentPath=null;project.deliveryBlobId=null;project.activeDraftID=mapped(draftMap,source.activeDraftID);project.editHistory={undo:[],redo:[]};
   // A newly imported project starts at the artwork it contains, regardless of
   // an earlier blank baseline or history bundled by the exporting device.
   project.initialEditorSnapshot={drafts:project.drafts.map(draft=>structuredClone(draft)),activeDraftID:project.activeDraftID};

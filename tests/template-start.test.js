@@ -83,7 +83,7 @@ test('template commands use safe aliases for cloud asset IDs while retaining sou
  assert.ok(draft.items.some(item=>item.assetID===asset.id));
 });
 
-test('deleting a placed required template source makes it available in standby',async()=>{
+test('deleting a placed required template source leaves the source in All',async()=>{
  const draft=project('删除后备选',{mode:'spread',ratio:'a4'}).drafts[0];
  const asset={id:'required-photo',title:'真实照片',kind:'photo',physicalWidthMM:45,physicalHeightMM:60};
  const choice=manualTemplateChoices(draft,[asset],[asset.id],{requiredAssetIDs:[asset.id]})
@@ -93,7 +93,7 @@ test('deleting a placed required template source makes it available in standby',
  const placed=draft.items.find(item=>item.assetID===asset.id&&!item.isParked);
  assert.ok(placed);
  removeEditableScene(draft,placed.id,{policy:USER_SCENE_POLICY});
- assert.deepEqual(standbyMaterialRows(draft,[asset],[asset.id]).map(row=>row.asset.id),[asset.id]);
+ assert.deepEqual(standbyMaterialRows(draft,[asset]).map(row=>row.asset.id),[]);
 });
 
 test('manual template keeps its generated page colors alongside the layers',async()=>{

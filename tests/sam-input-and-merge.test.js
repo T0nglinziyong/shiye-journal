@@ -89,12 +89,16 @@ test('automatic carrier grouping uses child structure rather than paper brightne
   const background=(x)=>({...frame,x:x/100,y:.1,w:.25,h:.25,
     mask:{width:25,height:25,alpha:new Uint8Array(625).fill(255)}});
   const raw=[child(12,13),child(23,15),child(52,13),child(63,15)];
-  const joined=mergeSharedCarriers(raw,[background(10),background(50)]);
+  assert.deepEqual(mergeSharedCarriers(raw,[background(10),background(50)]),raw,
+    'FastSAM-only backing cannot merge otherwise valid small pieces');
+  const joined=mergeSharedCarriers(raw,[
+    {...background(10),carrierModel:'sam2-auto'},
+    {...background(50),carrierModel:'sam2-auto'}]);
   assert.equal(joined.length,2);
   assert.ok(joined.every(region=>region.manuallyMerged));
   const distinct=[child(12,13,12),child(24,13,10)];
-  assert.deepEqual(mergeSharedCarriers(distinct,[background(10)]),distinct,
-    'large pieces on a shared carrier remain separate');
+  assert.equal(mergeSharedCarriers(distinct,[{...background(10),carrierModel:'sam2-auto'}]).length,1,
+    'SAM2-confirmed carrier can preserve large children as split sources');
 });
 
 test('SAM2 carrier groups dense collage pieces while an untrusted carrier does not',()=>{
@@ -109,4 +113,21 @@ test('SAM2 carrier groups dense collage pieces while an untrusted carrier does n
   assert.equal(merged.length,1);
   assert.equal(merged[0].mergeBasis,'sam-background');
   assert.equal(merged[0].pixels,4900);
+});
+
+test('largest SAM2 carrier appears first and retains nested split levels',()=>{
+  const frame={segmentationFrameWidth:100,segmentationFrameHeight:100,
+    segmentationMethod:'fastsam-sam2-small'};
+  const region=(x,y,size)=>({...frame,x:x/100,y:y/100,w:size/100,h:size/100,
+    pixels:size*size,mask:{width:size,height:size,
+      alpha:new Uint8Array(size*size).fill(255)}});
+  const inner={...region(12,12,20),splitSources:[region(13,13,5),region(19,19,5)]};
+  const raw=[inner,region(44,12,20),region(90,90,5)];
+  const carrier={...region(10,10,60),carrierModel:'sam2-auto'};
+  const grouped=mergeSharedCarriers(raw,[carrier]);
+  assert.equal(grouped.length,2);
+  assert.equal(grouped[0].pixels,3600);
+  assert.equal(grouped[0].splitSources.length,2);
+  assert.equal(grouped[0].splitSources[0].splitSources.length,2);
+  assert.equal(grouped[1],raw[2]);
 });

@@ -50,6 +50,10 @@ try{
       assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-act=detail][data-id=selection-a]")).touchAction'),'pan-y');
       const start=await cardCenter('selection-a');
       await pointer('pointerdown',start,'document.querySelector("[data-act=detail][data-id=selection-a]")');
+      // Start horizontally before crossing rows. Card wrapping differs with
+      // font metrics, and a diagonal first move rightly belongs to scrolling.
+      await pointer('pointermove',{x:start.x+(start.x>200?-24:24),y:start.y});
+      await sleep(80);
       for(const fraction of [0.3,0.6,1]){
         const end=await cardCenter('selection-b');
         await pointer('pointermove',{x:start.x+(end.x-start.x)*fraction,y:start.y+(end.y-start.y)*fraction});
@@ -62,7 +66,8 @@ try{
       }
       await wait('.asset-grid [data-id="selection-b"].batch-selected');
       await pointer('pointerup',await cardCenter('selection-b'));
-      assert.equal(await evaluate('document.querySelectorAll(".asset-grid .card.batch-selected").length'),2);
+      assert.equal(await evaluate('!!document.querySelector(".asset-grid [data-id=selection-a].batch-selected")'),true);
+      assert.equal(await evaluate('!!document.querySelector(".asset-grid [data-id=selection-b].batch-selected")'),true);
       await named('.library-management-tray:not([hidden])','清空选择');
     }
     await click('[data-act="detail"][data-id="selection-a"]');
@@ -91,11 +96,9 @@ try{
       await openSeries();
       assert.ok((await labels('.view-head .actions')).includes('选择'),'Returning from Works must clear Series selection');
       await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');
-      await click('.swift-tabs button:nth-child(2)','.works-grid');
-      assert.equal(await evaluate('document.querySelector(".material-topbar-select .library-select-toggle").disabled'),true,
-        'Draft tab selection must be unavailable');
+      assert.equal(await evaluate('[...document.querySelectorAll(".swift-tabs button")].some(button=>button.textContent.includes("草稿"))'),false,
+        'Works no longer exposes a draft tab');
       assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);
-      await click('.swift-tabs button:nth-child(1)','.works-grid');
     }
     if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');
     await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');

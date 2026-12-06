@@ -59,6 +59,8 @@ function validateAsset(asset,keys){
 }
 function validateProject(project,knownAssets,blobs,repairs){
   validatePackageValue(project);
+  if(project.coverDesign?.kind==='image'&&!blobs.has(project.coverDesign.blobId))
+    throw Error('ZIP 作品缺少自定义封面图片：'+project.id);
   if(typeof project.title!=='string'||project.title.length>500||
     typeof project.id!=='string'||!project.id)throw Error('ZIP 作品基本信息无效');
   if(project.projectDocumentPath)throw Error('ZIP 作品只有云端摘要，缺少可编辑正文：'+project.id);

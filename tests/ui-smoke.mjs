@@ -51,6 +51,27 @@ try{await waitFor(()=>window.document.querySelector('#view').dataset.renderedRou
 catch(error){console.error('Blank exit diagnostic',window.document.querySelector('#view')?.dataset.renderedRoute,window.document.querySelector('#toast')?.textContent,window.happyDOM.virtualConsolePrinter.readAsString());throw error;}
 assert.equal(window.document.querySelectorAll('[data-act="open-project"]').length,1,
   'a user-created empty notebook remains available for moving drafted pages');
+assert.ok(window.document.querySelector('.works-grid .work-independent-cover'),
+  'new notebooks start with an independent cover');
+window.document.querySelector('.works-grid .work-card-more').click();
+await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+const originalTitle=window.document.querySelector('#project-meta-title').value;
+window.document.querySelector('.project-cover-selected').click();
+await waitFor(()=>!!window.document.querySelector('.project-cover-library'));
+assert.equal(window.document.querySelectorAll('.project-cover-collection').length,7);
+window.document.querySelector('.project-cover-library-back').click();
+await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+assert.equal(window.document.querySelector('#project-meta-title').value,originalTitle);
+window.document.querySelector('.project-cover-selected').click();
+await waitFor(()=>!!window.document.querySelector('[data-cover-id="line-blue"]'));
+window.document.querySelector('[data-cover-id="line-blue"]').click();
+await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+assert.equal(window.document.querySelector('.project-cover-selected .work-independent-cover-frame'),null,
+  'line series includes a conventional cover without title');
+window.document.querySelector('#project-meta-save').click();
+await waitFor(()=>!window.document.querySelector('#project-meta-save'));
+assert.match(window.document.querySelector('.works-grid .work-independent-cover')?.getAttribute('aria-label')||'',
+  /蓝色圆弧/);
 window.document.querySelector('#top-settings').click();
 window.document.querySelector('[data-val="数据与诊断"]').click();
 await waitFor(()=>!!window.document.querySelector('#storage-location'));
@@ -86,7 +107,8 @@ await waitFor(()=>!!window.document.querySelector('.mobile-editor-more'));
 window.document.querySelector('.mobile-editor-more').click();
 await waitFor(()=>!!window.document.querySelector('.mobile-editor-more-menu'));
 assert.deepEqual([...window.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+  ['将此页移至...','在此页前插入','在此页后插入',
+    '导出本页','导出全部','删除本页']);
 assert.equal(window.document.querySelector('#modal').open,false);
 await window.happyDOM.abort();
 console.log('UI smoke: empty first-run library, works, navigation and editor rendered');

@@ -25,7 +25,7 @@ export function importSceneDocument(input,assets){
   validateScenePhysical(d,assets);
   const p=project(String(input.title||'导入的可编辑场景').slice(0,80),
     {mode:d.pageMode,ratio:d.pageRatio||'a4',style:d.style||'free'});
-  p.drafts=[d];p.activeDraftID=d.id;p.isDraft=true;
+  p.drafts=[d];p.activeDraftID=d.id;p.isDraft=false;
   p.initialEditorSnapshot={drafts:[structuredClone(d)],activeDraftID:d.id};
   p.draftHistorySnapshots={[d.id]:structuredClone(d)};
   p.manualArchives=[];p.editHistory={undo:[],redo:[]};

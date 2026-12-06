@@ -3,19 +3,26 @@ import {browserHarness} from './browser-harness.mjs';
 const b=await browserHarness('shiye-editor-return-regression',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173');
 try{
 await b.wait('.series-grid');
-console.log(await b.evaluate(`(async()=>{
- const db=await import('/src/store.js');const {project}=await import('/src/domain.js');const {localDeviceRecords}=await import('/src/local-device-records.js');const {matchingSnapshot}=await import('/src/matching-session.js');
- const p=project('返回保存验收',{ratio:'b6',mode:'single'});p.id='return-check';p.isDraft=true;const d=p.drafts[0];d.layers=[{id:'paper',type:'shape',kind:'rectangle',width:400,height:600,x:300,y:400,fill:'#efe8d6',paperSurface:{kind:'torn',intensity:.7,seed:17,unitScale:4}}];
- await db.stageProject(p);await localDeviceRecords.put('browser',matchingSnapshot({matchIntent:'保持原界面'},[{id:'return-variant',status:'completed',project:p,linkedProjectID:p.id,title:p.title}]));return p.id;
-})()`));
-await b.command('Page.reload');await b.wait('.series-grid');await b.click('[data-route="matching"]','.match-result');await b.click('[data-act="match-open-result"]','#canvas-page');await b.wait('.upper-canvas');
+await b.click('[data-route="matching"]','.match-enter-canvas');
+const entry=await b.evaluate(`(()=>{const heading=document.querySelector('.match-stage-section>.match-panel-head'),button=document.querySelector('.match-enter-canvas'),title=heading.querySelector('h2'),h=heading.getBoundingClientRect(),b=button.getBoundingClientRect(),t=title.getBoundingClientRect();return {aligned:Math.abs((b.top+b.bottom)/2-(t.top+t.bottom)/2)<8,right:b.right<=h.right,inside:b.left>t.right,background:getComputedStyle(button).backgroundColor,border:getComputedStyle(button).borderBottomStyle}})()`);
+assert.equal(entry.aligned,true);assert.equal(entry.right,true);assert.equal(entry.inside,true);
+assert.equal(entry.background,'rgba(0, 0, 0, 0)');assert.equal(entry.border,'solid');
+await b.click('[data-act="match-canvas-enter"]','#canvas-page');await b.wait('.upper-canvas');
+const fitted=await b.evaluate(`document.querySelector('#canvas-page').getBoundingClientRect().width`);
+await b.click('[data-act="zoom-in"]');await b.sleep(80);
+const enlarged=await b.evaluate(`document.querySelector('#canvas-page').getBoundingClientRect().width`);
+assert.ok(enlarged>fitted*1.1,'canvas zoom-in should enlarge the page');
+await b.click('[data-act="zoom-out"]');await b.sleep(80);
+const restored=await b.evaluate(`document.querySelector('#canvas-page').getBoundingClientRect().width`);
+assert.ok(Math.abs(restored-fitted)<2,'canvas zoom-out should restore the fitted page');
 await b.click('.mobile-editor-more','.mobile-editor-more-menu');
 assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim())`),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
-await b.click('[data-act="back-works"]','.match-previews');
-const saved=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return await db.get('projects','return-check')})()`);assert.equal(saved.isDraft,true);
-await b.click('[data-act="match-open-result"]','#canvas-page');await b.click('[data-act="back-works"]','.match-previews');
-const again=await b.evaluate(`(async()=>{const db=await import('/src/store.js');return (await db.all('projects')).filter(p=>p.title==='返回保存验收').map(p=>({id:p.id,isDraft:p.isDraft}))})()`);assert.deepEqual(again,[{id:'return-check',isDraft:true}]);assert.deepEqual(b.errors,[]);console.log('PASS: editor page menu has no save action; both exits return to matching and preserve one draft');
+  ['将此页添加至…','导出本页']);
+assert.equal(await b.evaluate("!!document.querySelector('.mobile-editor-overview, .mobile-editor-page-number')"),false);
+await b.click('[data-act="back-works"]','.match-enter-canvas');
+await b.click('[data-act="match-canvas-enter"]','#canvas-page');
+await b.click('[data-act="back-works"]','.match-enter-canvas');
+assert.deepEqual(b.errors,[]);console.log('PASS: temporary matching canvas opens without notebook navigation and returns to matching');
 await b.evaluate(`(async()=>{
  const {default:React}=await import('/node_modules/.vite/deps/react.js');const {default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js');const {createRoot}=ReactDOM;const {MatchingSessionPanel}=await import('/src/react-routes.jsx');
  const state={projects:[],assets:[]},variant={id:'live',status:'running',title:'正在创作',progress:'第4轮',project:{id:'live-work',drafts:[]}},listeners=new Set();

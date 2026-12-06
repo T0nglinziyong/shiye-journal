@@ -51,7 +51,7 @@ export function SyncDetailsDialog({details,projects,batches,local,quarantined,le
     <h2>同步</h2><section className="sync-summary" aria-live="polite">
       <strong id="sync-detail-status" role="status">{message}</strong>
       <p>{total?`${total} 项等待完成，上传会在后台继续。`:quarantined||legacyCount?'旧数据待检查，详情见下方数据维护。':'没有待上传的本机修改。'}</p>
-      <p className="muted">版本差异自动处理；作品画面发生冲突时，双方都会保留。</p>
+      <p className="muted">版本差异自动处理；同一内容同时修改时保留较新的版本，不会新建手帐本。</p>
     </section>
     {error||details.error?<p className="sync-error" role="status">{error||details.error}<br/>本机资料已保留，网络恢复后会自动重试。</p>:null}
     <div className="actions"><button type="button" className="btn primary" id="sync-retry-now" disabled={busy} onClick={()=>void retry()}>{busy?'正在安排…':'立即同步'}</button>

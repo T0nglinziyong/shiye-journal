@@ -5,9 +5,11 @@ import {paperBackgroundCSS} from './paper-colors.js';
 // Constrain the proposed transform before painting it. No out-of-bounds frame
 // or delayed correction is ever sent to CSS, including during a pinch.
 export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewportChange,
-  onCanvasTap,canTransform,tool='select',resetSignal=0,children}){
+  onCanvasTap,onBackgroundTap,canTransform,selectionFrameActive=false,
+  tool='select',resetSignal=0,focusSide=null,children}){
   const pageRef=useRef(null),controller=useRef(null),latest=useRef(null);
-  latest.current={onViewportChange,onCanvasTap,canTransform,tool};
+  latest.current={onViewportChange,onCanvasTap,onBackgroundTap,canTransform,
+    selectionFrameActive,tool};
   useLayoutEffect(()=>{
     const page=pageRef.current,host=page.parentElement;
     host.style.alignItems='flex-start';host.style.justifyContent='flex-start';
@@ -24,7 +26,17 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
         Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
       latest.current.onCanvasTap?.(event);
     };
-    let pose={scale:zoom,x:initialPan?.x||0,y:initialPan?.y||0};
+    const releaseTap=(event,outside)=>{
+      if(outside){
+        const dismissed=dismissedLayerTap;
+        dismissedLayerTap=null;
+        if(dismissed&&performance.now()<dismissed.until&&
+          Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
+        latest.current.onBackgroundTap?.(event);
+      }else canvasTap(event);
+    };
+    const focus=focusSide==='left'?width/4:focusSide==='right'?-width/4:0;
+    let pose={scale:zoom,x:initialPan?.x??focus,y:initialPan?.y||0};
     const paint=next=>{
       const w=host.clientWidth,h=host.clientHeight,pw=page.offsetWidth,ph=page.offsetHeight;
       pose=boundedCanvasViewport(next,{width:pw,height:ph,hostWidth:w,hostHeight:h});
@@ -39,7 +51,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       const dx=cx-host.clientWidth/2,dy=cy-host.clientHeight/2;
       paint({scale,x:pose.x+dx/scale-dx/pose.scale,y:pose.y+dy/scale-dy/pose.scale});
     };
-    controller.current={zoom:scale=>zoomAt(scale),reset:()=>paint({scale:1,x:0,y:0})};
+    controller.current={zoom:scale=>zoomAt(scale),reset:()=>paint({scale:1,x:focus,y:0})};
     const stop=event=>{event.preventDefault();event.stopImmediatePropagation();};
     const iPad=isIPadPointerDevice(navigator);
     const down=event=>{
@@ -48,18 +60,23 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       dismissedLayerTap=null;
       const mode=latest.current.tool;
       if(event.pointerType==='pen'&&mode!=='select')return;
+      const lassoOutside=mode==='lasso'&&latest.current.selectionFrameActive&&
+        !latest.current.canTransform?.(event);
       const navigate=fingerNavigatesCanvas({pointerType:event.pointerType,tool:mode,iPad})||
-        mode==='select'&&(event.pointerType==='touch'||event.button===0)||event.button===1;
-      if(!navigate&&event.pointerType!=='touch')return;
+        (mode==='select'||lassoOutside)&&(event.pointerType==='touch'||event.button===0)||event.button===1;
+      // An empty press outside the paper still dismisses an active lasso.
+      // Track its release without claiming the gesture from editor controls.
+      if(!navigate&&event.pointerType!=='touch'&&
+        !(mode==='lasso'&&!page.contains(event.target)))return;
       if(!active.size&&navigate&&event.button!==1&&latest.current.canTransform?.(event)){
         if(event.pointerType==='touch'){
           active.set(event.pointerId,{x:event.clientX,y:event.clientY,navigate:false});
-          starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:true});
+          starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:true,outside:!page.contains(event.target)});
         }
         return;
       }
       active.set(event.pointerId,{x:event.clientX,y:event.clientY,navigate});
-      starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:false});
+      starts.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:false,outside:!page.contains(event.target)});
       if(!navigate&&active.size<2)return;
       if(active.size>1){
         for(const start of starts.values())start.moved=true;
@@ -99,12 +116,16 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(cancelingInk)return;
       const p=active.get(event.pointerId),start=starts.get(event.pointerId);
       active.delete(event.pointerId);starts.delete(event.pointerId);
-      if(!p?.navigate)return;
+      if(!p?.navigate){
+        if(start?.outside&&!start.moved&&event.type==='pointerup'&&!active.size)
+          releaseTap(event,true);
+        return;
+      }
       stop(event);
       if(event.pointerType==='touch'&&start?.moved)
         completedTouchPan={x:event.clientX,y:event.clientY,time:performance.now()};
       if(start&&!start.moved&&event.type==='pointerup'&&!active.size&&event.button!==1)
-        canvasTap(event);
+        releaseTap(event,start.outside);
     };
     const click=event=>{
       if(completedTouchPan&&performance.now()-completedTouchPan.time<650&&
@@ -117,7 +138,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     // Some WebKit and embedded browsers dispatch TouchEvents without the
     // corresponding PointerEvents. Keep the release-to-select contract there
     // instead of letting Fabric select and move an unselected object on touch.
-    const fallbackTouches=new Map();let fallbackMoved=false;
+    const fallbackTouches=new Map();let fallbackMoved=false,fallbackStartedOutside=false;
     const pointerNavigates=()=>[...active.values()].some(point=>point.navigate);
     const touchStart=event=>{
       dismissedLayerTap=null;
@@ -126,6 +147,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(active.size){if(pointerNavigates())stop(event);return;}
       if(latest.current.tool!=='select')return;
       const first=event.changedTouches[0];if(!first)return;
+      if(!fallbackTouches.size)fallbackStartedOutside=!page.contains(event.target);
       if(!fallbackTouches.size&&latest.current.canTransform?.({
         clientX:first.clientX,clientY:first.clientY,pointerType:'touch',button:0}))return;
       for(const touch of event.changedTouches)
@@ -161,8 +183,9 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
       if(!fallbackTouches.size){
         if(!fallbackMoved&&event.type==='touchend'&&touch)
-          canvasTap({clientX:touch.clientX,clientY:touch.clientY,pointerType:'touch',button:0});
+          releaseTap({clientX:touch.clientX,clientY:touch.clientY,pointerType:'touch',button:0},fallbackStartedOutside);
         fallbackMoved=false;
+        fallbackStartedOutside=false;
       }
     };
     const observer=new ResizeObserver(()=>paint(pose));observer.observe(host);observer.observe(page);
@@ -183,7 +206,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       host.removeEventListener('touchstart',touchStart,true);host.removeEventListener('touchmove',touchMove,true);
       host.removeEventListener('touchend',touchEnd,true);host.removeEventListener('touchcancel',touchEnd,true);
       host.removeEventListener('wheel',wheel,true);};
-  },[draft.id]);
+  },[draft.id,focusSide]);
   useLayoutEffect(()=>{controller.current?.zoom(zoom);},[zoom]);
   useLayoutEffect(()=>{if(resetSignal)controller.current?.reset();},[resetSignal]);
   return <div ref={pageRef} id="canvas-page" className={`canvas-page ${draft.paperPattern}`}

@@ -27,6 +27,8 @@ const waitForEditor=async()=>{for(let i=0;i<500;i++){
 click('[data-route="works"]');
 click('#work-create');
 await waitFor(()=>!!win.document.querySelector('#blank-create-confirm'));
+assert.match(win.document.querySelector('#blank-paper-size').closest('label').textContent,/创建后不可更改/);
+assert.match(win.document.querySelector('#project-meta-title').closest('label').textContent,/手帐名称/);
 click('#blank-create-confirm');
 await waitForEditor();
 click('.swift-editor-head [data-act="back-works"]');
@@ -43,7 +45,8 @@ click('[data-shape-kind]');
 click('.mobile-editor-more');
 await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu button'));
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu button')].map(button=>button.textContent),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+  ['将此页移至...','在此页前插入','在此页后插入',
+    '导出本页','导出全部','删除本页']);
 click('.mobile-editor-more');
 click('.swift-editor-head [data-act="back-works"]');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
@@ -72,13 +75,16 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.equal($('[data-act="create-from-basket"]').disabled,false,'manual creation can start with a blank page');
   click('[data-route="works"]');assert.ok($('.works-grid'));
   assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(button=>button.textContent),
-    ['手帐','草稿','最近删除']);
-  assert.equal(win.document.querySelector('.works-page .catalog-pill:not(.catalog-sort-pill)')?.disabled,true);
+    ['手帐','最近删除']);
   click('.works-page .swift-tabs button:first-child');
   assert.ok($('.card[data-act="open-project"]'));
   await waitFor(()=>!!win.document.querySelector('.work-card-more'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));
   await waitFor(()=>!!win.document.querySelector('#project-meta-save'));
+  assert.equal(win.document.querySelector('[role="dialog"]').getAttribute('aria-label'),'手帐信息');
+  assert.equal(win.document.querySelector('.project-paper-size').textContent.includes('创建后不可更改'),false);
+  assert.match(win.document.querySelector('.project-paper-size').textContent,/手帐规格：(单页|双页) ·/);
+  assert.match(win.document.querySelector('#project-meta-save').textContent,/保存手帐信息/);
   assert.equal(win.document.querySelector('#project-meta-template'),null);
   assert.equal(win.document.querySelector('#project-meta-used'),null);
   assert.ok($('#project-meta-introduction'));

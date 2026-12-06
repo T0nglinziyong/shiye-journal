@@ -23,7 +23,7 @@ import {isCreativePreset} from './creative-presets.js';
 import {advancedShapeControls,shapeRepeatCountPatch,validateShapeOptions} from './advanced-shape-options.js';
 import {applyInspectorVectorGeometry,applyInspectorVectorStyle} from './editor-vector-geometry.js';
 import {createElement} from 'react';
-import {BlankProjectDialog,ManualLayoutDialog,HelpDialog,OfflineImportDialog,MaterialPickerDialog,CreativeJSONDialog} from './react-utility-dialogs.jsx';
+import {ManualLayoutDialog,HelpDialog,OfflineImportDialog,MaterialPickerDialog,CreativeJSONDialog} from './react-utility-dialogs.jsx';
 import {SyncDetailsDialog,SyncErrorDialog,SyncMigrationDialog} from './react-sync-dialogs.jsx';
 import {OfflineHandoffLoading,OfflineHandoffReady,PreConflictDialog} from './react-offline-handoff.jsx';
 import {flushSync} from 'react-dom';
@@ -37,7 +37,7 @@ import {renderLoginGate} from './react-cloud-auth.jsx';
 const sceneRuntime=()=>import('./scene-renderer.js');
 const renderSceneCanvas=async(...args)=>(await sceneRuntime()).renderSceneCanvas(...args);
 const decodeSceneImage=async(...args)=>(await sceneRuntime()).decodeSceneImage(...args);
-import {sceneLayerEntries,attachSceneV2,moveSceneNode,groupSceneLayers,ungroupSceneLayers,findSceneNode,assertSceneEditable} from './scene-model.js';
+import {sceneLayerEntries,attachSceneV2,moveSceneNode,groupSceneLayers,ungroupSceneLayers,findSceneNode,removeSceneNode,assertSceneEditable} from './scene-model.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
 import {selectionGroupID,duplicateSceneGroup,deleteSceneGroup} from './scene-selection-actions.js';
@@ -73,6 +73,7 @@ import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organiz
 import {AssetOrganizationContext} from './react-organization.jsx';
 import './material-match.css';
 import './work-pages.css';
+import './work-cover-design.css';
 import './catalog-navigation.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
@@ -96,7 +97,6 @@ import {setCloudProjectPreview} from './cloud-store.js';
 import {snapshotDraft} from './draft-snapshot.js';
 import {recordSceneOperation,makeAutoSceneSnapshot,restoreAutoSceneSnapshot,currentSceneDraft,copySceneBaseline} from './scene-persistence.js';
 import {projectSemanticFingerprint} from './project-semantic.js';
-import {forkConflictingEditableWork} from './sync-conflict-copy.js';
 import {retireSplitPiece} from './material-split.js';
 import {readAlphaMask,extractAlphaMask} from './alpha-mask-blob.js';
 import {renderHighResolutionCutout} from './cutout-full-resolution.js';
@@ -172,9 +172,10 @@ const runCreativeAgent=async(...args)=>(await import('./creative-runner.js')).ru
 import {materialAliases} from './material-alias.js';
 import {snapshotRecord,workInTab} from './work-collections.js';
 import {journalBookRecords} from './journal-books.js';
-import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage,
-  compatibleWorkPageTarget,moveWorkPagesToWork} from './work-pages.js';
-import {draftNotebookKey,missingDraftNotebooks} from './draft-notebooks.js';
+import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workDisplayMode,resolveWorkLeaf,
+  addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkVisiblePage,removeWorkPage,removeWorkLeaves,
+  compatibleWorkPageTarget,moveWorkPagesToWork,moveWorkOverviewGroup,
+  setWorkDisplayMode,rememberWorkLinkedPairs,normalizeWorkPageFormat} from './work-pages.js';
 import {generationProfile} from './creation-methods.js';
 import {imageProvenance,projectForReconstruction} from './image-workflow.js';
 import {generatePageImage} from './ai-image-generation.js';
@@ -198,7 +199,11 @@ import {createEditorController,registerEditorActions} from './page-controllers/e
 import {createSettingsController,registerSettingsActions} from './page-controllers/settings-controller.js';
 import {createMatchingController,registerMatchingActions} from './page-controllers/matching-controller.js';
 import {mountReactShell,renderReactPage,unavailableRoute,setShellActions,updateShell,openOverlay,closeOverlay} from './react-shell.jsx';
-import {ProjectMetadataDialog} from './react-project-metadata.jsx';
+import {ProjectMetadataDialog,NewProjectDialog} from './react-project-metadata.jsx';
+import {MatchingTargetDialog} from './react-matching-target.jsx';
+import {matchingCanvasPage,copyMatchingPageToNotebook} from './matching-canvas.js';
+import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
+import {prepareWorkCoverImage} from './work-cover-upload.js';
 import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
 
 import {installRuntimeDiagnostics,recordRuntimeIssue,runtimeIssueSnapshot} from './runtime-diagnostics.js';
@@ -210,7 +215,7 @@ modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
-const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
 state.similarReturnStack=[];
 state.similarReturnToken=0;
 let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
@@ -381,6 +386,14 @@ const privateImages=mountPrivateImages({root:document.body,db,urls,fullView:img=
   (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading});
 const retainFabricAssets=ids=>privateImages.retain(ids.map(id=>asset(id)?.blobId||id)
   .filter(id=>typeof id==='string'&&id&&!id.startsWith('/')));
+async function loadMatchingAsset(id,node){
+  const record=asset(id);
+  if(node?.sourceStaticPath||record?.staticPath&&!node?.sourceBlobId)
+    return node?.sourceStaticPath||record.staticPath;
+  const blobId=node?.sourceBlobId||record?.blobId;
+  if(!blobId)throw Error('搭配画布引用的素材图片不存在：'+id);
+  return privateImages.available(blobId,480)?.url||privateImages.load(blobId,false);
+}
 let previewPrewarmEpoch=0;
 function visibleCoversReady(){
   return [...view.querySelectorAll('img[data-asset-image-id]')].every(img=>{
@@ -597,7 +610,7 @@ function applyNavigation(snapshot){
   state.catalogStatusFilter=snapshot.catalogStatusFilter||'all';
   state.catalogSeriesFilter=snapshot.catalogSeriesFilter||'all';
   state.libraryRecent=!!snapshot.libraryRecent;
-  parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','draft','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
+  parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
   parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
@@ -831,13 +844,12 @@ function render(){
   const workTab=id=>{
     routeScroll.set(routeScrollKey('works'),window.scrollY);
     cancelRouteScroll();
-    parity.workTab=['all','draft','trash'].includes(id)?id:'all';parity.templateID=null;resetCatalogPage('works');
-    if(id==='draft'||id==='trash')finishSelection(parity);
+    parity.workTab=['all','trash'].includes(id)?id:'all';parity.templateID=null;resetCatalogPage('works');
+    if(id==='trash')finishSelection(parity);
     render();
     cancelRouteScroll=restoreRouteScroll(view,{top:routeScroll.get(routeScrollKey('works'))||0});
   };
   const selectionToggle=mode=>{
-    if(mode==='work'&&parity.workTab==='draft')return;
     toggleSelection(parity,mode);
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
@@ -912,7 +924,7 @@ function render(){
         route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
       }})
     :state.route==='matching'
-    ?createElement(MatchingPage,{state,source:image,kindName,session:matchingSession,
+    ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
@@ -964,7 +976,7 @@ function render(){
       })(state.activeProject.id,current().id),
       format:fmt,hasAIReport:!!aiReport,onAction:handle,onInspectorChange:updateEditorInspector,
       onTitleCommit:title=>{const p=state.activeProject,next=title.trim()||'未命名手账';
-        if(p&&!p.isDraft&&next!==p.title){p.title=next;p.titleEvidence={source:'user',confidence:1};saveProject();}},
+        if(p&&next!==p.title){p.title=next;p.titleEvidence={source:'user',confidence:1};saveProject();}},
       onAIAction:handleAIPanelAction,onAIOpen:openAICreation,
       onAIPromptChange:value=>{state.aiPrompt=value;}})
     :state.route==='assetDetail'&&asset(state.detailAssetID)
@@ -1138,16 +1150,16 @@ function render(){
     state.route==='library'?`${parity.libraryTab}:${state.seriesID||'all'}`:'',
     state.route==='works'?parity.workTab:'',
     state.route==='import'?state.importStep:'',
-    // Each page owns a Fabric canvas. Remount the editor when the active page
-    // changes so the previous canvas and its wrapper leave the DOM together.
-    state.route==='editor'?`${state.activeProject?.id||''}:${state.activeDraft||''}`:'',
+    // Keep the editor mounted across page turns so the flip overlay and queued
+    // gestures survive. The keyed page wrapper remounts only the Fabric canvas.
+    state.route==='editor'?state.activeProject?.id||'':'',
     state.route==='settings'?state.settingsSection||'home':'',
     state.route==='assetDetail'?state.detailAssetID:'',
     state.route==='projectPreview'?state.previewProjectID:''].join(':');
   renderReactPage(createElement(AssetOrganizationContext.Provider,{value:assetOrganization},reactPage||unavailableRoute()),
     {preserveKey:routeIdentity,retainWorks:state.route==='works'&&
       !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser',
-      remountOnKeyChange:state.route==='editor'});
+      remountOnKeyChange:false});
   view.dataset.renderedRoute=state.route;
   view.dataset.renderedImportStep=state.route==='import'?state.importStep:'';
   view.dataset.renderedManualBox=state.route==='import'?String(!!state.showManualBox):'';
@@ -1456,23 +1468,6 @@ function snapshotEditedScene(reason){
   }catch(error){console.warn('Scene 自动快照将于下次编辑补录',error?.message);return false;}
 }
 let saveTimer,saveChain=Promise.resolve(),savingProjects=0;
-let draftNotebookCreation=null;
-async function ensureDraftNotebooks(){
-  if(draftNotebookCreation)return draftNotebookCreation;
-  const account=state.accountId;
-  draftNotebookCreation=(async()=>{
-    const missing=await missingDraftNotebooks(account,state.projects);
-    if(!missing.length||account!==state.accountId)return;
-    await db.transaction(['projects'],tx=>{
-      for(const book of missing)tx.objectStore('projects').put(book);
-    });
-    if(account!==state.accountId)return;
-    const known=new Set(state.projects.map(book=>book.id));
-    state.projects.push(...missing.filter(book=>!known.has(book.id)));
-    if(state.route==='works'&&parity.workTab==='draft')render();
-  })().finally(()=>{draftNotebookCreation=null;});
-  return draftNotebookCreation;
-}
 const dirtyProjects=new Map(),dirtyUsageAssets=new Map();
 const saveVersions=new Map();
 const projectSaveFingerprints=new Map(),projectSceneFingerprints=new Map();
@@ -1503,7 +1498,17 @@ async function flushSave(){
   });
   try{await saveChain;if(!savingProjects&&!dirtyProjects.size&&!dirtyUsageAssets.size){syncDisplay.localPending=false;updateSyncIndicator();saveStatus(cloudEnabled?'修改已暂存 · 后台同步中':(await db.storageMode())==='server'?'已保存到服务器':'已保存到本机');}}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'save'});syncDisplay.error=e;updateSyncIndicator();saveStatus('暂存失败 · 修改仍在当前页面');toast('修改暂存失败，暂勿关闭页面：'+e.message);throw e;}
 }
-function saveSpecificProject(p){if(!p)return false;delete p.isTemplate;
+function saveSpecificProject(p){if(!p)return false;
+  if(p.matchingTemporary){
+    state.matchCanvasProject=p;
+    void matchingSession.persist().catch(error=>{
+      recordRuntimeIssue('handled',error,'matching',{phase:'temporary-canvas-save'});
+      toast('搭配画布暂存失败：'+error.message);
+    });
+    return false;
+  }
+  delete p.isTemplate;
+  rememberWorkLinkedPairs(p);
   const projectIndex=state.projects.findIndex(item=>item.id===p.id);
   if(projectIndex>=0&&state.projects[projectIndex]!==p)state.projects[projectIndex]=p;
   pinProjectMaterialImages(p,asset);
@@ -1545,18 +1550,30 @@ function saveProject(){
     inspectorStepTimer=setTimeout(()=>flushInspectorSnapshot(),220);
     return;
   }
+  if(state.activeProject?.matchingTemporary){
+    state.matchCanvasProject=state.activeProject;
+    const visible=new Set(sceneLayerEntries(current(),{hidden:true})
+      .filter(entry=>entry.kind==='material'&&!entry.value.isParked)
+      .map(entry=>entry.value.assetID));
+    state.basket=[...visible];state.coreIDs=state.coreIDs.filter(id=>visible.has(id));
+    state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+    void matchingSession.persist().catch(error=>{
+      recordRuntimeIssue('handled',error,'matching',{phase:'temporary-canvas-save'});
+      toast('搭配画布暂存失败：'+error.message);
+    });
+    return;
+  }
   saveSpecificProject(state.activeProject);
 }
 const pendingTrashStages=new Map();
 async function awaitTrashStages(ids){await Promise.all(ids.map(id=>pendingTrashStages.get(id)).filter(Boolean));}
 async function moveProjectsToTrash(ids,{silent=false}={}){
   const selected=new Set(ids);
-  if(state.projects.some(p=>selected.has(p.id)&&p.isDraft))
-    throw Error('草稿不能删除');
   const projects=state.projects.filter(p=>selected.has(p.id));
   if(!projects.length)return 0;
+  if(projects.some(p=>p.isDraft||p.isDraftNotebook))throw Error('旧草稿不能移到最近删除');
   const priorActive=state.activeProject,priorDraft=state.activeDraft;
-  const entries=projects.filter(item=>!item.isDraft).map(item=>({id:uid(),kind:'project',item:structuredClone(item),date:new Date().toISOString()}));
+  const entries=projects.map(item=>({id:uid(),kind:'project',item:structuredClone(item),date:new Date().toISOString()}));
   for(const project of projects){dirtyProjects.delete(project.id);saveVersions.set(project.id,(saveVersions.get(project.id)||0)+1);}
   for(const project of projects){projectSaveFingerprints.delete(project.id);projectSceneFingerprints.delete(project.id);}
   if(!dirtyProjects.size&&!dirtyUsageAssets.size){clearTimeout(saveTimer);saveTimer=null;}
@@ -1573,7 +1590,7 @@ async function moveProjectsToTrash(ids,{silent=false}={}){
   for(const entry of entries)pendingTrashStages.set(entry.id,staged);
   try{
     await staged;
-    if(!silent)toast(entries.length?projects.length===entries.length?'已移到最近删除 · 云端后台同步中':'作品已移到最近删除，草稿已删除':'草稿已删除 · 云端后台同步中');
+    if(!silent)toast('已移到最近删除 · 云端后台同步中');
     return projects.length;
   }catch(error){
     const entryIDs=new Set(entries.map(entry=>entry.id));
@@ -1588,11 +1605,42 @@ async function moveProjectsToTrash(ids,{silent=false}={}){
     throw error;
   }finally{for(const entry of entries)if(pendingTrashStages.get(entry.id)===staged)pendingTrashStages.delete(entry.id);}
 }
+async function retireLegacyDrafts(){
+  const account=state.accountId;
+  for(const summary of [...state.projects]){
+    if(!summary.isDraft&&!summary.isDraftNotebook)continue;
+    if(state.accountId!==account)break;
+    try{
+      const complete=summary.projectDocumentPath?await db.completeProject(summary):summary;
+      if(!Array.isArray(complete?.drafts))throw Error('草稿正文尚未载入');
+      if(state.accountId!==account)break;
+      // Drafts are deleted directly, as they have never belonged in Recently
+      // Deleted. The local transaction stages a cloud tombstone; it does not
+      // issue a physical blob-deletion ticket from the browser.
+      dirtyProjects.delete(summary.id);
+      saveVersions.set(summary.id,(saveVersions.get(summary.id)||0)+1);
+      await db.transaction(['projects'],tx=>tx.objectStore('projects').delete(summary.id));
+      state.projects=state.projects.filter(row=>row.id!==summary.id);
+      if(state.activeProject?.id===summary.id){state.activeProject=null;state.activeDraft=null;}
+    }catch(error){
+      recordRuntimeIssue('handled',error,'works',{phase:'retire-legacy-draft'});
+    }
+  }
+}
 function saveAISnapshotInBackground(){}
 function handle(action,id,value){
   return actionStore.dispatch({type:'app/action',payload:{action,id,value}});
 }
 async function runAppAction(action,id,value){try{
+  if(state.route==='editor'&&state.activeProject?.matchingTemporary&&
+    (/^fabric-cut-/.test(action)||
+      ['fabric-selection-toggle-group','fabric-group-selection','fabric-ungroup-selection'].includes(action)||
+      /split|mask|crop/.test(action)||
+      action==='fabric-tool'&&value==='scissors'||
+      ['work-pages-toggle','work-page-add','work-page-add-before','work-page-delete',
+        'work-display-mode'].includes(action))){
+    toast('搭配临时画布暂不支持拆分或修改页结构');return;
+  }
   if(state.route==='editor'&&state.cutSession&&
     !/^fabric-cut-/.test(action)&&
     !['fabric-tool','fabric-select-layer','fabric-fit-view','zoom-in','zoom-out',
@@ -1633,8 +1681,16 @@ async function runAppAction(action,id,value){try{
     // strokes BEFORE the explicit export/publish/exit transaction.
     view.flushInkCommit?.({renderUI:false,force:true});
     const p=state.activeProject;if(!p)throw Error('当前没有可保存的作品');
+    if(p.matchingTemporary){
+      view.endTextEditing?.();
+      state.matchCanvasProject=p;
+      await matchingSession.persist();
+      state.activeProject=null;state.activeDraft=null;state.selected=null;
+      route('matching',{back:true,replaceHistory:true});
+      window.dispatchEvent(new Event('shiye-matching-refresh'));
+      break;
+    }
     if(p.__remoteDeleted){
-      if(!confirm('这份作品已在其他设备删除。当前页面的修改不会自动恢复已删除作品。若要保留当前编辑，请先取消并导出可编辑 JSON。确定退出到作品库吗？'))break;
       state.activeProject=null;state.activeDraft=null;
       parity.workTab='all';parity.selectionMode=null;parity.selected.clear();parity.showOnlySelected=false;
       route('works',{back:true,replaceHistory:true});
@@ -1644,13 +1700,8 @@ async function runAppAction(action,id,value){try{
     // Viewing/closing an existing work must be read-only unless a user
     // action changed its data. Real edits have already called saveProject().
     view.endTextEditing?.();
-    if(action==='editor-done'&&!decision.discard){
-      // Publishing is explicit; Back must not normalize legacy draft flags or
-      // change timestamps merely because a user inspected an existing work.
-      p.isDraft=decision.isDraft;
-      if(projectHasSemanticChanges(p))makeAutoSceneSnapshot(p,{reason:'completed'});
-      saveProject();
-    }
+    if(action==='editor-done'&&!decision.discard&&projectHasSemanticChanges(p))
+      makeAutoSceneSnapshot(p,{reason:'completed'});
     await flushSave();
     const returnToMatching=state.offlineEditingReturnID===p.id;
     if(decision.discard){
@@ -1660,7 +1711,7 @@ async function runAppAction(action,id,value){try{
       await moveProjectsToTrash([p.id],{silent:true});
     }
     if(publish)saveAISnapshotInBackground(p);
-    if(returnToMatching&&!decision.discard&&!p.isDraftNotebook){
+    if(returnToMatching&&!decision.discard){
       await matchingSession.reflectProject(p);
     }
     if(returnToMatching)state.offlineEditingReturnID=null;
@@ -1817,16 +1868,57 @@ async function runAppAction(action,id,value){try{
   case 'match-rebuild':await matchingSession.rebuild(id);break;
   case 'view-reference-snapshot':state.previewProjectID=id;route('projectPreview');break;
   case 'snapshot-export-rebuild':await exportOfflineCreation({snapshot:state.projects.find(p=>p.id===state.previewProjectID)});break;
-  case 'basket':await actionStore.dispatch({type:'matching/basket',payload:{id}});break;
-  case 'reset-match':if(!confirm('重新搭配？已有保存作品不会被删除。'))break;await matchingSession.reset(()=>{state.matchCore=null;state.basket=[];state.coreIDs=[];state.excludedAssetIDs=[];state.matchPlacements={};});render();break;
-  case 'create-from-basket':captureMatchingDirection();await createFromBasket('stage');break;
+  case 'basket':{
+    const before=state.basket.includes(id);
+    await actionStore.dispatch({type:'matching/basket',payload:{id}});
+    const page=matchingCanvasPage(state.matchCanvasProject);
+    if(page&&page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio){
+      if(before){
+        for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
+          removeSceneNode(page,entry.value.id);
+      }else{
+        const chosen=asset(id);
+        if(chosen){const item=itemFromAsset(chosen,page,page.canvas.width/2,page.canvas.height/2,10+page.layers.length,false);
+          page.items.push(item);}
+      }
+      state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+      void matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    }
+    break;
+  }
+  case 'match-canvas-remove-object':{
+    const page=matchingCanvasPage(state.matchCanvasProject),node=page&&findSceneNode(page,id);
+    if(!node)break;
+    removeSceneNode(page,id);
+    if(node.type==='material'&&!sceneLayerEntries(page,{hidden:true}).some(entry=>
+      entry.kind==='material'&&entry.value.assetID===node.assetID)){
+      state.basket=state.basket.filter(key=>key!==node.assetID);
+      state.coreIDs=state.coreIDs.filter(key=>key!==node.assetID);
+    }
+    state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+    await matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    break;
+  }
+  case 'reset-match':if(!confirm('重新搭配？已有保存手帐不会被删除。'))break;await matchingSession.reset(()=>{state.matchCore=null;state.basket=[];state.coreIDs=[];state.excludedAssetIDs=[];state.matchPlacements={};state.matchCanvasProject=null;});render();break;
+  case 'match-canvas-enter':await enterMatchingCanvas();break;
+  case 'match-canvas-add':await openMatchingDestination();break;
+  case 'create-from-basket':await openMatchingDestination();break;
   case 'new-project':{
-    openOverlay(createElement(BlankProjectDialog,{defaultSize:state.preferences.paperSize||'a4',
-      onClose:closeOverlay,onCreate:async({mode,ratio})=>{
+    openOverlay(createElement(NewProjectDialog,{defaultSize:state.preferences.paperSize||'a4',
+      source:image,onClose:closeOverlay,onSave:async({title,introduction,ratio,mode,coverDesign,coverFile})=>{
         const opening=++editorOpenSequence;await flushSave();if(opening!==editorOpenSequence)return;
         // A user-created notebook is a destination for pages drafted in the
         // matching notebooks, even before its first page has content.
-        const p=project('未命名手账',{mode,ratio});p.isDraft=false;
+        if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
+        const coverBlob=coverFile?await prepareWorkCoverImage(coverFile):null;
+        if(opening!==editorOpenSequence)return;
+        const p=project(title,{mode,ratio});p.isDraft=false;p.bookPageMode=mode;
+        p.introduction=introduction;
+        if(coverBlob){
+          const blobId=uid();await db.put('blobs',{id:blobId,data:coverBlob});
+          urls.set(blobId,URL.createObjectURL(coverBlob));
+          p.coverDesign={kind:'image',blobId};
+        }else p.coverDesign=coverDesign;
         state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;
         resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=1;
         saveProject();await flushSave();route('editor');
@@ -1837,15 +1929,24 @@ async function runAppAction(action,id,value){try{
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
     state.pageOverviewOpen=!state.pageOverviewOpen;render();break;
   }
+  case 'work-display-mode':toast('手帐本的单双页规格在创建后不可更改');break;
   case 'work-page-open':{
-    const p=state.activeProject;if(!p||!workPageIDs(p).includes(id)||id===state.activeDraft)break;
+    const p=state.activeProject,leaf=resolveWorkLeaf(p,id);
+    if(!p||!leaf)break;
+    if(leaf.draftID===state.activeDraft&&
+      (leaf.side==='page'||leaf.side===p.activeLeafSide)){
+      state.pageOverviewOpen=false;render();break;
+    }
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    const visible=workVisiblePages(p),current=visible.findIndex(page=>page.leaves.some(item=>
+      item.draftID===state.activeDraft&&item.side===(p.activeLeafSide||'page')));
     state.pageFlipDirection=value?.animated?null:
-      workPageIDs(p).indexOf(id)>workPageIDs(p).indexOf(state.activeDraft)?'next':'previous';
-    p.activeDraftID=id;state.activeDraft=id;state.selected=null;state.multiSelected=[];
+      visible.findIndex(page=>page.leaves.some(item=>item.id===leaf.id))>current?'next':'previous';
+    p.activeDraftID=leaf.draftID;p.activeLeafSide=leaf.side;
+    state.activeDraft=leaf.draftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);
-    state.zoom=state.canvasViewports?.get(p.id+':'+id)?.scale||1;
+    state.zoom=state.canvasViewports?.get(p.id+':'+leaf.draftID)?.scale||1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
@@ -1853,20 +1954,31 @@ async function runAppAction(action,id,value){try{
     const p=state.activeProject;if(!p)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    const ids=workPageIDs(p);
-    const beforeIndex=action==='work-page-add-before'?ids.indexOf(id):-1;
-    const page=addWorkPage(p,{afterID:beforeIndex>=0?ids[beforeIndex-1]:id,
-      duplicate:action==='work-page-duplicate'});
-    if(action==='work-page-add-before'&&beforeIndex===0)moveWorkPage(p,page.id,0);
+    const overviewInsertion=state.pageOverviewOpen&&action!=='work-page-duplicate'&&id;
+    const visible=workVisiblePages(p),beforeIndex=action==='work-page-add-before'?
+      visible.findIndex(page=>page.id===id||page.leaves.some(leaf=>leaf.id===id)):-1;
+    const preceding=beforeIndex>0?visible[beforeIndex-1]?.leaves.at(-1)?.id:null;
+    const page=overviewInsertion?addWorkOverviewPage(p,id,{before:action==='work-page-add-before'}):
+      addWorkPage(p,{afterID:preceding||id,duplicate:action==='work-page-duplicate'});
+    if(value?.keepCurrent&&page.id===p.activeDraftID)p.activeLeafSide='page';
+    if(!overviewInsertion&&action==='work-page-add-before'&&beforeIndex===0)
+      moveWorkPage(p,page.id,0,{normalize:false});
+    if(workDisplayMode(p)==='spread')setWorkDisplayMode(p,'spread');
     state.pageFlipDirection=value?.animated?null:action==='work-page-add-before'?'previous':'next';
-    state.activeDraft=page.id;state.selected=null;state.multiSelected=[];
+    state.activeDraft=p.activeDraftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);state.zoom=1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
   case 'work-page-move':{
     const p=state.activeProject;if(!p)break;
-    moveWorkPage(p,id,Number(value));saveProject();render();break;
+    moveWorkVisiblePage(p,id,Number(value));state.activeDraft=p.activeDraftID;
+    saveProject();render();break;
+  }
+  case 'work-page-move-overview':{
+    const p=state.activeProject;if(!p)break;
+    moveWorkOverviewGroup(p,id,Number(value));state.activeDraft=p.activeDraftID;
+    saveProject();render();break;
   }
   case 'work-page-move-to-work':{
     const source=state.activeProject,selected=Array.isArray(id)?id:[],targetID=value;
@@ -1876,7 +1988,7 @@ async function runAppAction(action,id,value){try{
     await flushSave();
     const targetSummary=state.projects.find(work=>work.id===targetID);
     if(!targetSummary||!compatibleWorkPageTarget(source,targetSummary))
-      throw Error('目标作品的纸张尺寸或单双页模式与当前作品不同');
+      throw Error('目标作品的纸张尺寸与当前作品不同');
     const target=targetSummary.projectDocumentPath?
       await db.completeProject(targetSummary):targetSummary;
     if(!target||!compatibleWorkPageTarget(source,target))
@@ -1891,17 +2003,6 @@ async function runAppAction(action,id,value){try{
     resetEditorHistory(state);
     await flushSave();render();toast(`已将 ${moved.length} 页移到「${targetNext.title}」末尾`);break;
   }
-  case 'work-page-set-cover':{
-    const p=state.activeProject;if(!p)break;
-    moveWorkPage(p,id,0);saveProject();render();break;
-  }
-  case 'work-cover-style':{
-    const p=state.activeProject,cover=p?.drafts?.find(page=>page.id===workPageIDs(p)[0]);
-    if(!cover||id!==cover.id||!value||!['plain','grid','dots'].includes(value.pattern)||
-      !/^#[0-9a-f]{6}$/i.test(value.color))break;
-    cover.paperColor=value.color;cover.paperPattern=value.pattern;
-    saveProject();render();break;
-  }
   case 'work-page-delete':{
     const p=state.activeProject;if(!p)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
@@ -1911,18 +2012,20 @@ async function runAppAction(action,id,value){try{
     state.fabricInspectorOpen=false;resetEditorHistory(state);saveProject();render();break;
   }
   case 'work-page-delete-selected':{
-    const p=state.activeProject,ids=workPageIDs(p),selected=[...new Set(Array.isArray(id)?id:[])]
-      .filter(pageID=>ids.includes(pageID));
-    if(!selected.length||selected.length>=ids.length)break;
+    const p=state.activeProject,selected=[...new Set(Array.isArray(id)?id:[])]
+      .filter(pageID=>!!resolveWorkLeaf(p,pageID));
+    if(!selected.length||selected.length>=workLeafEntries(p).length)break;
     if(!confirm(`删除选中的 ${selected.length} 页？此操作无法撤销。`))break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    for(const pageID of selected)state.activeDraft=removeWorkPage(p,pageID);
+    removeWorkLeaves(p,selected);state.activeDraft=p.activeDraftID;
     state.selected=null;state.multiSelected=[];state.fabricInspectorOpen=false;
     resetEditorHistory(state);saveProject();render();break;
   }
   case 'work-page-export-selected':{
     const p=state.activeProject,selected=new Set(Array.isArray(id)?id:[]);
-    const pages=workPages(p).filter(page=>selected.has(page.id));
+    const pages=workVisiblePages(p).flatMap(view=>view.leaves)
+      .filter(leaf=>selected.has(leaf.id)||selected.has(leaf.draftID))
+      .map(leaf=>({page:leaf.page,side:leaf.side}));
     if(!pages.length)break;
     if(value==='image')await exportPageImages(pages,`${p.title}-所选页面`);
     else await exportPDFPages(pages,`${p.title}-所选页面.pdf`,{share:value==='goodnotes'});
@@ -1940,7 +2043,9 @@ async function runAppAction(action,id,value){try{
     // metadata again before its document adds a network/cache round trip.
     p=state.projects.find(project=>project.id===id)||p;
     if(p.projectDocumentPath){toast('正在读取完整作品…');p=await db.completeProject(p);if(opening!==editorOpenSequence)break;if(!p)throw Error('作品完整数据尚未载入');state.projects=state.projects.map(old=>old.id===p.id?p:old);}
-    state.pageOverviewOpen=false;rememberProjectSaveBaseline(p);
+    const normalized=normalizeWorkPageFormat(p);
+    state.pageOverviewOpen=false;
+    if(normalized)saveSpecificProject(p);else rememberProjectSaveBaseline(p);
     state.editorEntryPreview=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID?
       {draftID:p.activeDraftID,src:value.entryPreview}:null;
     state.activeProject=p;state.activeDraft=p.activeDraftID;state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=state.canvasViewports?.get(p.id+':'+state.activeDraft)?.scale||1;route('editor');break;}
@@ -1952,7 +2057,7 @@ async function runAppAction(action,id,value){try{
   case 'download-snapshot':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const id=p.snapshotDocumentBlobId||p.snapshotBlobId,blob=(await db.get('blobs',id))?.data;if(!blob)throw Error('快照文件尚未同步，稍后重试');const ext=p.snapshotFormat==='application/pdf'?'pdf':p.snapshotFormat==='image/jpeg'?'jpg':p.snapshotFormat==='image/webp'?'webp':'png';download(blob,p.title+'.'+ext);break;}
   case 'export-scene-json':{const p=state.activeProject;if(!p||p.isSnapshot)throw Error('请选择可编辑作品');download(new Blob([JSON.stringify(exportSceneDocument(p))],{type:'application/json'}),p.title+'.shiye-scene.json');break;}
    case 'download-project-json':{const source=state.projects.find(x=>x.id===id)||state.activeProject;if(!source||source.isSnapshot)throw Error('可编辑作品不存在');const p=source.projectDocumentPath?await db.completeProject(source):source;const {createNativeProjectDocument}=await import('./native-project-package.js');download(new Blob([JSON.stringify(createNativeProjectDocument(p))],{type:'application/json'}),p.title+'.shiyeproject.json');break;}
-  case 'project-delete':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p||p.isDraft||!confirm('将这份作品移到最近删除？'))break;await moveProjectsToTrash([p.id]);break;}
+  case 'project-delete':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p||!confirm('将这份手帐移到最近删除？'))break;await moveProjectsToTrash([p.id]);break;}
   case 'works-filter':await actionStore.dispatch({type:'works/filter',payload:{value}});break;
   case 'fabric-tool':{
     if(state.inspectorSession&&value!==state.tool){
@@ -1968,6 +2073,7 @@ async function runAppAction(action,id,value){try{
       state.cutSession=null;
     }
     const leavingLasso=state.tool==='lasso'&&value!=='lasso';
+    const enteringLasso=state.tool!=='lasso'&&value==='lasso';
     if(state.tool==='scissors'&&value!=='scissors'){
       state.cutSettings={...state.cutSettings,targetIDs:[]};
     }
@@ -1975,7 +2081,9 @@ async function runAppAction(action,id,value){try{
     if(value!=='tape'){state.tapeAssetID=null;state.tapeEditID=null;}
     else if(state.tool!=='tape')state.tapeAssetID=null;
     state.tool=value;
-    if(leavingLasso||!['select','lasso','scissors'].includes(value)){state.selected=null;state.multiSelected=[];}
+    if(enteringLasso||leavingLasso||!['select','lasso','scissors'].includes(value)){
+      state.selected=null;state.multiSelected=[];state.fabricSelectionBounds=null;
+    }
     state.fabricInspectorOpen=false;
     render();break;
   }
@@ -2421,7 +2529,8 @@ async function runAppAction(action,id,value){try{
     }
     saveProject();render();break;
   }
-  case 'fabric-clear-selection':state.selected=null;state.multiSelected=[];render();break;
+  case 'fabric-clear-selection':state.selected=null;state.multiSelected=[];
+    state.fabricSelectionBounds=null;state.fabricInspectorOpen=false;render();break;
   case 'fabric-group-selection':{
     const d=current(),ids=[...new Set(state.multiSelected||[])];
     if(!d||ids.length<2)break;
@@ -2655,10 +2764,10 @@ async function runAppAction(action,id,value){try{
   case 'park':editSelected((e,d)=>{if(e.kind==='material'){applySceneNodePatch(d,e.value.id,{isParked:true},{policy:USER_SCENE_POLICY});state.selected=null;}});break;
   case 'unpark':editSelected((e,d)=>{const item=d.items.find(x=>x.id===id);if(item)applySceneNodePatch(d,item.id,{isParked:false},{policy:USER_SCENE_POLICY});});break;
   case 'save-work':{const p=state.activeProject,offline=state.offlineEditingReturnID===p?.id;
-    if(!p.isDraftNotebook)p.isDraft=false;
+    p.isDraft=false;
     saveProject();await flushSave();
-    if(!p.isDraftNotebook)saveAISnapshotInBackground(p);
-    if(offline){if(!p.isDraftNotebook)await matchingSession.reflectProject(p);
+    saveAISnapshotInBackground(p);
+    if(offline){await matchingSession.reflectProject(p);
       state.offlineEditingReturnID=null;navigateBack('matching');}
     toast(cloudEnabled?'作品已暂存，正在后台同步':'作品已保存');break;}
   case 'match-open-result':await matchingSession.open(id);break;
@@ -2788,10 +2897,10 @@ async function runAppAction(action,id,value){try{
   case 'recover-pre-conflict':{
     const entries=await db.listPreConflictScenes();
     if(!entries.length){toast('本设备还没有检测到画布并发冲突');break;}
-    openOverlay(createElement(PreConflictDialog,{entries,onClose:closeOverlay,onRestore:async entry=>{
-      if(!confirm('保留当前云端作品，另存此冲突前本机画布？'))return false;
-      const result=await db.restorePreConflictScene(entry.key);
-      await refresh();toast('已恢复新作品：'+result.title);
+    openOverlay(createElement(PreConflictDialog,{entries,onClose:closeOverlay,onExport:async entry=>{
+      const blob=await db.exportPreConflictScene(entry.key);
+      download(blob,'拾页冲突前画布-'+new Date(entry.at).toISOString().slice(0,10)+'.json');
+      toast('冲突前画布备份已导出');
     }}));break;
   }
   case 'restore-trash':await restoreTrash(id);break;
@@ -2934,49 +3043,67 @@ function openOfflineImportDialog(){
     onImport:importOfflineText,onPaste:()=>readClipboardText(navigator.clipboard),
     onFile:()=>{offlineSnapshotProject=null;creationResultInput.click();}}));
 }
-async function importOfflineProject(p,{aiGenerated=true}={}){await flushSave();if(aiGenerated)p.aiGenerated=true;await db.stageProject(p);state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;resetEditorHistory(state);state.offlineEditingReturnID=null;state.tool='select';if(modal.open)modal.close();closeOverlay();route('editor');toast(p.creationVerification?.preview==='mismatch'?'已暂存可编辑草稿；外部预览或清单有差异，请核对画面':'已暂存可编辑草稿；请核对画面与正文');}
+async function importOfflineProject(p,{aiGenerated=true}={}){await flushSave();if(aiGenerated)p.aiGenerated=true;p.isDraft=false;await db.stageProject(p);state.projects.push(p);state.activeProject=p;state.activeDraft=p.activeDraftID;resetEditorHistory(state);state.offlineEditingReturnID=null;state.tool='select';if(modal.open)modal.close();closeOverlay();route('editor');toast(p.creationVerification?.preview==='mismatch'?'已导入可编辑手帐；外部预览或清单有差异，请核对画面':'已导入可编辑手帐；请核对画面与正文');}
 async function offlineTaskAccount(){return cloudEnabled?(await requireCloudUser()).id:'browser';}
 async function importOfflineText(text){const accountID=state.accountId,{importEditableWork}=await import('./offline-creation.js');if(state.accountId!==accountID)throw Error('账号已变化，未导入旧任务');const p=importEditableWork(text,state.assets);if(p.creationMode==='hybrid'){const references=state.projects.filter(x=>x.isSnapshot&&x.imageCreation&&x.offlineBundleId===p.offlineBundleId);if(references.length===1){p.sourceSnapshotID=references[0].id;p.reconstruction.sourceSnapshotID=references[0].id;}}return importOfflineProject(p);}
-async function createFromBasket(selectedTemplate=null){
-  const templateID=typeof selectedTemplate==='object'?selectedTemplate?.id:selectedTemplate;
-  await flushSave();
-  const p=createMatchingProject(false),draft=p.drafts[0];
-  let result=null;
-  if(templateID==='stage')result=applyMatchingStage(draft,state.assets,state.basket,state.matchPlacements);
-  else if(templateID)result=await applyManualTemplate(draft,state.assets,state.basket,templateID,
-    {requiredAssetIDs:p.requiredAssetIDs,choice:typeof selectedTemplate==='object'?selectedTemplate:null});
-  else draft.items=[];
-  await ensureDraftNotebooks();
-  const key=draftNotebookKey(draft.pageRatio,draft.pageMode);
-  let notebook=state.projects.find(work=>work.isDraftNotebook&&work.draftNotebookKey===key);
-  if(!notebook)throw Error('未找到对应纸张规格的草稿手帐本');
+function matchingCanvasProject(){
+  const existing=state.matchCanvasProject,page=matchingCanvasPage(existing);
+  if(page&&page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio)return existing;
+  if(page?.layers?.length&&!confirm('更换页面规格会清空当前搭配临时画布。继续？'))
+    throw Error('请先恢复原来的页面规格，或取消后保留当前画布');
+  const p=matchingCreationProject(state,matchingScope(),state.basket,false);
+  p.matchingTemporary=true;
+  applyMatchingStage(p.drafts[0],state.assets,state.basket,state.matchPlacements);
+  state.matchCanvasProject=p;
+  void matchingSession.persist();
+  return p;
+}
+async function enterMatchingCanvas(){
+  captureMatchingDirection();
+  const p=matchingCanvasProject();
+  state.activeProject=p;state.activeDraft=p.activeDraftID;
+  state.zoom=1;state.selected=null;state.multiSelected=[];
+  state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool='select';
+  route('editor');
+}
+async function addMatchingCanvasToBook(targetID,{newBook=false}={}){
+  const temporary=matchingCanvasProject(),source=matchingCanvasPage(temporary);
+  let notebook=state.projects.find(work=>work.id===targetID);
+  if(!notebook)throw Error('目标手帐本不存在');
   if(notebook.projectDocumentPath){
     notebook=await db.completeProject(notebook);
-    if(!notebook)throw Error('草稿手帐本尚未载入，请重试');
+    if(!notebook)throw Error('手帐本正文尚未载入，请重试');
     state.projects=state.projects.map(work=>work.id===notebook.id?notebook:work);
   }
-  const last=workPageIDs(notebook).at(-1);
-  const page=addWorkPage(notebook,{afterID:last});
-  const newID=page.id;
-  Object.assign(page,structuredClone(draft),{id:newID});
-  notebook.draftHistorySnapshots[newID]=structuredClone(page);
-  notebook.activeDraftID=newID;
+  const page=copyMatchingPageToNotebook(notebook,source,{replaceFirst:newBook});
   saveSpecificProject(notebook);await flushSave();
-  state.activeProject=notebook;state.activeDraft=newID;
-  state.offlineEditingReturnID=notebook.id;resetEditorHistory(state);state.tool='select';
+  await matchingSession.persist();
+  closeOverlay();
+  state.activeProject=notebook;state.activeDraft=page.id;state.zoom=1;
+  state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool='select';
   route('editor');
-  void matchingSession.persist().catch(error=>console.warn('搭配会话暂存失败',error));
-  if(result?.remaining)toast(templateID&&templateID!=='stage'
-    ?`已预排版 ${result.placed} 件；其余 ${result.remaining} 件已进入待放区，可继续摆放`
-    :`已预排版 ${result.placed} 件；其余 ${result.remaining} 件可在画布中手动添加`);
+  toast('已复制到手帐本；搭配画布已保留');
 }
-function openManualCreationDialog(){
-  captureMatchingDirection();
-  const matchingProject=createMatchingProject(false),draft=matchingProject.drafts[0];
-  const choices=manualTemplateChoices(draft,state.assets,state.basket,
-    {requiredAssetIDs:matchingProject.requiredAssetIDs});
-  openOverlay(createElement(ManualLayoutDialog,{choices,source:image,onClose:closeOverlay,
-    onChoose:id=>createFromBasket(choices.find(choice=>choice.id===id)||id)}));
+async function openMatchingDestination(){
+  if(state.route==='matching')captureMatchingDirection();
+  const source=matchingCanvasPage(matchingCanvasProject());
+  openOverlay(createElement(MatchingTargetDialog,{page:source,projects:state.projects,
+    onClose:closeOverlay,onChoose:id=>void addMatchingCanvasToBook(id).catch(error=>toast(error.message)),
+    onCreate:()=>{
+      closeOverlay();
+      openOverlay(createElement(NewProjectDialog,{defaultSize:source.pageRatio,
+        lockedRatio:source.pageRatio,lockedMode:source.pageMode,source:image,onClose:closeOverlay,
+        onSave:async({title,introduction,ratio,mode,coverDesign,coverFile})=>{
+          if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
+          const coverBlob=coverFile?await prepareWorkCoverImage(coverFile):null;
+          const p=project(title,{mode,ratio});p.isDraft=false;p.introduction=introduction;
+          if(coverBlob){const blobId=uid();await db.put('blobs',{id:blobId,data:coverBlob});
+            urls.set(blobId,URL.createObjectURL(coverBlob));p.coverDesign={kind:'image',blobId};}
+          else p.coverDesign=coverDesign;
+          state.projects.push(p);
+          await addMatchingCanvasToBook(p.id,{newBook:true});
+        }}));
+    }}));
 }
 function openMaterialPicker(){
   openOverlay(createElement(MaterialPickerDialog,{assets:visibleMaterials(state.assets),source:image,
@@ -3144,7 +3271,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
     const stillExists=state.projects.some(project=>project.id===state.activeProject.id);
     if(!stillExists&&!dirtyProjects.has(state.activeProject.id)&&savingProjects===0&&!state.activeProject.__remoteDeleted){
       state.activeProject.__remoteDeleted=true;
-      toast('当前作品已在另一台设备删除。需要保留本机修改时，请先导出可编辑 JSON。');
+      toast('这本手帐已在另一台设备删除，将按最新云端状态更新。');
     }else if(stillExists&&state.activeProject.__remoteDeleted)delete state.activeProject.__remoteDeleted;
   }
   if(stores.includes('assets')){staticSources.clear();for(const a of state.assets)
@@ -3446,17 +3573,31 @@ function openProjectMetadata(){
   const project=state.projects.find(item=>item.id===state.previewProjectID);
   if(!project||project.isDraft)return;
   openOverlay(createElement(ProjectMetadataDialog,{
-    project,onClose:closeOverlay,
-    onSave:async({title,introduction})=>{
-      if(!title)throw Error('请填写作品名称');
-      if(title===project.title&&introduction===(project.introduction||'')){
-        toast('作品信息未变化');return;
+    project,source:image,onClose:closeOverlay,
+    onSave:async({title,introduction,coverDesign,coverFile})=>{
+      if(!title)throw Error('请填写手帐名称');
+      if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
+      if(!coverFile&&title===project.title&&introduction===(project.introduction||'')&&
+        JSON.stringify(coverDesign)===JSON.stringify(workCoverDesign(project))){
+        toast('手帐信息未变化');return;
       }
-      const next={...project,title,introduction,updatedAt:new Date().toISOString()};
+      const account=state.accountId;
+      const coverBlob=coverFile?await prepareWorkCoverImage(coverFile):null;
+      if(account!==state.accountId)throw Error('账号已变化，请重新打开手帐信息');
+      const blobId=coverBlob?uid():null;
+      const next={...project,title,introduction,
+        coverDesign:blobId?{kind:'image',blobId}:coverDesign,
+        updatedAt:new Date().toISOString()};
       delete next.isTemplate;
-      await db.put('projects',next);
+      if(coverBlob)await db.transaction(['blobs','projects'],tx=>{
+        tx.objectStore('blobs').put({id:blobId,data:coverBlob});
+        tx.objectStore('projects').put(next);
+      });
+      else await db.put('projects',next);
+      if(account!==state.accountId)throw Error('账号已变化，请重新打开手帐信息');
+      if(coverBlob)urls.set(blobId,URL.createObjectURL(coverBlob));
       Object.assign(project,next);
-      render();toast('作品信息已保存');
+      render();toast('手帐信息已保存');
     }
   }));
 }
@@ -4456,10 +4597,12 @@ async function exportPDFPages(selectedPages,filename,{share=false}={}){
   await flushSave();
   const {pagePDF,canvasPDFPage}=await import('./pdf-export.js');
   const pages=[];
-  for(const d of selectedPages){
-    const height=d.physicalPageHeightMM||297,width=height*d.canvas.width/d.canvas.height;
+  for(const entry of selectedPages){
+    const d=entry.page||entry,side=entry.side||'page',
+      height=d.physicalPageHeightMM||297,
+      width=height*d.canvas.width/d.canvas.height/(side==='page'?1:2);
     const scale=Math.min(height*300/25.4/d.canvas.height,8192/Math.max(d.canvas.width,d.canvas.height));
-    pages.push(await canvasPDFPage(await rasterize(d,scale),width,height));
+    pages.push(await canvasPDFPage(await rasterizeExportPage(entry,scale),width,height));
   }
   const blob=await pagePDF(pages);
   if(share&&typeof File!=='undefined'&&navigator.canShare&&navigator.share){
@@ -4474,20 +4617,30 @@ async function exportPDFPages(selectedPages,filename,{share=false}={}){
 async function exportPageImages(selectedPages,basename){
   await flushSave();
   if(selectedPages.length===1){
-    const canvas=await rasterize(selectedPages[0],Math.min(3,4096/Math.max(selectedPages[0].canvas.width,selectedPages[0].canvas.height)));
+    const page=selectedPages[0].page||selectedPages[0];
+    const canvas=await rasterizeExportPage(selectedPages[0],Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height)));
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw Error('图像生成失败');
     download(blob,basename+'.png');return;
   }
   const {zipSync}=await import('fflate'),files={};
   for(let index=0;index<selectedPages.length;index++){
-    const page=selectedPages[index],scale=Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height));
-    const canvas=await rasterize(page,scale);
+    const page=selectedPages[index].page||selectedPages[index],scale=Math.min(3,4096/Math.max(page.canvas.width,page.canvas.height));
+    const canvas=await rasterizeExportPage(selectedPages[index],scale);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw Error(`第 ${index+1} 页图像生成失败`);
     files[String(index+1).padStart(3,'0')+'.png']=new Uint8Array(await blob.arrayBuffer());
   }
   download(new Blob([zipSync(files,{level:0})],{type:'application/zip'}),basename+'-图像.zip');
+}
+async function rasterizeExportPage(entry,scale){
+  const page=entry.page||entry,side=entry.side||'page',whole=await rasterize(page,scale);
+  if(side==='page')return whole;
+  const canvas=document.createElement('canvas'),half=whole.width/2;
+  canvas.width=Math.round(half);canvas.height=whole.height;
+  canvas.getContext('2d').drawImage(whole,side==='left'?0:half,0,half,whole.height,
+    0,0,canvas.width,canvas.height);
+  return canvas;
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
 async function rasterize(d,scale,{preview=false}={}){
@@ -4588,61 +4741,17 @@ window.addEventListener('shiye-cloud-superseded',()=>{
   if(!shouldPullCloudForRoute(state.route))return;
   void backgroundCloudCheck({force:true});
 });
-window.addEventListener('shiye-project-conflict-copy',event=>{
-  const {originalId,copyId,title,originalSessionId,newSessionId}=event.detail||{};
-  if(!copyId)return;
-  // The active local editor may have newer unsaved strokes than the
-  // conflicting outbox snapshot. Keep those edits on the new ID instead of
-  // forking repeatedly on every later save of the stale original ID.
-  const current=state.activeProject;
-  if(current?.id===originalId&&current.__cloudSessionId===originalSessionId&&newSessionId){
-    dirtyProjects.delete(originalId);
-    current.id=copyId;
-    current.title=title;
-    current.__cloudSessionId=newSessionId;
-    delete current.__cloudBaseRevision;
-    saveSpecificProject(current);
-  }
-  toast('已保留其他设备原稿；当前修改正作为新的独立作品同步，请在作品页查看。');
-});
-window.addEventListener('shiye-sync-forked',event=>{
-  const {sourceID,sourceSessionID,target}=event.detail||{};
-  if(!sourceID||!target?.id)return;
-  const current=state.activeProject;
-  // Only redirect the editing session that produced this branch. Another tab
-  // can have an independent draft of the same original work.
-  if(current?.id===sourceID&&current.__cloudSessionId===sourceSessionID){
-    const oldKey=sceneTrackKey(current);
-    dirtyProjects.delete(sourceID);
-    saveVersions.set(sourceID,(saveVersions.get(sourceID)||0)+1);
-    current.id=target.id;
-    current.title=target.title;
-    current.__cloudSessionId=target.__cloudSessionId;
-    current.forkOrigin=target.forkOrigin;
-    delete current.__cloudBaseRevision;
-    if(oldKey&&sceneTrackBases.has(oldKey)){
-      const baseline=sceneTrackBases.get(oldKey);
-      sceneTrackBases.delete(oldKey);
-      const nextKey=sceneTrackKey(current);
-      if(nextKey)sceneTrackBases.set(nextKey,baseline);
-    }
-    state.projects=state.projects.map(project=>project===current||project.id===sourceID?current:project);
-    projectSaveFingerprints.delete(sourceID);
-    projectSceneFingerprints.delete(sourceID);
-    saveSpecificProject(current);
-    render();
-  }else{
-    void backgroundCloudCheck({force:true});
-  }
-  toast('作品发生独立修改，已保留为另一编辑版本。');
-});
 window.addEventListener('shiye-sync-project-replaced',event=>{
   const {sourceID,sourceSessionID,sourceFingerprint,target}=event.detail||{};
   const current=state.activeProject;
   if(!target?.id||current?.id!==sourceID||current.__cloudSessionId!==sourceSessionID)return;
   const hasLaterEdits=projectSemanticFingerprint(current)!==sourceFingerprint;
-  const next=hasLaterEdits?forkConflictingEditableWork(current):target;
-  if(!next){toast('当前作品仍有本机新修改，已保留待同步任务');return;}
+  const next=hasLaterEdits?current:target;
+  if(hasLaterEdits){
+    current.__cloudBaseRevision=target.__cloudBaseRevision;
+    current.__cloudBaseSceneFingerprint=target.__cloudBaseSceneFingerprint;
+    current.__cloudBaseMetadata=target.__cloudBaseMetadata;
+  }
   dirtyProjects.delete(sourceID);
   saveVersions.set(sourceID,(saveVersions.get(sourceID)||0)+1);
   state.activeProject=next;
@@ -4653,7 +4762,7 @@ window.addEventListener('shiye-sync-project-replaced',event=>{
   if(hasLaterEdits)saveSpecificProject(next);
   else rememberProjectSaveBaseline(next);
   render();
-  if(hasLaterEdits)toast('编辑期间又有新修改，已另存为可编辑作品。');
+  if(hasLaterEdits)toast('编辑期间又有新修改，已保留在当前手帐本并继续同步。');
 });
 window.addEventListener('shiye-sync-project-committed',event=>{
   const {id,sessionID,revision,sceneFingerprint,metadata}=event.detail||{};
@@ -4928,7 +5037,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     for(const a of state.assets)if(a.staticPath)staticSources.set(a.blobId,a.staticPath);
     render();activateNavigation();cachedShown=true;onFirstView();saveStatus('本机缓存 · 正在核对云端');
   }
-  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset){void purgeExpiredTrash();void ensureDraftNotebooks().catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'draft-notebooks'}));}await matchingSession.restore();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));const autoPending=pendingAutoOrganizations(state.assets);if(autoPending.length)void runAutoOrganization(autoPending,{db,state,assetOrganization,onError:error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'})}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
+  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(!resetPending&&!afterAccountReset)void retireLegacyDrafts();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));const autoPending=pendingAutoOrganizations(state.assets);if(autoPending.length)void runAutoOrganization(autoPending,{db,state,assetOrganization,onError:error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'})}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
   }catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'auth'});const auth=e.status===401;if(auth)cloudSessionReady=false;
   if(cachedShown&&!auth){saveStatus('云端核对失败 · 缓存仅供查看');toast('云端连接失败，未改为本机保存：'+e.message);if(cloudEnabled)void cloudResumer.wake();return;}
   if(auth){renderReactPage(createElement('div',{className:'empty'},

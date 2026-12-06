@@ -24,6 +24,15 @@ test('large project summary protects the exact image version used by its scene',
  assert.deepEqual(summary.drafts[0].layers,[]);
 });
 
+test('a custom independent cover remains available in a cloud project summary',()=>{
+ const full={id:'cover-work',title:'手帐',coverDesign:{kind:'image',blobId:'cover-image'},
+   drafts:[{id:'d',layers:[]}]};
+ const summary=projectSummary(full,'owner/work.json');
+ assert.deepEqual(summary.coverDesign,full.coverDesign);
+ assert.deepEqual(summary.sceneBlobIDs,['cover-image']);
+ assert.deepEqual(mergeProjectSummary(full,summary).coverDesign,full.coverDesign);
+});
+
 test('an older work pins its current image once and keeps it after the library changes',()=>{
  const node={id:'m',type:'material',assetID:'a'};
  const work={drafts:[{id:'d',layers:[node]}]},source={id:'a',blobId:'first'};

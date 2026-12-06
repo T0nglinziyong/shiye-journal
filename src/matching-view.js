@@ -65,7 +65,7 @@ export function matchingViewModel(state){
   const ranked=matchingRecommendations(state),recommendations=ranked.slice(0,18),excluded=new Set(state.excludedAssetIDs||[]);
   const scope=matchingScopeForState(state,ranked);
   const direction=normalizeRecommendationDirection(state.recommendFilter);
-  const filtered=direction==='不使用'?[...excluded].map(id=>assetsByID.get(id)).filter(Boolean).map(asset=>({asset,reasons:['已排除']})):matchingRecommendations(state,direction).slice(0,18);
+  const filtered=direction==='换一个'?[...excluded].map(id=>assetsByID.get(id)).filter(Boolean).map(asset=>({asset,reasons:['已换下']})):matchingRecommendations(state,direction).slice(0,18);
   const styles=selectedDirections(styleGroups,state.matchStyles||[]),chosenPurposes=selectedDirections(purposeGroups,state.matchPurposes||[]);
   const guidance=creationGuidanceRoute({styles,pageMode:state.matchMode,purposes:chosenPurposes,contentPolicy:state.matchContentPolicy,intent:state.matchIntent,materials:scope.candidateAssetIDs.map(id=>assetsByID.get(id)).filter(Boolean)});
   return {selected,recommendations,excluded,scope,filtered,styles,chosenPurposes,guidance};

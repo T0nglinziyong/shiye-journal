@@ -1,6 +1,5 @@
 """Resident material orientation inference on the corrected page."""
 
-import base64
 import json
 import os
 import sys
@@ -19,6 +18,7 @@ from rapidocr import RapidOCR
 from rightwayup import Orienter
 
 from orientation_policy import choose_orientation
+from mask_alpha import decode_mask_binary
 
 
 ocr = RapidOCR(params={"EngineConfig.onnxruntime.use_cuda": True,
@@ -106,8 +106,7 @@ def run(job):
         if not (0 <= x0 < x1 <= image.shape[1] and 0 <= y0 < y1 <= image.shape[0]):
             raise ValueError("Invalid orientation object bounds")
         crop = image[y0:y1, x0:x1]
-        packed = np.frombuffer(base64.b64decode(item["maskBits"]), dtype=np.uint8)
-        mask = np.unpackbits(packed, bitorder="little")[:(y1-y0)*(x1-x0)].reshape(y1-y0, x1-x0)
+        mask = decode_mask_binary(item, y1-y0, x1-x0)
         text_count = sum(x0 <= x < x1 and y0 <= y < y1 and
                          bool(mask[int(y)-y0, int(x)-x0]) for x, y in locations)
         ocr_angle, ocr_confidence = 0, 0.0

@@ -5,9 +5,9 @@ export async function registerSafeUpdate({flushLocal,isBusy=()=>false,onError=co
   const registration=await navigator.serviceWorker.register(new URL('sw.js',document.baseURI).pathname,
     {updateViaCache:'none'});
   let requested=false,busy=false,watchdog=null;
-  let lastUpdateCheck=Date.now();
+  let lastUpdateCheck=0;
   const checkOnReturn=()=>{
-    if(document.visibilityState!=='visible'||Date.now()-lastUpdateCheck<5*60*1000)return;
+    if(document.visibilityState!=='visible'||registration.waiting||Date.now()-lastUpdateCheck<5*60*1000)return;
     lastUpdateCheck=Date.now();
     // A static service-worker check helps already-open tabs discover a newer
     // build. Activation still waits for the user's safe-save action below.
@@ -15,6 +15,10 @@ export async function registerSafeUpdate({flushLocal,isBusy=()=>false,onError=co
   };
   window.addEventListener('focus',checkOnReturn);
   document.addEventListener('visibilitychange',checkOnReturn);
+  // An installed app can stay open for days without another navigation or
+  // focus event. Keep looking while it is visible, then let the user choose
+  // when to activate a waiting version.
+  setInterval(checkOnReturn,5*60*1000);
   const clearWatchdog=()=>{if(watchdog){clearTimeout(watchdog);watchdog=null;}};
   const show=()=>{if(registration.waiting&&!requested)onReady(true);};
   const activate=async()=>{
@@ -46,5 +50,6 @@ export async function registerSafeUpdate({flushLocal,isBusy=()=>false,onError=co
     if(!requested)return;
     clearWatchdog();onReady(false);location.reload();
   });
+  checkOnReturn();
   return {activate};
 }

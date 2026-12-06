@@ -1,5 +1,4 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {paperPresets} from './paper-sizes.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {isTextSlot,resolveTemplateStyle,templatePalette} from '../creative-agent/library/template-elements.js';
 
@@ -20,7 +19,7 @@ function release(node){
   isolatedNodes.delete(node);
 }
 const focusable='button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
-export function Dialog({title,onClose,children,className='',closeId}){
+export function useDialogFocus(onClose,deps=[]){
   const panel=useRef(null),close=useRef(onClose);
   close.current=onClose;
   useEffect(()=>{
@@ -55,7 +54,11 @@ export function Dialog({title,onClose,children,className='',closeId}){
       if(!dialogStack.length){document.body.style.overflow=savedBodyOverflow??'';savedBodyOverflow=null;}
       if(prior?.isConnected&&!prior.inert)queueMicrotask(()=>prior.focus());
     };
-  },[]);
+  },deps);
+  return panel;
+}
+export function Dialog({title,onClose,children,className='',closeId}){
+  const panel=useDialogFocus(onClose);
   return <div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
     <section ref={panel} tabIndex={-1} className={`cloud-admin-panel utility-dialog ${className}`} role="dialog" aria-modal="true" aria-label={title}>
@@ -63,30 +66,6 @@ export function Dialog({title,onClose,children,className='',closeId}){
       {children}
     </section>
   </div>;
-}
-export function BlankProjectDialog({defaultSize,onClose,onCreate}){
-  const [mode,setMode]=useState('single'),[size,setSize]=useState(defaultSize?.startsWith('custom:')?'custom':defaultSize||'a4'),
-    [width,setWidth]=useState(210),[height,setHeight]=useState(297),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const submit=async()=>{
-    if(busy)return;
-    let ratio=size;
-    if(size==='custom'){
-      const w=Number(width),h=Number(height);
-      if(!Number.isInteger(w)||!Number.isInteger(h)||w<50||h<50||w>1000||h>1000){setError('纸张尺寸为 50–1000 mm 的整数');return;}
-      ratio=`custom:${w}x${h}`;
-    }
-    setBusy(true);setError('');
-    try{await onCreate({mode,ratio});onClose();}catch(cause){setError(cause.message||'创建草稿失败');setBusy(false);}
-  };
-  return <Dialog title="新建手帐本" onClose={onClose} closeId="blank-create-cancel"><h2>新建手帐本</h2>
-    <div className="stack"><label>页面数<select id="blank-page-count" value={mode} onChange={e=>setMode(e.target.value)}>
-      <option value="single">单页</option><option value="spread">双页</option></select></label>
-      <label>纸张尺寸<select id="blank-paper-size" value={size} onChange={e=>setSize(e.target.value)}>
-        {paperPresets.map(p=><option key={p.id} value={p.id}>{p.name} · {p.width} × {p.height} mm</option>)}
-        <option value="custom">自定义尺寸</option></select></label>
-      {size==='custom'?<div className="import-custom-size" id="blank-custom-size"><label>宽（mm）<input type="number" id="blank-custom-width" min="50" max="1000" value={width} onChange={e=>setWidth(e.target.value)}/></label><label>高（mm）<input type="number" id="blank-custom-height" min="50" max="1000" value={height} onChange={e=>setHeight(e.target.value)}/></label></div>:null}
-      {error?<p role="alert">{error}</p>:null}<button type="button" className="btn primary" id="blank-create-confirm" disabled={busy} onClick={()=>void submit()}>开始创作</button></div>
-  </Dialog>;
 }
 function TemplateGraphicPreview({slot,palette}){
   const geometry=slot.render.geometry,style=resolveTemplateStyle(slot.render.style||{},palette);
@@ -131,7 +110,7 @@ export function HelpDialog({onClose,onExport}){
     ['搭配与创作','在素材库选择素材加入本次创作；搭配页可创建独立方案。画布会自动暂存修改，素材原图、用量和真实毫米尺寸不会因为拖放被重写。'],
     ['保存与同步','云端模式下“已暂存”与“已同步”含义不同。断网或版本冲突时，本机待传操作仍需保留。可点击右上同步状态查看并手动重试。'],
     ['备份与恢复','“完整备份”用于迁移整套素材及作品；“待同步应急备份”只保存当前设备未上传的修改。恢复会影响当前资料，请先独立保存现有备份。'],
-    ['更新与故障排查','PWA 更新不会自动打断编辑。出现“更新拾页”按钮时，完成当前操作并确认本机保存后再点击。若识别引擎超时，重新执行该照片识别，无须清理本机数据。'],
+    ['更新与故障排查','应用打开时会定期检查新版本。发现更新后，点击“立即更新”即可在本机保存完成后切换；关闭应用后再次打开也会自动使用新版本。若识别引擎超时，重新执行该照片识别，无须清理本机数据。'],
     ['隐私','私人原图可能保存在私有云对象存储；启用第三方 AI 时，选中的素材预览和创作请求会发给所选模型服务商。不要分享含私人照片或文字的诊断文件、备份文件。']
   ];
   return <Dialog title="拾页 · 使用说明" onClose={onClose}><h2>拾页 · 使用说明</h2><div className="stack">{sections.map(([heading,description])=><section key={heading}><h3>{heading}</h3><p>{description}</p></section>)}</div>

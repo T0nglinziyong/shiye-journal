@@ -15,7 +15,7 @@ import {mountPieceThumbnail} from './material-piece-thumbnail.js';
 import {sceneLayerEntries} from './scene-v2.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
-import {standbyMaterialRows} from './material-standby.js';
+import {materialOnVisiblePage,standbyMaterialRows} from './material-standby.js';
 import {paperColorFor} from './paper-colors.js';
 import {DragDropProvider} from '@dnd-kit/react';
 import {useSortable,isSortable} from '@dnd-kit/react/sortable';
@@ -161,8 +161,8 @@ export function MaterialPieceImage({asset,item,source}){
   </div>;
 }
 
-function MaterialPicker({draft,materials,series,source,onPick,requiredAssetIDs=[]}){
-  const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&
+function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
+  const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
     materials.find(asset=>asset.id===item.assetID)?.kind!=='tape')?'used':'all');
   const [query,setQuery]=useState(''),[group,setGroup]=useState('all');
   const [kind,setKind]=useState('all'),[shown,setShown]=useState(40);
@@ -172,18 +172,18 @@ function MaterialPicker({draft,materials,series,source,onPick,requiredAssetIDs=[
     (kind==='all'||asset.kind===kind)&&
     (!query||asset.title?.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const rows=useMemo(()=>{
-    if(tab==='standby')return standbyMaterialRows(draft,materials,requiredAssetIDs)
+    if(tab==='standby')return standbyMaterialRows(draft,materials,visibleSide)
       .filter(row=>matches(row.asset));
-    if(tab==='used')return draft.items.filter(item=>!item.isParked&&
+    if(tab==='used')return draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
       byID.get(item.assetID)?.kind!=='tape')
       .map(item=>({asset:byID.get(item.assetID),item})).filter(row=>matches(row.asset));
     const list=materials.filter(asset=>!asset.isProjectInternal&&matches(asset));
     list.sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
     return list.map(asset=>({asset}));
-  },[tab,draft.items,materials,byID,group,kind,query,requiredAssetIDs]);
+  },[tab,draft.items,materials,byID,group,kind,query,visibleSide]);
   useEffect(()=>setShown(40),[tab,query,group,kind]);
   return <><div className="swift-segments">
-    {[['used','已使用素材'],['standby','备选素材'],['all','所有素材']].map(([id,label])=><button
+    {[['used','本页使用'],['standby','本页备选'],['all','所有素材']].map(([id,label])=><button
       key={id} type="button" className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
   </div><input className="canvas-material-search" type="search" value={query}
     onChange={event=>setQuery(event.target.value)} placeholder="搜索素材" aria-label="搜索可用素材"/>
@@ -348,7 +348,7 @@ function FontSizeInput({value,onCommit}){
     onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>;
 }
 
-export function FabricEditorToolbar({state,draft,materials,source,selected,onInspectorChange,onAction}){
+export function FabricEditorToolbar({state,draft,materials,source,selected,visibleSide,onInspectorChange,onAction}){
   const [menu,setMenu]=useState(null);
   const [collapsedLayers,setCollapsedLayers]=useState(()=>new Set());
   const close=useCallback(()=>setMenu(null),[]);
@@ -482,7 +482,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,onIns
     {menu.kind==='shape'?<ShapePicker draft={draft} onPick={id=>choose('fabric-add-shape',id)}/>:null}
     {menu.kind==='material'?<MaterialPicker draft={draft} materials={materials}
       series={state.series||[]} source={source}
-      requiredAssetIDs={state.activeProject?.requiredAssetIDs||[]}
+      visibleSide={visibleSide}
       onPick={(id,itemID)=>choose(itemID?'fabric-unpark':
         materials.find(asset=>asset.id===id)?.kind==='tape'?'fabric-start-tape':'fabric-add-material',
       itemID||id)}/>:null}

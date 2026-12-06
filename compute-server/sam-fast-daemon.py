@@ -5,7 +5,6 @@ and the model resident avoids cold Python startup on every phone request.
 """
 
 import argparse
-import base64
 from collections import OrderedDict
 import hashlib
 import json
@@ -63,7 +62,7 @@ def main():
     from proposal_policy import largest_connected_component, select_proposals
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
-    from fastsam_hybrid import FastSamHybrid
+    from fastsam_hybrid import FastSamHybrid, physical_split_sources
     from mask_alpha import encode_mask_alpha, remove_isolated_noise
     from electronic_materials import segment_electronic
 
@@ -247,9 +246,7 @@ def main():
                 if not len(xs):
                     return None
                 x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max() + 1), int(ys.max() + 1)
-                packed = np.packbits(mask[y0:y1, x0:x1].ravel(), bitorder="little")
                 item = {"bbox_xyxy": [x0, y0, x1, y1], "area": int(mask.sum()),
-                        "maskBits": base64.b64encode(packed.tobytes()).decode("ascii"),
                         "maskAlphaZlib": encode_mask_alpha(mask[y0:y1, x0:x1],
                             logits[y0:y1, x0:x1] if logits is not None else None)}
                 if material_scope:
@@ -284,9 +281,12 @@ def main():
                 return item
             def packed_subregion(node):
                 packed = packed_object(node["segmentation"])
-                if packed and node.get("subregions"):
-                    packed["subregions"] = [child for source in node["subregions"]
-                        if (child := packed_object(source["segmentation"]))]
+                if packed is None:
+                    return None
+                children = [child for source in node.get("subregions", [])
+                            if (child := packed_subregion(source))]
+                if children:
+                    packed["subregions"] = children
                 return packed
             packing_started = time.perf_counter()
             objects = []
@@ -294,12 +294,25 @@ def main():
                 mask = np.zeros((height, width), dtype=bool)
                 for member in group:
                     mask |= member["segmentation"]
+                split_sources = (physical_split_sources(mask, subregion_masks[group_index])
+                    if hybrid and group_index < len(subregion_masks)
+                    and not group[0].get("complete_sheet") else [])
+                if split_sources:
+                    objects.extend(packed for child in split_sources
+                        if (packed := packed_subregion(child)))
+                    continue
                 item = packed_object(mask, group[0].get("soft_logits") if len(group)==1 else None)
                 if item:
                     if hybrid and group_index < len(subregion_masks):
-                        item["subregions"] = [packed for child in subregion_masks[group_index]
+                        # Keep the full source tree. A SAM2 inverse group may
+                        # contain a directly detected sheet, its pieces, and
+                        # finer FastSAM candidates at successive levels.
+                        children = [
+                            packed for child in subregion_masks[group_index]
                             if (packed := packed_subregion(child))]
-                        if group[0].get("defer_split_sources"):
+                        if children:
+                            item["subregions"] = children
+                        if children and group[0].get("defer_split_sources"):
                             item["deferSplitSources"] = True
                     elif not hybrid and 1 < len(group) <= 12:
                         item["subregions"] = [packed for member in group
@@ -317,8 +330,9 @@ def main():
             raise ValueError("Too many SAM materials")
         manifest = {"version": 2, "width": width, "height": height,
                     "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
-                    "objects": objects,
-                    "backgrounds": backgrounds}
+                    "objects": objects}
+        if backgrounds:
+            manifest["backgrounds"] = backgrounds
         (materials / "result.json").write_text(json.dumps(manifest))
         return {"objects": len(objects), "milliseconds": round((time.perf_counter() - started) * 1000),
                 "timing": hybrid_timings if hybrid else None}

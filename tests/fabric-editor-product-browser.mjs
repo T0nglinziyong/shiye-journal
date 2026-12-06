@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {browserHarness} from './browser-harness.mjs';
-import {sceneLassoBounds} from '../src/scene-lasso.js';
+import {sceneLassoBounds,selectSceneLasso} from '../src/scene-lasso.js';
 import {worldBox} from '../src/scene-spatial.js';
 
 const base=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173';
@@ -393,20 +393,29 @@ try{
   await sleep(200);
   assert.ok(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")&&!!document.querySelector("[aria-label=删除套选对象]")&&!!document.querySelector("[aria-label=组合所选对象]")'),
     'Lasso selection must expose copy, delete and group controls');
-  const shapeBeforeMove=(await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id).x;
+  const shapeBeforeMove=(await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id);
   const center={x:(lasso[0].x+lasso[2].x)/2,y:(lasso[0].y+lasso[2].y)/2};
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...center});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:center.x+15,y:center.y+8});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:center.x+15,y:center.y+8});
   await sleep(700);
-  assert.ok((await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id).x>shapeBeforeMove,
+  const shapeAfterMove=(await projects())[0].drafts[0].layers.find(layer=>layer.id===shapes[0].id);
+  assert.ok(shapeAfterMove.x>shapeBeforeMove.x,
     'Dragging inside the lasso must move its Scene objects');
-  const beforeRotate=(await projects())[0].drafts[0],selectedShapeIDs=shapes.map(shape=>shape.id);
-  const frame=sceneLassoBounds(beforeRotate,selectedShapeIDs);
+  const beforeRotate=(await projects())[0].drafts[0];
   const canvasRect=await evaluate('document.querySelector(".upper-canvas").getBoundingClientRect().toJSON()');
   const canvasWidth=beforeRotate.canvas.width,frameScale=canvasRect.width/canvasWidth;
-  const turnStart={x:canvasRect.left+(frame.x+frame.width)*frameScale,
-    y:canvasRect.top+(frame.y+frame.height)*frameScale};
+  const offsetX=shapeAfterMove.x-shapeBeforeMove.x,
+    offsetY=shapeAfterMove.y-shapeBeforeMove.y;
+  const selectedIDs=selectSceneLasso(beforeRotate,lasso.map(point=>({
+    x:(point.x-canvasRect.left)/frameScale+offsetX,
+    y:(point.y-canvasRect.top)/frameScale+offsetY
+  })),{material:true,text:true,shape:true,ink:true},'contain');
+  const lassoFrame=sceneLassoBounds(beforeRotate,selectedIDs);
+  assert.ok(lassoFrame,'The lasso must still contain selected objects after moving');
+  const turnStart=await evaluate('document.querySelector(".upper-canvas").sceneLassoHandleClient()');
+  assert.ok(turnStart,'The selected lasso has a visible bottom-right transform handle');
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',buttons:0,...turnStart});
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...turnStart});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:turnStart.x-35,y:turnStart.y+8});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:turnStart.x-35,y:turnStart.y+8});
@@ -576,8 +585,11 @@ try{
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='ink').length,
     inkBeforePinch,'Pinch gesture must cancel the incomplete pen stroke');
   const drawStroke=async offset=>{
-    const rect=await evaluate(`document.querySelector('.upper-canvas').getBoundingClientRect().toJSON()`);
-    const start={x:rect.left+rect.width*.2,y:rect.top+rect.height*(.72+offset)};
+    const {rect,host}=await evaluate(`(()=>({rect:document.querySelector('.upper-canvas').getBoundingClientRect().toJSON(),
+      host:document.querySelector('.page-wrap').getBoundingClientRect().toJSON()}))()`);
+    const visibleLeft=Math.max(rect.left,host.left),visibleRight=Math.min(rect.right,host.right);
+    const start={x:visibleLeft+(visibleRight-visibleLeft)*.25,
+      y:rect.top+rect.height*(.72+offset)};
     await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...start});
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:start.x+30,y:start.y+5});
     await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:start.x+40,y:start.y+8});

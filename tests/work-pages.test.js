@@ -1,79 +1,101 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {project} from '../src/domain.js';
-import {workPageIDs,workPages,addWorkPage,moveWorkPage,removeWorkPage,
-  compatibleWorkPageTarget,moveWorkPagesToWork} from '../src/work-pages.js';
+import {workPageIDs,workPages,workLeafEntries,workVisiblePages,workOverviewPages,
+  addWorkPage,addWorkOverviewPage,moveWorkPage,moveWorkOverviewGroup,removeWorkPage,
+  compatibleWorkPageTarget,moveWorkPagesToWork,setWorkDisplayMode,normalizeWorkPageFormat} from '../src/work-pages.js';
+import {copyMatchingPageToNotebook} from '../src/matching-canvas.js';
 import {createNativeProjectDocument,importNativeProjectDocument} from '../src/native-project-package.js';
 
-test('an existing work starts with its active version as one page',()=>{
-  const work=project('旧作品');
-  const historical=structuredClone(work.drafts[0]);historical.id='older-version';
-  work.drafts.unshift(historical);
-  assert.deepEqual(workPageIDs(work),[work.activeDraftID]);
+test('a notebook has one immutable page format and every page is a complete scene',()=>{
+  for(const mode of ['single','spread']){
+    const work=project('固定规格',{mode,ratio:'a5'});
+    const first=work.drafts[0],second=addWorkPage(work);
+    assert.equal(work.bookPageMode,mode);
+    assert.equal(second.pageMode,mode);
+    assert.equal(second.canvas.width,first.canvas.width);
+    assert.deepEqual(workLeafEntries(work).map(entry=>entry.id),workPageIDs(work));
+    assert.equal(workVisiblePages(work).length,2);
+    assert.equal(workOverviewPages(work).length,2);
+    assert.throws(()=>setWorkDisplayMode(work,mode==='single'?'spread':'single'),/不可更改/);
+    assert.equal(setWorkDisplayMode(work,mode),false);
+  }
 });
 
-test('one work owns multiple editable pages without changing their physical size',()=>{
-  const work=project('多页作品',{mode:'spread',ratio:'a5'}),first=work.drafts[0];
-  first.paperColor='#ededdd';
-  const second=addWorkPage(work);
-  assert.equal(work.id.length>0,true);
-  assert.equal(workPages(work).length,2);
-  assert.equal(second.pageMode,'spread');
-  assert.equal(second.pageRatio,'a5');
-  assert.equal(second.paperColor,first.paperColor);
-  moveWorkPage(work,second.id,0);
-  assert.deepEqual(workPageIDs(work),[second.id,first.id]);
-  removeWorkPage(work,second.id);
+test('spread pages move and insert as whole scenes without changing object positions',()=>{
+  const work=project('双页',{mode:'spread',ratio:'a4'}),first=work.drafts[0];
+  const seam=first.canvas.width/2;
+  first.layers=[{id:'crossing',type:'shape',x:seam,y:100,width:80,height:40,rotation:0}];
+  const added=addWorkOverviewPage(work,first.id);
+  assert.equal(added.pageMode,'spread');
+  assert.equal(added.virtualRight,undefined);
+  moveWorkOverviewGroup(work,added.id,0);
+  assert.deepEqual(workPageIDs(work),[added.id,first.id]);
+  assert.equal(first.layers[0].x,seam);
+  removeWorkPage(work,added.id);
   assert.deepEqual(workPageIDs(work),[first.id]);
-  assert.equal(work.activeDraftID,first.id);
+  assert.equal(first.layers[0].id,'crossing');
   assert.throws(()=>removeWorkPage(work,first.id),/至少保留一页/);
 });
 
-test('duplicating a page gives each scene node a new identity',()=>{
-  const work=project('复制页'),first=work.drafts[0];
-  first.layers=[{id:'original',type:'shape',children:[{id:'child',type:'shape'}]}];
-  const copy=addWorkPage(work,{duplicate:true});
-  assert.equal(copy.layers.length,1);
-  assert.notEqual(copy.layers[0].id,first.layers[0].id);
-  assert.notEqual(copy.layers[0].children[0].id,first.layers[0].children[0].id);
+test('a mixed legacy notebook becomes uniform spreads without splitting its objects',()=>{
+  const work=project('旧手帐',{mode:'single',ratio:'a5'}),first=work.drafts[0];
+  const second=addWorkPage(work),singleWidth=first.canvas.width;
+  second.canvas.width*=2;second.pageMode='spread';
+  second.layers=[{id:'crossing',type:'shape',x:singleWidth,y:100,width:80,height:40}];
+  assert.equal(normalizeWorkPageFormat(work),true);
+  assert.equal(work.bookPageMode,'spread');
+  assert.deepEqual(workPages(work).map(page=>page.canvas.width),[singleWidth*2,singleWidth*2]);
+  assert.equal(second.layers[0].id,'crossing');
+  assert.equal(second.layers[0].x,singleWidth);
+  assert.equal(normalizeWorkPageFormat(work),false);
 });
 
-test('editable JSON keeps page order and remaps page IDs on import',()=>{
-  const work=project('三页作品');const first=work.activeDraftID;
+test('a page moves between notebooks only when paper and single/spread mode match',()=>{
+  const source=project('来源',{mode:'spread',ratio:'b6'});
+  const target=project('目标',{mode:'spread',ratio:'b6'});
+  const wrongMode=project('单页',{mode:'single',ratio:'b6'});
+  const wrongSize=project('A4',{mode:'spread',ratio:'a4'});
+  const first=source.activeDraftID,second=addWorkPage(source).id;
+  assert.equal(compatibleWorkPageTarget(source,target),true);
+  assert.equal(compatibleWorkPageTarget(source,wrongMode),false);
+  assert.equal(compatibleWorkPageTarget(source,wrongSize),false);
+  assert.deepEqual(moveWorkPagesToWork(source,target,[first]),[first]);
+  assert.deepEqual(workPageIDs(source),[second]);
+  assert.deepEqual(workPageIDs(target),[target.drafts[0].id,first]);
+  assert.equal(workPages(target)[1].pageMode,'spread');
+  assert.throws(()=>moveWorkPagesToWork(source,target,[second]),/至少保留一页/);
+});
+
+test('matching copies a whole scene and keeps the temporary source unchanged',()=>{
+  const source=project('搭配临时页',{mode:'spread',ratio:'a5'}).drafts[0];
+  source.layers=[
+    {id:'shape-a',type:'shape',kind:'rectangle',x:60,y:60,width:40,height:20},
+    {id:'shape-b',type:'shape',kind:'rectangle',x:100,y:60,width:40,height:20,
+      layoutConstraint:{place:{reference:'node:shape-a'}}}
+  ];
+  const target=project('手帐',{mode:'spread',ratio:'a5'});
+  target.isDraft=false;
+  const copied=copyMatchingPageToNotebook(target,source,{replaceFirst:true});
+  assert.equal(workPages(target).length,1);
+  assert.equal(copied.layers.length,2);
+  assert.notEqual(copied.layers[0].id,source.layers[0].id);
+  assert.equal(copied.layers[1].layoutConstraint.place.reference,'node:'+copied.layers[0].id);
+  assert.equal(source.layers[0].id,'shape-a');
+  assert.equal(source.layers[1].layoutConstraint.place.reference,'node:shape-a');
+  const again=copyMatchingPageToNotebook(target,source);
+  assert.equal(workPages(target).length,2);
+  assert.notEqual(again.id,copied.id);
+  assert.deepEqual(workPages(target).map(page=>page.pageMode),['spread','spread']);
+});
+
+test('editable package preserves fixed page order and remaps page IDs',()=>{
+  const work=project('三页',{mode:'single'}),first=work.activeDraftID;
   const second=addWorkPage(work).id,third=addWorkPage(work).id;
   moveWorkPage(work,third,0);
-  const imported=importNativeProjectDocument(createNativeProjectDocument(work),[]);
-  assert.equal(workPageIDs(imported).length,3);
-  assert.deepEqual(workPageIDs(imported),[third,first,second].map(id=>{
-    const originalIndex=work.drafts.findIndex(page=>page.id===id);
-    return imported.drafts[originalIndex].id;
-  }));
-  assert.ok(!workPageIDs(imported).includes(first));
-});
-
-test('selected pages move to a compatible work in source order while both works stay editable',()=>{
-  const source=project('原作',{mode:'spread',ratio:'b6'}),target=project('目标',{mode:'spread',ratio:'b6'});
-  const first=source.activeDraftID,second=addWorkPage(source).id,third=addWorkPage(source).id;
-  source.draftHistorySnapshots[second].paperColor='#abcdef';
-  assert.equal(compatibleWorkPageTarget(source,target),true);
-  assert.deepEqual(moveWorkPagesToWork(source,target,[third,first]),[first,third]);
-  assert.deepEqual(workPageIDs(source),[second]);
-  assert.equal(source.activeDraftID,second);
-  assert.deepEqual(workPageIDs(target),[target.drafts[0].id,first,third]);
-  assert.equal(target.draftHistorySnapshots[first].id,first);
-  assert.equal(source.draftHistorySnapshots[first],undefined);
-  assert.equal(target.drafts[1].pageRatio,'b6');
-});
-
-test('cross-work page move rejects incompatible paper and moving every page',()=>{
-  const source=project('原作',{mode:'single',ratio:'a5'});
-  const spread=project('跨页',{mode:'spread',ratio:'a5'});
-  const otherSize=project('不同尺寸',{mode:'single',ratio:'a4'});
-  assert.equal(compatibleWorkPageTarget(source,spread),false);
-  assert.equal(compatibleWorkPageTarget(source,otherSize),false);
-  assert.throws(()=>moveWorkPagesToWork(source,spread,[source.activeDraftID]),/尺寸/);
-  const same=project('同尺寸',{mode:'single',ratio:'a5'});
-  assert.throws(()=>moveWorkPagesToWork(source,same,[source.activeDraftID]),/至少保留一页/);
-  assert.equal(workPageIDs(source).length,1);
-  assert.equal(workPageIDs(same).length,1);
+  const restored=importNativeProjectDocument(createNativeProjectDocument(work),[]);
+  assert.equal(workPageIDs(restored).length,3);
+  assert.deepEqual(workPageIDs(restored),[third,first,second].map(id=>
+    restored.drafts[work.drafts.findIndex(page=>page.id===id)].id));
+  assert.ok(!workPageIDs(restored).includes(first));
 });

@@ -425,6 +425,16 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         const uiScale=()=>Math.max(.1,canvas.upperCanvasEl.getBoundingClientRect().width/canvas.width);
         const frameHandle=frame=>frameCorners(frame)[2];
         const frameBounds=frame=>selectionBounds(frameCorners(frame));
+        canvas.upperCanvasEl.sceneLassoHandleClient=()=>{
+          if(!lassoSelection)return null;
+          const point=frameHandle(lassoSelection),[a,b,c,d,e,f]=canvas.viewportTransform;
+          const rect=canvas.upperCanvasEl.getBoundingClientRect();
+          return {x:rect.left+(a*point.x+c*point.y+e)*rect.width/canvas.width,
+            y:rect.top+(b*point.x+d*point.y+f)*rect.height/canvas.height};
+        };
+        canvas.sceneLassoContains=point=>!!(callbacks.current.tool==='lasso'&&lassoSelection?.ids.length&&
+          (polygonContains(point,frameCorners(lassoSelection))||
+            Math.hypot(point.x-frameHandle(lassoSelection).x,point.y-frameHandle(lassoSelection).y)<20/uiScale()));
         const beginLassoGesture=(tool,event,fields)=>{
           const current=callbacks.current.draft;
           try{for(const id of lassoSelection.ids)assertSceneEditable(current,id);}
@@ -444,7 +454,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           const before=structuredClone(gesture.beforeFrame),next=structuredClone(lassoSelection);
           layoutPreview.update(scratch=>{
             if(!transformSceneLasso(scratch,next.ids,before.center,next.width/before.width,
-              next.angle-before.angle,{to:next.center,policy:USER_SCENE_POLICY}))
+              next.angle-before.angle,{to:next.center,policy:USER_SCENE_POLICY,preserveTextGeometry:true}))
               throw Error('所选图层不能修改');
           });
         };
@@ -567,20 +577,17 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             ctx.stroke();if(lasso.length>2){ctx.closePath();ctx.fill();}
           }else if(lassoSelection){
             const corners=frameCorners(lassoSelection),handle=frameHandle(lassoSelection);
-            const scale=uiScale(),grip=4/scale;
-            ctx.lineWidth=2/scale;ctx.strokeStyle='#2b5245';ctx.fillStyle='rgba(80,130,90,.045)';
-            ctx.setLineDash([7,5]);ctx.beginPath();
+            const scale=uiScale();
+            ctx.lineWidth=1.5/scale;ctx.strokeStyle='#168bd2';ctx.setLineDash([4/scale,4/scale]);ctx.beginPath();
             corners.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));
-            ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);
-            for(const point of [corners[0],corners[1],corners[3]]){ctx.fillStyle='#fffefa';ctx.strokeStyle='#2b5245';
-              ctx.fillRect(point.x-grip,point.y-grip,grip*2,grip*2);
-              ctx.strokeRect(point.x-grip,point.y-grip,grip*2,grip*2);}
+            ctx.closePath();ctx.stroke();ctx.setLineDash([]);
             ctx.save();ctx.translate(handle.x,handle.y);ctx.scale(1/scale,1/scale);
-            ctx.fillStyle='#fffefa';ctx.strokeStyle='#2b5245';ctx.lineWidth=1.5;
-            ctx.beginPath();ctx.roundRect(-10,-10,20,20,5);ctx.fill();ctx.stroke();
-            ctx.beginPath();ctx.arc(-1,-1,4,-Math.PI*.88,Math.PI*.45);ctx.stroke();
-            ctx.beginPath();ctx.moveTo(1,2);ctx.lineTo(6,6);ctx.moveTo(2,6);
-            ctx.lineTo(6,6);ctx.lineTo(6,2);ctx.stroke();ctx.restore();
+            ctx.fillStyle='#fff';ctx.strokeStyle='#168bd2';ctx.lineWidth=1.5;
+            ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.stroke();
+            ctx.lineWidth=1.7;ctx.lineCap='round';ctx.lineJoin='round';
+            ctx.beginPath();ctx.arc(0,0,6,-2.5,1.3);ctx.stroke();
+            ctx.beginPath();ctx.moveTo(5.5,4.1);ctx.lineTo(6.1,7.2);
+            ctx.lineTo(8.7,5.2);ctx.stroke();ctx.restore();
           }else{
             ctx.strokeStyle='rgba(48,70,61,.4)';ctx.lineWidth=gesture.width;
             ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
@@ -712,7 +719,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             if(Math.abs(degrees)>.01||Math.abs(ratio-1)>.001){
               lassoSelection.angle+=degrees;lassoSelection.width*=ratio;lassoSelection.height*=ratio;
               gesture.lastAngle=angle;gesture.lastDistance=distance;gesture.moved=true;
-              gesture.scenePreview.apply(gesture.beforeFrame.center,lassoSelection.center,lassoSelection.angle-gesture.beforeFrame.angle,lassoSelection.width/gesture.beforeFrame.width);previewLassoLayout();queuePreview();
+              gesture.scenePreview.apply(gesture.beforeFrame.center,lassoSelection.center,lassoSelection.angle-gesture.beforeFrame.angle,lassoSelection.width/gesture.beforeFrame.width,{preserveTextGeometry:true});previewLassoLayout();queuePreview();
               canvas.upperCanvasEl.dispatchEvent(new CustomEvent('shiye:fabric-object-transform',
                 {detail:{bounds:frameBounds(lassoSelection)}}));
             }
@@ -749,13 +756,19 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               rollbackLasso(finished);
               return;
             }
+            if(finished.tool==='lasso-move'&&!finished.moved){
+              lassoSelection=null;preview();callbacks.current.onSelection?.([]);return;
+            }
             preview();
             if(finished.moved){
               try{
                 const ratio=lassoSelection.width/finished.beforeFrame.width;
                 finished.scenePreview.restore();
                 if(!transformSceneLasso(finished.draft,lassoSelection.ids,finished.beforeFrame.center,ratio,
-                  lassoSelection.angle-finished.beforeFrame.angle,{to:lassoSelection.center,policy:USER_SCENE_POLICY}))throw Error('所选图层不能修改');
+                  lassoSelection.angle-finished.beforeFrame.angle,{to:lassoSelection.center,policy:USER_SCENE_POLICY,preserveTextGeometry:true}))throw Error('所选图层不能修改');
+                const actual=sceneLassoBounds(finished.draft,lassoSelection.ids);
+                if(actual){lassoSelection.center={x:actual.x+actual.width/2,y:actual.y+actual.height/2};
+                  lassoSelection.width=actual.width;lassoSelection.height=actual.height;lassoSelection.angle=0;}
                 reconcileRef.current?.();
                 callbacks.current.onSelection?.(lassoSelection.ids,frameBounds(lassoSelection));
                 callbacks.current.onChange?.(null,finished.tool);
@@ -785,9 +798,12 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             const mode=callbacks.current.selectionMode||'contain';
             const ids=selectSceneLasso(current,finished.points,
               callbacks.current.selectionFilter||{material:true,text:true,shape:true,ink:true},mode);
+            // The freehand path decides which objects are selected. After
+            // release, their shared rectangular frame owns all move gestures.
             const bounds=ids.length?sceneLassoBounds(current,ids):null;
+            const width=Math.max(2,bounds?.width||0),height=Math.max(2,bounds?.height||0);
             lassoSelection=bounds?{ids,center:{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2},
-              width:bounds.width,height:bounds.height,angle:0}:null;
+              width,height,angle:0}:null;
             preview();callbacks.current.onSelection?.(ids,lassoSelection?frameBounds(lassoSelection):null);
           }else if(finished.tool==='pen'||finished.tool==='highlighter'){
             callbacks.current.onBeforeChange?.('ink:new');
@@ -843,14 +859,18 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           if(pendingTouchText.object)focusTouchText();
         };
         const upper=canvas.upperCanvasEl;
-        upper.addEventListener('pointerdown',onPointerDown,true);
+        // Capture at Fabric's wrapper before its own control hit-testing on
+        // the upper canvas, so the lasso corner remains our transform handle.
+        const pointerRoot=canvas.wrapperEl||upper;
+        pointerRoot.addEventListener('pointerdown',onPointerDown,true);
         upper.addEventListener('pointermove',onPointerMove,true);
         upper.addEventListener('pointerup',onPointerEnd,true);
         upper.addEventListener('pointercancel',onPointerEnd,true);
         upper.addEventListener('touchend',onTouchEnd,{passive:false});
         const removePointerHandlers=()=>{
           if(previewFrame)cancelAnimationFrame(previewFrame);
-          upper.removeEventListener('pointerdown',onPointerDown,true);
+          delete upper.sceneLassoHandleClient;
+          pointerRoot.removeEventListener('pointerdown',onPointerDown,true);
           upper.removeEventListener('pointermove',onPointerMove,true);
           upper.removeEventListener('pointerup',onPointerEnd,true);
           upper.removeEventListener('pointercancel',onPointerEnd,true);

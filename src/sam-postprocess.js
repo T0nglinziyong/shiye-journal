@@ -6,7 +6,7 @@ import {detectRemovedPhysicalInterior} from './material-physical-mask-guard.js';
 import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 
 export function expandSavedRegions(region,depth=0){
-  if(depth>4)return [region];
+  if(depth>8)return [region];
   if(region.deferSplitSources)return [region];
   const sources=splitSources(region);
   if(sources.length>1)return sources.flatMap(source=>expandSavedRegions(source,depth+1));
@@ -87,13 +87,13 @@ function maskPixels(region){
 }
 
 export function mergeSharedCarriers(raw,backgrounds){
-  const candidates=(backgrounds||[]).filter(background=>background?.mask?.alpha&&
+  const candidates=(backgrounds||[]).filter(background=>background?.carrierModel==='sam2-auto'&&
+    background?.mask?.alpha&&
     maskPixels(background)/Math.max(1,background.segmentationFrameWidth*
       background.segmentationFrameHeight)<.65&&
     maskPixels(background)/Math.max(1,background.segmentationFrameWidth*
       background.segmentationFrameHeight)>.002)
-    .sort((a,b)=>(b.carrierModel==='sam2-auto')-(a.carrierModel==='sam2-auto')||
-      maskPixels(b)-maskPixels(a));
+    .sort((a,b)=>maskPixels(b)-maskPixels(a));
   const used=new Set(),merged=[];
   for(const background of candidates){
     const group=raw.flatMap((region,index)=>{
@@ -102,20 +102,17 @@ export function mergeSharedCarriers(raw,backgrounds){
       return coverage>=.7&&region.w*region.h<background.w*background.h*.75?[index]:[];
     });
     if(group.length<2)continue;
-    // A collage with several physical pieces covers much of its carrier.
-    // Small printed fragments occupy little area, regardless of ink or paper
-    // color. Prefer keeping distinct pieces over accidentally joining them.
+    // Keep the confirmed carrier as one option and retain its individual
+    // children as split sources for a later change of granularity.
     const backgroundPixels=maskPixels(background);
     if(!backgroundPixels)continue;
-    const childPixels=group.map(index=>maskPixels(raw[index]));
-    if(background.carrierModel!=='sam2-auto'&&
-       (Math.max(...childPixels)>backgroundPixels*.18||
-        childPixels.reduce((sum,value)=>sum+value,0)>backgroundPixels*.35))continue;
     let result;
     try{result=mergeSamRegions(raw,group,[background]);}catch{continue;}
     if(result.mergeBasis!=='sam-background')continue;
     for(const index of result.absorbedIndices||group)used.add(index);
     merged.push(result);
   }
-  return [...raw.filter((_,index)=>!used.has(index)),...merged];
+  // The largest confirmed carrier is the first material-group choice. Its
+  // splitSources retain any smaller groups and their own source proposals.
+  return [...merged,...raw.filter((_,index)=>!used.has(index))];
 }
