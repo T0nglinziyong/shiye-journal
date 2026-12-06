@@ -4,6 +4,17 @@ import {browserHarness} from './browser-harness.mjs';
 const url=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173';
 const browser=await browserHarness('shiye-editor-deselect',url+'/');
 const {click,command,evaluate,wait,sleep}=browser;
+const project=()=>evaluate(`(async()=>{const db=await new Promise(resolve=>{
+  const request=indexedDB.open('shiye-pwa-full-v1');request.onsuccess=()=>resolve(request.result)});
+  const rows=await new Promise(resolve=>{const request=db.transaction('projects').objectStore('projects').getAll();
+  request.onsuccess=()=>resolve(request.result)});db.close();return rows})()`);
+const shapePosition=async id=>{
+  const projects=await project();
+  const all=nodes=>(nodes||[]).flatMap(node=>node.type==='group'?all(node.children):[node]);
+  const shapes=projects.flatMap(work=>work.drafts.flatMap(draft=>all(draft.layers)))
+    .filter(node=>node.type==='shape');
+  return id?shapes.find(node=>node.id===id):shapes.at(-1);
+};
 const tap=async point=>{
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...point});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...point});
@@ -49,13 +60,6 @@ try{
   await drawLasso();
   assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true,
     'A new lasso can select the object again after dismissal');
-  const lassoBlank=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
-    return {x:r.left+r.width*.04,y:r.top+r.height*.04};})()`);
-  await tap(lassoBlank);
-  assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,
-    'Tapping blank paper clears the lasso selection');
-  await click('[data-val="select"]');
-  await addShape();
   const workspace=await evaluate(`(()=>{
     const host=document.querySelector('.page-wrap').getBoundingClientRect();
     const page=document.querySelector('#canvas-page').getBoundingClientRect();
@@ -65,6 +69,60 @@ try{
       point.y<page.top||point.y>page.bottom);
   })()`);
   assert.ok(workspace,'The viewport needs an exposed workspace area for this regression');
+  await tap(workspace);
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),false,
+    'Tapping blank workspace outside the paper clears the lasso selection');
+  await drawLasso();
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true);
+  const stageBlank=await evaluate(`(()=>{const r=document.querySelector('.editor-stage').getBoundingClientRect();
+    return {x:r.left+3,y:r.top+3};})()`);
+  assert.equal(await evaluate(`document.elementFromPoint(${stageBlank.x},${stageBlank.y})?.classList.contains('editor-stage')`),true);
+  await tap(stageBlank);
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),false,
+    'Tapping blank stage padding also clears the lasso selection');
+  await drawLasso();
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true);
+  const lassoBlank=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
+    return {x:r.left+r.width*.04,y:r.top+r.height*.04};})()`);
+  await tap(lassoBlank);
+  assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,
+    'Tapping blank paper clears the lasso selection');
+  const triangle=[lasso[0],lasso[1],{x:(lasso[0].x+lasso[1].x)/2,
+    y:lasso[2].y},lasso[0]];
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...triangle[0]});
+  for(const point of triangle.slice(1))await command('Input.dispatchMouseEvent',{
+    type:'mouseMoved',button:'left',buttons:1,...point});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,
+    clickCount:1,...triangle.at(-1)});
+  await sleep(150);
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true);
+  await sleep(850);
+  const shapeBefore=await shapePosition();
+  assert.ok(shapeBefore,'The lasso drag test needs the inserted shape');
+  const outsideShape={x:lasso[0].x+(lasso[1].x-lasso[0].x)*.125,
+    y:lasso[0].y+(lasso[2].y-lasso[1].y)*.75};
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...outsideShape});
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
+    x:outsideShape.x+24,y:outsideShape.y+12});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,
+    x:outsideShape.x+24,y:outsideShape.y+12});
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true,
+    'Dragging outside a freeform lasso boundary pans instead of drawing a new lasso');
+  const shapeOutside=await shapePosition(shapeBefore.id);
+  assert.equal(shapeOutside.x,shapeBefore.x,'Dragging outside the freeform frame does not move the object');
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...frameBlank});
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
+    x:frameBlank.x+26,y:frameBlank.y+18});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,
+    x:frameBlank.x+26,y:frameBlank.y+18});
+  await sleep(850);
+  const shapeAfter=await shapePosition(shapeBefore.id);
+  assert.ok(Math.hypot(shapeAfter.x-shapeBefore.x,shapeAfter.y-shapeBefore.y)>12,
+    'Dragging the empty interior of a lasso frame moves the selected object');
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true,
+    'Dragging the lasso frame keeps the selection');
+  await click('[data-val="select"]');
+  await addShape();
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...workspace});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
     x:workspace.x+30,y:workspace.y+30});

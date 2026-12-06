@@ -424,7 +424,17 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         };
         const uiScale=()=>Math.max(.1,canvas.upperCanvasEl.getBoundingClientRect().width/canvas.width);
         const frameHandle=frame=>frameCorners(frame)[2];
-        const frameBounds=frame=>selectionBounds(frameCorners(frame));
+        const frameOutline=frame=>{
+          if(!frame.outline)return frameCorners(frame);
+          const angle=frame.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+          return frame.outline.map(point=>{
+            const x=point.x*frame.width,y=point.y*frame.height;
+            return {x:frame.center.x+x*c-y*s,y:frame.center.y+x*s+y*c};
+          });
+        };
+        const frameBounds=frame=>selectionBounds(frameOutline(frame));
+        canvas.sceneLassoContains=point=>!!(callbacks.current.tool==='lasso'&&
+          lassoSelection?.ids.length&&polygonContains(point,frameOutline(lassoSelection)));
         const beginLassoGesture=(tool,event,fields)=>{
           const current=callbacks.current.draft;
           try{for(const id of lassoSelection.ids)assertSceneEditable(current,id);}
@@ -566,15 +576,16 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             lasso.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));
             ctx.stroke();if(lasso.length>2){ctx.closePath();ctx.fill();}
           }else if(lassoSelection){
-            const corners=frameCorners(lassoSelection),handle=frameHandle(lassoSelection);
+            const corners=frameOutline(lassoSelection),handle=frameHandle(lassoSelection);
             const scale=uiScale(),grip=4/scale;
             ctx.lineWidth=2/scale;ctx.strokeStyle='#2b5245';ctx.fillStyle='rgba(80,130,90,.045)';
             ctx.setLineDash([7,5]);ctx.beginPath();
             corners.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));
             ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);
-            for(const point of [corners[0],corners[1],corners[3]]){ctx.fillStyle='#fffefa';ctx.strokeStyle='#2b5245';
-              ctx.fillRect(point.x-grip,point.y-grip,grip*2,grip*2);
-              ctx.strokeRect(point.x-grip,point.y-grip,grip*2,grip*2);}
+            if(!lassoSelection.outline)
+              for(const point of [corners[0],corners[1],corners[3]]){ctx.fillStyle='#fffefa';ctx.strokeStyle='#2b5245';
+                ctx.fillRect(point.x-grip,point.y-grip,grip*2,grip*2);
+                ctx.strokeRect(point.x-grip,point.y-grip,grip*2,grip*2);}
             ctx.save();ctx.translate(handle.x,handle.y);ctx.scale(1/scale,1/scale);
             ctx.fillStyle='#fffefa';ctx.strokeStyle='#2b5245';ctx.lineWidth=1.5;
             ctx.beginPath();ctx.roundRect(-10,-10,20,20,5);ctx.fill();ctx.stroke();
@@ -664,7 +675,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
                 lastDistance:Math.hypot(start.x-lassoSelection.center.x,start.y-lassoSelection.center.y)});
               return;
             }
-            if(polygonContains(start,frameCorners(lassoSelection))){
+            if(polygonContains(start,frameOutline(lassoSelection))){
               beginLassoGesture('move',event,{last:start});return;
             }
           }
@@ -788,9 +799,12 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             const mode=callbacks.current.selectionMode||'contain';
             const ids=selectSceneLasso(current,finished.points,
               callbacks.current.selectionFilter||{material:true,text:true,shape:true,ink:true},mode);
-            const bounds=ids.length?sceneLassoBounds(current,ids):null;
+            const bounds=ids.length?selectionBounds(finished.points):null;
+            const width=Math.max(2,bounds?.width||0),height=Math.max(2,bounds?.height||0);
             lassoSelection=bounds?{ids,center:{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2},
-              width:bounds.width,height:bounds.height,angle:0}:null;
+              width,height,angle:0,outline:finished.points.map(point=>({
+                x:(point.x-bounds.x-bounds.width/2)/width,
+                y:(point.y-bounds.y-bounds.height/2)/height}))}:null;
             preview();callbacks.current.onSelection?.(ids,lassoSelection?frameBounds(lassoSelection):null);
           }else if(finished.tool==='pen'||finished.tool==='highlighter'){
             callbacks.current.onBeforeChange?.('ink:new');

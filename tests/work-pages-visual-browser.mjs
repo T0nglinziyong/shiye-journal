@@ -123,6 +123,8 @@ try{
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
         ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
       await b.click('.work-page-tile:first-child .work-page-select');
+      assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".work-pages-selection-bar .danger")).color'),
+        'rgb(183, 72, 61)','Overview delete-page text remains red');
       await b.evaluate(`(()=>{const card=document.querySelector('.work-page-tile:nth-child(2) .work-page-select');
         card.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));})()`);
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile.selected").length'),2,

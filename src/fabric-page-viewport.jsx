@@ -5,9 +5,11 @@ import {paperBackgroundCSS} from './paper-colors.js';
 // Constrain the proposed transform before painting it. No out-of-bounds frame
 // or delayed correction is ever sent to CSS, including during a pinch.
 export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewportChange,
-  onCanvasTap,onBackgroundTap,canTransform,tool='select',resetSignal=0,focusSide=null,children}){
+  onCanvasTap,onBackgroundTap,canTransform,selectionFrameActive=false,
+  tool='select',resetSignal=0,focusSide=null,children}){
   const pageRef=useRef(null),controller=useRef(null),latest=useRef(null);
-  latest.current={onViewportChange,onCanvasTap,onBackgroundTap,canTransform,tool};
+  latest.current={onViewportChange,onCanvasTap,onBackgroundTap,canTransform,
+    selectionFrameActive,tool};
   useLayoutEffect(()=>{
     const page=pageRef.current,host=page.parentElement;
     host.style.alignItems='flex-start';host.style.justifyContent='flex-start';
@@ -58,9 +60,14 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       dismissedLayerTap=null;
       const mode=latest.current.tool;
       if(event.pointerType==='pen'&&mode!=='select')return;
+      const lassoOutside=mode==='lasso'&&latest.current.selectionFrameActive&&
+        !latest.current.canTransform?.(event);
       const navigate=fingerNavigatesCanvas({pointerType:event.pointerType,tool:mode,iPad})||
-        mode==='select'&&(event.pointerType==='touch'||event.button===0)||event.button===1;
-      if(!navigate&&event.pointerType!=='touch')return;
+        (mode==='select'||lassoOutside)&&(event.pointerType==='touch'||event.button===0)||event.button===1;
+      // An empty press outside the paper still dismisses an active lasso.
+      // Track its release without claiming the gesture from editor controls.
+      if(!navigate&&event.pointerType!=='touch'&&
+        !(mode==='lasso'&&!page.contains(event.target)))return;
       if(!active.size&&navigate&&event.button!==1&&latest.current.canTransform?.(event)){
         if(event.pointerType==='touch'){
           active.set(event.pointerId,{x:event.clientX,y:event.clientY,navigate:false});
@@ -109,7 +116,11 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(cancelingInk)return;
       const p=active.get(event.pointerId),start=starts.get(event.pointerId);
       active.delete(event.pointerId);starts.delete(event.pointerId);
-      if(!p?.navigate)return;
+      if(!p?.navigate){
+        if(start?.outside&&!start.moved&&event.type==='pointerup'&&!active.size)
+          releaseTap(event,true);
+        return;
+      }
       stop(event);
       if(event.pointerType==='touch'&&start?.moved)
         completedTouchPan={x:event.clientX,y:event.clientY,time:performance.now()};
