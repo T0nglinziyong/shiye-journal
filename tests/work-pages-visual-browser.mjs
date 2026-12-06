@@ -177,7 +177,8 @@ try{
         `page preview must stay on the live paper pixels: ${JSON.stringify(during)}`);
         for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
         assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
-        assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,'page number must remain visible after the turn');
+        assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,
+          'page number must remain visible after the turn; '+JSON.stringify(b.consoleMessages.slice(-4)));
       };
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
       await swipe(true,'1 / 2');

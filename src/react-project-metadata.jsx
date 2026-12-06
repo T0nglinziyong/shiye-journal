@@ -4,6 +4,7 @@ import {workCoverDesign} from './work-cover-design.js';
 import {IndependentWorkCover} from './react-work-cover.jsx';
 import {WorkCoverLibrary} from './react-work-cover-library.jsx';
 import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
+import {workDisplayMode} from './work-pages.js';
 import {useDialogFocus} from './react-utility-dialogs.jsx';
 
 function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4',creating=false,lockedMode=null,lockedRatio=null}){
@@ -65,7 +66,7 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
           {size==='custom'?<div className="import-custom-size" id="blank-custom-size">
             <label>宽（mm）<input id="blank-custom-width" type="number" min="50" max="1000" value={width} disabled={!!lockedRatio} onChange={event=>setWidth(event.target.value)}/></label>
             <label>高（mm）<input id="blank-custom-height" type="number" min="50" max="1000" value={height} disabled={!!lockedRatio} onChange={event=>setHeight(event.target.value)}/></label>
-          </div>:null}</>:<p className="project-paper-size">纸张尺寸：{paperPreset(project.drafts?.[0]?.pageRatio)?.name||'自定义尺寸'} · {paperDimensions(project.drafts?.[0]?.pageRatio)?.width||'?'} × {paperDimensions(project.drafts?.[0]?.pageRatio)?.height||'?'} mm</p>}
+          </div>:null}</>:<p className="project-paper-size">手帐规格：{workDisplayMode(project)==='spread'?'双页':'单页'} · {paperPreset(project.drafts?.[0]?.pageRatio)?.name||'自定义尺寸'} · {paperDimensions(project.drafts?.[0]?.pageRatio)?.width||'?'} × {paperDimensions(project.drafts?.[0]?.pageRatio)?.height||'?'} mm</p>}
         <label>手帐名称<input id="project-meta-title" value={title}
         onChange={event=>setTitle(event.target.value)}/></label>
         <label>手帐介绍<textarea id="project-meta-introduction" value={introduction}
