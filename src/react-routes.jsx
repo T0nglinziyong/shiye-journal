@@ -46,6 +46,7 @@ import {IndependentWorkCover} from './react-work-cover.jsx';
 import {workCoverDesign} from './work-cover-design.js';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {worldBox} from './scene-spatial.js';
+import {naturalMaterialSize} from './scene-material-edit.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
@@ -1149,6 +1150,7 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
   const [shelfSeries,setShelfSeries]=useState(state.matchView?.shelfSeries??'all');
   const [shelfKind,setShelfKind]=useState(state.matchView?.shelfKind??'all');
   const [activeNodeID,setActiveNodeID]=useState(state.matchView?.activeNodeID??null);
+  const [liveNodeSize,setLiveNodeSize]=useState(null);
   useEffect(()=>{state.matchView={shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeNodeID};},[shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeNodeID]);
   useEffect(()=>{if(!state.matchCanvasProject)void onAction('match-canvas-ensure');},[state.matchCanvasProject,onAction]);
   useEffect(()=>{
@@ -1175,8 +1177,15 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
   const activeNodeName=activeNodeAsset?.title||({text:'文字',shape:'图形',group:'组合',ink:'笔迹'}[activeNode?.kind]||'对象');
   let activeNodeBox=null;
   try{if(activeNode)activeNodeBox=worldBox(scenePage,activeNode.value.id);}catch{}
-  const activeNodeSize=activeNodeBox&&Number.isFinite(activeNodeBox.w)&&Number.isFinite(activeNodeBox.h)?
-    `${Number((activeNodeBox.w*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1))} × ${Number((activeNodeBox.h*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1))} mm`:'尺寸待确认';
+  const savedSize=activeNode?.value?.width>0&&activeNode?.value?.height>0?
+    {width:activeNode.value.width,height:activeNode.value.height}:
+    activeNodeBox?{width:activeNodeBox.w,height:activeNodeBox.h}:null;
+  const shownSize=liveNodeSize?.id===activeNodeID?liveNodeSize:savedSize;
+  const activeNodeSize=shownSize&&Number.isFinite(shownSize.width)&&Number.isFinite(shownSize.height)?
+    `${Number((shownSize.width*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1))} × ${Number((shownSize.height*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1))} mm`:'尺寸待确认';
+  const naturalSize=activeNodeAsset&&naturalMaterialSize(scenePage,activeNode.value,activeNodeAsset);
+  const showResetSize=naturalSize&&shownSize&&
+    (Math.abs(shownSize.width-naturalSize.width)>.1||Math.abs(shownSize.height-naturalSize.height)>.1);
   const usedAssetIDs=new Set(sceneEntries.filter(entry=>entry.kind==='material'&&!entry.value.isParked)
     .map(entry=>entry.value.assetID));
   const usedAssets=state.assets.filter(asset=>usedAssetIDs.has(asset.id));
@@ -1215,13 +1224,14 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
         <span className="match-stage-gutter" aria-hidden="true"/>
         {scenePage?<MatchingCanvasScene page={scenePage} loadAsset={loadAsset} selectedID={activeNodeID}
           revision={state.matchCanvasRevision||0}
-          onSelect={entry=>{setActiveNodeID(entry.value.id);}}
-          onDeselect={()=>setActiveNodeID(null)}
-          onChange={()=>onAction('match-canvas-changed')}
+          onSelect={entry=>{setActiveNodeID(entry.value.id);setLiveNodeSize(null);}}
+          onDeselect={()=>{setActiveNodeID(null);setLiveNodeSize(null);}}
+          onChange={()=>{setLiveNodeSize(null);onAction('match-canvas-changed');}}
+          onTransform={size=>setLiveNodeSize(size)}
           onIssue={error=>onAction('match-canvas-issue',null,error.message)}/>:null}
         {scenePage&&!sceneEntries.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
-      <div className="match-stage-feedback">{activeNode?<div className="match-stage-selection"><span><strong>{activeNodeName}</strong><span className="match-stage-size-line"><small>{activeNodeSize}</small></span></span>
+      <div className="match-stage-feedback">{activeNode?<div className="match-stage-selection"><span><strong>{activeNodeName}</strong><span className="match-stage-size-line"><small>{activeNodeSize}</small>{showResetSize?<button type="button" className="match-stage-reset-size" onClick={action('match-canvas-reset-size',activeNodeID)}>恢复原尺寸</button>:null}</span></span>
         <div className="match-basket-actions"><button type="button" data-act="match-core" disabled={!activeNodeAsset}
           aria-pressed={activeNodeAsset?state.coreIDs.includes(activeNodeAsset.id):false}
           onClick={activeNodeAsset?action('match-core',activeNodeAsset.id):undefined}>{activeNodeAsset?(state.coreIDs.includes(activeNodeAsset.id)?'★ 已标星':'☆ 标星'):'☆ 标星'}</button>

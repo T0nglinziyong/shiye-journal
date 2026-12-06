@@ -9,7 +9,7 @@ import {configureJournalFontLoader} from './journal-fonts.js';
 import {styleFor} from './scene-node-properties.js';
 configureJournalFontLoader(family=>import('./journal-web-fonts.js').then(module=>module.loadJournalWebFont(family)));
 import {commitSceneEditSession} from './scene-edit-session.js';
-import {editMaterialGeometry,restoreMaterialBaseline,replaceEditableMaterial,reshapeEditableTape} from './scene-material-edit.js';
+import {editMaterialGeometry,restoreMaterialBaseline,replaceEditableMaterial,reshapeEditableTape,naturalMaterialSize} from './scene-material-edit.js';
 import {groupEditableScene,ungroupEditableScene,moveEditableScene,removeEditableScene} from './scene-structure-edit.js';
 import {applySceneNodePatch,applySceneWorldPatch,applyScenePagePatch,insertSceneLayer} from './scene-edit-kernel.js';
 import {paperColorFor} from './paper-colors.js';
@@ -934,7 +934,8 @@ function render(){
       // save generation keeps Fabric's Scene projection in step with history.
       sceneRevision:state.activeProject.updatedAt+':'+(saveVersions.get(state.activeProject.id)||0)+
         ':'+(state.cutSession?.revision||0)+':'+(state.inspectorSession?.revision||0)+
-        ':'+(state.inspectorPreviewRevision||0),
+        ':'+(state.inspectorPreviewRevision||0)+
+        ':'+(state.activeProject.matchingTemporary?state.matchCanvasRevision||0:0),
       materials:state.assets,
       retainFabricAssets,
       loadFabricAsset:async(id,node,onUpgrade)=>{
@@ -1349,9 +1350,9 @@ function updateEditorInspector(id,value){
       const ratio=record?.physicalWidthMM*crop.width/(record?.physicalHeightMM*crop.height);
       if(!(ratio>0&&Number.isFinite(ratio)))throw Error('素材缺少原始尺寸');
       if(id==='inspector-material-reset-size'){
-        const scale=d.canvas.height/d.physicalPageHeightMM;
-        values.width=record.physicalWidthMM*crop.width*scale;
-        values.height=record.physicalHeightMM*crop.height*scale;
+        const size=naturalMaterialSize(d,node,record);
+        if(!size)throw Error('素材缺少原始尺寸');
+        Object.assign(values,size);
       }else values.height=node.width/ratio;
       changed=true;
     }else if(['inspector-material-width-mm','inspector-material-height-mm'].includes(id)&&entry.kind==='material'){
@@ -1916,6 +1917,18 @@ async function runAppAction(action,id,value){try{
   case 'match-canvas-changed':{
     const page=matchingCanvasPage(state.matchCanvasProject);
     if(!page)break;
+    reconcileMatchingMaterialPresence(page,state.assets);
+    state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+    void matchingSession.persist().catch(console.warn);
+    window.dispatchEvent(new Event('shiye-matching-refresh'));
+    break;
+  }
+  case 'match-canvas-reset-size':{
+    const page=matchingCanvasPage(state.matchCanvasProject),node=page&&findSceneNode(page,id);
+    if(node?.type!=='material')break;
+    const size=naturalMaterialSize(page,node,asset(node.assetID));
+    if(!size)throw Error('素材缺少原始尺寸');
+    applySceneNodePatch(page,id,size,{policy:USER_SCENE_POLICY});
     reconcileMatchingMaterialPresence(page,state.assets);
     state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
     void matchingSession.persist().catch(console.warn);

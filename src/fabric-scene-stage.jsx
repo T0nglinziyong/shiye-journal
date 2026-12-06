@@ -72,7 +72,7 @@ function showCoveredCutTarget(canvas,draft,tool,ids){
 
 // Fabric owns this canvas for the whole draft lifetime. React owns the host,
 // tool panels and route lifecycle; a pointer packet never crosses a JSX render.
-export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onIssue,onReady,onInitialPaint,
+export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onTransform,onIssue,onReady,onInitialPaint,
   onSelectTextObject,
   tool='select',pen={widthMM:.5,color:'#2b5245'},marker={widthMM:2,color:'#f5cf45'},
   eraser={widthMM:4},selectionMode='contain',readOnly=false,sceneRevision=0,
@@ -85,7 +85,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
   const syncingSelection=useRef(false),selectionEpoch=useRef(0);
   const selectionKey=JSON.stringify(selectedIDs.length?selectedIDs:selectedID?[selectedID]:[]);
   const materialKey=materialAssetIDs(draft.layers).join('\0');
-  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,onInitialPaint,onSelectTextObject,tool,pen,marker,matchingPreview,
+  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onTransform,onIssue,onReady,onInitialPaint,onSelectTextObject,tool,pen,marker,matchingPreview,
     eraser,selectionMode,selectionFilter,selectedID,selectedIDs,textDefaults,cutPreview,onCutPath,onCutTap,
     tapeAsset,tapeOptions,onTapePath};
 
@@ -460,7 +460,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           const before=structuredClone(gesture.beforeFrame),next=structuredClone(lassoSelection);
           layoutPreview.update(scratch=>{
             if(!transformSceneLasso(scratch,next.ids,before.center,next.width/before.width,
-              next.angle-before.angle,{to:next.center,policy:USER_SCENE_POLICY,preserveTextGeometry:true}))
+              next.angle-before.angle,{to:next.center,policy:USER_SCENE_POLICY}))
               throw Error('所选图层不能修改');
           });
         };
@@ -725,7 +725,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             if(Math.abs(degrees)>.01||Math.abs(ratio-1)>.001){
               lassoSelection.angle+=degrees;lassoSelection.width*=ratio;lassoSelection.height*=ratio;
               gesture.lastAngle=angle;gesture.lastDistance=distance;gesture.moved=true;
-              gesture.scenePreview.apply(gesture.beforeFrame.center,lassoSelection.center,lassoSelection.angle-gesture.beforeFrame.angle,lassoSelection.width/gesture.beforeFrame.width,{preserveTextGeometry:true});previewLassoLayout();queuePreview();
+              gesture.scenePreview.apply(gesture.beforeFrame.center,lassoSelection.center,lassoSelection.angle-gesture.beforeFrame.angle,lassoSelection.width/gesture.beforeFrame.width);previewLassoLayout();queuePreview();
               canvas.upperCanvasEl.dispatchEvent(new CustomEvent('shiye:fabric-object-transform',
                 {detail:{bounds:frameBounds(lassoSelection)}}));
             }
@@ -771,7 +771,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
                 const ratio=lassoSelection.width/finished.beforeFrame.width;
                 finished.scenePreview.restore();
                 if(!transformSceneLasso(finished.draft,lassoSelection.ids,finished.beforeFrame.center,ratio,
-                  lassoSelection.angle-finished.beforeFrame.angle,{to:lassoSelection.center,policy:USER_SCENE_POLICY,preserveTextGeometry:true}))throw Error('所选图层不能修改');
+                  lassoSelection.angle-finished.beforeFrame.angle,{to:lassoSelection.center,policy:USER_SCENE_POLICY}))throw Error('所选图层不能修改');
                 const actual=sceneLassoBounds(finished.draft,lassoSelection.ids);
                 if(actual){lassoSelection.center={x:actual.x+actual.width/2,y:actual.y+actual.height/2};
                   lassoSelection.width=actual.width;lassoSelection.height=actual.height;lassoSelection.angle=0;}
@@ -915,6 +915,17 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               {policy:USER_SCENE_POLICY,confirm:()=>true,updatePose:false}));
           }
           const bounds=object.getBoundingRect();
+          if(object.sceneID){
+            const node=byID(callbacks.current.draft.layers,object.sceneID);
+            if(node?.width>0&&node?.height>0){
+              const baseX=object.sceneMaterialScaleX||object.sceneTextCommittedScaleX||
+                object.sceneGroupCommittedScaleX||node.width/object.sceneFrameWidth||1;
+              const baseY=object.sceneMaterialScaleY||object.sceneTextCommittedScaleY||
+                object.sceneGroupCommittedScaleY||node.height/object.sceneFrameHeight||1;
+              callbacks.current.onTransform?.({id:object.sceneID,
+                width:node.width*object.scaleX/baseX,height:node.height*object.scaleY/baseY});
+            }
+          }
           upper.dispatchEvent(new CustomEvent('shiye:fabric-object-transform',{detail:{
             id:object.sceneID||'multiple',bounds:{x:bounds.left,y:bounds.top,
               width:bounds.width,height:bounds.height}
