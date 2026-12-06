@@ -51,7 +51,7 @@ export function configureFabricEditorFrame(fabric,object){
     return true;
   };
   const controls={},base=object.controls;
-  if(!object.lockScalingX&&!object.lockScalingY&&!object.sceneContainsMaterial)
+  if(!object.lockScalingX&&!object.lockScalingY)
     for(const side of ['mr','mb']){
       const native=base[side];
       const horizontal=side==='mb';

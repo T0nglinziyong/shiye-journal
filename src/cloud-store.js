@@ -534,18 +534,21 @@ async function reconcileImport(batch,operationID,baseRevision){
       .map(item=>({store,action:'put',item})))};
   if(batch.operations){
     const deleted=new Set();
+    const byteBearing=batch.operations.some(op=>op.store==='blobs'&&op.action==='put');
     for(const op of batch.operations){
-      if(op.store!=='projects'||op.action!=='put'||!op.item?.id||
+      if(op.action!=='put'||!op.item?.id||
+        !(['projects','assets','series'].includes(op.store))||
+        (byteBearing&&op.store==='assets')||
         batch.operations.some(marker=>marker.store==='meta'&&marker.action==='delete'&&
-          marker.id===tombstoneID('projects',op.item.id)))continue;
-      const marker=await cloudRecord('meta',tombstoneID('projects',op.item.id));
-      if(marker&&!await cloudRecord('projects',op.item.id)){
-        deleted.add(op.item.id);
+          marker.id===tombstoneID(op.store,op.item.id)))continue;
+      const marker=await cloudRecord('meta',tombstoneID(op.store,op.item.id));
+      if(marker&&!await cloudRecord(op.store,op.item.id)){
+        deleted.add(op.store+':'+op.item.id);
       }
     }
     if(deleted.size){
-      const operations=batch.operations.filter(op=>!(op.store==='projects'&&
-        op.action==='put'&&deleted.has(op.item.id)));
+      const operations=batch.operations.filter(op=>!(op.action==='put'&&
+        deleted.has(op.store+':'+op.item?.id)));
       return operations.length?{kind:'replace',record:syncEnvelope('batch',
         {...batch,operations})}:'remote';
     }

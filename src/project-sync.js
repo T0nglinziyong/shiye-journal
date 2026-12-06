@@ -361,8 +361,10 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
           markSyncPhase(failure,'上传当前待同步记录');
           // A 413 is a confirmed gateway rejection, never a competing edit.
           // In particular it must not change an editable project's identity.
+          const deletedRecordRejection=/此对象已被删除|必须主动恢复/.test(String(failure?.message||failure?.cause?.message||''));
           if(failureCode(failure)==='SHIYE_SOURCE_PENDING'||
-            [400,401,403,404,413,422,429].includes(Number(failure?.status??failure?.cause?.status))||
+            ([400,401,403,404,413,422,429].includes(Number(failure?.status??failure?.cause?.status))&&
+              !deletedRecordRejection)||
             ['413','SHIYE_METADATA_INVALID','OPERATION_FORBIDDEN','42501'].includes(failureCode(failure))||
             failureCode(failure?.cause)==='413')throw failure;
           // The server may have committed before its response disappeared.

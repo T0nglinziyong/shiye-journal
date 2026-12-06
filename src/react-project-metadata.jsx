@@ -19,7 +19,7 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
     [coverFile,setCoverFile]=useState(null),[previewUrl,setPreviewUrl]=useState(''),
     [busy,setBusy]=useState(false),[error,setError]=useState(''),
     [coverPickerOpen,setCoverPickerOpen]=useState(false);
-  const dialogPanel=useDialogFocus(onClose,[coverPickerOpen]);
+  const dialogPanel=useDialogFocus(onClose,[coverPickerOpen],'panel');
   useEffect(()=>{
     if(!coverFile)return;
     const url=URL.createObjectURL(coverFile);setPreviewUrl(url);
