@@ -1308,7 +1308,7 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
     <section className="panel match-action"><h2>开始创作</h2>
-      <div className="match-generate"><button className="btn" data-act="match-generate" data-react-action="true" disabled>进行AI创作</button><button className="btn primary" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')}>手动创作</button></div></section>
+      <div className="match-generate"><button className="btn primary" data-act="create-from-basket" data-react-action="true" onClick={action('create-from-basket')}>进入手帐本创作</button></div></section>
     <MatchingSessionPanel session={session} state={state} source={source} onAction={onAction}/>
   </div>;
 }
@@ -2277,9 +2277,8 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction}){
         <div className="actions">{button('backup-emergency','导出本机待同步修改')}
           {button('restore-emergency','恢复待同步应急包')}</div>
       </SettingsGroup>
-      <SettingsGroup title="并发冲突备份">
-        <p>同一画布在两台设备同时修改时，能合并的改动自动合并；同一内容同时修改则保留较新的版本。冲突前的双方版本可导出备份，不会新建手帐本。</p>
-        {button('recover-pre-conflict','查看冲突前画布备份')}
+      <SettingsGroup title="并发编辑">
+        <p>同一画布在两台设备同时修改时，能合并的改动自动合并；同一内容同时修改则以较新的版本为准。</p>
       </SettingsGroup>
       <SettingsGroup title="账号安全清空"><p>清空当前账号的素材、作品、设置、最近删除与本机待同步修改；登录身份保留。旧云端图片会在独立存储代际中逐批回收；此操作无法撤销。</p>
         {button('reset-all-account-data','清空账号资料','btn danger')}</SettingsGroup>

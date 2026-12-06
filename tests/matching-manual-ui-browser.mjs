@@ -17,11 +17,11 @@ try{
   await click('[data-route="matching"]','.matching-page');
   assert.ok(await evaluate('!document.querySelector(".match-direction").getClientRects().length'));
   assert.ok(await evaluate('!document.querySelector(".match-previews").getClientRects().length'));
-  assert.ok(await evaluate('document.querySelector("[data-act=match-generate]").disabled'));
+  assert.ok(await evaluate('!document.querySelector("[data-act=match-generate]")'));
   assert.ok(await evaluate('!["match-export-gpt","match-import-gpt"].some(action=>document.querySelector(`[data-act=${action}]`))'));
   assert.ok(await evaluate('!document.querySelector("[data-act=create-from-basket]").disabled'));
   await click('.match-rec [data-act="basket"]','.match-stage-item');
-  assert.equal(await evaluate('document.querySelector("[data-act=create-from-basket]").textContent.trim()'),'手动创作');
+  assert.equal(await evaluate('document.querySelector("[data-act=create-from-basket]").textContent.trim()'),'进入手帐本创作');
   assert.ok(await evaluate('!document.querySelector("[data-act=create-from-basket]").disabled'));
   assert.ok(await evaluate('!document.querySelector(".match-stage-count")'));
   await click('.match-stage-item','.match-stage-selection');
@@ -63,8 +63,8 @@ try{
   await click('.match-stage-reset-size');
   assert.equal(await evaluate('document.querySelector(".match-stage-selection small").textContent'),originalSize);
   assert.ok(await evaluate('!document.querySelector(".match-stage-reset-size")'));
-  await click('[data-act="create-from-basket"]','#canvas-page');
-  assert.ok(await evaluate('!document.querySelector(".manual-layout-dialog")'));
+  await click('[data-act="create-from-basket"]','[aria-label="将此页添加至手帐本"]');
+  assert.ok(await evaluate('!!document.querySelector(".matching-target-list")'));
   assert.deepEqual(errors,[]);
   console.log('Matching manual creation and compact layout passed');
 }finally{await browser.close();}

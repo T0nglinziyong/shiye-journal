@@ -151,8 +151,16 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
           child.width=positive(child.width)*widthScale;
           child.height=positive(child.height)*heightScale;
           child.rotation=Math.atan2(widthAxis.y,widthAxis.x)*180/Math.PI;
-          if(child.type==='text')child.textLayout={...(child.textLayout||{}),
-            minimumHeight:child.height};
+          if(child.type==='text'){
+            // Group scaling changes the text's visual size along with its
+            // neighbours. Resizing only its frame leaves the glyphs behind.
+            const fontScale=Math.sqrt(widthScale*heightScale);
+            for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing',
+              'additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])
+              if(Number.isFinite(child[field]))child[field]*=fontScale;
+            scaleTextEffects(child,fontScale);
+            child.textLayout={...(child.textLayout||{}),minimumHeight:child.height};
+          }
         }
       }
     }
