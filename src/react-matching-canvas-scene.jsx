@@ -3,7 +3,7 @@ import {FabricSceneStage} from './fabric-scene-stage.jsx';
 
 // The matching preview uses the editor's Fabric/Scene projection and gesture
 // engine. Only the available tools and the single-page standby workspace differ.
-export function MatchingCanvasScene({page,loadAsset,selectedID,onSelect,onDeselect,onChange,onIssue,revision=0}){
+export function MatchingCanvasScene({page,loadAsset,selectedID,onSelect,onDeselect,onChange,onTransform,onIssue,revision=0}){
   const root=useRef(null);
   const [scale,setScale]=useState(1);
   const surfaceWidth=page?.canvas.width*(page?.pageMode==='single'?2:1);
@@ -24,6 +24,7 @@ export function MatchingCanvasScene({page,loadAsset,selectedID,onSelect,onDesele
         assetURL={loadAsset}
         onSelection={ids=>{if(ids.length)onSelect({value:{id:ids[0]}});else onDeselect?.();}}
         onChange={()=>onChange?.()}
+        onTransform={onTransform}
         onIssue={onIssue}/>
     </div>
   </div>;

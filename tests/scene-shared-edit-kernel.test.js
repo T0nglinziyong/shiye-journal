@@ -16,7 +16,7 @@ import {findSceneNode,sceneLayerEntries} from '../src/scene-v2.js';
 import {transformSceneLasso} from '../src/scene-lasso.js';
 import {beginSceneEditSession,acceptSceneEditStep,sceneEditSessionChanged,commitSceneEditSession} from '../src/scene-edit-session.js';
 import {project,itemFromAsset} from '../src/domain.js';
-import {editMaterialGeometry,replaceEditableMaterial} from '../src/scene-material-edit.js';
+import {editMaterialGeometry,replaceEditableMaterial,naturalMaterialSize} from '../src/scene-material-edit.js';
 import {createOfflineHandoff} from '../src/offline-creation.js';
 import {webSceneDocument} from '../src/web-scene-workbench.js';
 import {applyCreationV2Batch} from '../src/creation-v2-commands.js';
@@ -214,6 +214,12 @@ test('manual material geometry uses a scoped confirmation and keeps calibrated s
  assert.throws(()=>editMaterialGeometry(d,item.id,{cropRect:{x:0,y:0,width:.6,height:1}},[asset],{policy:AI_SCENE_POLICY,confirmation}),{code:'EDIT_CONFIRMATION_REQUIRED'});
  editMaterialGeometry(d,item.id,{cropRect:{x:0,y:0,width:.6,height:1}},[asset],{...user,confirmation});
  assert.equal(item.sourceBlobId,'source');assert.equal(asset.physicalWidthMM,50);assert.equal(item.materialUnitIndex,0);near(item.width,30*d.canvas.height/d.physicalPageHeightMM);assert.equal(item.manualGeometryOverride,true);
+});
+test('matching and editor restore a cropped material from the same physical dimensions',()=>{
+ const d=page(),node={...material(),cropRect:{x:.1,y:.2,width:.5,height:.75}};
+ const asset={physicalWidthMM:60,physicalHeightMM:40};
+ assert.deepEqual(naturalMaterialSize(d,node,asset),{width:120,height:120});
+ assert.equal(naturalMaterialSize(d,node,{}),null);
 });
 test('material replacement shares physical validation but cannot let AI overwrite manual work',()=>{
  const a={id:'a',title:'a',kind:'paper',physicalWidthMM:50,physicalHeightMM:60,blobId:'source-a'},b={id:'b',title:'b',kind:'paper',physicalWidthMM:20,physicalHeightMM:30,blobId:'source-b'};

@@ -16,13 +16,14 @@ const scan=()=>evaluate(`(()=>{
   if(!canvas)return null;
   const rect=canvas.getBoundingClientRect(),context=canvas.getContext('2d');
   const {data,width,height}=context.getImageData(0,0,canvas.width,canvas.height);
-  let count=0,sumX=0,sumY=0;
+  let count=0,sumX=0,sumY=0,minX=width,minY=height,maxX=0,maxY=0;
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const i=(y*width+x)*4;
-    if(data[i]>120&&data[i]<155&&data[i+1]>150&&data[i+1]<185&&data[i+2]>130&&data[i+2]<175){count++;sumX+=x;sumY+=y;}
+    if(data[i]>120&&data[i]<155&&data[i+1]>150&&data[i+1]<185&&data[i+2]>130&&data[i+2]<175){count++;sumX+=x;sumY+=y;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
   }
   return {count,x:rect.left+sumX/Math.max(count,1)*rect.width/width,
     y:rect.top+sumY/Math.max(count,1)*rect.height/height,
+    right:rect.left+maxX*rect.width/width,bottom:rect.top+maxY*rect.height/height,
     width:rect.width,height:rect.height};
 })()`);
 try{
@@ -47,6 +48,24 @@ try{
   assert.ok(after.x>before.x+25,`Scene position must persist after drag: ${JSON.stringify({before,after})}`);
   assert.ok(await evaluate('!!document.querySelector(".match-stage-selection")'),
     'the Fabric selection must update matching-page object details');
+  const originalSize=await evaluate('document.querySelector(".match-stage-size-line small").textContent');
+  const corner={x:after.right,y:after.bottom};
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...corner});
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
+    x:corner.x+25,y:corner.y+20});
+  await sleep(100);
+  const liveSize=await evaluate('document.querySelector(".match-stage-size-line small")?.textContent');
+  assert.notEqual(liveSize,originalSize,
+    `matching page must show dimensions during Fabric scaling: ${JSON.stringify({originalSize,liveSize,after,corner})}`);
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,
+    x:corner.x+25,y:corner.y+20});
+  await sleep(120);
+  assert.ok(await evaluate('!!document.querySelector(".match-stage-reset-size")'),
+    'a resized material must offer restoring its measured size');
+  await click('.match-stage-reset-size');
+  await sleep(120);
+  assert.equal(await evaluate('document.querySelector(".match-stage-size-line small")?.textContent'),originalSize);
+  assert.ok(await evaluate('!document.querySelector(".match-stage-reset-size")'));
   assert.equal(await evaluate('document.querySelectorAll(".match-canvas-scene .upper-canvas").length'),1,
     'the matching page must use one interactive Fabric surface');
   const standbyTarget=await evaluate(`(()=>{
