@@ -91,11 +91,9 @@ try{
       await openSeries();
       assert.ok((await labels('.view-head .actions')).includes('选择'),'Returning from Works must clear Series selection');
       await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');
-      await click('.swift-tabs button:nth-child(2)','.works-grid');
-      assert.equal(await evaluate('document.querySelector(".material-topbar-select .library-select-toggle").disabled'),true,
-        'Draft tab selection must be unavailable');
+      assert.equal(await evaluate('[...document.querySelectorAll(".swift-tabs button")].some(button=>button.textContent.includes("草稿"))'),false,
+        'Works no longer exposes a draft tab');
       assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);
-      await click('.swift-tabs button:nth-child(1)','.works-grid');
     }
     if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');
     await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');

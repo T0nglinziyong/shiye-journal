@@ -33,13 +33,13 @@ function PageLeafImage({leaf,loadAsset,cache}){
     })();
     return ()=>{alive=false;};
   },[key,cache]);
-  return <span className={`work-page-preview-leaf ${leaf.page.pageMode==='spread'?'spread':''} ${leaf.side==='right'?'right':''}`}
+  return <span className={`work-page-preview-leaf ${leaf.page.pageMode==='spread'&&leaf.side!=='page'?'spread':''} ${leaf.side==='right'?'right':''}`}
     style={{background:paperBackgroundCSS(page)}}>{preview?<img src={preview} alt=""/>:null}</span>;
 }
 
 function PagePreview({page,loadAsset,cache}){
   const width=page.leaves.reduce((sum,leaf)=>sum+leaf.page.canvas.width/
-    (leaf.page.pageMode==='spread'?2:1),0);
+    (leaf.page.pageMode==='spread'&&leaf.side!=='page'?2:1),0);
   return <div className="work-page-preview" style={{aspectRatio:`${width}/${page.page.canvas.height}`}}>
     {page.leaves.map(leaf=><PageLeafImage key={leaf.id} leaf={leaf} loadAsset={loadAsset} cache={cache}/>)}
   </div>;
@@ -102,7 +102,7 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
   const shownPages=showOnlySelected?pages.filter(page=>picked.includes(page.id)):pages;
   const shownGroups=showOnlySelected?groups.filter(group=>group.pages.some(page=>picked.includes(page.id))):groups;
   const pickedLeaves=picked.flatMap(id=>pages.find(page=>page.id===id)?.leaves.map(leaf=>leaf.id)||[]);
-  const moveTargets=projects.filter(work=>!work.isDraftNotebook&&compatibleWorkPageTarget(project,work)&&
+  const moveTargets=projects.filter(work=>compatibleWorkPageTarget(project,work)&&
     workLeafEntries(work).length+pickedLeaves.length<=100);
   const incompleteCrossing=linkedPairs.some(([left,right])=>
     pickedLeaves.includes(left)!==pickedLeaves.includes(right));

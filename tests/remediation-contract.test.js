@@ -23,7 +23,7 @@ test('O-07: published Scene v2 schema and import agree on text and unknown field
  assert.equal(context.sourceContext.schemaHash,schemaFingerprint(webSceneContract));
  assert.equal(ajv.validate(schema,scene),true);
  assert.doesNotThrow(()=>validateValue(scene.page,webSceneContract));
- assert.equal(importEditableWork(JSON.stringify(scene),[asset],{trustedSource:handoff.source}).isDraft,true);
+ assert.equal(importEditableWork(JSON.stringify(scene),[asset],{trustedSource:handoff.source}).isDraft,false);
  scene.unexpected=true;
  assert.equal(ajv.validate(schema,scene),false);
  assert.throws(()=>validateV3SceneDocument(scene),/scene\/unexpected/);

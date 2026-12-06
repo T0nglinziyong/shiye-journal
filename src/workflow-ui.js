@@ -221,9 +221,9 @@ export async function runWorkBatchAction(c,selection,action,value){
     case 'set-used':return setSelectedWorkUsage(c,!!value);
     case 'delete':{
       if(!selection.selected.size)return;
-      const chosen=c.state.projects.filter(project=>selection.selected.has(project.id));
-      if(chosen.some(project=>project.isDraft))throw Error('草稿不能批量删除');
-      if(!confirm('将所选作品移到最近删除？'))return;
+      if(c.state.projects.some(project=>selection.selected.has(project.id)&&
+        (project.isDraft||project.isDraftNotebook)))throw Error('旧草稿正在移除，无法移到最近删除');
+      if(!confirm('将所选手帐移到最近删除？'))return;
       const ids=[...selection.selected];finishSelection(selection);
       await c.moveProjectsToTrash(ids);return;
     }

@@ -31,7 +31,7 @@ test('web exports one v3 Scene protocol regardless of API generation preference'
   assert.match(guide,/实际画面/);
   assert.equal(scene.page.sceneVersion,2);assert.equal(scene.tools,undefined);
   assert.ok(files['api/commands.schema.json']);
-  assert.equal(importEditableWork(JSON.stringify(scene),assets,{trustedSource:task.source}).isDraft,true);
+  assert.equal(importEditableWork(JSON.stringify(scene),assets,{trustedSource:task.source}).isDraft,false);
  }
 });
 
