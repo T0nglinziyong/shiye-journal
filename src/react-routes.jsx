@@ -1801,6 +1801,12 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       {!temporary?<button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>:null}
     </div><div className="page-wrap"
       key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
+      onBackgroundTap={()=>{
+        const canvas=editorFabricCanvases.get(draft.id);
+        canvas?.discardActiveObject();canvas?.requestRenderAll();
+        if(!state.inspectorSession&&(state.selected||state.multiSelected?.length))
+          onAction('fabric-clear-selection');
+      }}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         const canvas=editorFabricCanvases.get(draft.id);
@@ -1817,7 +1823,11 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           return;
         }
         if(hit)canvas.setActiveObject(hit);
-        else canvas.discardActiveObject();
+        else{
+          canvas.discardActiveObject();
+          if(!state.inspectorSession&&(state.selected||state.multiSelected?.length))
+            onAction('fabric-clear-selection');
+        }
         canvas.requestRenderAll();
       }}
       canTransform={canTransformSelected}
