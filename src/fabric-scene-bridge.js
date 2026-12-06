@@ -25,7 +25,8 @@ const ringPath=(points,width,height)=>points.map(([x,y],index)=>
 
 // Fabric is the interactive projection. Scene v2 remains the persisted source
 // of truth, so an editor change never replaces the physical-data contract.
-export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=>null}={}){
+export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=>null,
+  includeParked=false,editableText=true}={}){
   const configureControls=object=>configureFabricEditorFrame(fabric,object);
   const maskGeometry=mask=>[[mask.outer,...(mask.holes||[])]];
   const clipPath=(geometry,width,height,{page=false,topOffset=0,leftOffset=0}={})=>{
@@ -101,7 +102,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
   const containsMaterial=nodes=>(nodes||[]).some(child=>child.type==='material'||
     child.type==='group'&&containsMaterial(child.children));
   async function fromNode(node){
-    if(!node||node.hidden||node.isHidden||node.isParked||node.parked)return null;
+    if(!node||node.hidden||node.isHidden||!includeParked&&(node.isParked||node.parked))return null;
     if(node.vectorMask)validateVectorMask(node.vectorMask);
     if(node.type==='group'){
       const children=(await Promise.all(sceneDisplaySiblings(node.children||[]).map(fromNode))).filter(Boolean);
@@ -134,6 +135,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       }
       group.sceneGroupPose={center:group.getCenterPoint(),angle:group.angle||0,
         localCenter:{x:localCenter.x,y:localCenter.y}};
+      group.sceneGroupCommittedScaleX=positive(group.scaleX);
+      group.sceneGroupCommittedScaleY=positive(group.scaleY);
       // A direct user gesture can resize a physical material within the draft.
       const canvasSelectable=!node.autoInkGroup&&!node.locked&&!node.isLocked&&
         !containsLocked(node.children);
@@ -183,9 +186,15 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         left:finite(node.x)+Math.sin(radians)*frameHeight/2,
         top:finite(node.y)-Math.cos(radians)*frameHeight/2
       });
+      if(!editableText)object.editable=false;
       object.sceneTextFrameHeight=frameHeight;object.sceneNativeTextWidth=object.width;
       object.sceneTextMinimumHeight=positive(node.textLayout?.minimumHeight,frameHeight);
-      object.sceneTextNode=node;
+      object.sceneTextCommittedScaleX=positive(object.scaleX);
+      object.sceneTextCommittedScaleY=positive(object.scaleY);
+      // This is the paint basis for this Fabric object. Scene may commit a
+      // larger font before its replacement object is ready; changing the
+      // basis early would apply the live Fabric scale a second time.
+      object.sceneTextNode=structuredClone(node);
       object.set({perPixelTargetFind:false});
       // Use the saved text frame for controls and caching too. Fabric's native
       // single-line measurement otherwise clips canonical wrapped Chinese text.
@@ -289,8 +298,9 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       const before=object.sceneGroupPose;
       if(!before)throw Error('组合缺少上一次画布位置');
       const center=object.getCenterPoint(),angle=finite(object.angle),delta=angle-before.angle;
+      const sx=positive(object.scaleX)/positive(object.sceneGroupCommittedScaleX);
+      const sy=positive(object.scaleY)/positive(object.sceneGroupCommittedScaleY);
       if(node.localTransform){
-        const sx=positive(object.scaleX),sy=positive(object.scaleY);
         if(Math.abs(sx-1)>1e-6||Math.abs(sy-1)>1e-6){
           const local=before.localCenter||{x:0,y:0};
           transformChildren(node.children,local,local,0,sx,sy);
@@ -298,8 +308,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         }
         const move=multiplyMatrix(rigidMatrix(center.x,center.y,delta),rigidMatrix(-before.center.x,-before.center.y));
         node.localTransform=assertRigidMatrix(multiplyMatrix(move,node.localTransform));
-      }else transformChildren(node.children,before.center,center,delta,
-        positive(object.scaleX),positive(object.scaleY),before.angle);
+      }else transformChildren(node.children,before.center,center,delta,sx,sy,before.angle);
       node.opacity=object.opacity??1;
       return node;
     }
@@ -317,8 +326,12 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       });
       node.layoutRotation=(node.layoutRotation||0)+matrixAngle(delta);
     }else{
+      const textScaleX=node.type==='text'?positive(object.scaleX)/
+        positive(object.sceneTextCommittedScaleX):1;
+      const textScaleY=node.type==='text'?positive(object.scaleY)/
+        positive(object.sceneTextCommittedScaleY):1;
       const textFrame=node.type==='text'?
-        (object.sceneTextFrameHeight||node.height)*object.scaleY:null;
+        (object.sceneTextFrameHeight||node.height)*textScaleY:null;
       if(node.type==='text'){
         const offset=(textFrame-object.height*object.scaleY)/2;
         const angle=finite(object.angle)*Math.PI/180;
@@ -328,7 +341,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       const previousWidth=node.width,previousHeight=node.height;
       node.width=node.type==='material'&&object.sceneMaterialScaleX?
         previousWidth*object.scaleX/object.sceneMaterialScaleX:
-        (node.type==='text'?node.width*object.width/(object.sceneNativeTextWidth||object.width):node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX;
+        (node.type==='text'?node.width*object.width/(object.sceneNativeTextWidth||object.width)*textScaleX:
+          (node.type==='shape'?object.sceneFrameWidth:object.width)*object.scaleX);
       node.height=node.type==='text'?textFrame:
         node.type==='material'&&object.sceneMaterialScaleY?
           previousHeight*object.scaleY/object.sceneMaterialScaleY:
@@ -344,7 +358,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         // Side grips only resize the frame. The corner is an explicit uniform
         // text-size gesture, so persist its font metrics with the frame.
         if(object.sceneTextFontScale){
-          const fontScale=positive(object.scaleX);
+          const fontScale=textScaleX;
           for(const field of ['fontSize','fixedLineHeight','letterSpacing',
             'paragraphSpacing','curveHeight'])
             if(Number.isFinite(node[field]))node[field]*=fontScale;
@@ -352,7 +366,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         }
         node.content=object.text;
         node.textLayout={...(node.textLayout||{}),minimumHeight:
-          (object.sceneTextMinimumHeight||textFrame)*(object.sceneTextFontScale?positive(object.scaleY):1)};
+          (object.sceneTextMinimumHeight||textFrame)*(object.sceneTextFontScale?textScaleY:1)};
         // Keep composition/caret state in Fabric; canonical reflow is committed below.
       }
       if(node.type==='material')node.isFlippedHorizontally=!!object.flipX;
@@ -387,13 +401,19 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     }
     applyScenePatchBatch(page,changes,{policy,linked:'offset'});
     if(!updatePose)return node; // Scratch-scene preview must not advance the real gesture baseline.
-    if(node.type==='group')object.sceneGroupPose={center:object.getCenterPoint(),
-      angle:finite(object.angle),localCenter:object.sceneGroupPose?.localCenter};
+    if(node.type==='group'){
+      object.sceneGroupPose={center:object.getCenterPoint(),angle:finite(object.angle),
+        localCenter:object.sceneGroupPose?.localCenter};
+      object.sceneGroupCommittedScaleX=positive(object.scaleX);
+      object.sceneGroupCommittedScaleY=positive(object.scaleY);
+    }
     if(node.type==='ink')object.sceneInkMatrix=object.calcTransformMatrix();
     if(node.type==='text'){
-      object.sceneTextFrameHeight=node.height/positive(object.scaleY);object.sceneNativeTextWidth=object.width;
+      object.sceneTextFrameHeight=node.height;object.sceneNativeTextWidth=object.width;
       object.sceneTextMinimumHeight=node.textLayout?.minimumHeight||node.height;
-      object.sceneTextNode=node;
+      object.sceneTextCommittedScaleX=positive(object.scaleX);
+      object.sceneTextCommittedScaleY=positive(object.scaleY);
+      object.sceneTextFontScale=false;
       if(node.vectorMask)object.clipPath=clipPath(maskGeometry(node.vectorMask),object.width,object.sceneTextFrameHeight,{topOffset:(object.sceneTextFrameHeight-object.height)/2});
     }
     // A Fabric object can remain selected across two separate edge gestures.

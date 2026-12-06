@@ -76,6 +76,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
   onSelectTextObject,
   tool='select',pen={widthMM:.5,color:'#2b5245'},marker={widthMM:2,color:'#f5cf45'},
   eraser={widthMM:4},selectionMode='contain',readOnly=false,sceneRevision=0,
+  matchingPreview=false,
   selectedID=null,selectedIDs=[],selectionFilter=null,textDefaults=null,cutPreview=null,onCutPath=null,onCutTap=null,
   tapeAsset=null,tapeOptions=null,onTapePath=null}){
   const canvasRef=useRef(null),sessionRef=useRef(null),reconcileRef=useRef(null),callbacks=useRef(null);
@@ -84,7 +85,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
   const syncingSelection=useRef(false),selectionEpoch=useRef(0);
   const selectionKey=JSON.stringify(selectedIDs.length?selectedIDs:selectedID?[selectedID]:[]);
   const materialKey=materialAssetIDs(draft.layers).join('\0');
-  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,onInitialPaint,onSelectTextObject,tool,pen,marker,
+  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onIssue,onReady,onInitialPaint,onSelectTextObject,tool,pen,marker,matchingPreview,
     eraser,selectionMode,selectionFilter,selectedID,selectedIDs,textDefaults,cutPreview,onCutPath,onCutTap,
     tapeAsset,tapeOptions,onTapePath};
 
@@ -233,8 +234,12 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         // font here kept the entire editor blank on a cold connection.
         const fabric=await import('fabric');
         if(disposed)return;
+        const displayDraft=current=>callbacks.current.matchingPreview&&current.pageMode==='single'?
+          {...current,canvas:{...current.canvas,width:current.canvas.width*2},
+            matchingTwoPageWorkspace:true,inactivePageDimmed:true}:current;
+        const initialDisplay=displayDraft(draft);
         canvas=new fabric.Canvas(canvasRef.current,{
-          width:draft.canvas.width,height:draft.canvas.height,
+          width:initialDisplay.canvas.width,height:initialDisplay.canvas.height,
           backgroundColor:draft.paperColor,preserveObjectStacking:true,
           selection:!readOnly,perPixelTargetFind:true,targetFindTolerance:8,
           enableRetinaScaling:true,renderOnAddRemove:false
@@ -261,10 +266,11 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             left:0,top:0,originX:'left',originY:'top',selectable:false,evented:false});
           canvas.requestRenderAll();
         };
-        paintPaper(draft);
+        paintPaper(initialDisplay);
         canvas.requestRenderAll();
         callbacks.current.onReady?.(canvas);
         const bridge=createFabricSceneBridge(fabric,{
+          includeParked:matchingPreview,editableText:!matchingPreview,
           assetURL:(id,node)=>callbacks.current.assetURL?.(id,node,()=>{
             if(disposed||!projected().some(item=>renderKey(item)===renderKey(node)&&
               snapshot(item)===snapshot(node)))return;
@@ -347,7 +353,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           layoutPreview.reset();
           const current=callbacks.current.draft;
           if(!current||current.id!==draft.id)return;
-          paintPaper(current);
+          paintPaper(displayDraft(current));
           const sorted=projected();
           const present=new Set(sorted.map(renderKey));
           const positions=new Map(sorted.map((node,index)=>[renderKey(node),index]));

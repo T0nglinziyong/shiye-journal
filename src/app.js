@@ -39,7 +39,6 @@ const renderSceneCanvas=async(...args)=>(await sceneRuntime()).renderSceneCanvas
 const decodeSceneImage=async(...args)=>(await sceneRuntime()).decodeSceneImage(...args);
 import {sceneLayerEntries,attachSceneV2,moveSceneNode,groupSceneLayers,ungroupSceneLayers,findSceneNode,removeSceneNode,assertSceneEditable} from './scene-model.js';
 import {setWorldPosition,worldBox} from './scene-spatial.js';
-import {transformSceneGroupChildren} from './scene-group-transform.js';
 import {reconcileMatchingMaterialPresence,materialTouchesPaper} from './scene-material-presence.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
@@ -1914,29 +1913,16 @@ async function runAppAction(action,id,value){try{
     matchingCanvasProject();window.dispatchEvent(new Event('shiye-matching-refresh'));
     break;
   }
-  case 'match-canvas-transform-object':{
-    const page=matchingCanvasPage(state.matchCanvasProject),node=page&&findSceneNode(page,id);
-    if(!node||!value)break;
-    const before=worldBox(page,id);
-    const ratio=Math.max(.1,Math.min(10,value.width/before.w));
-    if(node.type==='group'){
-      if(node.localTransform){
-        if(Math.abs(ratio-1)>1e-6){transformSceneGroupChildren(node.children,{x:0,y:0},{x:0,y:0},0,ratio,ratio);
-          if(node.layoutBox){node.layoutBox.width*=ratio;node.layoutBox.height*=ratio;}}
-        setWorldPosition(page,id,{x:value.x,y:value.y,rotation:value.rotation});
-      }else transformSceneGroupChildren(node.children,{x:before.cx,y:before.cy},
-        {x:value.x,y:value.y},value.rotation-before.rotation,ratio,ratio);
-    }else{
-      if(node.type!=='ink'&&Math.abs(ratio-1)>1e-6)
-        transformSceneGroupChildren([node],{x:node.x,y:node.y},{x:node.x,y:node.y},0,ratio,ratio);
-      setWorldPosition(page,id,{x:value.x,y:value.y,rotation:value.rotation});
-    }
+  case 'match-canvas-changed':{
+    const page=matchingCanvasPage(state.matchCanvasProject);
+    if(!page)break;
     reconcileMatchingMaterialPresence(page,state.assets);
     state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
     void matchingSession.persist().catch(console.warn);
     window.dispatchEvent(new Event('shiye-matching-refresh'));
     break;
   }
+  case 'match-canvas-issue':toast(value||'画布操作失败');break;
   case 'match-canvas-remove-object':{
     const page=matchingCanvasPage(state.matchCanvasProject),node=page&&findSceneNode(page,id);
     if(!node)break;
