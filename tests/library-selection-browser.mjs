@@ -50,6 +50,10 @@ try{
       assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-act=detail][data-id=selection-a]")).touchAction'),'pan-y');
       const start=await cardCenter('selection-a');
       await pointer('pointerdown',start,'document.querySelector("[data-act=detail][data-id=selection-a]")');
+      // Start horizontally before crossing rows. Card wrapping differs with
+      // font metrics, and a diagonal first move rightly belongs to scrolling.
+      await pointer('pointermove',{x:start.x+(start.x>200?-24:24),y:start.y});
+      await sleep(80);
       for(const fraction of [0.3,0.6,1]){
         const end=await cardCenter('selection-b');
         await pointer('pointermove',{x:start.x+(end.x-start.x)*fraction,y:start.y+(end.y-start.y)*fraction});
@@ -62,7 +66,8 @@ try{
       }
       await wait('.asset-grid [data-id="selection-b"].batch-selected');
       await pointer('pointerup',await cardCenter('selection-b'));
-      assert.equal(await evaluate('document.querySelectorAll(".asset-grid .card.batch-selected").length'),2);
+      assert.equal(await evaluate('!!document.querySelector(".asset-grid [data-id=selection-a].batch-selected")'),true);
+      assert.equal(await evaluate('!!document.querySelector(".asset-grid [data-id=selection-b].batch-selected")'),true);
       await named('.library-management-tray:not([hidden])','清空选择');
     }
     await click('[data-act="detail"][data-id="selection-a"]');

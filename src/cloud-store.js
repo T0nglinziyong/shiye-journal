@@ -426,9 +426,8 @@ const unifiedSync=createProjectSync({
       detail:{sourceID:source.payload.id,sourceSessionID:source.payload.__cloudSessionId,
         sourceFingerprint:projectSemanticFingerprint(source.payload),target:structuredClone(target.payload)}}));
   },
-  // If the original notebook no longer exists, retain the pending edit for
-  // explicit recovery instead of silently creating another notebook.
-  onConflict:async()=>null,
+  // A conflicting edit is automatically retried under the original ID;
+  // no conflict-copy callback is available to the sync engine.
   onSuperseded:envelope=>{
     const target=remoteProjectWinners.get(envelope.id);
     remoteProjectWinners.delete(envelope.id);
@@ -479,14 +478,9 @@ const selectedRows=async kind=>(await unifiedSync.pending())
   .filter(row=>row.record?.kind===kind).map(row=>({
     ...row,record:structuredClone(row.record.payload)
   }));
-const resolveEnvelope=async(kind,id,serial,{record=null,baseRevision=null}={})=>
-  unifiedSync.resolvePending((kind==='project'?'project:':'batch:')+id,serial,{
-    record:record?syncEnvelope(kind,record):null,baseRevision
-  });
 const projectSync={
   stage:(record,opts)=>unifiedSync.stage(syncEnvelope('project',record),opts),
   pending:()=>selectedRows('project'),
-  resolvePending:(id,serial,opts)=>resolveEnvelope('project',id,serial,opts),
   cancelPendingFor:ids=>unifiedSync.cancelPendingFor(ids.map(id=>'project:'+id)),
   status:()=>unifiedSync.status(),
 };
@@ -494,7 +488,6 @@ const importSync={
   stage:(record,opts)=>unifiedSync.stage(syncEnvelope('batch',record),opts),
   stageMany:(records,opts)=>unifiedSync.stageMany(records.map(record=>syncEnvelope('batch',record)),opts),
   pending:()=>selectedRows('batch'),
-  resolvePending:(id,serial,opts)=>resolveEnvelope('batch',id,serial,opts),
   status:()=>unifiedSync.status(),
 };
 // A reset is a high-priority epoch barrier. Outboxes staged before a
@@ -1587,72 +1580,6 @@ async function cloudBackupBlobIDs(){
 // intentionally does not contact the server, so logout remains possible when
 // the network is unavailable after local staging succeeds.
 async function cloudPendingLocalSummary(){const rows=await unifiedSync.pending();return {projects:projectSyncRows(rows).length,imports:importSyncRows(rows).length,quarantined:unifiedQuarantine.length};}
-// Manual conflict handling is separate from ordinary synchronization. No
-// pending bytes are discarded until the user reviews and explicitly chooses.
-async function reviewedConflict(kind,id){
- if(!['project','batch'].includes(kind)||typeof id!=='string'||!id)throw Error('冲突记录标识无效');
- await identity();
- const sync=kind==='project'?projectSync:importSync;
- const row=(await sync.pending()).find(item=>item.record?.id===id);
- if(!row)throw Error('待同步记录已改变或已完成，请重新打开同步详情');
- if(await wasCommitted(row.operationID,row.baseRevision))
-   throw Error('服务器已经确认这次保存，请重新打开同步详情刷新作品');
- let local,store='projects',operations=null;
- if(kind==='project')local=row.record;
- else{
-  const ops=row.record?.operations||['assets','blobs','projects'].flatMap(name=>
-    (row.record?.[name]||[]).map(item=>({store:name,action:'put',item})));
-  if(Array.isArray(ops)&&ops.length===1&&['projects','assets','series'].includes(ops[0]?.store)&&ops[0]?.action==='put'){
-    local=ops[0].item;store=ops[0].store;
-  }
-  else if(Array.isArray(ops)&&ops.length>0&&ops.length<=80&&
-    ops.every(op=>op&&typeof op.store==='string'&&['put','delete','clear'].includes(op.action)&&
-      (op.action==='clear'||typeof(op.item?.id??op.id)==='string'&&(op.item?.id??op.id)))){
-    local=row.record;store='batch';operations=ops;
-  }
-  else if(!row.record?.operations&&Array.isArray(row.record?.projects)&&row.record.projects.length===1&&
-    !(row.record.assets||[]).length&&!(row.record.blobs||[]).length)
-    local=row.record.projects[0];
-  else throw Error('此批次的操作结构无法安全核对；原始待同步记录仍保留');
- }
- if(store==='projects'?!usableProjectSnapshot(local):store==='batch'?false:
-   !local||typeof local.id!=='string'||!local.id||typeof local.title!=='string')
-   throw Error('本机待同步记录结构不完整；原始待同步记录仍保留');
- if(await wasResetAfter(row.baseRevision))
-   throw Error('账号在此修改之后执行过清空；不能把清空前的资料重新上传');
- const current=await version();
- if(current<=row.baseRevision)throw Error('云端没有比本机基线更新的版本，可直接尝试同步');
- const untouched=await canRebaseUnchangedKeys({client:cloudClient(),owner:await identity(),
-  before:row.baseRevision,after:current,operations:operations||[{store,action:'put',item:local}]});
- if(untouched)throw Error('云端变化与此作品无关，请先尝试正常同步');
- if(store==='batch'){
-  const remote=await boundedMap(operations,6,async op=>{
-   const id=op.item?.id??op.id,stored=op.action==='clear'?null:await cloudRecord(op.store,id);
-   return {store:op.store,id,action:op.action,record:stored&&op.store==='projects'&&stored.projectDocumentPath?
-     await cloudProjectDocument(stored):stored};
-  });
-  const label=`${operations.length} 条待同步变更`;
-  return {kind,id,store,mode:'batch',serial:row.serial,baseRevision:row.baseRevision,
-   revision:current,local:structuredClone(local),remote:structuredClone(remote),
-   localAllowed:!operations.some(op=>op.action==='clear'),
-   overview:{local:{id:local.id,title:label,updatedAt:null,kind:operations.map(op=>op.store+'·'+op.action).join('、')},
-    remote:{id:local.id,title:`对应云端记录 ${remote.filter(item=>item.record).length} 条`,updatedAt:null},
-    items:operations.map((op,index)=>({store:op.store,action:op.action,id:op.item?.id??op.id??null,
-      localTitle:op.item?.title||op.item?.name||null,
-      remoteTitle:remote[index].record?.title||remote[index].record?.name||null}))}};
- }
- const stored=await cloudRecord(store,local.id);
- const remote=stored?(store==='projects'&&stored.projectDocumentPath?await cloudProjectDocument(stored):stored):null;
- const summary=project=>({id:project?.id||null,title:project?.title||'未命名作品',
-  updatedAt:project?.updatedAt||null,drafts:project?.drafts?.length||0,
-  layers:(project?.drafts||[]).reduce((n,d)=>n+(Array.isArray(d.layers)?d.layers.length:0),0)});
- const metadataSummary=record=>({id:record?.id||null,title:record?.title||'未命名',
-  updatedAt:record?.updatedAt||null,kind:record?.kind||null});
- return {kind,id,store,mode:store==='projects'?'project':'metadata',serial:row.serial,baseRevision:row.baseRevision,
-  revision:current,local:structuredClone(local),remote:remote?structuredClone(remote):null,
-  overview:{local:store==='projects'?summary(local):metadataSummary(local),
-    remote:remote?(store==='projects'?summary(remote):metadataSummary(remote)):null}};
-}
 // Keep both pre-conflict snapshots available locally without creating a notebook.
 async function cloudListPreConflictScenes(){
  await identity();return structuredClone(await cached('pre-conflict-scene-index')||[]);
@@ -1665,72 +1592,6 @@ async function cloudExportPreConflictScene(key){
   if(pair?.kind!=='shiye-pre-conflict-scene-pair'||!usableProjectSnapshot(pair.local))
     throw Error('冲突前存档内容不完整，不能导出');
  return new Blob([JSON.stringify(pair,null,2)],{type:'application/json'});
-}
-async function cloudConflictReview(kind,id){
- const {kind:k,id:key,store,mode,serial,baseRevision,revision,overview,localAllowed}=await reviewedConflict(kind,id);
- return {kind:k,id:key,store,mode,serial,baseRevision,revision,overview,localAllowed};
-}
-async function cloudConflictBackup(kind,id){
- const review=await reviewedConflict(kind,id);
- const {kind:k,serial,baseRevision,revision,local,remote}=review;
- if(review.mode==='batch')throw Error('混合批次无需单独备份，请直接比较并选择版本');
- const payload={format:'shiye-scene-conflict-backup',version:1,account:await identity(),
-  savedAt:new Date().toISOString(),queueKind:k,pendingID:id,serial,baseRevision,
-  cloudRevision:revision,local,remote};
- const bytes=new TextEncoder().encode(JSON.stringify(payload,null,2));
- if(bytes.byteLength>36*1024*1024)throw Error('冲突双方备份超过 36 MB，请先使用待同步应急备份');
- const digest=await crypto.subtle.digest('SHA-256',bytes);
- const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
- return {blob:new Blob([bytes],{type:'application/json'}),sha256:hash,
-  kind:k,id,serial,revision,localID:local.id};
-}
-async function cloudResolveProjectConflict({kind,id,serial,expectedRevision,choice}={}){
- if(!['project','batch'].includes(kind)||!['cloud','local','both'].includes(choice)||
-    !Number.isSafeInteger(serial)||!Number.isSafeInteger(expectedRevision))
-   throw Error('冲突选择参数不合法');
- return withAccountSyncLock(async()=>{
-  const review=await reviewedConflict(kind,id);
-  if(review.serial!==serial||review.revision!==expectedRevision)
-   throw Error('确认期间云端或本机版本发生变化；请重新比较');
-  const sync=kind==='project'?projectSync:importSync;
-  const {local,remote}=review;
-  const pending=(await sync.pending()).find(item=>item.record?.id===id);
-  if(!pending||pending.serial!==serial)throw Error('本机作品又被编辑，请重新检查版本');
-  if(review.mode==='batch'){
-   if(choice==='both')throw Error('混合批次不能自动复制为两份，请选择保留云端或本机');
-   if(choice==='cloud'){
-    await sync.resolvePending(id,serial);notifyCloudSuperseded();
-    return {choice,originalID:local.id};
-   }
-   if(!review.localAllowed)throw Error('整库清空操作不能覆盖另一设备的修改；可选择保留云端版');
-   if(review.remote.some(item=>item.store==='blobs'&&item.record))
-    throw Error('云端图片与本机图片编号重叠，不能直接覆盖；原始待同步记录仍保留');
-   await sync.resolvePending(id,serial,{record:pending.record,baseRevision:expectedRevision});
-   return {choice,originalID:local.id};
-  }
-  if(review.mode==='metadata'){
-   if(choice==='both')throw Error('素材或系列不能自动复制为两份，请选择保留云端或本机');
-   if(choice==='cloud'){
-    if(!remote)throw Error('云端没有这条记录，不能选择保留云端版本');
-    await sync.resolvePending(id,serial);notifyCloudSuperseded();
-    return {choice,originalID:local.id,remoteID:remote.id};
-   }
-   // Rebase the same local operation; ordinary revision CAS still guards the next upload.
-   await sync.resolvePending(id,serial,{record:pending.record,baseRevision:expectedRevision});
-   return {choice,originalID:local.id};
-  }
-  if(choice==='cloud'){
-   if(!remote)throw Error('云端没有这份作品，不能选择保留云端版本');
-   await sync.resolvePending(id,serial);
-   notifyCloudSuperseded();
-   return {choice,originalID:local.id,remoteID:remote?.id||null};
-  }
-  if(choice==='both')throw Error('画布冲突不再创建新手帐本，请选择保留当前画布');
-  if(!remote||!usableProjectSnapshot(remote))
-   throw Error('云端手帐已删除或无法核验；本机画布仍保留，不能自动覆盖');
-  await sync.resolvePending(id,serial,{record:pending.record,baseRevision:expectedRevision});
-  return {choice,originalID:local.id};
- });
 }
 async function cloudResetBaseline(){
   await version();
@@ -1797,7 +1658,7 @@ async function cloudRebuildPending(local){
       throw Error('账号曾被清空；旧队列不能直接恢复，请通过旧数据转换入口处理');
     // Rebuilding an outbox never grants a new edit baseline. A different
     // account-wide revision may belong to an unrelated entity, while a real
-    // change to this entity must still pass normal reconcile/fork handling.
+    // change to this entity must still pass normal reconciliation.
     // Keep each row's original proof and receipt identity when its payload is
     // byte-for-byte unchanged; a refreshed local snapshot gets a new ID.
     const rebuilt=[];
@@ -1844,7 +1705,7 @@ async function cloudRestoreEmergency(snapshot){
   if(typeof cache.restoreUnifiedOutboxes!=='function')throw Error('当前浏览器不支持原子恢复唯一同步队列');
   return cache.restoreUnifiedOutboxes(key,snapshot.projects,snapshot.imports);
 }
-return {cloudListPreConflictScenes,cloudExportPreConflictScene,cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudConflictReview,cloudConflictBackup,cloudResolveProjectConflict,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
+return {cloudListPreConflictScenes,cloudExportPreConflictScene,cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
 }
 let projectPreview=()=>null;
 export const setCloudProjectPreview=producer=>{projectPreview=producer;};
@@ -1861,11 +1722,8 @@ export const cloudRunExclusiveReset=(...args)=>current.cloudRunExclusiveReset(..
 export const cloudResetBaseline=()=>current.cloudResetBaseline();
 export const cloudAbortExclusiveReset=()=>current.cloudAbortExclusiveReset();
 export const cloudPurgeLocalAfterReset=(...args)=>current.cloudPurgeLocalAfterReset(...args);
-export const cloudConflictReview=(...args)=>current.cloudConflictReview(...args);
 export const cloudListPreConflictScenes=()=>current.cloudListPreConflictScenes();
 export const cloudExportPreConflictScene=(key)=>current.cloudExportPreConflictScene(key);
-export const cloudConflictBackup=(...args)=>current.cloudConflictBackup(...args);
-export const cloudResolveProjectConflict=(...args)=>current.cloudResolveProjectConflict(...args);
 export const cloudLegacyProjectBackup=(...args)=>current.cloudLegacyProjectBackup(...args);
 export const cloudMigrationInventory=(...args)=>current.cloudMigrationInventory(...args);
 export const cloudMigrationOriginalProject=(...args)=>current.cloudMigrationOriginalProject(...args);

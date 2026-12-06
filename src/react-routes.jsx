@@ -51,6 +51,7 @@ import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
   spreadHasCrossPageContent,
   compatibleWorkPageTarget} from './work-pages.js';
+import {compareWorksForCatalog} from './work-catalog-sort.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
@@ -761,13 +762,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
       const query=filters.query.trim().toLocaleLowerCase();
       if(query&&!`${project.title} ${(project.styleTags||project.tags||[]).join(' ')}`.toLocaleLowerCase().includes(query))return false;
       return true;
-    }).sort((a,b)=>{
-      const key=filters.sort.startsWith('name')?'title':filters.sort.startsWith('updated')?'updatedAt':'createdAt';
-      const value=key==='title'?a.title.localeCompare(b.title,'zh-CN'):
-        Date.parse(a[key]||(key==='createdAt'?a.drafts?.[0]?.createdAt:null)||a.updatedAt)-
-        Date.parse(b[key]||(key==='createdAt'?b.drafts?.[0]?.createdAt:null)||b.updatedAt);
-      return filters.sort.endsWith('-asc')?value:-value;
-    });
+    }).sort((a,b)=>compareWorksForCatalog(a,b,filters.sort));
   const reveal=useCatalogReveal(`${state.accountId}:works:${tab}:${filters.query}:${filters.kind}:${filters.status}:${filters.sort}`,list.length);
   const visible=list.slice(0,reveal.count);
   const selectionBrush=useCatalogSelectionBrush(selectionActive(selection,'work'),visible,selection);

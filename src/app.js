@@ -1691,7 +1691,6 @@ async function runAppAction(action,id,value){try{
       break;
     }
     if(p.__remoteDeleted){
-      if(!confirm('这份作品已在其他设备删除。当前页面的修改不会自动恢复已删除作品。若要保留当前编辑，请先取消并导出可编辑 JSON。确定退出到作品库吗？'))break;
       state.activeProject=null;state.activeDraft=null;
       parity.workTab='all';parity.selectionMode=null;parity.selected.clear();parity.showOnlySelected=false;
       route('works',{back:true,replaceHistory:true});
@@ -3272,7 +3271,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
     const stillExists=state.projects.some(project=>project.id===state.activeProject.id);
     if(!stillExists&&!dirtyProjects.has(state.activeProject.id)&&savingProjects===0&&!state.activeProject.__remoteDeleted){
       state.activeProject.__remoteDeleted=true;
-      toast('当前作品已在另一台设备删除。需要保留本机修改时，请先导出可编辑 JSON。');
+      toast('这本手帐已在另一台设备删除，将按最新云端状态更新。');
     }else if(stillExists&&state.activeProject.__remoteDeleted)delete state.activeProject.__remoteDeleted;
   }
   if(stores.includes('assets')){staticSources.clear();for(const a of state.assets)
