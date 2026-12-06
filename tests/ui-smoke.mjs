@@ -107,7 +107,7 @@ await waitFor(()=>!!window.document.querySelector('.mobile-editor-more'));
 window.document.querySelector('.mobile-editor-more').click();
 await waitFor(()=>!!window.document.querySelector('.mobile-editor-more-menu'));
 assert.deepEqual([...window.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['单页浏览 ✓','双页浏览','将此页移至...','在此页前插入','在此页后插入',
+  ['将此页移至...','在此页前插入','在此页后插入',
     '导出本页','导出全部','删除本页']);
 assert.equal(window.document.querySelector('#modal').open,false);
 await window.happyDOM.abort();

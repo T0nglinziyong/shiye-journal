@@ -8,7 +8,7 @@ test('editable work round-trips as JSON without a ZIP or matching session',()=>{
   const document=createNativeProjectDocument(source);
   const reopened=importNativeProjectDocument(JSON.parse(JSON.stringify(document)),[]);
   assert.equal(reopened.title,source.title);
-  assert.equal(reopened.isDraft,true);
+  assert.equal(reopened.isDraft,false);
   assert.notEqual(reopened.id,source.id);
   assert.equal(reopened.drafts.length,source.drafts.length);
 });

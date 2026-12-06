@@ -12,7 +12,7 @@ import {prepareProjectScene} from './scene-v2.js';
 import {isBlankEditableProject} from './editor-exit-policy.js';
 import {generatedProjectTitle,shouldApplyGeneratedTitle} from './creative-project-title.js';
 const ID='matching-session-v1';
-const KEYS=['matchCreationMode','basket','coreIDs','excludedAssetIDs','matchCore','matchRatio','matchMode','matchPlacements','matchStyle','matchStyles','matchPurposes','matchIntent','matchContentPolicy','matchPurpose','recommendFilter'];
+const KEYS=['matchCreationMode','basket','coreIDs','excludedAssetIDs','matchCore','matchRatio','matchMode','matchPlacements','matchCanvasProject','matchStyle','matchStyles','matchPurposes','matchIntent','matchContentPolicy','matchPurpose','recommendFilter'];
 export function creativeCompletionText(startedAt,completedAt=new Date().toISOString(),usage=null){
  const start=Date.parse(startedAt),finish=Date.parse(completedAt);
  const seconds=Number.isFinite(start)&&Number.isFinite(finish)?Math.max(1,Math.round((finish-start)/1000)):1;
@@ -30,7 +30,7 @@ export function restoreMatchingSession(record,state){
 }
 export function variantDraftProject(variant,existing,newID){
  if(existing)return existing;
- const p=prepareProjectScene(structuredClone(variant.project));p.id=newID;p.isDraft=true;p.createdAt=p.updatedAt=new Date().toISOString();return p;
+ const p=prepareProjectScene(structuredClone(variant.project));p.id=newID;p.isDraft=false;p.createdAt=p.updatedAt=new Date().toISOString();return p;
 }
 export function variantResultProject(variant,project=variant.project){
  const resultID=project.creativeCompletedJobs?.[variant.cloudJobID||variant.project.creativeTask?.id];
@@ -94,7 +94,7 @@ export function createMatchingSession(c){
   persist:save,
   async importProject(p,{alreadyStored=false}={}){
    const verification=p.creationVerification;
-   const reviewProgress=p.isSnapshot?'画面图片已导入快照；点击查看，图片不可逐层编辑。':verification?.preview==='mismatch'?'可编辑结构已导入，外部预览或清单有差异；请在拾页核对实际画面和正文。':verification?.preview==='unverified'?'可编辑结构已导入并通过当前规则校验；预览与正文尚待在拾页内复核。':'可编辑结果已导入。返回时保留草稿，保存后成为作品。';
+   const reviewProgress=p.isSnapshot?'画面图片已导入快照；点击查看，图片不可逐层编辑。':verification?.preview==='mismatch'?'可编辑结构已导入，外部预览或清单有差异；请在拾页核对实际画面和正文。':verification?.preview==='unverified'?'可编辑结构已导入并通过当前规则校验；预览与正文尚待在拾页内复核。':'可编辑结果已导入，返回时会自动保存到手帐。';
    const v={id:c.uid(),title:p.title,createdAt:new Date().toISOString(),status:'completed',progress:reviewProgress,project:structuredClone(p),linkedProjectID:p.id};
    const task=queue.then(async()=>{
     const next=[v,...variants],record=matchingSnapshot(c.state,next);

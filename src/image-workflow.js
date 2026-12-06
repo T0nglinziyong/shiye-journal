@@ -20,7 +20,7 @@ export function projectForReconstruction(snapshot,assets){
  p.candidateAssetIDs=context.materials.map(m=>m.assetID);if((p.requiredAssetIDs||[]).some(id=>!p.candidateAssetIDs.includes(id)))throw Error('原始任务必用素材不在来源清单中');
  p.drafts[0].canvas=structuredClone(context.page.canvas);p.drafts[0].physicalPageHeightMM=context.page.physicalPageHeightMM;
  p.initialEditorSnapshot={drafts:[structuredClone(p.drafts[0])],activeDraftID:p.activeDraftID};p.draftHistorySnapshots={[p.activeDraftID]:structuredClone(p.drafts[0])};
- p.creationMode='hybrid';p.isDraft=true;p.sourceSnapshotID=snapshot.id;
+ p.creationMode='hybrid';p.isDraft=false;p.sourceSnapshotID=snapshot.id;
  p.reconstruction={version:1,status:'candidate',sourceSnapshotID:snapshot.id,review:'pending',limitations:['由 GPT 重新构造，非逐像素无损还原。','仅原素材、文本和数字图形可逐层编辑；无法还原的纹理需看原图核对。']};
  return p;
 }

@@ -7,7 +7,7 @@ import {craftSceneHash} from './craft-fingerprint.js';
 const MAX_CACHED_FLIP_PAGES=6;
 
 function emptyNextPage(source){
-  const page=newDraft({mode:'single',ratio:source.pageRatio,style:source.style});
+  const page=newDraft({mode:source.pageMode==='spread'?'spread':'single',ratio:source.pageRatio,style:source.style});
   page.paperColor=source.paperColor;
   page.paperPattern=source.paperPattern;
   page.paperBackground=structuredClone(source.paperBackground||null);
@@ -71,7 +71,7 @@ function cachedPage(page,width,loadAsset,cache,{background=false}={}){
 // pending render is shared with a swipe instead of starting a second render.
 export async function warmPageFlipPages(pages,width,loadAsset,cache){
   const pending=pages.filter(Boolean).flatMap(view=>{
-    const entry=viewOf(view),leafWidth=entry.leaves.length===2?width/2:width;
+    const entry=viewOf(view),leafWidth=entry.leaves[0]?.page.pageMode==='spread'?width/2:width;
     return entry.leaves.map(leaf=>cachedPage(leaf.page,
       leaf.page.pageMode==='spread'?leafWidth*2:leafWidth,
       loadAsset,cache,{background:true}));
@@ -91,7 +91,8 @@ async function viewLeafImages(view,leafWidth,loadAsset,cache){
   for(const leaf of view.leaves){
     const prepared=await cachedPage(leaf.page,
       leaf.page.pageMode==='spread'?leafWidth*2:leafWidth,loadAsset,cache);
-    result.push(leaf.side==='left'?prepared.left:leaf.side==='right'?prepared.right:prepared.source);
+    if(leaf.side==='page'&&leaf.page.pageMode==='spread')result.push(prepared.left,prepared.right);
+    else result.push(leaf.side==='left'?prepared.left:leaf.side==='right'?prepared.right:prepared.source);
   }
   return result;
 }

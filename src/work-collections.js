@@ -1,13 +1,12 @@
 import {project,uid} from './domain.js';
 
-export const WORK_TABS=[['all','手帐'],['draft','草稿'],['trash','最近删除']];
+export const WORK_TABS=[['all','手帐'],['trash','最近删除']];
 
 export function workInTab(work,tab){
   if(work.mergedDraftNotebookInto)return false;
   if(tab==='trash'||tab==='templates'||tab==='bookshelf')return false;
   if(tab==='snapshot')return work.isSnapshot===true;
-  if(tab==='draft')return work.isSnapshot!==true&&work.isDraft===true;
-  return work.isSnapshot!==true&&work.isDraft!==true;
+  return work.isSnapshot!==true&&!work.isDraft&&!work.isDraftNotebook;
 }
 
 export function snapshotRecord({title,previewBlobId,documentBlobId=null,format='image/webp',width,height,sourceProjectID=null}){

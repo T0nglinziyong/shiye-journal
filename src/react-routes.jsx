@@ -41,9 +41,11 @@ import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
 import {selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
 import {SceneCover} from './scene-cover.jsx';
+import {MatchingCanvasScene} from './react-matching-canvas-scene.jsx';
 import {IndependentWorkCover} from './react-work-cover.jsx';
 import {workCoverDesign} from './work-cover-design.js';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
+import {worldBox} from './scene-spatial.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
@@ -780,7 +782,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   return <div className="works-page"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar tabs={WORK_TABS} active={tab} onChange={onTabChange}
       mode="work" selection={selection} onSelectionToggle={onSelectionToggle}
-      selectionDisabled={tab==='draft'}/>
+      selectionDisabled={false}/>
     <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
     <CatalogControls id="work-search" placeholder="搜索手帐名称或标签" query={filters.query}
@@ -821,7 +823,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           onPointerEnter={()=>onPrefetchWork?.(project.id)}
           onTouchStart={()=>onPrefetchWork?.(project.id)}
           onFocus={()=>onPrefetchWork?.(project.id)}
-          holdDisabled={choosing||project.isDraft} onHold={()=>onEditWork?.(project.id)}
+          holdDisabled={choosing} onHold={()=>onEditWork?.(project.id)}
           onActivate={event=>{
             if(choosing){toggleSelected(selection,project.id);
               window.dispatchEvent(new Event('shiye-selection-refresh'));}
@@ -840,14 +842,14 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               loadLocalCover={loadLocalCover?()=>loadLocalCover(project):undefined}
               projectID={project.id} revision={project.updatedAt}/>:null}
           </div></div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
-            {!project.isDraft?<button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button>:null}</div>
+            <button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div>
             {sizeLabel?<p className="work-card-meta" title={sizeLabel}>{sizeLabel}</p>:null}</div>
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    {tab!=='draft'?<ReactSelectionTray selection={selection} mode="work" projects={projects}
+    <ReactSelectionTray selection={selection} mode="work" projects={projects}
       workTab={tab} visibleIDs={list.map(project=>project.id)}
-      onAction={onBatchAction} onError={onBatchError}/>:null}
+      onAction={onBatchAction} onError={onBatchError}/>
   </div>;
 }
 
@@ -1123,7 +1125,7 @@ export function MatchingSessionPanel({session,state,source,onAction}){
       <header><button className="btn" onClick={()=>session.closePreview()}>返回搭配</button><span>{session.progress(preview)}</span></header>
       <CreativeLiveCanvas variant={preview} session={session}/>
     </div>,document.body):null}
-    <h2>版本方案</h2><p>完成方案自动保存为草稿或快照；“重新搭配”只清空这里的方案，不删除已保存作品。</p>
+    <h2>版本方案</h2><p>完成方案自动保存为手帐或快照；“重新搭配”只清空这里的方案，不删除已保存手帐。</p>
     <div className="match-variant-grid" data-match-scroll="variants">{variants.length?
       variants.map(variant=><article key={variant.id} className="match-variant"
         data-variant={variant.id} data-variant-status={variant.status}>
@@ -1145,7 +1147,7 @@ export function MatchingSessionPanel({session,state,source,onAction}){
       </article>):<p>尚未生成方案。</p>}</div>
   </section>;
 }
-export function MatchingPage({state,source,kindName,session,onAction,onMatchingChange}){
+export function MatchingPage({state,source,loadAsset,kindName,session,onAction,onMatchingChange}){
   const [,refresh]=useState(0);
   const [shelfTab,setShelfTab]=useState(state.matchView?.shelfTab??'recommend');
   const [shelfQuery,setShelfQuery]=useState(state.matchView?.shelfQuery??'');
@@ -1153,6 +1155,7 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const [shelfSeries,setShelfSeries]=useState(state.matchView?.shelfSeries??'all');
   const [shelfKind,setShelfKind]=useState(state.matchView?.shelfKind??'all');
   const [activeMaterial,setActiveMaterial]=useState(state.matchView?.activeMaterial??null);
+  const [activeNodeID,setActiveNodeID]=useState(null);
   const [livePlacement,setLivePlacement]=useState(null);
   useEffect(()=>{state.matchView={shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeMaterial};},[shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeMaterial]);
   const stageRef=useRef(null),dragRef=useRef(null);
@@ -1165,6 +1168,18 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
   const action=(name,id,value)=>()=>onAction(name,id,value);
   const {selected,excluded,scope,filtered,styles,chosenPurposes,guidance}=matchingViewModel(state);
   const pageSize=matchingPageSize(state.matchRatio);
+  const scenePage=state.matchCanvasProject?.drafts?.[0]?.pageMode===state.matchMode&&
+    state.matchCanvasProject?.drafts?.[0]?.pageRatio===state.matchRatio?
+    state.matchCanvasProject.drafts[0]:null;
+  const sceneEntries=scenePage?sceneLayerEntries(scenePage,{ink:true}).filter(entry=>
+    !entry.value.hidden&&!entry.value.isParked):[];
+  const activeNode=sceneEntries.find(entry=>entry.value.id===activeNodeID);
+  const activeNodeAsset=activeNode?.kind==='material'?state.assets.find(asset=>asset.id===activeNode.value.assetID):null;
+  const activeNodeName=activeNodeAsset?.title||({text:'文字',shape:'图形',group:'组合',ink:'笔迹'}[activeNode?.kind]||'对象');
+  let activeNodeBox=null;
+  try{if(activeNode)activeNodeBox=worldBox(scenePage,activeNode.value.id);}catch{}
+  const activeNodeSize=activeNodeBox&&Number.isFinite(activeNodeBox.w)&&Number.isFinite(activeNodeBox.h)?
+    `${(activeNodeBox.w*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1)} × ${(activeNodeBox.h*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1)} mm`:'尺寸待确认';
   const stageItems=matchingStageItems(selected,livePlacement?{...state.matchPlacements,[livePlacement.id]:livePlacement}:state.matchPlacements,state.matchRatio);
   const activeAsset=selected.find(asset=>asset.id===activeMaterial);
   const activeItem=stageItems.find(item=>item.asset.id===activeMaterial);
@@ -1254,12 +1269,15 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
       {scope.candidateAssetIDs.length&&guidance.summary?<p className="muted" data-creation-guidance>{guidance.summary}</p>:null}
       </div>
     </details>
-    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>本页画布</h2><small>{stageItems.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary><div className="match-fold-body">
+    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>本页画布</h2><small>{scenePage?sceneEntries.length:stageItems.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary><div className="match-fold-body">
+      <button className="btn match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={action('match-canvas-enter')}>进入画布</button>
       <div className="match-stage-settings"><select id="match-mode" aria-label="页面模式" value={state.matchMode} onChange={event=>change('matchMode',event.target.value)}><option value="single">单页</option><option value="spread">双页</option></select>
         <select id="match-ratio" aria-label="纸张规格" value={state.matchRatio} onChange={event=>change('matchRatio',event.target.value)}><PaperSizeOptions includeCustom={false}/></select></div>
       <div className="match-stage-board" style={{'--match-page-ratio':pageSize.width/pageSize.height}}><div className={`match-stage-paper ${state.matchMode==='single'?'single':''}`} ref={stageRef} onPointerDown={event=>{if(event.target===event.currentTarget)setActiveMaterial(null);}}>
         <span className="match-stage-gutter" aria-hidden="true"/>
-        {stageItems.map(item=><div key={item.asset.id} className={`match-stage-item ${activeMaterial===item.asset.id?'active':''}`}
+        {scenePage?<MatchingCanvasScene page={scenePage} loadAsset={loadAsset} selectedID={activeNodeID}
+          revision={state.matchCanvasRevision||0} onSelect={entry=>{setActiveNodeID(entry.value.id);setActiveMaterial(null);}}/>:
+        stageItems.map(item=><div key={item.asset.id} className={`match-stage-item ${activeMaterial===item.asset.id?'active':''}`}
           data-match-asset={item.asset.id} role="button" tabIndex={0} aria-label={`选择并拖动${item.asset.title}`}
           style={{left:`${item.x*100}%`,top:`${item.y*100}%`,width:`${item.width*100}%`,height:`${item.height*100}%`,transform:`translate(-50%,-50%) rotate(${item.rotation}deg)`}}
           onPointerDown={event=>pointerDown(event,item)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}
@@ -1268,9 +1286,12 @@ export function MatchingPage({state,source,kindName,session,onAction,onMatchingC
           <RouteImage asset={item.asset} source={source}/>
           {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.8 7.4a7.5 7.5 0 1 1-1.4 7.6M5.8 3.8v3.6h3.6"/></svg></button>:null}
         </div>)}
-        {!selected.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
+        {!scenePage&&!selected.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
-      <div className="match-stage-feedback">{activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale,state.matchRatio)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
+      <div className="match-stage-feedback">{scenePage&&activeNode?<div className="match-stage-selection"><span><strong>{activeNodeName}</strong><span className="match-stage-size-line"><small>{activeNodeSize}</small></span></span>
+        <div className="match-basket-actions"><button type="button" disabled={!activeNodeAsset} onClick={activeNodeAsset?action('match-core',activeNodeAsset.id):undefined}>{activeNodeAsset?(state.coreIDs.includes(activeNodeAsset.id)?'★ 已标星':'☆ 标星'):'☆ 标星'}</button>
+          <button type="button" onClick={()=>{onAction('match-canvas-remove-object',activeNodeID);setActiveNodeID(null);}}>移出本页</button></div></div>:
+      !scenePage&&activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale,state.matchRatio)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
         <div className="match-basket-actions"><button type="button" data-act="match-core" data-id={activeAsset.id} data-react-action="true" onClick={action('match-core',activeAsset.id)} aria-pressed={state.coreIDs.includes(activeAsset.id)}>{state.coreIDs.includes(activeAsset.id)?'★ 已标星':'☆ 标星'}</button>
           <button type="button" data-act="basket" data-id={activeAsset.id} data-react-action="true" onClick={()=>{setActiveMaterial(null);onAction('basket',activeAsset.id);}}>移出本页</button></div></div>:<p className="match-stage-hint">点选素材可标星或移除，拖动素材可调整位置。</p>}</div>
     </div></details>
@@ -1444,7 +1465,7 @@ function FloatingInspectorPanel({selected,draft,asset,format,materials,onChange,
   </section>,document.body);
 }
 
-function FabricSelectedActions({bounds,draft,onAction,mode='object',canUngroup=false,count=0}){
+function FabricSelectedActions({bounds,draft,onAction,mode='object',canUngroup=false,count=0,temporary=false}){
   const [position,setPosition]=useState(null);
   useEffect(()=>{
     if(!bounds){setPosition(null);return;}
@@ -1486,14 +1507,16 @@ function FabricSelectedActions({bounds,draft,onAction,mode='object',canUngroup=f
     <button type="button" aria-label={collective?'复制套选对象':group?'复制组合':'复制对象'}
       onClick={()=>onAction(collective?'fabric-lasso-copy':group?'fabric-group-copy':'duplicate')}
       dangerouslySetInnerHTML={{__html:iconMarkup('copy')}}/>
-    {group?<button type="button" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
-    <button type="button" aria-label={collective||group?
+    {group&&!temporary?<button type="button" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
+    {!temporary?<button type="button" aria-label={collective||group?
       canUngroup?'解开组合':'组合所选对象':'编辑对象'}
       disabled={collective&&!canUngroup&&count<2}
       onClick={()=>onAction(collective||group?'fabric-selection-toggle-group':'fabric-inspector-open')}
-      dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>
-    <button type="button" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
-      dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>
+      dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>:
+      <button type="button" aria-label="对象属性" onClick={()=>onAction('fabric-inspector-open')}
+        dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>}
+    {!temporary?<button type="button" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
+      dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>:null}
     <button type="button" aria-label={collective?'删除套选对象':group?'删除组合':'删除对象'}
       onClick={()=>onAction(collective?'fabric-lasso-delete':group?'fabric-group-delete':'delete-object')}
       dangerouslySetInnerHTML={{__html:iconMarkup('trash')}}/>
@@ -1506,7 +1529,7 @@ let editorFittedViewportHeight=0;
 let editorPageSwipe=null;
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
-function EditorMobileMore({onAction,project,projects,pageID}){
+function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
   const [open,setOpen]=useState(null);
   const buttonRef=useRef(null),menuRef=useRef(null);
   useEffect(()=>{
@@ -1524,7 +1547,7 @@ function EditorMobileMore({onAction,project,projects,pageID}){
   const current=workLeafEntries(project).find(leaf=>leaf.id===pageID||leaf.draftID===pageID);
   const canRemovePage=workLeafEntries(project).length>1&&
     !(current?.side!=='page'&&spreadHasCrossPageContent(current?.page));
-  const moveTargets=projects.filter(work=>!work.isDraftNotebook&&
+  const moveTargets=projects.filter(work=>!work.isSnapshot&&
     compatibleWorkPageTarget(project,work)&&workPages(work).length<100);
   const act=(action,id,value)=>{setOpen(null);onAction(action,id,value);};
   const exportPage=format=>act('work-page-export-selected',[pageID],format);
@@ -1533,11 +1556,10 @@ function EditorMobileMore({onAction,project,projects,pageID}){
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
     {open?<div ref={menuRef} className="mobile-editor-more-menu">
-      {open==='main'?<>
-        <button type="button" aria-pressed={workDisplayMode(project)==='single'}
-          onClick={()=>act('work-display-mode','single')}>单页浏览{workDisplayMode(project)==='single'?' ✓':''}</button>
-        <button type="button" aria-pressed={workDisplayMode(project)==='spread'}
-          onClick={()=>act('work-display-mode','spread')}>双页浏览{workDisplayMode(project)==='spread'?' ✓':''}</button>
+      {open==='main'?temporary?<>
+        <button type="button" onClick={()=>act('match-canvas-add')}>将此页添加至…</button>
+        <button type="button" onClick={()=>setOpen('export-page')}>导出本页</button>
+      </>:<>
         <button type="button" disabled={!canRemovePage} onClick={()=>setOpen('move')}>将此页移至...</button>
         <button type="button" onClick={()=>act('work-page-add-before',pageID)}>在此页前插入</button>
         <button type="button" onClick={()=>act('work-page-add',pageID)}>在此页后插入</button>
@@ -1595,7 +1617,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const project=state.activeProject;
   useEffect(()=>{
     if(!draft||pageTurn?.phase!=='settling')return;
-    const side=draft.pageMode==='spread'?(project?.activeLeafSide||'left'):'page';
+    const side='page';
     if(workLeafID(draft,side)!==pageTurn.fromID&&
       (paintedTurnDraft.current===draft.id||pageTurn.fromDraftID===draft.id))
       releaseTurnRef.current?.(pageTurn);
@@ -1605,7 +1627,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     if(!project||!draft||pageTurn||turnBusy.current||!pendingTurns.current.length)return;
     const currentPages=workVisiblePages(project);
     const currentIndex=currentPages.findIndex(page=>page.leaves.some(leaf=>
-      leaf.draftID===draft.id&&(leaf.side==='page'||leaf.side===(project.activeLeafSide||'left'))));
+      leaf.draftID===draft.id));
     while(pendingTurns.current.length){
       const forward=pendingTurns.current.shift();
       if(!forward&&currentIndex<=0)continue;
@@ -1614,6 +1636,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     }
   },[draft?.id,project?.activeLeafSide,pageTurn]);
   if(!project||!draft)return null;
+  const temporary=!!project.matchingTemporary;
   const selected=inspectorSelection(draft,state.selected);
   const selectedGroup=findSceneNode(draft,state.selected)?.type==='group';
   const selectedIDs=state.multiSelected||[];
@@ -1625,17 +1648,13 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72)-
     (state.pageOverviewOpen&&window.innerWidth>700?264:0));
   const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?154:166));
-  const pages=workVisiblePages(project),displayMode=workDisplayMode(project),
-    activeSide=draft.pageMode==='spread'?(project.activeLeafSide||'left'):'page';
+  const pages=workVisiblePages(project),displayMode=workDisplayMode(project),activeSide='page';
   const pageIndex=Math.max(0,pages.findIndex(page=>page.leaves.some(leaf=>
     leaf.draftID===draft.id&&leaf.side===activeSide)));
-  const currentView=pages[pageIndex],pairedSingles=displayMode==='spread'&&
-    currentView.leaves.every(leaf=>leaf.page.pageMode==='single');
-  const virtualSpread=displayMode==='spread'&&!!draft.virtualRight;
-  const leafCount=workLeafEntries(project).length;
-  const pageNumber=currentView.leaves.length===2?
-    `${currentView.index+1}–${currentView.index+2}`:`${currentView.index+1}`;
-  const focusSide=displayMode==='single'&&draft.pageMode==='spread'?activeSide:null;
+  const currentView=pages[pageIndex],pairedSingles=false,virtualSpread=false;
+  const leafCount=pages.length;
+  const pageNumber=`${pageIndex+1}`;
+  const focusSide=null;
   const activeLeafID=workLeafID(draft,activeSide);
   const materialSide=focusSide&&workLinkedPagePairs(project).some(pair=>pair.includes(activeLeafID))?
     null:focusSide;
@@ -1644,6 +1663,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const scale=width/viewCanvasWidth,height=draft.canvas.height*scale;
   const pageWidth=draft.canvas.width*scale;
   const openAdjacentPage=async(forward)=>{
+    if(temporary)return;
     if(turnBusy.current){
       pendingTurns.current.push(forward);
       turnComplete.current?.();
@@ -1759,33 +1779,33 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   };
   return <><div className="view-head swift-editor-head">
     <button className="btn" data-act="back-works">返回</button>
-    <div><h1 contentEditable={!project.isDraft&&!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
+    <div><h1 contentEditable={!temporary&&!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
     <div className="actions">
       <span className="swift-auto-saved">{document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
-        <button type="button" className="editor-page-overview-trigger" title="总览"
+        {!temporary?<button type="button" className="editor-page-overview-trigger" title="总览"
           aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}
-          dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>
+          dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:null}
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
-          pageID={activeLeafID}/>
+          pageID={activeLeafID} temporary={temporary}/>
       </div></div>
     <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
       visibleSide={materialSide}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
-    <FabricCutPanel state={state} draft={draft} onAction={onAction}/>
+    {!temporary?<FabricCutPanel state={state} draft={draft} onAction={onAction}/>:null}
     {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
-      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction}/>:null}
+      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction} temporary={temporary}/>:null}
     {state.tool==='select'&&selectedIDs.length>1?<FabricSelectedActions mode="selection"
       count={selectedIDs.length} canUngroup={canUngroup} bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={onAction}/>:null}
+      draft={draft} onAction={onAction} temporary={temporary}/>:null}
     {selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions mode="group"
-      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction}/>:null}
+      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction} temporary={temporary}/>:null}
     {selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={onAction}/>:null}
-    {state.pageOverviewOpen?<WorkPageOverview project={project} projects={state.projects}
+      draft={draft} onAction={onAction} temporary={temporary}/>:null}
+    {!temporary&&state.pageOverviewOpen?<WorkPageOverview project={project} projects={state.projects}
       loadAsset={loadFabricAsset} onAction={onAction}
       onClose={()=>{document.activeElement?.blur?.();onAction('work-pages-toggle');}}/>:null}
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
@@ -1802,8 +1822,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       onTouchCancelCapture={()=>{editorPageSwipe=null;}}><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
-      <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
-      <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
+      {!temporary?<button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>:null}
+      {!temporary?<button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>:null}
     </div><div className="editor-facing-pages" style={{width,height}}>
       {pairedSingles&&currentView.leaves[0]?.draftID!==draft.id?<EditorNeighborLeaf
         leaf={currentView.leaves[0]} width={pageWidth} height={height} loadAsset={loadFabricAsset}
@@ -1895,7 +1915,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         onTouchMove={pageSwipeMove}
         onTouchEnd={pageSwipeEnd}
         onTouchCancel={()=>{editorPageSwipe=null;}}/>:null}
-      {!pageTurn?<span className="editor-page-counter" key={draft.id}
+      {!temporary&&!pageTurn?<span className="editor-page-counter" key={draft.id}
         aria-label={`第 ${pageNumber} 页，共 ${leafCount} 页`}>
         {pageNumber} / {leafCount}</span>:null}
     </section></div>
@@ -2038,8 +2058,8 @@ export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCo
     <div className="project-preview-actions">
       {project.isSnapshot?button('download-snapshot','下载快照','primary'):button('preview-continue','继续创作','primary')}
       {project.isSnapshot&&project.imageCreation?button('snapshot-export-rebuild','导出给 GPT 重建'):null}
-      {!project.isDraft?button('project-meta','手帐信息'):null}
-      {!project.isDraft?button('project-delete','移到最近删除','danger'):null}
+      {button('project-meta','手帐信息')}
+      {button('project-delete','移到最近删除','danger')}
     </div>
   </div>;
 }

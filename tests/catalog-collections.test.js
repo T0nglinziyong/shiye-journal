@@ -42,12 +42,12 @@ test('a different account begins on the first page after cached page state is cl
   clearCatalogPages();
   assert.equal(catalogVisibleItems('library',rows,20).current,1);
 });
-test('completed works, drafts and trash keep snapshots out of the active catalog',()=>{
+test('the notebook catalog has no draft tab and keeps snapshots out',()=>{
   const picture=snapshotRecord({title:'一页画面',previewBlobId:'preview',width:800,height:1200});
-  assert.deepEqual(WORK_TABS.map(([tab])=>tab),['all','draft','trash']);
-  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab(picture,tab)),[false,false,false]);
-  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:false},tab)),[true,false,false]);
-  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:true},tab)),[false,true,false]);
+  assert.deepEqual(WORK_TABS.map(([tab])=>tab),['all','trash']);
+  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab(picture,tab)),[false,false]);
+  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:false},tab)),[true,false]);
+  assert.deepEqual(WORK_TABS.map(([tab])=>workInTab({...picture,isSnapshot:false,isDraft:true},tab)),[false,false]);
 });
 test('style and purpose groups are disjoint and allow no preset',()=>{
   const all=styleGroups.flatMap(group=>group.options);assert.equal(new Set(all).size,all.length);
@@ -60,7 +60,7 @@ test('ZIP project retains editable layers and rejects missing local assets',asyn
   const source=project('可编辑包');source.drafts[0].items.push(itemFromAsset(asset,source.drafts[0],100,100));
   const zipped=createNativeProjectPackage(source),bytes=new Uint8Array(await zipped.arrayBuffer());
   const imported=importNativeProjectPackage(bytes,[asset]);
-  assert.notEqual(imported.id,source.id);assert.equal(imported.isDraft,true);
+  assert.notEqual(imported.id,source.id);assert.equal(imported.isDraft,false);
   assert.equal(imported.drafts[0].items[0].assetID,asset.id);
   assert.throws(()=>importNativeProjectPackage(bytes,[]),/不存在的素材/);
 });
