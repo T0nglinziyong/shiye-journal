@@ -19,7 +19,7 @@ export function createFabricSelectionPreview(fabric,canvas,ids){
   collect();
   const dirty=object=>{for(let item=object;item;item=item.group)item.dirty=true;};
   return {
-    apply(origin,center,angle,scale=1){
+    apply(origin,center,angle,scale=1,{preserveTextGeometry=false}={}){
       collect();
       const radians=angle*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians);
       for(const entry of entries.values()){
@@ -28,7 +28,8 @@ export function createFabricSelectionPreview(fabric,canvas,ids){
         const world=new fabric.Point(center.x+scale*(dx*cos-dy*sin),center.y+scale*(dx*sin+dy*cos));
         const local=entry.parent?fabric.util.transformPoint(world,
           fabric.util.invertTransform(entry.parent.calcTransformMatrix())):world;
-        entry.object.set({angle:entry.angle+angle,scaleX:entry.scaleX*scale,scaleY:entry.scaleY*scale});
+        const objectScale=preserveTextGeometry&&entry.object.sceneTextNode?1:scale;
+        entry.object.set({angle:entry.angle+angle,scaleX:entry.scaleX*objectScale,scaleY:entry.scaleY*objectScale});
         entry.object.setPositionByOrigin(local,'center','center');
         entry.object.setCoords();dirty(entry.object);
       }

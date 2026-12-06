@@ -97,7 +97,6 @@ import {setCloudProjectPreview} from './cloud-store.js';
 import {snapshotDraft} from './draft-snapshot.js';
 import {recordSceneOperation,makeAutoSceneSnapshot,restoreAutoSceneSnapshot,currentSceneDraft,copySceneBaseline} from './scene-persistence.js';
 import {projectSemanticFingerprint} from './project-semantic.js';
-import {forkConflictingEditableWork} from './sync-conflict-copy.js';
 import {retireSplitPiece} from './material-split.js';
 import {readAlphaMask,extractAlphaMask} from './alpha-mask-blob.js';
 import {renderHighResolutionCutout} from './cutout-full-resolution.js';
@@ -2899,10 +2898,10 @@ async function runAppAction(action,id,value){try{
   case 'recover-pre-conflict':{
     const entries=await db.listPreConflictScenes();
     if(!entries.length){toast('本设备还没有检测到画布并发冲突');break;}
-    openOverlay(createElement(PreConflictDialog,{entries,onClose:closeOverlay,onRestore:async entry=>{
-      if(!confirm('保留当前云端作品，另存此冲突前本机画布？'))return false;
-      const result=await db.restorePreConflictScene(entry.key);
-      await refresh();toast('已恢复新作品：'+result.title);
+    openOverlay(createElement(PreConflictDialog,{entries,onClose:closeOverlay,onExport:async entry=>{
+      const blob=await db.exportPreConflictScene(entry.key);
+      download(blob,'拾页冲突前画布-'+new Date(entry.at).toISOString().slice(0,10)+'.json');
+      toast('冲突前画布备份已导出');
     }}));break;
   }
   case 'restore-trash':await restoreTrash(id);break;
@@ -4743,61 +4742,17 @@ window.addEventListener('shiye-cloud-superseded',()=>{
   if(!shouldPullCloudForRoute(state.route))return;
   void backgroundCloudCheck({force:true});
 });
-window.addEventListener('shiye-project-conflict-copy',event=>{
-  const {originalId,copyId,title,originalSessionId,newSessionId}=event.detail||{};
-  if(!copyId)return;
-  // The active local editor may have newer unsaved strokes than the
-  // conflicting outbox snapshot. Keep those edits on the new ID instead of
-  // forking repeatedly on every later save of the stale original ID.
-  const current=state.activeProject;
-  if(current?.id===originalId&&current.__cloudSessionId===originalSessionId&&newSessionId){
-    dirtyProjects.delete(originalId);
-    current.id=copyId;
-    current.title=title;
-    current.__cloudSessionId=newSessionId;
-    delete current.__cloudBaseRevision;
-    saveSpecificProject(current);
-  }
-  toast('已保留其他设备原稿；当前修改正作为新的独立作品同步，请在作品页查看。');
-});
-window.addEventListener('shiye-sync-forked',event=>{
-  const {sourceID,sourceSessionID,target}=event.detail||{};
-  if(!sourceID||!target?.id)return;
-  const current=state.activeProject;
-  // Only redirect the editing session that produced this branch. Another tab
-  // can have an independent draft of the same original work.
-  if(current?.id===sourceID&&current.__cloudSessionId===sourceSessionID){
-    const oldKey=sceneTrackKey(current);
-    dirtyProjects.delete(sourceID);
-    saveVersions.set(sourceID,(saveVersions.get(sourceID)||0)+1);
-    current.id=target.id;
-    current.title=target.title;
-    current.__cloudSessionId=target.__cloudSessionId;
-    current.forkOrigin=target.forkOrigin;
-    delete current.__cloudBaseRevision;
-    if(oldKey&&sceneTrackBases.has(oldKey)){
-      const baseline=sceneTrackBases.get(oldKey);
-      sceneTrackBases.delete(oldKey);
-      const nextKey=sceneTrackKey(current);
-      if(nextKey)sceneTrackBases.set(nextKey,baseline);
-    }
-    state.projects=state.projects.map(project=>project===current||project.id===sourceID?current:project);
-    projectSaveFingerprints.delete(sourceID);
-    projectSceneFingerprints.delete(sourceID);
-    saveSpecificProject(current);
-    render();
-  }else{
-    void backgroundCloudCheck({force:true});
-  }
-  toast('作品发生独立修改，已保留为另一编辑版本。');
-});
 window.addEventListener('shiye-sync-project-replaced',event=>{
   const {sourceID,sourceSessionID,sourceFingerprint,target}=event.detail||{};
   const current=state.activeProject;
   if(!target?.id||current?.id!==sourceID||current.__cloudSessionId!==sourceSessionID)return;
   const hasLaterEdits=projectSemanticFingerprint(current)!==sourceFingerprint;
-  const next=hasLaterEdits?forkConflictingEditableWork(current):target;
-  if(!next){toast('当前作品仍有本机新修改，已保留待同步任务');return;}
+  const next=hasLaterEdits?current:target;
+  if(hasLaterEdits){
+    current.__cloudBaseRevision=target.__cloudBaseRevision;
+    current.__cloudBaseSceneFingerprint=target.__cloudBaseSceneFingerprint;
+    current.__cloudBaseMetadata=target.__cloudBaseMetadata;
+  }
   dirtyProjects.delete(sourceID);
   saveVersions.set(sourceID,(saveVersions.get(sourceID)||0)+1);
   state.activeProject=next;
@@ -4808,7 +4763,7 @@ window.addEventListener('shiye-sync-project-replaced',event=>{
   if(hasLaterEdits)saveSpecificProject(next);
   else rememberProjectSaveBaseline(next);
   render();
-  if(hasLaterEdits)toast('编辑期间又有新修改，已另存为可编辑作品。');
+  if(hasLaterEdits)toast('编辑期间又有新修改，已保留在当前手帐本并继续同步。');
 });
 window.addEventListener('shiye-sync-project-committed',event=>{
   const {id,sessionID,revision,sceneFingerprint,metadata}=event.detail||{};

@@ -107,9 +107,9 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,
     x:outsideShape.x+24,y:outsideShape.y+12});
   assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true,
-    'Dragging outside a freeform lasso boundary pans instead of drawing a new lasso');
+    'Dragging outside the selected objects rectangular frame pans instead of drawing a new lasso');
   const shapeOutside=await shapePosition(shapeBefore.id);
-  assert.equal(shapeOutside.x,shapeBefore.x,'Dragging outside the freeform frame does not move the object');
+  assert.equal(shapeOutside.x,shapeBefore.x,'Dragging outside the rectangular frame does not move the object');
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...frameBlank});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
     x:frameBlank.x+26,y:frameBlank.y+18});

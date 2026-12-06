@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {browserHarness} from './browser-harness.mjs';
-import {sceneLassoBounds} from '../src/scene-lasso.js';
+import {sceneLassoBounds,selectSceneLasso} from '../src/scene-lasso.js';
 import {worldBox} from '../src/scene-spatial.js';
 
 const base=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173';
@@ -405,8 +405,17 @@ try{
   const beforeRotate=(await projects())[0].drafts[0];
   const canvasRect=await evaluate('document.querySelector(".upper-canvas").getBoundingClientRect().toJSON()');
   const canvasWidth=beforeRotate.canvas.width,frameScale=canvasRect.width/canvasWidth;
-  const turnStart={x:lasso[2].x+(shapeAfterMove.x-shapeBeforeMove.x)*frameScale,
-    y:lasso[2].y+(shapeAfterMove.y-shapeBeforeMove.y)*frameScale};
+  const offsetX=shapeAfterMove.x-shapeBeforeMove.x,
+    offsetY=shapeAfterMove.y-shapeBeforeMove.y;
+  const selectedIDs=selectSceneLasso(beforeRotate,lasso.map(point=>({
+    x:(point.x-canvasRect.left)/frameScale+offsetX,
+    y:(point.y-canvasRect.top)/frameScale+offsetY
+  })),{material:true,text:true,shape:true,ink:true},'contain');
+  const lassoFrame=sceneLassoBounds(beforeRotate,selectedIDs);
+  assert.ok(lassoFrame,'The lasso must still contain selected objects after moving');
+  const turnStart=await evaluate('document.querySelector(".upper-canvas").sceneLassoHandleClient()');
+  assert.ok(turnStart,'The selected lasso has a visible bottom-right transform handle');
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',buttons:0,...turnStart});
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...turnStart});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:turnStart.x-35,y:turnStart.y+8});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:turnStart.x-35,y:turnStart.y+8});
