@@ -22,8 +22,8 @@ import {imageVariant,DISPLAY_TIERS,COVER_EDGE} from './image-variants.js';
 import {recoverImportOutbox} from './import-outbox-recovery.js';
 import {recoverProjectOutbox,usableProjectSnapshot} from './project-outbox-recovery.js';
 import {migrationPendingConflicts} from './migration-outbox-guard.js';
-import {forkConflictingEditableWork,availableConflictCopy} from './sync-conflict-copy.js';
 import {projectSemanticFingerprint} from './project-semantic.js';
+import {mergeEditableSceneProjects} from './scene-field-merge.js';
 import {isLegacySceneProject} from './scene-v2.js';
 import {createBlobRevisionProof} from './blob-revision-proof.js';
 import {createSyncDiagnostics} from './sync-diagnostics.js';
@@ -324,21 +324,20 @@ const unifiedSync=createProjectSync({
     if(latest===baseRevision)return 'rebase';
     if(await canRebaseUnchangedKeys({client:cloudClient(),owner:await identity(),
       before:baseRevision,after:latest,operations:[{store:'projects',action:'put',item:record}]}))return 'rebase';
-    // A real concurrent edit must keep both complete Scene documents. The
-    // local branch is redirected to a new work after the outbox switch commits.
+    // Competing canvas edits keep the current notebook ID. A newer cloud
+    // deletion wins without asking the user to create or choose another work.
     const remote=await cloudRecord('projects',record.id);
-    if(!remote)return record.forkOrigin?'rebase':'conflict';
     // Before LWW arbitration, capture both editable variants in the user's
     // private account cache. Even the losing snapshot remains recoverable
     // after the outbox entry is retired. Failure aborts arbitration: do not
     // discard a local version without first preserving the pair.
     const safetyKey='pre-conflict-scene:'+record.id+':'+operationID;
-    const completeRemote=remote.projectDocumentPath?await cloudProjectDocument(remote):remote;
+    const completeRemote=remote?.projectDocumentPath?await cloudProjectDocument(remote):remote;
     if(!cache||cacheDisabled)
       throw Error('无法安全创建冲突前备份；保留待同步修改，请先检查本机存储');
     const userKey=await account(),savedAt=new Date().toISOString();
     const pair={kind:'shiye-pre-conflict-scene-pair',at:savedAt,
-      local:structuredClone(record),remote:structuredClone(completeRemote),
+      local:structuredClone(record),remote:completeRemote?structuredClone(completeRemote):null,
       baseRevision,remoteRevision:latest};
     // Unlike disposable image thumbnails, conflict protection must never be
     // best-effort. Stop reconciliation if IndexedDB cannot persist the pair.
@@ -349,6 +348,7 @@ const unifiedSync=createProjectSync({
         {key:safetyKey,id:record.id,title:record.title||'未命名作品',at:savedAt},
         ...savedList
       ].slice(0,20));
+    if(!completeRemote)return 'remote';
     if(projectSemanticFingerprint(record)===projectSemanticFingerprint(completeRemote)){
       remoteProjectWinners.set(envelope.id,structuredClone(completeRemote));return 'remote';
     }
@@ -380,13 +380,27 @@ const unifiedSync=createProjectSync({
       }
       return {kind:'replace',record:syncEnvelope('project',merged)};
     }
-    if(localScene===remoteScene){
-      // Only project-list metadata differs; keep the latest explicit edit.
-      const winner=latestEditedProject(record,remote);
-      if(winner==='remote')remoteProjectWinners.set(envelope.id,structuredClone(completeRemote));
-      return winner==='local'?'rebase':winner==='remote'?'remote':'conflict';
+    if(localScene!==remoteScene){
+      const mergedScene=mergeEditableSceneProjects(record,completeRemote);
+      if(mergedScene){
+        const merged=record.__cloudBaseMetadata?
+          mergeProjectMetadata(record.__cloudBaseMetadata,record,completeRemote,mergedScene):mergedScene;
+        merged.__cloudBaseSceneFingerprint=sceneFingerprint(completeRemote);
+        merged.__cloudBaseMetadata=Object.fromEntries(projectMetadataFields.map(key=>[key,completeRemote[key]]));
+        if(projectSemanticFingerprint(merged)===projectSemanticFingerprint(completeRemote)){
+          remoteProjectWinners.set(envelope.id,structuredClone(completeRemote));return 'remote';
+        }
+        return {kind:'replace',record:syncEnvelope('project',merged)};
+      }
     }
-    return 'conflict';
+    if(localScene===remoteScene){
+      const winner=latestEditedProject(record,completeRemote);
+      if(winner==='remote')remoteProjectWinners.set(envelope.id,structuredClone(completeRemote));
+      return winner==='remote'?'remote':'rebase';
+    }
+    const winner=latestEditedProject(record,completeRemote);
+    if(winner==='remote')remoteProjectWinners.set(envelope.id,structuredClone(completeRemote));
+    return winner==='remote'?'remote':'rebase';
   },
   onCommitted:(envelope,committedRevision)=>{
     const record=envelope.kind==='project'?envelope.payload:null;
@@ -412,21 +426,9 @@ const unifiedSync=createProjectSync({
       detail:{sourceID:source.payload.id,sourceSessionID:source.payload.__cloudSessionId,
         sourceFingerprint:projectSemanticFingerprint(source.payload),target:structuredClone(target.payload)}}));
   },
-  onConflict:async(envelope,_baseRevision,operationID)=>{
-    if(envelope.kind!=='project')return null;
-    const {copy}=await availableConflictCopy(envelope.payload,{epoch:accountEpoch,
-      branchID:envelope.payload.__cloudSessionId||operationID,
-      fingerprint:projectSemanticFingerprint,
-      load:async id=>{const row=await cloudRecord('projects',id);
-        return row?.projectDocumentPath?cloudProjectDocument(row):row;}});
-    return syncEnvelope('project',copy);
-  },
-  onForked:(source,target)=>{
-    notifyCloudSuperseded();
-    if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('shiye-sync-forked',{
-      detail:{sourceID:source.payload.id,sourceSessionID:source.payload.__cloudSessionId,
-        target:structuredClone(target.payload)}}));
-  },
+  // If the original notebook no longer exists, retain the pending edit for
+  // explicit recovery instead of silently creating another notebook.
+  onConflict:async()=>null,
   onSuperseded:envelope=>{
     const target=remoteProjectWinners.get(envelope.id);
     remoteProjectWinners.delete(envelope.id);
@@ -632,15 +634,8 @@ async function reconcileImport(batch,operationID,baseRevision){
             if(compareRecordEdits(local,full,{localTimestamp:op.modifiedAt})==='local')operations.push(op);
             continue;
           }
-          // Restores/imports may carry editable works in a batch rather than
-          // the editor outbox. Preserve their divergent Scene as a new work
-          // too, instead of leaving the entire batch in manual conflict.
-          const {copy,existing}=await availableConflictCopy(local,{epoch:accountEpoch,
-            branchID:batch.id+':'+projectSemanticFingerprint(local),
-            fingerprint:projectSemanticFingerprint,
-            load:async key=>{const row=await cloudRecord('projects',key);
-              return row?.projectDocumentPath?cloudProjectDocument(row):row;}});
-          if(!existing)operations.push({...op,item:copy});
+          // Restores obey the same last-edit rule and keep the notebook ID.
+          if(latestEditedProject(local,full)!=='remote')operations.push(op);
           continue;
         }
       }
@@ -1658,25 +1653,18 @@ async function reviewedConflict(kind,id){
   overview:{local:store==='projects'?summary(local):metadataSummary(local),
     remote:remote?(store==='projects'?summary(remote):metadataSummary(remote)):null}};
 }
-// Offline recoveries are never uploaded implicitly: the user selects a
-// copy, which is staged under a NEW project ID so the current cloud scene
-// cannot be overwritten by a stale pre-conflict version.
+// Keep both pre-conflict snapshots available locally without creating a notebook.
 async function cloudListPreConflictScenes(){
  await identity();return structuredClone(await cached('pre-conflict-scene-index')||[]);
 }
-async function cloudRestorePreConflictScene(key){
+async function cloudExportPreConflictScene(key){
  await identity();
  const index=await cloudListPreConflictScenes();
  if(!index.some(entry=>entry.key===key))throw Error('找不到可恢复的冲突前画布');
  const pair=await cached(key);
- if(pair?.kind!=='shiye-pre-conflict-scene-pair'||!usableProjectSnapshot(pair.local))
-   throw Error('冲突前存档内容不完整，不能恢复');
- const copy=forkConflictingEditableWork(pair.local);
- if(!copy)throw Error('无法建立独立恢复作品');
- copy.title=String(pair.local.title||'作品').slice(0,60)+' · 冲突前恢复';
- copy.__cloudSessionId=crypto.randomUUID();
- await cloudStageProject(copy);
- return {id:copy.id,title:copy.title};
+  if(pair?.kind!=='shiye-pre-conflict-scene-pair'||!usableProjectSnapshot(pair.local))
+    throw Error('冲突前存档内容不完整，不能导出');
+ return new Blob([JSON.stringify(pair,null,2)],{type:'application/json'});
 }
 async function cloudConflictReview(kind,id){
  const {kind:k,id:key,store,mode,serial,baseRevision,revision,overview,localAllowed}=await reviewedConflict(kind,id);
@@ -1737,41 +1725,11 @@ async function cloudResolveProjectConflict({kind,id,serial,expectedRevision,choi
    notifyCloudSuperseded();
    return {choice,originalID:local.id,remoteID:remote?.id||null};
   }
-  if(choice==='both'){
-   const copy=forkConflictingEditableWork(local);
-   if(!copy)throw Error('本机旧稿无法安全复制，原始数据保持不变');
-   copy.__cloudSessionId=crypto.randomUUID();
-   editorBases.set(copy.__cloudSessionId,expectedRevision);
-   const replacement=kind==='project'?copy:
-     {...pending.record,id:crypto.randomUUID(),names:['projects'],
-       operations:[{store:'projects',action:'put',item:copy}]};
-   await sync.resolvePending(id,serial,{record:replacement,baseRevision:expectedRevision});
-   if(kind==='project'&&typeof window!=='undefined')
-    window.dispatchEvent(new CustomEvent('shiye-project-conflict-copy',{detail:{
-     originalId:local.id,copyId:copy.id,title:copy.title,
-     originalSessionId:local.__cloudSessionId,newSessionId:copy.__cloudSessionId
-    }}));
-   return {choice,originalID:local.id,copyID:copy.id};
-  }
-  // Choosing local explicitly keeps the remote document under a distinct
-  // recoverable ID BEFORE replacing the remote project's original ID. These
-  // two writes form ONE revision-CAS transaction, never timestamp overwrite.
+  if(choice==='both')throw Error('画布冲突不再创建新手帐本，请选择保留当前画布');
   if(!remote||!usableProjectSnapshot(remote))
-   throw Error('云端原稿缺失或无法校验，不能直接覆盖；可以选择保留双方');
-  const retained=forkConflictingEditableWork(remote);
-  if(!retained)throw Error('无法安全保存云端旧版，未覆盖任何作品');
-  retained.title=String(remote.title||'未命名作品').slice(0,60)+' · 覆盖前云端备份';
-  const fresh=structuredClone(local);
-  delete fresh.__cloudBaseRevision;delete fresh.__cloudSessionId;
-  // The pending operation ID makes a lost acknowledgement idempotent.
-  await cloudTransaction(['projects'],tx=>{
-   tx.objectStore('projects').put(retained);
-   tx.objectStore('projects').put(fresh);
-  },pending.operationID);
-  await sync.resolvePending(id,serial);
-  if(local.__cloudSessionId)editorBases.set(local.__cloudSessionId,revision);
-  notifyCloudSuperseded();
-  return {choice,originalID:local.id,remoteBackupID:retained.id};
+   throw Error('云端手帐已删除或无法核验；本机画布仍保留，不能自动覆盖');
+  await sync.resolvePending(id,serial,{record:pending.record,baseRevision:expectedRevision});
+  return {choice,originalID:local.id};
  });
 }
 async function cloudResetBaseline(){
@@ -1886,7 +1844,7 @@ async function cloudRestoreEmergency(snapshot){
   if(typeof cache.restoreUnifiedOutboxes!=='function')throw Error('当前浏览器不支持原子恢复唯一同步队列');
   return cache.restoreUnifiedOutboxes(key,snapshot.projects,snapshot.imports);
 }
-return {cloudListPreConflictScenes,cloudRestorePreConflictScene,cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudConflictReview,cloudConflictBackup,cloudResolveProjectConflict,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
+return {cloudListPreConflictScenes,cloudExportPreConflictScene,cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudConflictReview,cloudConflictBackup,cloudResolveProjectConflict,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
 }
 let projectPreview=()=>null;
 export const setCloudProjectPreview=producer=>{projectPreview=producer;};
@@ -1905,7 +1863,7 @@ export const cloudAbortExclusiveReset=()=>current.cloudAbortExclusiveReset();
 export const cloudPurgeLocalAfterReset=(...args)=>current.cloudPurgeLocalAfterReset(...args);
 export const cloudConflictReview=(...args)=>current.cloudConflictReview(...args);
 export const cloudListPreConflictScenes=()=>current.cloudListPreConflictScenes();
-export const cloudRestorePreConflictScene=(key)=>current.cloudRestorePreConflictScene(key);
+export const cloudExportPreConflictScene=(key)=>current.cloudExportPreConflictScene(key);
 export const cloudConflictBackup=(...args)=>current.cloudConflictBackup(...args);
 export const cloudResolveProjectConflict=(...args)=>current.cloudResolveProjectConflict(...args);
 export const cloudLegacyProjectBackup=(...args)=>current.cloudLegacyProjectBackup(...args);

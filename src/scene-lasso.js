@@ -73,7 +73,7 @@ export function sceneLassoBounds(draft,ids){
   return bounds;
 }
 
-export function transformSceneLasso(draft,ids,center,scale,degrees,{to=center,policy=AI_SCENE_POLICY,confirmation}={}){
+export function transformSceneLasso(draft,ids,center,scale,degrees,{to=center,policy=AI_SCENE_POLICY,confirmation,preserveTextGeometry=false}={}){
   if(!(scale>0)||!Number.isFinite(scale)||!Number.isFinite(degrees)||
     ![center?.x,center?.y,to?.x,to?.y].every(Number.isFinite))return false;
   const nodes=editableSelection(draft,ids);if(!nodes?.length)return false;
@@ -85,11 +85,16 @@ export function transformSceneLasso(draft,ids,center,scale,degrees,{to=center,po
     if(node.type==='ink')values={points:node.points.map(point=>({...point,...around(point)})),width:node.width*scale,
       layoutRotation:worldBox(draft,node.id).rotation+degrees};
     else{
-      values={...around(node),width:node.width*scale,height:node.height*scale,rotation:(node.rotation||0)+degrees};
+      values={...around(node),rotation:(node.rotation||0)+degrees};
+      if(!preserveTextGeometry||node.type!=='text'){
+        values.width=node.width*scale;values.height=node.height*scale;
+      }
       if(node.type==='text'){
-        if(node.textOutline){const effect={textOutline:structuredClone(node.textOutline)};scaleTextEffects(effect,scale);values.textOutline=effect.textOutline;}
-        for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing','additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])if(Number.isFinite(node[field]))values[field]=node[field]*scale;
-        if(node.textLayout)values.textLayout={...node.textLayout,minimumHeight:node.textLayout.minimumHeight*scale};
+        if(!preserveTextGeometry){
+          if(node.textOutline){const effect={textOutline:structuredClone(node.textOutline)};scaleTextEffects(effect,scale);values.textOutline=effect.textOutline;}
+          for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing','additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])if(Number.isFinite(node[field]))values[field]=node[field]*scale;
+          if(node.textLayout)values.textLayout={...node.textLayout,minimumHeight:node.textLayout.minimumHeight*scale};
+        }
       }
       if(node.type==='shape'&&Number.isFinite(node.lineWidth))values.lineWidth=node.lineWidth*scale;
     }

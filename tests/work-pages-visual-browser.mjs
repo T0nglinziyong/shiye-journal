@@ -122,6 +122,8 @@ try{
       await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".work-pages-selection-bar>button")].map(button=>button.textContent.trim())'),
         ['全选页面','清空选择','查看所选','导出页面','更多操作','删除页面']);
+      assert.equal(await b.evaluate('!!document.querySelector(".work-pages-selection-bar .danger .shiye-icon")'),true,
+        'The overview delete-page action has a delete icon before its label');
       await b.click('.work-page-tile:first-child .work-page-select');
       assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".work-pages-selection-bar .danger")).color'),
         'rgb(183, 72, 61)','Overview delete-page text remains red');

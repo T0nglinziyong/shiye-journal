@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createCloudStore} from '../src/cloud-store.js';
 import {projectBlobText} from '../src/project-document.js';
 import {projectSemanticFingerprint} from '../src/project-semantic.js';
+import {recordSceneOperation} from '../src/scene-persistence.js';
 import {creativePresetAssets} from '../src/creative-presets.js';
 // All successfully staged project fixtures use the current-only persisted
 // Scene v2 tree. The malformed-outbox tests intentionally bypass this helper.
@@ -440,7 +441,7 @@ test('D-02: a stale work can rebase only over a complete disjoint change log',as
   assert.equal(state.calls[0].base_revision,1);
   assert.deepEqual(await db.cloudPendingProjects(),[]);
 });
-test('D-03: an untagged known work cannot claim the newest cursor and keeps a separate copy',async()=>{
+test('D-03: an untagged known work checks the cloud version and retains its notebook ID',async()=>{
   const cache=memoryCache(),{state,db}=fixture(cache);
   const saved=v2({id:'diary',title:'旧作品',activeDraftID:'d',drafts:[{id:'d',canvas:{width:700,height:1000},items:[],textBlocks:[],primitives:[],strokes:[]}]});
   state.revision=4;state.rows=[saved];await db.cloudAll('projects');
@@ -449,9 +450,73 @@ test('D-03: an untagged known work cannot claim the newest cursor and keeps a se
   await db.cloudFlushProjects();
   assert.equal((await cache.get('cloud:owner-uuid','pre-conflict-scene-index')).length,1);
   assert.equal(state.calls.length,2);
-  assert.equal(state.calls.at(-1).operations[0].item.title,'本机新标题 · 另一编辑版本');
-  assert.notEqual(state.calls.at(-1).operations[0].item.id,'diary');
+  assert.equal(state.calls.at(-1).operations[0].item.title,'本机新标题');
+  assert.equal(state.calls.at(-1).operations[0].item.id,'diary');
   assert.equal((await db.cloudPendingProjects()).length,0);
+});
+test('newer cloud canvas wins automatically without creating another notebook',async()=>{
+  const cache=memoryCache(),{state,db}=fixture(cache);
+  const make=(text,updatedAt)=>v2({id:'same-book',title:'手帐',updatedAt,activeDraftID:'d',
+    drafts:[{id:'d',canvas:{width:700,height:1000},textBlocks:[{id:'text',text}]}]});
+  state.revision=1;state.rows=[make('初稿','2026-12-06T09:00:00Z')];
+  const opened=(await db.cloudAll('projects'))[0];
+  state.revision=2;state.rows=[make('云端较新','2026-12-06T11:00:00Z')];
+  state.keyVersions.set('projects:same-book',2);
+  await db.cloudStageProject({...opened,updatedAt:'2026-12-06T10:00:00Z',
+    drafts:make('本机较早','2026-12-06T10:00:00Z').drafts});
+  await db.cloudFlushProjects();
+  assert.equal(state.calls.length,1,'stale local canvas is not uploaded a second time');
+  assert.deepEqual(await db.cloudPendingProjects(),[]);
+  const entries=await db.cloudListPreConflictScenes();
+  assert.equal(entries.length,1);
+  const backup=JSON.parse(await (await db.cloudExportPreConflictScene(entries[0].key)).text());
+  assert.equal(backup.local.drafts[0].layers[0].text,'本机较早');
+  assert.equal(backup.remote.drafts[0].layers[0].text,'云端较新');
+});
+test('newer local canvas overwrites the same cloud notebook ID',async()=>{
+  const cache=memoryCache(),{state,db}=fixture(cache);
+  const make=(text,updatedAt)=>v2({id:'same-book',title:'手帐',updatedAt,activeDraftID:'d',
+    drafts:[{id:'d',canvas:{width:700,height:1000},textBlocks:[{id:'text',text}]}]});
+  state.revision=1;state.rows=[make('初稿','2026-12-06T09:00:00Z')];
+  const opened=(await db.cloudAll('projects'))[0];
+  state.revision=2;state.rows=[make('云端较早','2026-12-06T10:00:00Z')];
+  state.keyVersions.set('projects:same-book',2);
+  await db.cloudStageProject({...opened,updatedAt:'2026-12-06T11:00:00Z',
+    drafts:make('本机较新','2026-12-06T11:00:00Z').drafts});
+  await db.cloudFlushProjects();
+  const uploaded=state.calls.at(-1).operations.find(op=>op.store==='projects').item;
+  assert.equal(uploaded.id,'same-book');
+  assert.equal(uploaded.drafts[0].layers[0].text,'本机较新');
+  assert.deepEqual(await db.cloudPendingProjects(),[]);
+});
+test('independent edits on two devices merge into one notebook automatically',async()=>{
+  const {state,db}=fixture(memoryCache());
+  const base=v2({id:'merged-book',title:'手帐',updatedAt:'2026-12-06T09:00:00Z',
+    activeDraftID:'d',sceneOperations:[],drafts:[{id:'d',canvas:{width:700,height:1000},
+      primitives:[{id:'shape',x:20,y:30,width:80,height:80}],
+      textBlocks:[{id:'text',content:'原文',x:100,y:120,width:150,height:50}]}]});
+  state.revision=1;state.rows=[base];
+  const opened=(await db.cloudAll('projects'))[0];
+  const edit=(field,at)=>{
+    const work=structuredClone(base),before=structuredClone(work.drafts[0]);
+    if(field==='shape')work.drafts[0].layers.find(n=>n.id==='shape').x=90;
+    else work.drafts[0].layers.find(n=>n.id==='text').content='云端文字';
+    recordSceneOperation(work,before,work.drafts[0],{actor:field,at});
+    work.updatedAt=at;return work;
+  };
+  const local=edit('shape','2026-12-06T10:00:00Z');
+  const remote=edit('text','2026-12-06T11:00:00Z');
+  state.revision=2;state.rows=[remote];state.keyVersions.set('projects:merged-book',2);
+  await db.cloudStageProject({...local,__cloudSessionId:opened.__cloudSessionId,
+    __cloudBaseRevision:opened.__cloudBaseRevision,
+    __cloudBaseSceneFingerprint:opened.__cloudBaseSceneFingerprint,
+    __cloudBaseMetadata:opened.__cloudBaseMetadata});
+  await db.cloudFlushProjects();
+  const uploaded=state.calls.at(-1).operations.find(op=>op.store==='projects').item;
+  assert.equal(uploaded.id,'merged-book');
+  assert.equal(uploaded.drafts[0].layers.find(n=>n.id==='shape').x,90);
+  assert.equal(uploaded.drafts[0].layers.find(n=>n.id==='text').content,'云端文字');
+  assert.deepEqual(await db.cloudPendingProjects(),[]);
 });
 test('D-04: confirmed edits advance only their own editor session for a second save',async()=>{
   const {state,db}=fixture(memoryCache());
@@ -1353,22 +1418,21 @@ test('a stale collection clear keeps newer cloud data automatically',async()=>{
  assert.equal(state.rows[0].title,'另一设备新增');
 });
 
-test('a restored editable work in a batch automatically preserves a divergent cloud Scene',async()=>{
+test('a restored editable work in a batch keeps its original notebook ID',async()=>{
   const cache=memoryCache(),{db,state}=fixture(cache);
   const local=v2({id:'restored-work',title:'local',updatedAt:'2026-10-16T10:00:00Z',
     activeDraftID:'d',drafts:[{id:'d',canvas:{width:100,height:100},textBlocks:[{id:'text',text:'local'}]}]});
   await db.cloudStageMutation(['projects'],tx=>tx.objectStore('projects').put(local));
-  state.rows=[v2({...local,title:'remote',drafts:[{id:'d',canvas:{width:100,height:100},textBlocks:[{id:'text',text:'remote'}]}]})];
+  state.rows=[v2({...local,title:'remote',updatedAt:'2026-10-16T09:00:00Z',drafts:[{id:'d',canvas:{width:100,height:100},textBlocks:[{id:'text',text:'remote'}]}]})];
   state.revision=1;state.keyVersions.set('projects:restored-work',1);
   await db.cloudFlushProjects();
-  const fork=state.calls.at(-1).operations.find(op=>op.store==='projects').item;
-  assert.notEqual(fork.id,local.id);assert.equal(fork.drafts[0].layers[0].text,'local');
-  assert.equal(fork.forkOrigin.projectID,local.id);
+  const uploaded=state.calls.at(-1).operations.find(op=>op.store==='projects').item;
+  assert.equal(uploaded.id,local.id);assert.equal(uploaded.drafts[0].layers[0].text,'local');
   assert.deepEqual(await activeRows(cache,'batch'),[]);
   assert.equal((await db.cloudPendingDetails()).batches.length,0);
 });
 
-test('existing edited fork never strands the original project queue or overwrites the fork',async()=>{
+test('a concurrent canvas edit remains in the original notebook even beside an older fork',async()=>{
   const {forkIDForBranch,forkConflictingEditableWork}=await import('../src/sync-conflict-copy.js');
   const {state,db}=fixture(memoryCache());
   const local=v2({id:'occupied-work',title:'本机作品',__cloudSessionId:'existing-branch',activeDraftID:'d',
@@ -1381,7 +1445,7 @@ test('existing edited fork never strands the original project queue or overwrite
   await db.cloudStageProject(local);await db.cloudFlushProjects();
   assert.equal((await db.cloudPendingProjects()).length,0);
   const uploaded=state.calls.at(-1).operations.find(op=>op.store==='projects').item;
-  assert.notEqual(uploaded.id,local.id);assert.notEqual(uploaded.id,target);
+  assert.equal(uploaded.id,local.id);
   assert.equal(uploaded.drafts[0].layers[0].content,'本机正文');
   assert.equal(existing.drafts[0].layers[0].content,'副本又被修改');
 });

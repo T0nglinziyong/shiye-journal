@@ -2282,9 +2282,9 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction}){
         <div className="actions">{button('backup-emergency','导出本机待同步修改')}
           {button('restore-emergency','恢复待同步应急包')}</div>
       </SettingsGroup>
-      <SettingsGroup title="并发冲突恢复">
-        <p>同一画布在两台设备同时修改时，会在应用最后编辑时间规则之前保留双方原稿。本机留有记录时可将旧版本另存为新作品。</p>
-        {button('recover-pre-conflict','查看与恢复冲突前画布')}
+      <SettingsGroup title="并发冲突备份">
+        <p>同一画布在两台设备同时修改时，能合并的改动自动合并；同一内容同时修改则保留较新的版本。冲突前的双方版本可导出备份，不会新建手帐本。</p>
+        {button('recover-pre-conflict','查看冲突前画布备份')}
       </SettingsGroup>
       <SettingsGroup title="账号安全清空"><p>清空当前账号的素材、作品、设置、最近删除与本机待同步修改；登录身份保留。旧云端图片会在独立存储代际中逐批回收；此操作无法撤销。</p>
         {button('reset-all-account-data','清空账号资料','btn danger')}</SettingsGroup>

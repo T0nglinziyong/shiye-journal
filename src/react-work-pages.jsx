@@ -10,6 +10,7 @@ import {craftSceneHash} from './craft-fingerprint.js';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {selectionMenuWidth,reserveSelectionMenuSpace,selectionSideGeometry} from './selection-side-panels.js';
+import {iconMarkup} from './icons.js';
 import './selection-menu.css';
 
 function PagePreview({page,loadAsset,cache}){
@@ -201,7 +202,8 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
         <button type="button" className="btn" ref={moreAnchor} aria-expanded={moreOpen}
           onClick={()=>{setMoreOpen(!moreOpen);setMoveOpen(false);setExportOpen(false);}}>更多操作</button>
         <button type="button" className="btn danger" disabled={!picked.length||picked.length===pages.length||incompleteCrossing}
-          onClick={async()=>{await act('work-page-delete-selected',pickedLeaves);setSelected([]);setShowOnlySelected(false);}}>删除页面</button>
+          onClick={async()=>{await act('work-page-delete-selected',pickedLeaves);setSelected([]);setShowOnlySelected(false);}}>
+          <span aria-hidden="true" dangerouslySetInnerHTML={{__html:iconMarkup('trash')}}/>删除页面</button>
       </footer>:null}
     </aside>
     {menuActive?createPortal(<>

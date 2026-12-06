@@ -34,10 +34,10 @@ export function OfflineHandoffReady({result,project,diagnostics,onClose,onCopy,o
     <p className="offline-handoff-footnote">{imageDelivery?'浏览器无法替你选择 AI 会话，也无法自动删除系统下载的文件。':'临时对话需在 ChatGPT 内开启；浏览器无法替你选择 ChatGPT 的会话或自动删除系统下载文件。'}</p><details className="offline-export-diagnostics"><summary>查看本次导出耗时</summary><p>{diagnostics}</p></details>
   </section></Dialog>;
 }
-export function PreConflictDialog({entries,onClose,onRestore}){
+export function PreConflictDialog({entries,onClose,onExport}){
   const [busy,setBusy]=useState(null),[error,setError]=useState('');
-  const restore=async entry=>{if(busy)return;setBusy(entry.key);setError('');try{if(await onRestore(entry)!==false)onClose();}catch(cause){setError('恢复失败：'+cause.message);setBusy(null);}};
-  return <Dialog title="冲突前画布" onClose={onClose}><div className="stack"><h2>冲突前画布</h2><p>下面保留了服务器自动裁决前的原始双方版本。点击恢复会创建独立的新作品，不会覆盖现在的画布。</p>
-    <div id="pre-conflict-entries">{entries.map(entry=><div className="rec-card" key={entry.key}><span>{entry.title} · {new Date(entry.at).toLocaleString()}</span><button type="button" className="btn mini" disabled={!!busy} onClick={()=>void restore(entry)}>恢复为新作品</button></div>)}</div>
+  const exportEntry=async entry=>{if(busy)return;setBusy(entry.key);setError('');try{if(await onExport(entry)!==false)onClose();}catch(cause){setError('导出失败：'+cause.message);setBusy(null);}};
+  return <Dialog title="冲突前画布" onClose={onClose}><div className="stack"><h2>冲突前画布</h2><p>这里保留了冲突时的本机与云端画布。可以导出备份，不会创建新手帐本。</p>
+    <div id="pre-conflict-entries">{entries.map(entry=><div className="rec-card" key={entry.key}><span>{entry.title} · {new Date(entry.at).toLocaleString()}</span><button type="button" className="btn mini" disabled={!!busy} onClick={()=>void exportEntry(entry)}>导出备份</button></div>)}</div>
     {error?<p role="alert">{error}</p>:null}<button type="button" className="btn" id="pre-conflict-close" onClick={onClose}>关闭</button></div></Dialog>;
 }
