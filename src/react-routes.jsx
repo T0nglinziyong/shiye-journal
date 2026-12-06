@@ -1809,6 +1809,10 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       }}
       tool={state.tool} onCanvasTap={event=>{
         if(state.tool==='scissors'){tapCutPreview(event);return;}
+        if(state.tool==='lasso'){
+          if(state.selected||state.multiSelected?.length)onAction('fabric-clear-selection');
+          return;
+        }
         const canvas=editorFabricCanvases.get(draft.id);
         if(!canvas)return;
         const {scene:point,viewport}=fabricPointer(canvas,event);
@@ -1818,7 +1822,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
         const hit=[...canvas.getObjects()].reverse().find(object=>
           selectableFabricObjectAt(canvas,object,point,viewport))||
           selectableTextFrameAt(canvas,point);
-        if(hit&&event.pointerType==='touch'&&['pen','highlighter','eraser','lasso'].includes(state.tool)){
+        if(hit&&event.pointerType==='touch'&&['pen','highlighter','eraser'].includes(state.tool)){
           onAction('fabric-select-layer',hit.sceneID);
           return;
         }

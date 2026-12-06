@@ -9,9 +9,9 @@ const tap=async point=>{
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...point});
   await sleep(120);
 };
-const addShape=async()=>{
+const addShape=async(kind='rectangle')=>{
   await click('[data-val="shape"]','.swift-shape-picker');
-  await click('[data-shape-kind="rectangle"]','.fabric-selected-actions');
+  await click(`[data-shape-kind="${kind}"]`,'.fabric-selected-actions');
 };
 try{
   await wait('.series-grid');
@@ -20,6 +20,41 @@ try{
   await click('#blank-create-confirm','#canvas-page');
   await wait('.upper-canvas');
 
+  await addShape('ellipse');
+  await click('[data-val="lasso"]');
+  assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,
+    'Entering lasso clears the ordinary object selection');
+  const lasso=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
+    const at=(x,y)=>({x:r.left+r.width*x,y:r.top+r.height*y});
+    return [at(.1,.1),at(.9,.1),at(.9,.9),at(.1,.9),at(.1,.1)];})()`);
+  const drawLasso=async()=>{
+    await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...lasso[0]});
+    for(const point of lasso.slice(1))await command('Input.dispatchMouseEvent',{
+      type:'mouseMoved',button:'left',buttons:1,...point});
+    await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,
+      clickCount:1,...lasso.at(-1)});
+    await sleep(150);
+  };
+  await drawLasso();
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true,
+    'Lasso still selects objects drawn inside its path');
+  const frameBlank=await evaluate(`(()=>{const canvas=document.querySelector('.upper-canvas');
+    const rect=canvas.getBoundingClientRect();
+    const width=parseFloat(canvas.style.width),height=parseFloat(canvas.style.height);
+    return {x:rect.left+rect.width*(width/2-44)/width,
+      y:rect.top+rect.height*(height/2-44)/height};})()`);
+  await tap(frameBlank);
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),false,
+    'Tapping an empty corner inside the lasso frame clears the selection');
+  await drawLasso();
+  assert.equal(await evaluate('!!document.querySelector("[aria-label=复制套选对象]")'),true,
+    'A new lasso can select the object again after dismissal');
+  const lassoBlank=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
+    return {x:r.left+r.width*.04,y:r.top+r.height*.04};})()`);
+  await tap(lassoBlank);
+  assert.equal(await evaluate('!!document.querySelector(".fabric-selected-actions")'),false,
+    'Tapping blank paper clears the lasso selection');
+  await click('[data-val="select"]');
   await addShape();
   const workspace=await evaluate(`(()=>{
     const host=document.querySelector('.page-wrap').getBoundingClientRect();
@@ -93,5 +128,5 @@ try{
     '#canvas-page')).transform).a`)>after.scale+.05,
     'A selected object must not block two-finger canvas zoom');
   assert.deepEqual(browser.errors,[]);
-  console.log('Editor canvas browser passed: deselection, selected-object pan and pinch.');
+  console.log('Editor canvas browser passed: ordinary/lasso deselection, selected-object pan and pinch.');
 }finally{await browser.close();}

@@ -2075,6 +2075,7 @@ async function runAppAction(action,id,value){try{
       state.cutSession=null;
     }
     const leavingLasso=state.tool==='lasso'&&value!=='lasso';
+    const enteringLasso=state.tool!=='lasso'&&value==='lasso';
     if(state.tool==='scissors'&&value!=='scissors'){
       state.cutSettings={...state.cutSettings,targetIDs:[]};
     }
@@ -2082,7 +2083,9 @@ async function runAppAction(action,id,value){try{
     if(value!=='tape'){state.tapeAssetID=null;state.tapeEditID=null;}
     else if(state.tool!=='tape')state.tapeAssetID=null;
     state.tool=value;
-    if(leavingLasso||!['select','lasso','scissors'].includes(value)){state.selected=null;state.multiSelected=[];}
+    if(enteringLasso||leavingLasso||!['select','lasso','scissors'].includes(value)){
+      state.selected=null;state.multiSelected=[];state.fabricSelectionBounds=null;
+    }
     state.fabricInspectorOpen=false;
     render();break;
   }

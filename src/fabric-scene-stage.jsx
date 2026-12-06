@@ -749,6 +749,9 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               rollbackLasso(finished);
               return;
             }
+            if(finished.tool==='lasso-move'&&!finished.moved){
+              lassoSelection=null;preview();callbacks.current.onSelection?.([]);return;
+            }
             preview();
             if(finished.moved){
               try{
