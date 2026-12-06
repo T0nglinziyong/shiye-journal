@@ -388,6 +388,35 @@ test('a queued system draft notebook restores its own tombstone without relaxing
   assert.equal(state.calls.length,1);
   assert.ok(state.calls.every(call=>!call.operations.some(op=>op.store==='meta'&&op.action==='delete')));
 });
+test('a tombstoned notebook PUT at the same revision is retired without a conflict copy',async()=>{
+  const cache=memoryCache(),{state,db}=fixture(cache),id='deleted-notebook';
+  state.rows=[{id:'tombstone:projects:'+id,kind:'tombstone',store:'projects',targetID:id}];
+  state.rejectTombstonedDraft=id;
+  const notebook=v2({id,title:'本机旧手帐',activeDraftID:'page',drafts:[{
+    id:'page',canvas:{width:700,height:1000},paperColor:'#fff',layers:[]}]});
+  await db.cloudStageProject(notebook);
+  await db.cloudFlushProjects();
+  assert.equal(state.calls.length,1,'the guarded PUT is not repeated');
+  assert.deepEqual(await db.cloudPendingProjects(),[]);
+  assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined);
+});
+test('a tombstoned notebook in a batch does not block an independent edit',async()=>{
+  const cache=memoryCache(),{state,db}=fixture(cache),id='deleted-in-batch';
+  state.rows=[{id:'tombstone:projects:'+id,kind:'tombstone',store:'projects',targetID:id}];
+  state.rejectTombstonedDraft=id;
+  const notebook=v2({id,title:'旧手帐',activeDraftID:'page',drafts:[{
+    id:'page',canvas:{width:700,height:1000},paperColor:'#fff',layers:[]}]});
+  await db.cloudStageMutation(['projects','series'],tx=>{
+    tx.objectStore('projects').put(notebook);
+    tx.objectStore('series').put({id:'new-series',title:'可独立保存'});
+  });
+  await db.cloudFlushProjects();
+  assert.equal(state.calls.length,2);
+  assert.deepEqual(state.calls.at(-1).operations.map(op=>[op.store,op.item?.id]),
+    [['series','new-series']]);
+  assert.deepEqual(await activeRows(cache,'batch'),[]);
+  assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined);
+});
 test('a stale asset metadata save cannot revive a newer cloud tombstone',async()=>{
   const cache=memoryCache(),{db,state}=fixture(cache);
   await db.cloudStageMutation(['assets'],tx=>tx.objectStore('assets').put({id:'gone',title:'old edit'}));
@@ -423,8 +452,8 @@ test('D-01: background cursor advance cannot relabel a stale opened work as the 
   const pending=await db.cloudPendingProjects();
   assert.equal(pending[0].baseRevision,1);
   await db.cloudFlushProjects();
-  assert.equal((await cache.get('cloud:owner-uuid','pre-conflict-scene-index')).length,1,
-    'both versions are backed up before conflict handling');
+  assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined,
+    'reconciliation does not create a conflict snapshot');
   assert.equal(state.calls.length,2,'the first server CAS rejects the stale document before metadata reconciliation');
   assert.equal(state.calls.at(-1).operations[0].item.title,'本机改标题');
   assert.equal(state.calls.at(-1).operations[0].item.drafts[0].layers.find(layer=>layer.id==='text').content,'另一设备的正文 v2');
@@ -448,7 +477,7 @@ test('D-03: an untagged known work checks the cloud version and retains its note
   await db.cloudStageProject({...v2(saved),title:'本机新标题'});
   assert.equal((await db.cloudPendingProjects())[0].baseRevision,0);
   await db.cloudFlushProjects();
-  assert.equal((await cache.get('cloud:owner-uuid','pre-conflict-scene-index')).length,1);
+  assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined);
   assert.equal(state.calls.length,2);
   assert.equal(state.calls.at(-1).operations[0].item.title,'本机新标题');
   assert.equal(state.calls.at(-1).operations[0].item.id,'diary');
@@ -467,11 +496,7 @@ test('newer cloud canvas wins automatically without creating another notebook',a
   await db.cloudFlushProjects();
   assert.equal(state.calls.length,1,'stale local canvas is not uploaded a second time');
   assert.deepEqual(await db.cloudPendingProjects(),[]);
-  const entries=await db.cloudListPreConflictScenes();
-  assert.equal(entries.length,1);
-  const backup=JSON.parse(await (await db.cloudExportPreConflictScene(entries[0].key)).text());
-  assert.equal(backup.local.drafts[0].layers[0].text,'本机较早');
-  assert.equal(backup.remote.drafts[0].layers[0].text,'云端较新');
+  assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined);
 });
 test('newer local canvas overwrites the same cloud notebook ID',async()=>{
   const cache=memoryCache(),{state,db}=fixture(cache);

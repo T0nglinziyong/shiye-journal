@@ -129,6 +129,7 @@ const withProjectBase=(store,record,base)=>{
 };
 function retainImage(path,data){images.set(path,Promise.resolve(data));imageSizes.delete(path);imageSizes.set(path,data.size);let bytes=[...imageSizes.values()].reduce((a,b)=>a+b,0);for(const [key,size] of imageSizes){if(bytes<=64*1024*1024&&imageSizes.size<=48)break;if(key===path)continue;images.delete(key);imageSizes.delete(key);bytes-=size;}}
 let cacheDisabled=false;
+let preConflictCleanup;
 let unifiedOutboxBefore=[],projectOutboxQuarantine=[],unifiedQuarantine=[];
 // The merge guard needs only identity/version stamps, never image payloads.
 // Keeping a second structured clone of every pending Blob made each import
@@ -321,33 +322,18 @@ const unifiedSync=createProjectSync({
     if(await wasResetAfter(baseRevision))
       throw Error('账号已清空；本机旧作品已保留，不能自动重新上传');
     const latest=await version(),record=envelope.payload;
-    if(latest===baseRevision)return 'rebase';
-    if(await canRebaseUnchangedKeys({client:cloudClient(),owner:await identity(),
+    // A guarded PUT can be rejected by a tombstone that predates this outbox
+    // row's cursor. The revision then stays unchanged, so ordinary rebase
+    // would retry the same forbidden PUT forever.
+    const deleted=await cloudRecord('meta',tombstoneID('projects',record.id))&&
+      !await cloudRecord('projects',record.id);
+    if(!deleted&&latest===baseRevision)return 'rebase';
+    if(!deleted&&await canRebaseUnchangedKeys({client:cloudClient(),owner:await identity(),
       before:baseRevision,after:latest,operations:[{store:'projects',action:'put',item:record}]}))return 'rebase';
     // Competing canvas edits keep the current notebook ID. A newer cloud
     // deletion wins without asking the user to create or choose another work.
-    const remote=await cloudRecord('projects',record.id);
-    // Before LWW arbitration, capture both editable variants in the user's
-    // private account cache. Even the losing snapshot remains recoverable
-    // after the outbox entry is retired. Failure aborts arbitration: do not
-    // discard a local version without first preserving the pair.
-    const safetyKey='pre-conflict-scene:'+record.id+':'+operationID;
+    const remote=deleted?null:await cloudRecord('projects',record.id);
     const completeRemote=remote?.projectDocumentPath?await cloudProjectDocument(remote):remote;
-    if(!cache||cacheDisabled)
-      throw Error('无法安全创建冲突前备份；保留待同步修改，请先检查本机存储');
-    const userKey=await account(),savedAt=new Date().toISOString();
-    const pair={kind:'shiye-pre-conflict-scene-pair',at:savedAt,
-      local:structuredClone(record),remote:completeRemote?structuredClone(completeRemote):null,
-      baseRevision,remoteRevision:latest};
-    // Unlike disposable image thumbnails, conflict protection must never be
-    // best-effort. Stop reconciliation if IndexedDB cannot persist the pair.
-    await cache.put(userKey,safetyKey,pair);
-    const savedList=await cache.get(userKey,'pre-conflict-scene-index')||[];
-    if(!savedList.some(entry=>entry.key===safetyKey))
-      await cache.put(userKey,'pre-conflict-scene-index',[
-        {key:safetyKey,id:record.id,title:record.title||'未命名作品',at:savedAt},
-        ...savedList
-      ].slice(0,20));
     if(!completeRemote)return 'remote';
     if(projectSemanticFingerprint(record)===projectSemanticFingerprint(completeRemote)){
       remoteProjectWinners.set(envelope.id,structuredClone(completeRemote));return 'remote';
@@ -540,15 +526,33 @@ async function reconcileImport(batch,operationID,baseRevision){
   if(await wasResetAfter(baseRevision))
     throw Error('账号已清空；本机待同步资料已保留，不能自动重新上传');
   const latest=await version();
-  // If the server cursor never advanced, an aborted request is unconfirmed,
-  // not remotely won. Do not drop a local delete or restore on a 404 lookup.
-  if(latest===baseRevision)return 'rebase';
   // Edits/deletes rebase only over a complete, disjoint change log. An
   // append-only import may instead prove absence by its unique record IDs.
   if(!batch.operations&&batch.projects?.length)batch={...batch,
     names:['assets','blobs','projects'],
     operations:['assets','blobs','projects'].flatMap(store=>(batch[store]||[])
       .map(item=>({store,action:'put',item})))};
+  if(batch.operations){
+    const deleted=new Set();
+    for(const op of batch.operations){
+      if(op.store!=='projects'||op.action!=='put'||!op.item?.id||
+        batch.operations.some(marker=>marker.store==='meta'&&marker.action==='delete'&&
+          marker.id===tombstoneID('projects',op.item.id)))continue;
+      const marker=await cloudRecord('meta',tombstoneID('projects',op.item.id));
+      if(marker&&!await cloudRecord('projects',op.item.id)){
+        deleted.add(op.item.id);
+      }
+    }
+    if(deleted.size){
+      const operations=batch.operations.filter(op=>!(op.store==='projects'&&
+        op.action==='put'&&deleted.has(op.item.id)));
+      return operations.length?{kind:'replace',record:syncEnvelope('batch',
+        {...batch,operations})}:'remote';
+    }
+  }
+  // If the server cursor never advanced, an aborted request is unconfirmed,
+  // not remotely won. Do not drop a local delete or restore on a 404 lookup.
+  if(latest===baseRevision)return 'rebase';
   if(batch.operations){
     const client=cloudClient(),user=await identity();
     const nonoverlap=await canRebaseUnchangedKeys({client,owner:user,before:baseRevision,after:latest,operations:batch.operations});
@@ -785,6 +789,12 @@ const checked=result=>{if(result.error){const failure=Error(result.error.message
   throw failure;}return result.data;};
 async function identity(){
   const id=owner??=(await requireCloudUser()).id;
+  if(cache?.clearPreConflict){
+    preConflictCleanup??=cache.clearPreConflict(`${namespace}:${id}`).catch(error=>{
+      console.warn('清理旧冲突快照失败，稍后可重试',error);
+    });
+    await preConflictCleanup;
+  }
   // Read-only tabs must subscribe too. Otherwise the channel exists only
   // after that tab writes, and a second open page misses committed changes.
   channel();
@@ -1580,19 +1590,6 @@ async function cloudBackupBlobIDs(){
 // intentionally does not contact the server, so logout remains possible when
 // the network is unavailable after local staging succeeds.
 async function cloudPendingLocalSummary(){const rows=await unifiedSync.pending();return {projects:projectSyncRows(rows).length,imports:importSyncRows(rows).length,quarantined:unifiedQuarantine.length};}
-// Keep both pre-conflict snapshots available locally without creating a notebook.
-async function cloudListPreConflictScenes(){
- await identity();return structuredClone(await cached('pre-conflict-scene-index')||[]);
-}
-async function cloudExportPreConflictScene(key){
- await identity();
- const index=await cloudListPreConflictScenes();
- if(!index.some(entry=>entry.key===key))throw Error('找不到可恢复的冲突前画布');
- const pair=await cached(key);
-  if(pair?.kind!=='shiye-pre-conflict-scene-pair'||!usableProjectSnapshot(pair.local))
-    throw Error('冲突前存档内容不完整，不能导出');
- return new Blob([JSON.stringify(pair,null,2)],{type:'application/json'});
-}
 async function cloudResetBaseline(){
   await version();
   return {expected_revision:revision,expected_epoch:accountEpoch};
@@ -1705,7 +1702,7 @@ async function cloudRestoreEmergency(snapshot){
   if(typeof cache.restoreUnifiedOutboxes!=='function')throw Error('当前浏览器不支持原子恢复唯一同步队列');
   return cache.restoreUnifiedOutboxes(key,snapshot.projects,snapshot.imports);
 }
-return {cloudListPreConflictScenes,cloudExportPreConflictScene,cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
+return {cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
 }
 let projectPreview=()=>null;
 export const setCloudProjectPreview=producer=>{projectPreview=producer;};
@@ -1722,8 +1719,6 @@ export const cloudRunExclusiveReset=(...args)=>current.cloudRunExclusiveReset(..
 export const cloudResetBaseline=()=>current.cloudResetBaseline();
 export const cloudAbortExclusiveReset=()=>current.cloudAbortExclusiveReset();
 export const cloudPurgeLocalAfterReset=(...args)=>current.cloudPurgeLocalAfterReset(...args);
-export const cloudListPreConflictScenes=()=>current.cloudListPreConflictScenes();
-export const cloudExportPreConflictScene=(key)=>current.cloudExportPreConflictScene(key);
 export const cloudLegacyProjectBackup=(...args)=>current.cloudLegacyProjectBackup(...args);
 export const cloudMigrationInventory=(...args)=>current.cloudMigrationInventory(...args);
 export const cloudMigrationOriginalProject=(...args)=>current.cloudMigrationOriginalProject(...args);

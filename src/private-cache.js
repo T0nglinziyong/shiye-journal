@@ -321,6 +321,14 @@ export function createPrivateCache({name='shiye-private-read-cache-v2',limit=160
       await tx.done;
       return {count:rows.length,bytes:rows.reduce((sum,row)=>sum+(Number(row.bytes)||0),0)};
     },
+    async clearPreConflict(account){
+      const d=await db(),rows=(await d.getAll('sizes')).filter(row=>
+        row.account===account&&/^(?:pre-conflict-scene:|pre-conflict-scene-index$)/.test(JSON.parse(row.key)[1]));
+      if(!rows.length)return 0;
+      const tx=d.transaction(['entries','sizes'],'readwrite');
+      for(const row of rows){tx.objectStore('entries').delete(row.key);tx.objectStore('sizes').delete(row.key);}
+      await tx.done;return rows.length;
+    },
     // Logout clears disposable reads, never unacknowledged edits or their Blob
     // payloads. The explicit outbox discard flow owns deletion of these keys.
     async clear(account){const d=await db(),rows=await d.getAll('sizes'),tx=d.transaction(['entries','sizes'],'readwrite');for(const r of rows)if(r.account===account&&!['project-outbox','import-outbox','unified-outbox','sync-quarantine'].includes(JSON.parse(r.key)[1])){tx.objectStore('entries').delete(r.key);tx.objectStore('sizes').delete(r.key);}await tx.done;},

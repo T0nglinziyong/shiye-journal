@@ -25,7 +25,7 @@ import {applyInspectorVectorGeometry,applyInspectorVectorStyle} from './editor-v
 import {createElement} from 'react';
 import {ManualLayoutDialog,HelpDialog,OfflineImportDialog,MaterialPickerDialog,CreativeJSONDialog} from './react-utility-dialogs.jsx';
 import {SyncDetailsDialog,SyncErrorDialog,SyncMigrationDialog} from './react-sync-dialogs.jsx';
-import {OfflineHandoffLoading,OfflineHandoffReady,PreConflictDialog} from './react-offline-handoff.jsx';
+import {OfflineHandoffLoading,OfflineHandoffReady} from './react-offline-handoff.jsx';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import {CutoutLoadingPanel,CutoutLoadError} from './react-cutout-loading.jsx';
@@ -2894,15 +2894,6 @@ async function runAppAction(action,id,value){try{
     }
   }
   case 'backup':await backup();break;case 'restore':backupInput.click();break;case 'export-app-diagnostics':exportAppDiagnostics();break;case 'backup-emergency':{await flushSave();const blob=await db.createEmergencyBackup();download(blob,'拾页待同步应急包-'+new Date().toISOString().slice(0,10)+'.shiyerecovery');toast('应急包已导出，请妥善保存，包含私人图片和文字');break;}case 'restore-emergency':emergencyInput.click();break;
-  case 'recover-pre-conflict':{
-    const entries=await db.listPreConflictScenes();
-    if(!entries.length){toast('本设备还没有检测到画布并发冲突');break;}
-    openOverlay(createElement(PreConflictDialog,{entries,onClose:closeOverlay,onExport:async entry=>{
-      const blob=await db.exportPreConflictScene(entry.key);
-      download(blob,'拾页冲突前画布-'+new Date(entry.at).toISOString().slice(0,10)+'.json');
-      toast('冲突前画布备份已导出');
-    }}));break;
-  }
   case 'restore-trash':await restoreTrash(id);break;
   case 'purge-trash-item':{
     if(!confirm('移除这项恢复记录？素材及云端图片可能仍被已有作品引用。此操作无法撤销。'))break;
