@@ -61,6 +61,18 @@ assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>but
 $('[data-act="back-works"]').click();
 await waitUpTo(()=>!!win.document.querySelector('.matching-page'),'Matching canvas did not return to matching');
 assert.ok(win.document.querySelector('.match-canvas-scene-hit'),'Temporary material was not retained');
+win.document.querySelector('.match-canvas-scene-hit').click();
+await waitUpTo(()=>!!win.document.querySelector('.match-canvas-scene-hit.active .match-stage-transform'),
+  'Scene preview lost its scale/rotate handle after returning from the canvas');
+win.document.querySelector('.match-shelf-tabs [role="tab"]:nth-child(3)').click();
+await waitUpTo(()=>!!win.document.querySelector('.match-rec[data-match-asset="dev-asset"]'),
+  'Used-material shelf did not derive its contents from the Scene');
+assert.ok(win.document.querySelector('.match-rec[data-match-asset="dev-asset"].active'),
+  'Canvas selection did not select the same material in the shelf');
+win.document.querySelector('.match-canvas-scene-hit').click();
+win.document.querySelector('.match-rec-select').click();
+await waitUpTo(()=>!!win.document.querySelector('.match-canvas-scene-hit.active'),
+  'Used-material shelf did not select its Scene node');
 assert.deepEqual([...cloud.records.keys()].filter(key=>key.startsWith('projects:')),[`projects:${work.id}`],
   'temporary matching canvas must not create a cloud project');
 $('[data-act="create-from-basket"]').click();

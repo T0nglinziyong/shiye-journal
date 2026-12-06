@@ -15,6 +15,7 @@ import {paintTapeStrip} from './tape-strip.js';
 import {materialImageBox} from './material-paint.js';
 import {configureFabricEditorFrame} from './fabric-editor-frame.js';
 import {scaleTextEffects} from './text-effects.js';
+import {transformSceneGroupChildren as transformChildren} from './scene-group-transform.js';
 import {assertRigidMatrix,multiplyMatrix,rigidMatrix,transformPoint,matrixAngle} from './scene-spatial.js';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
@@ -88,83 +89,13 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       if(this.isEditing||!this.sceneTextNode){super._render(ctx);return;}
       // The canonical renderer and the interactive view share one text layout.
       // Fabric's native text metrics still power cursor movement while editing.
-      const node={...this.sceneTextNode,content:this.text};
+      // A side grip changes the live Fabric frame before Scene is committed.
+      // Lay out glyphs against that live width; the saved node still has the
+      // previous width until pointer-up and would shift ink outside the frame.
+      const node={...this.sceneTextNode,content:this.text,width:this.width};
       drawSceneText(ctx,node,this.height);
     }
   }
-  const transformChildren=(children,from,to,rotation,scaleX=1,scaleY=1,groupAngle=0)=>{
-    const theta=rotation*Math.PI/180,cos=Math.cos(theta),sin=Math.sin(theta);
-    const frame=groupAngle*Math.PI/180,fc=Math.cos(frame),fs=Math.sin(frame);
-    const vector=(x,y)=>{
-      const localX=x*fc+y*fs,localY=-x*fs+y*fc;
-      const scaledX=localX*scaleX,scaledY=localY*scaleY;
-      const pageX=scaledX*fc-scaledY*fs,pageY=scaledX*fs+scaledY*fc;
-      return {x:pageX*cos-pageY*sin,y:pageX*sin+pageY*cos};
-    };
-    const move=(x,y)=>{const delta=vector(x-from.x,y-from.y);
-      return {x:to.x+delta.x,y:to.y+delta.y};};
-    for(const child of children||[]){
-      if(child.type==='group')transformChildren(child.children,from,to,rotation,scaleX,scaleY,groupAngle);
-      else if(child.type==='ink'){
-        child.points=(child.points||[]).map(point=>({...point,...move(point.x,point.y)}));
-        child.width=positive(child.width,3)*Math.sqrt(scaleX*scaleY);
-      }
-      else{
-        const position=move(child.x,child.y);
-        child.x=position.x;child.y=position.y;
-        if(child.type==='material'){
-          // A manual group transform changes visual placement, never the
-          // crop/source geometry used by the physical material ledger.
-          const radians=finite(child.rotation)*Math.PI/180;
-          const widthAxis=vector(Math.cos(radians),Math.sin(radians));
-          const heightAxis=vector(-Math.sin(radians),Math.cos(radians));
-          const widthScale=Math.hypot(widthAxis.x,widthAxis.y);
-          const heightScale=Math.hypot(heightAxis.x,heightAxis.y);
-          if(Math.abs(widthScale-1)>1e-6||Math.abs(heightScale-1)>1e-6){
-            child.width=positive(child.width)*widthScale;
-            child.height=positive(child.height)*heightScale;
-            if(child.tapeStrip?.version===2){
-              const strip=child.tapeStrip,pageScale=strip.bandWidthScene/strip.physicalWidthMM;
-              const widthRatio=Math.sqrt(widthScale*heightScale);
-              strip.physicalWidthMM*=widthRatio;strip.bandWidthScene*=widthRatio;
-              strip.baseWidth=child.width;strip.baseHeight=child.height;
-              const points=strip.points.map(([u,v])=>[u*child.width,v*child.height]);
-              strip.pathLengthMM=points.slice(1).reduce((sum,p,i)=>
-                sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0)/pageScale;
-              if((strip.textureMode||'sample')==='sample'&&
-                strip.sourceOffsetMM+strip.pathLengthMM>strip.sourceLengthMM)
-                strip.textureMode='stretch';
-            }
-          }
-          child.rotation=Math.atan2(widthAxis.y,widthAxis.x)*180/Math.PI;
-          // The edit policy, not the renderer, grants visual resize.
-        }else{
-          if(Math.abs(scaleX-1)<1e-9&&Math.abs(scaleY-1)<1e-9){
-            child.rotation=finite(child.rotation)+rotation;
-            continue;
-          }
-          const radians=finite(child.rotation)*Math.PI/180;
-          const widthAxis=vector(Math.cos(radians),Math.sin(radians));
-          const heightAxis=vector(-Math.sin(radians),Math.cos(radians));
-          const widthScale=Math.hypot(widthAxis.x,widthAxis.y);
-          const heightScale=Math.hypot(heightAxis.x,heightAxis.y);
-          child.width=positive(child.width)*widthScale;
-          child.height=positive(child.height)*heightScale;
-          child.rotation=Math.atan2(widthAxis.y,widthAxis.x)*180/Math.PI;
-          if(child.type==='text'){
-            // Group scaling changes the text's visual size along with its
-            // neighbours. Resizing only its frame leaves the glyphs behind.
-            const fontScale=Math.sqrt(widthScale*heightScale);
-            for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing',
-              'additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])
-              if(Number.isFinite(child[field]))child[field]*=fontScale;
-            scaleTextEffects(child,fontScale);
-            child.textLayout={...(child.textLayout||{}),minimumHeight:child.height};
-          }
-        }
-      }
-    }
-  };
   const containsLocked=nodes=>(nodes||[]).some(child=>child.locked||child.isLocked||
     child.type==='group'&&containsLocked(child.children));
   const containsMaterial=nodes=>(nodes||[]).some(child=>child.type==='material'||
@@ -201,13 +132,12 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
           group.clipPath=clipPath(maskGeometry(node.vectorMask),size.width,size.height,{page:true});
         }
       }
-      group.sceneGroupPose={center:group.getCenterPoint(),angle:group.angle||0};
+      group.sceneGroupPose={center:group.getCenterPoint(),angle:group.angle||0,
+        localCenter:{x:localCenter.x,y:localCenter.y}};
       // A direct user gesture can resize a physical material within the draft.
       const canvasSelectable=!node.autoInkGroup&&!node.locked&&!node.isLocked&&
         !containsLocked(node.children);
-      group.set({selectable:canvasSelectable,evented:canvasSelectable,lockScalingFlip:true,
-        lockScalingX:!!node.localTransform&&containsMaterial(node.children),
-        lockScalingY:!!node.localTransform&&containsMaterial(node.children)});
+      group.set({selectable:canvasSelectable,evented:canvasSelectable,lockScalingFlip:true});
       configureControls(group);
       return group;
     }
@@ -360,8 +290,12 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       if(!before)throw Error('组合缺少上一次画布位置');
       const center=object.getCenterPoint(),angle=finite(object.angle),delta=angle-before.angle;
       if(node.localTransform){
-        if(Math.abs(positive(object.scaleX)-1)>1e-6||Math.abs(positive(object.scaleY)-1)>1e-6)
-          throw Error('局部组合不能缩放实体素材；请编辑数字子图层');
+        const sx=positive(object.scaleX),sy=positive(object.scaleY);
+        if(Math.abs(sx-1)>1e-6||Math.abs(sy-1)>1e-6){
+          const local=before.localCenter||{x:0,y:0};
+          transformChildren(node.children,local,local,0,sx,sy);
+          if(node.layoutBox){node.layoutBox.width*=sx;node.layoutBox.height*=sy;}
+        }
         const move=multiplyMatrix(rigidMatrix(center.x,center.y,delta),rigidMatrix(-before.center.x,-before.center.y));
         node.localTransform=assertRigidMatrix(multiplyMatrix(move,node.localTransform));
       }else transformChildren(node.children,before.center,center,delta,
@@ -453,7 +387,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     }
     applyScenePatchBatch(page,changes,{policy,linked:'offset'});
     if(!updatePose)return node; // Scratch-scene preview must not advance the real gesture baseline.
-    if(node.type==='group')object.sceneGroupPose={center:object.getCenterPoint(),angle:finite(object.angle)};
+    if(node.type==='group')object.sceneGroupPose={center:object.getCenterPoint(),
+      angle:finite(object.angle),localCenter:object.sceneGroupPose?.localCenter};
     if(node.type==='ink')object.sceneInkMatrix=object.calcTransformMatrix();
     if(node.type==='text'){
       object.sceneTextFrameHeight=node.height/positive(object.scaleY);object.sceneNativeTextWidth=object.width;

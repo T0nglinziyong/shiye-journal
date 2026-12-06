@@ -55,6 +55,8 @@ assert.ok(window.document.querySelector('.works-grid .work-independent-cover'),
   'new notebooks start with an independent cover');
 window.document.querySelector('.works-grid .work-card-more').click();
 await waitFor(()=>!!window.document.querySelector('#project-meta-save'));
+assert.equal(window.document.activeElement?.getAttribute('role'),'dialog',
+  'opening notebook information focuses the dialog, not the title field');
 const originalTitle=window.document.querySelector('#project-meta-title').value;
 window.document.querySelector('.project-cover-selected').click();
 await waitFor(()=>!!window.document.querySelector('.project-cover-library'));

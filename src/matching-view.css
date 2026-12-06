@@ -158,7 +158,7 @@
 .matching-page .match-enter-canvas:focus-visible{outline:2px solid #526e59;outline-offset:3px}
 .matching-page .match-canvas-scene{position:absolute;inset:0 auto 0 0;z-index:2;overflow:hidden}
 .matching-page .match-canvas-scene-preview{display:block;width:100%;height:100%;object-fit:fill;pointer-events:none}
-.matching-page .match-canvas-scene-hit{position:absolute;z-index:3;border:1px solid transparent;background:transparent;cursor:pointer;min-width:8px;min-height:8px}
+.matching-page .match-canvas-scene-hit{position:absolute;z-index:3;box-sizing:border-box;border:1px solid transparent;background:transparent;cursor:grab;touch-action:none;min-width:8px;min-height:8px}
 .matching-page .match-canvas-scene-hit.active{border:2px solid #526e59;box-shadow:0 0 0 3px #526e5938}
 .matching-target-list{display:flex;flex-direction:column;gap:8px;max-height:min(48dvh,420px);overflow:auto;margin:14px 0;padding:2px}
 .matching-target-list button{width:100%;min-height:48px;padding:10px 14px;border:1px solid #dce4db;border-radius:12px;background:#f7f9f5;color:#354b40;font:inherit;text-align:left;cursor:pointer}

@@ -428,6 +428,20 @@ test('a stale asset metadata save cannot revive a newer cloud tombstone',async()
   assert.deepEqual(await activeRows(cache,'batch'),[]);
   assert.equal(state.calls.length,1,'the old write is rejected before the tombstone is accepted');
 });
+test('an HTTP 400 tombstone rejection drops only an obsolete metadata edit without retrying forever',async()=>{
+  const cache=memoryCache(),{db,state}=fixture(cache);
+  await db.cloudStageMutation(['assets','series'],tx=>{
+    tx.objectStore('assets').put({id:'gone-400',title:'旧设备修改'});
+    tx.objectStore('series').put({id:'safe-400',title:'可保留的系列'});
+  });
+  state.rows=[{id:'tombstone:assets:gone-400',kind:'tombstone',store:'assets',targetID:'gone-400'}];
+  state.rpcFailure={error:{status:400,message:'此对象已被删除，必须主动恢复'}};
+  await assert.rejects(db.cloudFlushProjects());
+  state.rpcFailure=null;
+  await db.cloudFlushProjects();
+  assert.deepEqual(await activeRows(cache,'batch'),[]);
+  assert.deepEqual(state.calls.at(-1).operations.map(op=>op.item?.id),['safe-400']);
+});
 test('aborted work edit resumes across an unrelated cloud revision without overwriting it',async()=>{
   const cache=memoryCache(),first=fixture(cache);first.state.rpcAbort=true;
   const work={id:'my-work',title:'locally edited',activeDraftID:'d',drafts:[{id:'d',canvas:{width:700,height:1000},items:[],textBlocks:[],primitives:[],strokes:[]}]};

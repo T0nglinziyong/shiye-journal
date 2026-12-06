@@ -38,6 +38,9 @@ const sceneRuntime=()=>import('./scene-renderer.js');
 const renderSceneCanvas=async(...args)=>(await sceneRuntime()).renderSceneCanvas(...args);
 const decodeSceneImage=async(...args)=>(await sceneRuntime()).decodeSceneImage(...args);
 import {sceneLayerEntries,attachSceneV2,moveSceneNode,groupSceneLayers,ungroupSceneLayers,findSceneNode,removeSceneNode,assertSceneEditable} from './scene-model.js';
+import {setWorldPosition,worldBox} from './scene-spatial.js';
+import {transformSceneGroupChildren} from './scene-group-transform.js';
+import {reconcileMatchingMaterialPresence,materialTouchesPaper} from './scene-material-presence.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
 import {selectionGroupID,duplicateSceneGroup,deleteSceneGroup} from './scene-selection-actions.js';
@@ -1262,6 +1265,11 @@ function queueMatchingDefaultsSync(){
   },650);
 }
 function updateMatchingFromReact(key,value,options){
+  if((key==='matchMode'||key==='matchRatio')&&state[key]!==value){
+    const page=matchingCanvasPage(state.matchCanvasProject);
+    if(page?.layers?.length&&!confirm('更换页面规格会清空当前搭配临时画布。继续？'))return false;
+    state.matchCanvasProject=null;
+  }
   if(key==='style'||key==='purpose'){
     const list=key==='style'?'matchStyles':'matchPurposes';
     state[list]=[...(state[list]||[]).filter(item=>!options.includes(item)),...(value?[value]:[])];
@@ -1269,6 +1277,7 @@ function updateMatchingFromReact(key,value,options){
   }else if(['matchContentPolicy','matchMode',
     'matchRatio','matchIntent','matchPlacements'].includes(key))state[key]=value;
   else return;
+  if(key==='matchMode'||key==='matchRatio')matchingCanvasProject();
   void matchingSession.persist().catch(error=>{
     console.warn('本机搭配状态未保存；不影响云端作品同步',error);
     toast('本机搭配状态保存失败：'+error.message);
@@ -1498,13 +1507,27 @@ async function flushSave(){
   });
   try{await saveChain;if(!savingProjects&&!dirtyProjects.size&&!dirtyUsageAssets.size){syncDisplay.localPending=false;updateSyncIndicator();saveStatus(cloudEnabled?'修改已暂存 · 后台同步中':(await db.storageMode())==='server'?'已保存到服务器':'已保存到本机');}}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'save'});syncDisplay.error=e;updateSyncIndicator();saveStatus('暂存失败 · 修改仍在当前页面');toast('修改暂存失败，暂勿关闭页面：'+e.message);throw e;}
 }
-function saveSpecificProject(p){if(!p)return false;
-  if(p.matchingTemporary){
-    state.matchCanvasProject=p;
+let matchingCanvasSaveTimer=null;
+function scheduleMatchingCanvasSave(){
+  clearTimeout(matchingCanvasSaveTimer);
+  const account=state.accountId;
+  matchingCanvasSaveTimer=setTimeout(()=>{
+    matchingCanvasSaveTimer=null;
+    if(state.accountId!==account)return;
     void matchingSession.persist().catch(error=>{
       recordRuntimeIssue('handled',error,'matching',{phase:'temporary-canvas-save'});
       toast('搭配画布暂存失败：'+error.message);
     });
+  },250);
+}
+async function flushMatchingCanvasSave(){
+  if(matchingCanvasSaveTimer){clearTimeout(matchingCanvasSaveTimer);matchingCanvasSaveTimer=null;}
+  await matchingSession.persist();
+}
+function saveSpecificProject(p){if(!p)return false;
+  if(p.matchingTemporary){
+    state.matchCanvasProject=p;
+    scheduleMatchingCanvasSave();
     return false;
   }
   delete p.isTemplate;
@@ -1552,15 +1575,13 @@ function saveProject(){
   }
   if(state.activeProject?.matchingTemporary){
     state.matchCanvasProject=state.activeProject;
+    reconcileMatchingMaterialPresence(current(),state.assets);
     const visible=new Set(sceneLayerEntries(current(),{hidden:true})
-      .filter(entry=>entry.kind==='material'&&!entry.value.isParked)
+      .filter(entry=>entry.kind==='material')
       .map(entry=>entry.value.assetID));
     state.basket=[...visible];state.coreIDs=state.coreIDs.filter(id=>visible.has(id));
     state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
-    void matchingSession.persist().catch(error=>{
-      recordRuntimeIssue('handled',error,'matching',{phase:'temporary-canvas-save'});
-      toast('搭配画布暂存失败：'+error.message);
-    });
+    scheduleMatchingCanvasSave();
     return;
   }
   saveSpecificProject(state.activeProject);
@@ -1684,7 +1705,8 @@ async function runAppAction(action,id,value){try{
     if(p.matchingTemporary){
       view.endTextEditing?.();
       state.matchCanvasProject=p;
-      await matchingSession.persist();
+      state.matchView={...(state.matchView||{}),activeNodeID:state.selected||null};
+      await flushMatchingCanvasSave();
       state.activeProject=null;state.activeDraft=null;state.selected=null;
       route('matching',{back:true,replaceHistory:true});
       window.dispatchEvent(new Event('shiye-matching-refresh'));
@@ -1871,30 +1893,57 @@ async function runAppAction(action,id,value){try{
   case 'basket':{
     const before=state.basket.includes(id);
     await actionStore.dispatch({type:'matching/basket',payload:{id}});
-    const page=matchingCanvasPage(state.matchCanvasProject);
+    const existingPage=matchingCanvasPage(state.matchCanvasProject);
+    const page=existingPage||matchingCanvasPage(matchingCanvasProject());
     if(page&&page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio){
       if(before){
         for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
           removeSceneNode(page,entry.value.id);
-      }else{
+      }else if(existingPage){
         const chosen=asset(id);
         if(chosen){const item=itemFromAsset(chosen,page,page.canvas.width/2,page.canvas.height/2,10+page.layers.length,false);
           page.items.push(item);}
       }
+      reconcileMatchingMaterialPresence(page,state.assets);
       state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
       void matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
     }
+    break;
+  }
+  case 'match-canvas-ensure':{
+    matchingCanvasProject();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    break;
+  }
+  case 'match-canvas-transform-object':{
+    const page=matchingCanvasPage(state.matchCanvasProject),node=page&&findSceneNode(page,id);
+    if(!node||!value)break;
+    const before=worldBox(page,id);
+    const ratio=Math.max(.1,Math.min(10,value.width/before.w));
+    if(node.type==='group'){
+      if(node.localTransform){
+        if(Math.abs(ratio-1)>1e-6){transformSceneGroupChildren(node.children,{x:0,y:0},{x:0,y:0},0,ratio,ratio);
+          if(node.layoutBox){node.layoutBox.width*=ratio;node.layoutBox.height*=ratio;}}
+        setWorldPosition(page,id,{x:value.x,y:value.y,rotation:value.rotation});
+      }else transformSceneGroupChildren(node.children,{x:before.cx,y:before.cy},
+        {x:value.x,y:value.y},value.rotation-before.rotation,ratio,ratio);
+    }else{
+      if(node.type!=='ink'&&Math.abs(ratio-1)>1e-6)
+        transformSceneGroupChildren([node],{x:node.x,y:node.y},{x:node.x,y:node.y},0,ratio,ratio);
+      setWorldPosition(page,id,{x:value.x,y:value.y,rotation:value.rotation});
+    }
+    reconcileMatchingMaterialPresence(page,state.assets);
+    state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+    void matchingSession.persist().catch(console.warn);
+    window.dispatchEvent(new Event('shiye-matching-refresh'));
     break;
   }
   case 'match-canvas-remove-object':{
     const page=matchingCanvasPage(state.matchCanvasProject),node=page&&findSceneNode(page,id);
     if(!node)break;
     removeSceneNode(page,id);
-    if(node.type==='material'&&!sceneLayerEntries(page,{hidden:true}).some(entry=>
-      entry.kind==='material'&&entry.value.assetID===node.assetID)){
-      state.basket=state.basket.filter(key=>key!==node.assetID);
-      state.coreIDs=state.coreIDs.filter(key=>key!==node.assetID);
-    }
+    const visible=new Set(sceneLayerEntries(page,{hidden:true}).filter(entry=>
+      entry.kind==='material').map(entry=>entry.value.assetID));
+    state.basket=[...visible];state.coreIDs=state.coreIDs.filter(key=>visible.has(key));
     state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
     await matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
     break;
@@ -2684,7 +2733,10 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-unpark':{
     const d=current(),item=d&&findSceneNode(d,id);if(!item)break;
-    if(item.isParked){checkpoint();applySceneNodePatch(d,item.id,{isParked:false},{policy:USER_SCENE_POLICY});saveProject();}
+    if(item.isParked){checkpoint();
+      if(state.activeProject?.matchingTemporary&&!materialTouchesPaper(d,item,asset(item.assetID)))
+        setWorldPosition(d,item.id,{x:d.canvas.width/2,y:d.canvas.height/2});
+      applySceneNodePatch(d,item.id,{isParked:false},{policy:USER_SCENE_POLICY});saveProject();}
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';render();break;
   }
   case 'fabric-select-layer':if(state.tool==='scissors')break;
@@ -3040,11 +3092,19 @@ async function importOfflineText(text){const accountID=state.accountId,{importEd
 function matchingCanvasProject(){
   const existing=state.matchCanvasProject,page=matchingCanvasPage(existing);
   if(page&&page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio)return existing;
-  if(page?.layers?.length&&!confirm('更换页面规格会清空当前搭配临时画布。继续？'))
-    throw Error('请先恢复原来的页面规格，或取消后保留当前画布');
+  if(page?.layers?.length){
+    // Restored sessions can briefly have stale controls. Preserve their
+    // canonical Scene; an explicit mode change already confirms in the UI.
+    state.matchMode=page.pageMode;state.matchRatio=page.pageRatio;
+    return existing;
+  }
   const p=matchingCreationProject(state,matchingScope(),state.basket,false);
   p.matchingTemporary=true;
   applyMatchingStage(p.drafts[0],state.assets,state.basket,state.matchPlacements);
+  reconcileMatchingMaterialPresence(p.drafts[0],state.assets);
+  // Old sessions stored positions separately. Once projected into Scene,
+  // Scene alone owns the layout before, during, and after canvas editing.
+  state.matchPlacements={};
   state.matchCanvasProject=p;
   void matchingSession.persist();
   return p;
