@@ -40,7 +40,7 @@ export function mergeOutboxRows(currentRows,previousRows,nextRows,{strictRemoveI
     if(outboxStamp(existing)!==outboxStamp(before)){
       // A different tab already staged an edit for this exact document.
       if(!before||outboxStamp(existing)!==outboxStamp(after))
-        throw Error('其他标签页已修改同一份待同步资料；未覆盖原稿，请刷新页面后解决冲突');
+        throw Error('其他标签页已修改同一份待同步资料；本机修改已保留，将自动核对并重试同步');
     }
     current.set(id,after);
   }
@@ -157,7 +157,7 @@ export function createPrivateCache({name='shiye-private-read-cache-v2',limit=160
             const existing=saved?.value?.deleted?undefined:saved?.value;
             if(outboxStamp(existing)!==outboxStamp(old)){
               if(strict.has(recordID)||!old||outboxStamp(existing)!==outboxStamp(current))
-                throw Error('其他标签页已修改同一份待同步资料；未覆盖原稿，请刷新页面后解决冲突');
+                throw Error('其他标签页已修改同一份待同步资料；本机修改已保留，将自动核对并重试同步');
             }
             if(current)entries.put({key:rowKey(account,id,recordID),account,
               time:Date.now(),bytes:0,value:current});

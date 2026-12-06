@@ -1432,14 +1432,12 @@ test('a restored editable work in a batch keeps its original notebook ID',async(
   assert.equal((await db.cloudPendingDetails()).batches.length,0);
 });
 
-test('a concurrent canvas edit remains in the original notebook even beside an older fork',async()=>{
-  const {forkIDForBranch,forkConflictingEditableWork}=await import('../src/sync-conflict-copy.js');
+test('a concurrent canvas edit remains in the original notebook beside an unrelated work',async()=>{
   const {state,db}=fixture(memoryCache());
   const local=v2({id:'occupied-work',title:'本机作品',__cloudSessionId:'existing-branch',activeDraftID:'d',
     drafts:[{id:'d',canvas:{width:700,height:1000},textBlocks:[{id:'t',content:'本机正文'}]}]});
-  const target=await forkIDForBranch(state.accountEpoch,local.id,local.__cloudSessionId);
-  const existing=forkConflictingEditableWork(local,{id:target});
-  existing.drafts[0].layers[0].content='副本又被修改';
+  const existing=structuredClone(local);
+  existing.id='unrelated-work';existing.drafts[0].layers[0].content='其他手帐正文';
   const remote=structuredClone(local);remote.drafts[0].layers[0].content='其他设备正文';
   state.revision=4;state.rows=[remote,existing];await db.cloudAll('projects');
   await db.cloudStageProject(local);await db.cloudFlushProjects();
@@ -1447,7 +1445,7 @@ test('a concurrent canvas edit remains in the original notebook even beside an o
   const uploaded=state.calls.at(-1).operations.find(op=>op.store==='projects').item;
   assert.equal(uploaded.id,local.id);
   assert.equal(uploaded.drafts[0].layers[0].content,'本机正文');
-  assert.equal(existing.drafts[0].layers[0].content,'副本又被修改');
+  assert.equal(existing.drafts[0].layers[0].content,'其他手帐正文');
 });
 
 

@@ -1,7 +1,7 @@
 import {markSyncPhase} from './sync-browser-compat.js';
 // DOMException uses small numeric codes (TimeoutError is 23). They are not
 // five-character PostgreSQL SQLSTATEs; treating 23 as integrity failure made
-// an interrupted COS PUT a permanent, manual conflict.
+// an interrupted object PUT a permanent revision conflict.
 const failureCode=error=>{
   if(typeof error?.code==='string')return error.code;
   const status=error?.status??error?.statusCode;
@@ -24,7 +24,7 @@ function retryDelay(attempt,operationID){
 }
 // Durable edits are an explicit outbox, not a replacement for cloud records.
 // Commit acknowledgement is the only point at which an entry is removed.
-export function createProjectSync({load,write,commit,revision,reconcile=async()=> 'conflict',recordKeys=record=>[{store:'projects',id:record.id}],coalesce=()=>null,splitCoalesced=()=>null,onCommitted=()=>{},onConflict=async()=>null,onForked=()=>{},onReplaced=()=>{},onSuperseded=()=>{},onStatus=()=>{},onDiagnostic=()=>{},runExclusive=fn=>fn(),prepare=async()=>{},prepareLimit=Infinity,requiresPrepare=null,retryConflicts=()=>false,reload=load,authoritativeCommit=false,autoFlushDelayMs=0,setTimer=setTimeout,clearTimer=clearTimeout,clock=()=>Date.now()}){
+export function createProjectSync({load,write,commit,revision,reconcile=async()=> 'conflict',recordKeys=record=>[{store:'projects',id:record.id}],coalesce=()=>null,splitCoalesced=()=>null,onCommitted=()=>{},onReplaced=()=>{},onSuperseded=()=>{},onStatus=()=>{},onDiagnostic=()=>{},runExclusive=fn=>fn(),prepare=async()=>{},prepareLimit=Infinity,requiresPrepare=null,retryConflicts=()=>false,reload=load,authoritativeCommit=false,autoFlushDelayMs=0,setTimer=setTimeout,clearTimer=clearTimeout,clock=()=>Date.now()}){
   let initialized,staging=Promise.resolve(),writeGate=Promise.resolve(),network,serial=0,error,paused=false,rebuilding=false;
   let persistedRows=new Map();
   let conflicts=new Set();
@@ -307,7 +307,7 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
         passes.set(row.record.id,pass);
         // A bad merge/rebase result must not retry the same durable row in a
         // tight loop and saturate the shared account database for every device.
-        if(pass>3){const repeated=Error('同一记录连续发生同步冲突；已暂停自动重试，可在同步详情中处理');
+        if(pass>3){const repeated=Error('同一记录连续发生同步冲突；本机修改已保留，将稍后自动核对');
           repeated.code='40001';throw repeated;}
         // A restarted queue must not overwrite changes made by another device.
         if(!authoritativeCommit&&row.baseRevision!==revision()){
@@ -351,29 +351,16 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
           if(resolution==='rebase'){row.baseRevision=revision();clearFailure(row);await persist();diagnose('retry',row);}
           else {
             if(await splitConflictingBatch(row))continue;
-            // A genuinely conflicting editable project becomes a separate
-            // recoverable copy. Never overwrite the other device's original
-            // project, and never silently drop locally staged work.
-            const current=entries.get(row.record.id);
-            if(current&&current.serial!==row.serial)continue;
-            const copy=await onConflict(row.record,row.baseRevision,row.operationID);
-            if(!copy||!copy.id||copy.id===row.record.id)
-              throw Error('云端版本已变化；待同步作品已保留，未覆盖其他设备的资料');
-            const next={record:structuredClone(copy),serial:++serial,
-              baseRevision:revision(),operationID:crypto.randomUUID()};
-            entries.delete(row.record.id);
-            entries.set(copy.id,next);
-            try{await persist();}
-            catch(failure){entries.delete(copy.id);entries.set(row.record.id,row);throw failure;}
-            try{onForked(row.record,copy);}catch{/* UI notification never rolls back a durable fork. */}
-            report();continue;
+            // Never create a second notebook or ask the user to arbitrate.
+            // Keep the original durable row for a later automatic recheck.
+            throw Error('云端版本已变化；本机修改已保留，将自动重试');
           }
         }
         try{await commit(row.record,row.operationID,row.baseRevision);}
         catch(failure){
           markSyncPhase(failure,'上传当前待同步记录');
           // A 413 is a confirmed gateway rejection, never a competing edit.
-          // In particular it must not cause an editable project to be forked.
+          // In particular it must not change an editable project's identity.
           if(failureCode(failure)==='SHIYE_SOURCE_PENDING'||
             [400,401,403,404,413,422,429].includes(Number(failure?.status??failure?.cause?.status))||
             ['413','SHIYE_METADATA_INVALID','OPERATION_FORBIDDEN','42501'].includes(failureCode(failure))||
@@ -414,7 +401,7 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
             // rebased. A read replica or a concurrently finishing commit may
             // simply not have exposed the new cursor yet. Keep the exact row
             // and let the durable retry timer recheck it instead of spinning
-            // three synchronous commits and reporting a false manual conflict.
+            // three synchronous commits and reporting a false version conflict.
             if(failureClass(failure)==='conflict')
               throw markSyncPhase(new Error('云端版本尚未刷新；本机修改已保留，将稍后自动核对',{cause:failure}),
                 failure.syncPhase||'上传当前待同步记录');
@@ -423,20 +410,8 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
             throw markSyncPhase(new Error('云端版本未变化，本次上传未获确认；本机修改已保留，将自动重试',{cause:failure}),failure.syncPhase||'上传当前待同步记录');
           }
           if(resolved==='conflict'&&await splitConflictingBatch(row))continue;
-          if(resolved==='conflict'&&row.record.kind==='project'){
-            const current=entries.get(row.record.id);
-            if(current&&current.serial!==row.serial)continue;
-            const copy=await onConflict(row.record,row.baseRevision,row.operationID);
-            if(!copy||!copy.id||copy.id===row.record.id)
-              throw Error('云端作品已变化；本机完整作品仍保留在待同步队列');
-            const next={record:structuredClone(copy),serial:++serial,
-              baseRevision:revision(),operationID:crypto.randomUUID()};
-            entries.delete(row.record.id);entries.set(copy.id,next);
-            try{await persist();}
-            catch(error){entries.delete(copy.id);entries.set(row.record.id,row);throw error;}
-            try{onForked(row.record,copy);}catch{/* UI notification does not own the fork. */}
-            report();continue;
-          }
+          if(resolved==='conflict'&&row.record.kind==='project')
+            throw Error('云端版本已变化；本机修改已保留，将自动重试');
           throw failure;
         }
         await staging;
@@ -465,8 +440,7 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
           if(manual){
             if(category!=='oversize')conflictIDs.add(row.record.id);
             diagnose(category==='oversize'?'failed':'conflict',row,failure);
-            // A server-reported conflict must still reach callers that open
-            // the manual review flow. Other queued records can commit first.
+            // Preserve the durable row while other independent records commit.
             if(category==='invalid'||category==='oversize'||category==='conflict'||/\bconflict\b/i.test(failure?.message||''))firstFailure??=failure;
           }else{
             firstFailure??=failure;
@@ -494,32 +468,6 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
       }else if(entries.size)scheduleAuto();
     });
     network.catch(()=>{});return network;
-  }
-  // Only the UI reviewer can invoke this under the per-account sync lock.
-  // Recheck the exact serial before replacing or discarding a local draft.
-  async function resolvePending(id,expectedSerial,{record=null,baseRevision=null}={}){
-    // Only the conflict UI may call this after acquiring the account lock.
-    // A concurrent HTTP request could otherwise acknowledge the row while it
-    // is being replaced by an obsolete modal confirmation.
-    if(network)throw Error('同步正在进行，请等待当前请求结束');
-    await initialize();await staging;await refreshFromDisk();
-    if(network)throw Error('同步正在进行，请等待当前请求结束');
-    const previous=entries.get(id);
-    if(!previous||previous.serial!==expectedSerial)
-      throw Error('冲突作品在确认期间发生了新修改；请重新检查并备份');
-    if(record&&(typeof record.id!=='string'||!record.id||
-      !Number.isSafeInteger(baseRevision)||baseRevision<0||
-      (record.id!==id&&entries.has(record.id))))
-      throw Error('冲突解决目标无效；没有修改待同步数据');
-    const before=new Map(entries);
-    entries.delete(id);
-    if(record)entries.set(record.id,{record:structuredClone(record),serial:++serial,
-      baseRevision,operationID:crypto.randomUUID()});
-    try{await persist();}
-    catch(failure){entries.clear();for(const [key,value] of before)entries.set(key,value);throw failure;}
-    conflicts.delete(id);error=null;report();
-    if(entries.size)scheduleAuto();
-    return {id:record?.id||id,retained:!!record};
   }
   async function cancelPendingFor(ids){
     await initialize();
@@ -596,7 +544,7 @@ export function createProjectSync({load,write,commit,revision,reconcile=async()=
     const keys=recordKeys(row.record);
     const touched=operations.some(operation=>keys.some(key=>key.store===operation.store&&(key.id===undefined||operation.action==='clear'||key.id===(operation.item?.id??operation.id))));
     if(row.baseRevision===before&&!touched){row.baseRevision=after;changed=true;}
-    }if(changed)await persist();},resolvePending,cancelPendingFor,discard,rebuild,canDiscard:()=>!network&&!rebuilding,
+    }if(changed)await persist();},cancelPendingFor,discard,rebuild,canDiscard:()=>!network&&!rebuilding,
     resume:()=>{paused=false;return kick();},
     status:()=>{
       const retryRows=[...entries.values()].filter(row=>
