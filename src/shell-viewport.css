@@ -6,3 +6,20 @@
   #view .settings-page { min-height:0; padding-bottom:0; }
 }
 body:has(#app[hidden])>.main-nav { display:none; }
+.shiye-update-prompt{
+  position:fixed;right:16px;bottom:24px;z-index:2147483400;
+  display:flex;align-items:center;gap:12px;padding:9px 10px 9px 16px;
+  border:1px solid #c6d5c6;border-radius:16px;background:#fffefa;
+  box-shadow:0 8px 28px #20362730;color:#263d34;font-size:14px;
+}
+.shiye-update-prompt button{
+  border:0;border-radius:10px;background:#526a50;color:#fff;
+  padding:9px 14px;font-weight:650;white-space:nowrap;
+}
+.shiye-update-prompt button:disabled{opacity:.7;cursor:wait;}
+@media(max-width:699px){
+  .shiye-update-prompt{right:12px;bottom:calc(86px + env(safe-area-inset-bottom));}
+  .editing .shiye-update-prompt,body:has(.import-nav) .shiye-update-prompt{
+    bottom:calc(16px + env(safe-area-inset-bottom));
+  }
+}
