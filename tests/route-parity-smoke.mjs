@@ -83,6 +83,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   await waitFor(()=>!!win.document.querySelector('#project-meta-save'));
   assert.equal(win.document.querySelector('[role="dialog"]').getAttribute('aria-label'),'手帐信息');
   assert.equal(win.document.querySelector('.project-paper-size').textContent.includes('创建后不可更改'),false);
+  assert.match(win.document.querySelector('.project-paper-size').textContent,/手帐规格：(单页|双页) ·/);
   assert.match(win.document.querySelector('#project-meta-save').textContent,/保存手帐信息/);
   assert.equal(win.document.querySelector('#project-meta-template'),null);
   assert.equal(win.document.querySelector('#project-meta-used'),null);

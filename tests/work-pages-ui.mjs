@@ -30,7 +30,12 @@ assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs butt
   ['手帐','最近删除']);
 const card=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
   .find(node=>node.textContent.includes('秋日手帐'));
-assert.ok(card);card.click();
+assert.ok(card);
+assert.match(card.querySelector('.work-card-meta').textContent,/^单页 · A5 ·/);
+const spreadCard=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
+  .find(node=>node.textContent.includes('跨页测试'));
+assert.match(spreadCard.querySelector('.work-card-meta').textContent,/^双页 · A5 ·/);
+card.click();
 await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
 assert.equal($('.editor-page-counter').textContent.trim(),'1 / 1');
 click('.editor-page-overview-trigger');
@@ -54,12 +59,15 @@ assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>but
   ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
 click('[data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.works-grid'));
-const spreadCard=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
+const spreadCardAfterReturn=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
   .find(node=>node.textContent.includes('跨页测试'));
-assert.ok(spreadCard);spreadCard.click();
+assert.ok(spreadCardAfterReturn);spreadCardAfterReturn.click();
 await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
 click('.editor-page-overview-trigger');
 await waitFor(()=>win.document.querySelectorAll('.work-page-tile').length===1);
+assert.equal($('.work-page-preview').style.aspectRatio.replaceAll(' ',''),
+  `${spread.drafts[0].canvas.width}/${spread.drafts[0].canvas.height}`);
+assert.equal(win.document.querySelectorAll('.work-page-preview-leaf').length,0);
 assert.equal(win.document.querySelectorAll('.work-page-linked-badge').length,0);
 assert.equal(win.document.querySelectorAll('.work-page-tile.linked').length,0);
 console.log('Fixed-format notebook UI: one spread scene per tile, no draft tab or display switch');

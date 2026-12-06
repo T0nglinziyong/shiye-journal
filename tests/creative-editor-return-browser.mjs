@@ -4,7 +4,17 @@ const b=await browserHarness('shiye-editor-return-regression',process.env.SHIYE_
 try{
 await b.wait('.series-grid');
 await b.click('[data-route="matching"]','.match-enter-canvas');
+const entry=await b.evaluate(`(()=>{const heading=document.querySelector('.match-stage-section>.match-panel-head'),button=document.querySelector('.match-enter-canvas'),title=heading.querySelector('h2'),h=heading.getBoundingClientRect(),b=button.getBoundingClientRect(),t=title.getBoundingClientRect();return {aligned:Math.abs((b.top+b.bottom)/2-(t.top+t.bottom)/2)<8,right:b.right<=h.right,inside:b.left>t.right,background:getComputedStyle(button).backgroundColor,border:getComputedStyle(button).borderBottomStyle}})()`);
+assert.equal(entry.aligned,true);assert.equal(entry.right,true);assert.equal(entry.inside,true);
+assert.equal(entry.background,'rgba(0, 0, 0, 0)');assert.equal(entry.border,'solid');
 await b.click('[data-act="match-canvas-enter"]','#canvas-page');await b.wait('.upper-canvas');
+const fitted=await b.evaluate(`document.querySelector('#canvas-page').getBoundingClientRect().width`);
+await b.click('[data-act="zoom-in"]');await b.sleep(80);
+const enlarged=await b.evaluate(`document.querySelector('#canvas-page').getBoundingClientRect().width`);
+assert.ok(enlarged>fitted*1.1,'canvas zoom-in should enlarge the page');
+await b.click('[data-act="zoom-out"]');await b.sleep(80);
+const restored=await b.evaluate(`document.querySelector('#canvas-page').getBoundingClientRect().width`);
+assert.ok(Math.abs(restored-fitted)<2,'canvas zoom-out should restore the fitted page');
 await b.click('.mobile-editor-more','.mobile-editor-more-menu');
 assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim())`),
   ['将此页添加至…','导出本页']);

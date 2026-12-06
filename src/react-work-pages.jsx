@@ -12,10 +12,10 @@ import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {selectionMenuWidth,reserveSelectionMenuSpace,selectionSideGeometry} from './selection-side-panels.js';
 import './selection-menu.css';
 
-function PageLeafImage({leaf,loadAsset,cache}){
+function PagePreview({page,loadAsset,cache}){
   // Reordering updates the project timestamp but not the paper itself. Keep
   // its rendered thumbnail for the whole overview session and drag overlay.
-  const page=leaf.page,key=page.id+':'+craftSceneHash(page);
+  const scene=page.page,key=scene.id+':'+craftSceneHash(scene);
   const [preview,setPreview]=useState(()=>cache.current.get(key)||'');
   useEffect(()=>{
     let alive=true;
@@ -23,8 +23,8 @@ function PageLeafImage({leaf,loadAsset,cache}){
     if(cached){setPreview(cached);return()=>{alive=false;};}
     void (async()=>{
       try{
-        const result=await renderSceneCanvas(page,{
-          scale:180/Math.max(page.canvas.width,page.canvas.height),waitForFonts:false,
+        const result=await renderSceneCanvas(scene,{
+          scale:180/Math.max(scene.canvas.width,scene.canvas.height),waitForFonts:false,
           loadMaterialImage:async(id,node)=>decodeSceneImage(await loadAsset(id,node))
         });
         if(alive){const image=result.canvas.toDataURL('image/webp',.76);
@@ -33,16 +33,8 @@ function PageLeafImage({leaf,loadAsset,cache}){
     })();
     return ()=>{alive=false;};
   },[key,cache]);
-  return <span className={`work-page-preview-leaf ${leaf.page.pageMode==='spread'&&leaf.side!=='page'?'spread':''} ${leaf.side==='right'?'right':''}`}
-    style={{background:paperBackgroundCSS(page)}}>{preview?<img src={preview} alt=""/>:null}</span>;
-}
-
-function PagePreview({page,loadAsset,cache}){
-  const width=page.leaves.reduce((sum,leaf)=>sum+leaf.page.canvas.width/
-    (leaf.page.pageMode==='spread'&&leaf.side!=='page'?2:1),0);
-  return <div className="work-page-preview" style={{aspectRatio:`${width}/${page.page.canvas.height}`}}>
-    {page.leaves.map(leaf=><PageLeafImage key={leaf.id} leaf={leaf} loadAsset={loadAsset} cache={cache}/>)}
-  </div>;
+  return <div className="work-page-preview" style={{aspectRatio:`${scene.canvas.width}/${scene.canvas.height}`,
+    '--paper-color':paperBackgroundCSS(scene)}}>{preview?<img src={preview} alt=""/>:null}</div>;
 }
 
 function PageTileView({page,project,loadAsset,cache,selecting,selected,linkedSide,

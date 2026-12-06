@@ -1499,7 +1499,16 @@ async function flushSave(){
   });
   try{await saveChain;if(!savingProjects&&!dirtyProjects.size&&!dirtyUsageAssets.size){syncDisplay.localPending=false;updateSyncIndicator();saveStatus(cloudEnabled?'修改已暂存 · 后台同步中':(await db.storageMode())==='server'?'已保存到服务器':'已保存到本机');}}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'save'});syncDisplay.error=e;updateSyncIndicator();saveStatus('暂存失败 · 修改仍在当前页面');toast('修改暂存失败，暂勿关闭页面：'+e.message);throw e;}
 }
-function saveSpecificProject(p){if(!p)return false;delete p.isTemplate;
+function saveSpecificProject(p){if(!p)return false;
+  if(p.matchingTemporary){
+    state.matchCanvasProject=p;
+    void matchingSession.persist().catch(error=>{
+      recordRuntimeIssue('handled',error,'matching',{phase:'temporary-canvas-save'});
+      toast('搭配画布暂存失败：'+error.message);
+    });
+    return false;
+  }
+  delete p.isTemplate;
   rememberWorkLinkedPairs(p);
   const projectIndex=state.projects.findIndex(item=>item.id===p.id);
   if(projectIndex>=0&&state.projects[projectIndex]!==p)state.projects[projectIndex]=p;
@@ -1939,7 +1948,7 @@ async function runAppAction(action,id,value){try{
     p.activeDraftID=leaf.draftID;p.activeLeafSide=leaf.side;
     state.activeDraft=leaf.draftID;state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);
-    state.zoom=state.canvasViewports?.get(p.id+':'+leaf.draftID+':'+leaf.side+':'+workDisplayMode(p))?.scale||1;
+    state.zoom=state.canvasViewports?.get(p.id+':'+leaf.draftID)?.scale||1;
     if(window.innerWidth<=700)state.pageOverviewOpen=false;
     saveProject();render();break;
   }
