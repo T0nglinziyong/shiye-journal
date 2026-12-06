@@ -153,11 +153,8 @@
 .matching-page .match-stage-paper.single::before{content:'';position:absolute;inset:0 0 0 50%;background:#d8ddd3;pointer-events:none}
 .matching-page .match-stage-gutter{position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #d8dcd2;z-index:1;pointer-events:none}
 .matching-page .match-stage-item{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);cursor:grab;touch-action:none;user-select:none;border:1px solid transparent;border-radius:3px;z-index:2}
-.matching-page .match-stage-section>.match-panel-head{padding-right:104px}
 .matching-page .match-stage-section>.match-panel-head h2{flex:none}
-.matching-page .match-stage-section>.match-panel-head>small{margin-left:0}
-.matching-page .match-stage-section>.match-panel-head .match-panel-state{margin-left:auto}
-.matching-page .match-enter-canvas{position:absolute;z-index:2;top:14px;right:14px;padding:0 0 2px;border:0;border-bottom:1px solid currentColor;border-radius:0;background:transparent;color:#52634b;font:inherit;font-size:13px;line-height:18px;white-space:nowrap;cursor:pointer}
+.matching-page .match-enter-canvas{flex:none;margin-left:14px;padding:0 0 2px;border:0;border-bottom:1px solid currentColor;border-radius:0;background:transparent;color:#52634b;font:inherit;font-size:13px;line-height:18px;white-space:nowrap;cursor:pointer}
 .matching-page .match-enter-canvas:focus-visible{outline:2px solid #526e59;outline-offset:3px}
 .matching-page .match-canvas-scene{position:absolute;inset:0 auto 0 0;z-index:2;overflow:hidden}
 .matching-page .match-canvas-scene-preview{display:block;width:100%;height:100%;object-fit:fill;pointer-events:none}
