@@ -2528,7 +2528,8 @@ async function runAppAction(action,id,value){try{
     }
     saveProject();render();break;
   }
-  case 'fabric-clear-selection':state.selected=null;state.multiSelected=[];render();break;
+  case 'fabric-clear-selection':state.selected=null;state.multiSelected=[];
+    state.fabricSelectionBounds=null;state.fabricInspectorOpen=false;render();break;
   case 'fabric-group-selection':{
     const d=current(),ids=[...new Set(state.multiSelected||[])];
     if(!d||ids.length<2)break;

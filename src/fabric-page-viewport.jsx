@@ -5,9 +5,9 @@ import {paperBackgroundCSS} from './paper-colors.js';
 // Constrain the proposed transform before painting it. No out-of-bounds frame
 // or delayed correction is ever sent to CSS, including during a pinch.
 export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewportChange,
-  onCanvasTap,canTransform,tool='select',resetSignal=0,focusSide=null,children}){
+  onCanvasTap,onBackgroundTap,canTransform,tool='select',resetSignal=0,focusSide=null,children}){
   const pageRef=useRef(null),controller=useRef(null),latest=useRef(null);
-  latest.current={onViewportChange,onCanvasTap,canTransform,tool};
+  latest.current={onViewportChange,onCanvasTap,onBackgroundTap,canTransform,tool};
   useLayoutEffect(()=>{
     const page=pageRef.current,host=page.parentElement;
     host.style.alignItems='flex-start';host.style.justifyContent='flex-start';
@@ -23,6 +23,13 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(dismissed&&performance.now()<dismissed.until&&
         Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
       latest.current.onCanvasTap?.(event);
+    };
+    const backgroundTap=event=>{
+      const dismissed=dismissedLayerTap;
+      dismissedLayerTap=null;
+      if(dismissed&&performance.now()<dismissed.until&&
+        Math.hypot(event.clientX-dismissed.x,event.clientY-dismissed.y)<32)return;
+      latest.current.onBackgroundTap?.(event);
     };
     const focus=focusSide==='left'?width/4:focusSide==='right'?-width/4:0;
     let pose={scale:zoom,x:initialPan?.x??focus,y:initialPan?.y||0};
@@ -43,10 +50,16 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     controller.current={zoom:scale=>zoomAt(scale),reset:()=>paint({scale:1,x:focus,y:0})};
     const stop=event=>{event.preventDefault();event.stopImmediatePropagation();};
     const iPad=isIPadPointerDevice(navigator);
+    let backgroundPress=null;
     const down=event=>{
       // The virtual page-insertion button shares this host with the canvas.
       // A host-level pointer capture would steal its click before React sees it.
-      if(!page.contains(event.target))return;
+      if(!page.contains(event.target)){
+        if(backgroundPress)backgroundPress.moved=true;
+        else if(event.target===host&&event.button===0)
+          backgroundPress={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+        return;
+      }
       // The first page gesture after a menu dismissal is a new selection
       // gesture. The dismissal itself never reaches this handler.
       dismissedLayerTap=null;
@@ -81,6 +94,9 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
     };
     const move=event=>{
+      if(backgroundPress?.id===event.pointerId&&
+        Math.hypot(event.clientX-backgroundPress.x,event.clientY-backgroundPress.y)>5)
+        backgroundPress.moved=true;
       const old=active.get(event.pointerId);if(!old)return;
       const before=[...active.values()].map(p=>({...p}));
       const start=starts.get(event.pointerId);
@@ -101,6 +117,10 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     };
     const end=event=>{
       if(cancelingInk)return;
+      if(backgroundPress?.id===event.pointerId){
+        const press=backgroundPress;backgroundPress=null;
+        if(!press.moved&&event.type==='pointerup')backgroundTap(event);
+      }
       const p=active.get(event.pointerId),start=starts.get(event.pointerId);
       active.delete(event.pointerId);starts.delete(event.pointerId);
       if(!p?.navigate)return;
@@ -125,6 +145,11 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
     const fallbackTouches=new Map();let fallbackMoved=false;
     const pointerNavigates=()=>[...active.values()].some(point=>point.navigate);
     const touchStart=event=>{
+      if(event.target===host&&!backgroundPress){
+        const touch=event.changedTouches[0];
+        if(touch)backgroundPress={id:null,touchID:touch.identifier,x:touch.clientX,y:touch.clientY,moved:false};
+        return;
+      }
       if(!page.contains(event.target))return;
       dismissedLayerTap=null;
       // Fabric listens for both pointer and touch events. Suppress its touch
@@ -140,6 +165,12 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
     };
     const touchMove=event=>{
+      if(backgroundPress?.id===null){
+        const touch=[...event.changedTouches].find(item=>item.identifier===backgroundPress.touchID);
+        if(touch&&Math.hypot(touch.clientX-backgroundPress.x,touch.clientY-backgroundPress.y)>5)
+          backgroundPress.moved=true;
+        return;
+      }
       if(active.size){if(pointerNavigates())stop(event);return;}
       if(!fallbackTouches.size)return;
       const before=[...fallbackTouches.values()];
@@ -160,6 +191,14 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       stop(event);
     };
     const touchEnd=event=>{
+      if(backgroundPress?.id===null){
+        const touch=[...event.changedTouches].find(item=>item.identifier===backgroundPress.touchID);
+        if(touch){
+          const press=backgroundPress;backgroundPress=null;
+          if(!press.moved&&event.type==='touchend')backgroundTap({clientX:touch.clientX,clientY:touch.clientY,pointerType:'touch'});
+        }
+        return;
+      }
       if(active.size){if(pointerNavigates())stop(event);return;}
       if(!fallbackTouches.size)return;
       const touch=event.changedTouches[0];
