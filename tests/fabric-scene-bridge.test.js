@@ -137,6 +137,25 @@ test('the text corner commits uniform font and effect scaling',async()=>{
   assert.equal(restored.scaleY,1);
 });
 
+test('a second text gesture uses only the new scale delta',async()=>{
+  const node={id:'repeated-text-scale',type:'text',content:'你好，世界',x:210,y:105,
+    width:180,height:95,fontSize:40,fixedLineHeight:52};
+  const object=await bridge.fromNode(node);
+  object.sceneTextFontScale=true;
+  object.set({scaleX:1.5,scaleY:1.5});
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
+  assert.equal(node.fontSize,60);assert.equal(node.width,270);
+  // The same Fabric object can stay selected until its asynchronous Scene
+  // replacement finishes. Merely moving or stretching it must not enlarge
+  // the already committed text a second time.
+  object.set({left:object.left+12});
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
+  assert.equal(node.fontSize,60);assert.equal(node.width,270);
+  object.set({width:object.width+20});
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY,confirm:()=>true});
+  assert.equal(node.fontSize,60);assert.equal(node.width,300);
+});
+
 test('Fabric text keeps its paper-space frame center after rotation and grows on input',async()=>{
   const node={id:'text-rotate',type:'text',content:'甲',x:200,y:180,width:180,height:95,
     fontSize:40,style:'serif',color:'#30463d',rotation:30};
@@ -312,6 +331,35 @@ test('a user can scale a group containing a physical material',async()=>{
   assert.equal(node.children[0].assetID,'a');
   assert.equal(node.children[1].width,120);
   assert.equal(node.children[1].fontSize,30);
+  object.set({left:object.left+15});
+  grouped.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+  assert.equal(node.children[0].width,60,
+    'moving a still-selected group must not scale its material twice');
+  assert.equal(node.children[1].fontSize,30,
+    'moving a still-selected group must not scale its text twice');
+});
+
+test('local group text and material keep their ratio across consecutive gestures',async()=>{
+  const image=createCanvas(20,20);image.getContext('2d').fillRect(0,0,20,20);
+  const grouped=createFabricSceneBridge(fabric,{assetURL:()=>image.toDataURL()});
+  const node={id:'local-arrangement',type:'group',localTransform:[1,0,0,1,300,300],
+    layoutBox:{width:220,height:100},children:[
+      {id:'local-material',type:'material',assetID:'a',x:-60,y:0,width:60,height:40},
+      {id:'local-text',type:'text',content:'文字',x:60,y:0,width:100,height:40,fontSize:24}
+    ]};
+  const object=await grouped.fromNode(node);
+  object.set({scaleX:1.4,scaleY:1.4});
+  grouped.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+  assert.equal(node.children[0].width,84);
+  assert.ok(Math.abs(node.children[1].fontSize-33.6)<1e-6);
+  object.set({left:object.left+10});
+  grouped.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+  assert.equal(node.children[0].width,84);
+  assert.ok(Math.abs(node.children[1].fontSize-33.6)<1e-6);
+  object.set({scaleX:1.5,scaleY:1.5});
+  grouped.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+  assert.ok(Math.abs(node.children[0].width-90)<1e-6);
+  assert.ok(Math.abs(node.children[1].fontSize-36)<1e-6);
 });
 
 test('a group containing a locked child cannot be transformed through Fabric',async()=>{

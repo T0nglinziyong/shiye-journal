@@ -11,42 +11,78 @@ const browser=await browserHarness('shiye-matching-scene-standby',
       source:`(${installUiCloudBase.toString()})(window,{assets:${JSON.stringify([asset])}});`});
   });
 const {command,evaluate,wait,click,sleep}=browser;
+const scan=()=>evaluate(`(()=>{
+  const canvas=document.querySelector('.match-canvas-scene .lower-canvas');
+  if(!canvas)return null;
+  const rect=canvas.getBoundingClientRect(),context=canvas.getContext('2d');
+  const {data,width,height}=context.getImageData(0,0,canvas.width,canvas.height);
+  let count=0,sumX=0,sumY=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=(y*width+x)*4;
+    if(data[i]>120&&data[i]<155&&data[i+1]>150&&data[i+1]<185&&data[i+2]>130&&data[i+2]<175){count++;sumX+=x;sumY+=y;}
+  }
+  return {count,x:rect.left+sumX/Math.max(count,1)*rect.width/width,
+    y:rect.top+sumY/Math.max(count,1)*rect.height/height,
+    width:rect.width,height:rect.height};
+})()`);
 try{
   await wait('.series-grid');
   await wait('#sync-indicator[data-status="synced"]');
   await click('[data-route="matching"]','.matching-page');
-  await click('.match-rec [data-act="basket"]','.match-stage-item');
-  const point=await evaluate(`(()=>{
-    const item=document.querySelector('.match-stage-item').getBoundingClientRect();
-    const page=document.querySelector('.match-stage-paper').getBoundingClientRect();
-    return {from:{x:item.x+item.width/2,y:item.y+item.height/2},
-      to:{x:page.x+page.width*.75,y:page.y+page.height*.5}};
+  await command('Emulation.setDeviceMetricsOverride',
+    {width:390,height:844,deviceScaleFactor:3,mobile:true});
+  await click('.match-rec [data-act="basket"]','.match-canvas-scene .upper-canvas');
+  let before=null;
+  for(let i=0;i<80;i++){before=await scan();if(before?.count>100)break;await sleep(50);}
+  assert.ok(before?.count>100,`material must render in the shared Fabric canvas: ${JSON.stringify(before)}; errors=${browser.errors}`);
+  const to={x:before.x+Math.min(80,before.width*.3),y:before.y};
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,x:before.x,y:before.y});
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:to.x,y:to.y});
+  await sleep(80);
+  const during=await scan();
+  assert.ok(during.x>before.x+25,`visible material must move with the frame during drag: ${JSON.stringify({before,during})}`);
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:to.x,y:to.y});
+  await sleep(100);
+  const after=await scan();
+  assert.ok(after.x>before.x+25,`Scene position must persist after drag: ${JSON.stringify({before,after})}`);
+  assert.ok(await evaluate('!!document.querySelector(".match-stage-selection")'),
+    'the Fabric selection must update matching-page object details');
+  assert.equal(await evaluate('document.querySelectorAll(".match-canvas-scene .upper-canvas").length'),1,
+    'the matching page must use one interactive Fabric surface');
+  const standbyTarget=await evaluate(`(()=>{
+    const paper=document.querySelector('.match-stage-paper').getBoundingClientRect();
+    return {x:paper.left+paper.width*.75,y:paper.top+paper.height*.5};
   })()`);
-  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...point.from});
-  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...point.to});
-  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...point.to});
-  await sleep(150);
-  const parkedX=await evaluate(`(()=>{
-    const item=document.querySelector('.match-stage-item').getBoundingClientRect();
-    const page=document.querySelector('.match-stage-paper').getBoundingClientRect();
-    return (item.x+item.width/2-page.x)/page.width;
-  })()`);
-  assert.ok(parkedX>.6,`material must remain on the dimmed half: ${parkedX}`);
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,x:after.x,y:after.y});
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...standbyTarget});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...standbyTarget});
+  await sleep(100);
+  const standby=await scan();
+  assert.ok(standby.x>standbyTarget.x-12,
+    `material must remain visible in the dimmed standby half: ${JSON.stringify({standby,standbyTarget})}`);
   await click('[data-act="match-canvas-enter"]','#canvas-page');
   await click('[data-val="material"]','.swift-material-picker');
   await click('.swift-material-picker .swift-segments button:nth-child(2)',
     '[data-material-id="standby-test"]');
   await click('[data-act="back-works"]','.matching-page');
-  await wait('.match-stage-item');
-  const returnedX=await evaluate(`(()=>{
-    const item=document.querySelector('.match-stage-item').getBoundingClientRect();
-    const page=document.querySelector('.match-stage-paper').getBoundingClientRect();
-    return (item.x+item.width/2-page.x)/page.width;
-  })()`);
-  assert.ok(Math.abs(returnedX-parkedX)<.02,'canvas entry/exit preserves standby position');
-  await click('.match-stage-item','.match-stage-selection');
-  assert.ok(await evaluate('!!document.querySelector(".match-stage-item.active .match-stage-transform")'),
-    'returning from canvas retains the resize affordance');
+  await wait('.match-canvas-scene .upper-canvas');
+  let returned=null;
+  for(let i=0;i<80;i++){returned=await scan();if(returned?.count>100)break;await sleep(50);}
+  assert.ok(Math.abs(returned.x-standby.x)<5,
+    `canvas entry/exit preserves Scene position: ${JSON.stringify({standby,returned})}`);
+  const normalized=await evaluate(`(()=>{const paper=document.querySelector('.match-stage-paper').getBoundingClientRect();
+    const canvas=document.querySelector('.match-canvas-scene .lower-canvas').getBoundingClientRect();
+    return {paperLeft:paper.left,paperWidth:paper.width,canvasWidth:canvas.width};})()`);
+  const fraction=(returned.x-normalized.paperLeft)/normalized.paperWidth;
+  for(const [width,height] of [[1024,768],[1440,900]]){
+    await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await sleep(150);
+    const resized=await scan();
+    const paper=await evaluate(`(()=>{const rect=document.querySelector('.match-stage-paper').getBoundingClientRect();
+      return {left:rect.left,width:rect.width};})()`);
+    assert.ok(resized.count>100&&Math.abs((resized.x-paper.left)/paper.width-fraction)<.025,
+      `Scene pixels and Fabric hit surface must keep the same placement at ${width}px: ${JSON.stringify({resized,paper,fraction})}`);
+  }
   assert.deepEqual(browser.errors,[]);
-  console.log('Matching Scene keeps standby position and selection across canvas entry/exit');
+  console.log('Matching Scene uses Fabric and keeps visible material with selection through drag and canvas entry');
 }finally{await browser.close();}

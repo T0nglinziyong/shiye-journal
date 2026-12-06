@@ -1217,7 +1217,8 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
           revision={state.matchCanvasRevision||0}
           onSelect={entry=>{setActiveNodeID(entry.value.id);}}
           onDeselect={()=>setActiveNodeID(null)}
-          onChange={(id,geometry)=>onAction('match-canvas-transform-object',id,geometry)}/>:null}
+          onChange={()=>onAction('match-canvas-changed')}
+          onIssue={error=>onAction('match-canvas-issue',null,error.message)}/>:null}
         {scenePage&&!sceneEntries.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
       <div className="match-stage-feedback">{activeNode?<div className="match-stage-selection"><span><strong>{activeNodeName}</strong><span className="match-stage-size-line"><small>{activeNodeSize}</small></span></span>
