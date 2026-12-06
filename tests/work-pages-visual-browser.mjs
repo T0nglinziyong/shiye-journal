@@ -78,20 +78,13 @@ try{
         `journal title and more button must share the same vertical center: ${JSON.stringify(titleRow)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['单页浏览 ✓','双页浏览','将此页移至...','在此页前插入','在此页后插入',
+        ['将此页移至...','在此页前插入','在此页后插入',
           '导出本页','导出全部','删除本页']);
-      await b.click('.mobile-editor-more-menu>button:nth-child(7)');
+      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
         ['‹ 返回','PDF','图像（ZIP）','导入 Goodnotes（PDF）']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
-      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:nth-child(2)');
-      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      assert.equal(await b.evaluate('document.querySelector(".mobile-editor-more-menu>button:nth-child(2)")?.textContent.trim()'),
-        '双页浏览 ✓','switching display mode should open a native two-page scene');
-      await b.click('.mobile-editor-more-menu>button:nth-child(1)');
-      await b.sleep(100);
       const tools=await b.evaluate('(()=>{const bar=document.querySelector(".swift-editor-toolbar"),first=bar.querySelector(".editor-tools .btn");return {bar:bar.getBoundingClientRect().toJSON(),first:first.getBoundingClientRect().toJSON(),scrollLeft:bar.scrollLeft,buttons:bar.querySelectorAll(".editor-tools .btn").length}})()');
       assert.ok(tools.buttons>5&&tools.first.width>30&&tools.first.top>=tools.bar.top&&tools.first.bottom<=tools.bar.bottom,
         `drawing tools must remain visible after closing the menu: ${JSON.stringify(tools)}`);
@@ -122,8 +115,8 @@ try{
       await b.sleep(100);
       const after=await b.evaluate('[...document.querySelectorAll(".work-page-tile")].map(tile=>tile.dataset.pageId)');
       assert.equal(after.length,2);
-      assert.equal(after[1],before[0].split('::leaf:')[0],
-        'touch drag must move the right physical leaf before the original left leaf');
+      assert.equal(after[1],before[0],
+        'touch drag must move the first whole page after the second page');
       assert.notEqual(after[0],after[1]);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
       await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
@@ -223,69 +216,26 @@ try{
     await b.click('[data-act="back-works"]','.works-grid');
     if(width===390){
       await b.click('[data-id="visual-landscape"][data-act="open-project"]','#canvas-page');
-      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:first-child');
-      await b.click('.editor-page-overview-trigger','.work-pages-panel');
-      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
-        'old spread plus an independent page must expose three physical leaves');
-      await b.click('.work-page-tile:nth-child(2) .work-page-select');
-      const singleLeaf=await b.evaluate('(()=>{const wrap=document.querySelector(".page-wrap").getBoundingClientRect(),canvas=document.querySelector("#canvas-page").getBoundingClientRect();return {wrap:wrap.toJSON(),canvas:canvas.toJSON()}})()');
-      assert.ok(Math.abs(singleLeaf.canvas.width-singleLeaf.wrap.width*2)<2&&
-        Math.abs(singleLeaf.canvas.right-singleLeaf.wrap.right)<2,
-      `single mode should show the right half of the shared spread scene: ${JSON.stringify(singleLeaf)}`);
-      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:nth-child(2)');
+      assert.equal(await b.evaluate('document.querySelectorAll(".editor-virtual-neighbor").length'),0,
+        'fixed spread notebooks must not create a virtual neighbor');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
       assert.ok(spreadLayout.page.width>=width*.88&&spreadLayout.page.width<=width,
-        `landscape spread should use the phone width: ${JSON.stringify(spreadLayout)}`);
+        `spread page should use the phone width: ${JSON.stringify(spreadLayout)}`);
       assert.ok(Math.abs((spreadLayout.page.top+spreadLayout.page.bottom)/2-
         (spreadLayout.stage.top+spreadLayout.stage.bottom)/2)<12,
-      `landscape spread should be vertically centered: ${JSON.stringify(spreadLayout)}`);
-      const spreadPoint=await b.evaluate('(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect();return {x:r.left+r.width*.7,y:r.top+r.height*.5}})()');
-      await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-      for(const dx of [-110,110]){
-        const x=dx<0?spreadPoint.x:spreadPoint.x-110;
-        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:spreadPoint.y,id:4}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx,y:spreadPoint.y,id:4}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await b.wait('.work-page-flip-overlay');
-        assert.equal(await b.evaluate('document.querySelectorAll(".work-page-flip-leaf").length'),4);
-        for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
-        assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false);
-      }
-      assert.deepEqual(await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,canvases:document.querySelectorAll(".lower-canvas").length}))()'),
-        {pages:1,wraps:1,canvases:1},'landscape return must restore a single page without a blank stacked canvas');
-      assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true);
-      await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
+        `spread page should be vertically centered: ${JSON.stringify(spreadLayout)}`);
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
-      await b.click('.work-page-tile:nth-child(3) .work-page-select','#canvas-page');
-      const virtualLayout=await b.evaluate('(()=>{const stage=document.querySelector(".editor-stage").getBoundingClientRect(),wrap=document.querySelector(".page-wrap").getBoundingClientRect(),paper=document.querySelector("#canvas-page").getBoundingClientRect(),add=document.querySelector(".editor-virtual-neighbor").getBoundingClientRect();return {stage:stage.toJSON(),wrap:wrap.toJSON(),paper:paper.toJSON(),add:add.toJSON()};})()');
-      assert.ok(Math.abs(virtualLayout.add.height-virtualLayout.paper.height)<2&&
-        Math.abs(virtualLayout.add.width-virtualLayout.paper.width/2)<2&&
-        Math.abs(virtualLayout.add.right-virtualLayout.paper.right)<2&&
-        virtualLayout.wrap.top>=virtualLayout.stage.top&&virtualLayout.wrap.bottom<=virtualLayout.stage.bottom,
-      `temporary right leaf must occupy only the missing paper half: ${JSON.stringify(virtualLayout)}`);
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),2,
+        'two spread scenes must be represented by two whole-page tiles');
+      await b.click('.work-page-tile:nth-child(2) .work-page-select','#canvas-page');
+      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
+      await b.click('.mobile-editor-more-menu>button:nth-child(3)');
+      await b.click('.editor-page-overview-trigger','.work-pages-panel');
+      assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
+        'adding after a spread inserts one complete spread page');
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
-      const placeholder=virtualLayout.add;
-      await b.click('.editor-virtual-neighbor');
-      assert.equal(await b.evaluate('!!document.querySelector(".editor-virtual-neighbor")'),false,
-        'filling the temporary right leaf must remove its insert overlay');
-      const filled=await b.evaluate('(()=>{const paper=document.querySelector("#canvas-page").getBoundingClientRect();return {left:paper.left+paper.width/2,right:paper.right,top:paper.top,bottom:paper.bottom}})()');
-      assert.ok(Math.abs(filled.left-placeholder.left)<2&&
-        Math.abs(filled.right-placeholder.right)<2&&
-        Math.abs(filled.top-placeholder.top)<2&&
-        Math.abs(filled.bottom-placeholder.bottom)<2,
-      `inserted page must replace the placeholder at the same position: ${JSON.stringify({placeholder,filled})}`);
-      await b.click('.editor-page-overview-trigger','.work-pages-panel');
-      await b.click('.work-page-tile:first-child .work-page-select','#canvas-page');
-      await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
-      const inserted=await b.evaluate('(()=>{const facing=document.querySelector(".editor-facing-pages").getBoundingClientRect(),wrap=document.querySelector(".page-wrap").getBoundingClientRect(),paper=document.querySelector("#canvas-page").getBoundingClientRect(),stage=document.querySelector(".editor-stage").getBoundingClientRect();return {facing:facing.toJSON(),wrap:wrap.toJSON(),paper:paper.toJSON(),stage:stage.toJSON(),counter:document.querySelector(".editor-page-counter")?.getAttribute("aria-label"),insert:document.querySelectorAll(".editor-virtual-neighbor").length}})()');
-      assert.ok(inserted.counter?.includes('共 5 页')&&inserted.paper.width<=inserted.stage.width+1&&
-        Math.abs(inserted.facing.width-inserted.paper.width)<2&&
-        inserted.wrap.left>=inserted.facing.left-1&&inserted.wrap.right<=inserted.facing.right+1,
-      `adding a page in spread mode must not paint a third paper column: ${JSON.stringify(inserted)}`);
+      await b.click('.work-pages-close');
       await b.click('[data-act="back-works"]','.works-grid');
     }
   }
