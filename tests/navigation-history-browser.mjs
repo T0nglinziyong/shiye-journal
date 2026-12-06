@@ -27,6 +27,7 @@ try{
   await browser.wait('#work-search');
   assert.equal(await browser.evaluate('document.querySelector("#work-search").value'),'春天');
   await browser.evaluate(`(async()=>{
+    const {project}=await import('/src/domain.js');
     const db=await new Promise(resolve=>{const open=indexedDB.open('shiye-pwa-full-v1');open.onsuccess=()=>resolve(open.result)});
     const now=new Date().toISOString(),image='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="8" height="8"%3E%3Crect width="8" height="8" fill="green"/%3E%3C/svg%3E';
     await new Promise(resolve=>{const tx=db.transaction(['assets','series','projects'],'readwrite');
@@ -34,9 +35,11 @@ try{
         blobId:'navigation-blob-'+i,staticPath:image,kind:'sticker',seriesID:'navigation-series-0',createdAt:now});
       for(let i=0;i<25;i++)tx.objectStore('series').put({id:'navigation-series-'+i,
         title:'返回位置系列 '+i,createdAt:now,updatedAt:now});
-      for(let i=0;i<25;i++)tx.objectStore('projects').put({id:'navigation-work-'+i,title:'返回位置作品 '+i,
-        createdAt:now,updatedAt:now,isDraft:false,activeDraftID:'draft-'+i,drafts:[{id:'draft-'+i,
-          canvas:{width:600,height:800},paperColor:'#fffdf5',paperPattern:'plain',sceneVersion:2,layers:[]}]});
+      for(let i=0;i<25;i++){
+        const work=project('返回位置作品 '+i,{ratio:'a4',mode:'single'});
+        work.id='navigation-work-'+i;work.createdAt=now;work.updatedAt=now;
+        tx.objectStore('projects').put(work);
+      }
       tx.oncomplete=resolve;});db.close();})()`);
   await browser.command('Page.reload');await browser.wait('.works-grid');
   await browser.click('[data-route="library"]','.series-grid');
