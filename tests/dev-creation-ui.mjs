@@ -38,7 +38,7 @@ assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs butt
 assert.ok(win.document.querySelector('[data-act="open-project"]'));
 $('[data-route="matching"]').click();
 await waitFor(()=>!!win.document.querySelector('.matching-page'));
-assert.equal($('[data-act="match-generate"]').disabled,true);
+assert.equal(win.document.querySelector('[data-act="match-generate"]'),null);
 for(const action of ['match-export-gpt','match-import-gpt'])
   assert.equal(win.document.querySelector(`[data-act="${action}"]`),null);
 assert.equal(win.document.querySelector('.manual-layout-dialog'),null);

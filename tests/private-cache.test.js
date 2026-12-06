@@ -93,3 +93,15 @@ test('preview cleanup reports exact bytes and leaves originals, documents and pe
   assert.deepEqual(await cache.get('a','unified-outbox'),[{record:{id:'project:w'}}]);
   assert.equal((await cache.get('b','thumbnail480:b/cover')).size,5);
 });
+test('legacy conflict snapshots are removed without touching pending work or another account',async()=>{
+  const cache=createPrivateCache({name:'private-cache-conflict-clean-'+Date.now()});
+  await cache.put('a','pre-conflict-scene-index',[{key:'pre-conflict-scene:book:op'}]);
+  await cache.put('a','pre-conflict-scene:book:op',{local:{id:'book'}});
+  await cache.put('a','unified-outbox',[{record:{id:'project:book'}}]);
+  await cache.put('b','pre-conflict-scene:other:op',{local:{id:'other'}});
+  assert.equal(await cache.clearPreConflict('a'),2);
+  assert.equal(await cache.get('a','pre-conflict-scene-index'),undefined);
+  assert.equal(await cache.get('a','pre-conflict-scene:book:op'),undefined);
+  assert.deepEqual(await cache.get('a','unified-outbox'),[{record:{id:'project:book'}}]);
+  assert.deepEqual(await cache.get('b','pre-conflict-scene:other:op'),{local:{id:'other'}});
+});

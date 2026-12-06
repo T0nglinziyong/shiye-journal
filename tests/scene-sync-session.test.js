@@ -83,7 +83,7 @@ test('a pending project detail edit keeps the newer pending Scene on reopen',asy
  assert.equal(listed.drafts[0].layers[0].id,'new-ink');
  assert.equal((await reopened.db.cloudGet('projects','diary')).drafts[0].layers[0].id,'new-ink');
 });
-test('concurrent scene edits keep the notebook ID and retain pre-conflict backups',async()=>{
+test('concurrent scene edits keep the notebook ID without conflict copies',async()=>{
  const cache=memoryCache(),{state,db}=fixture(cache);
  const saved=mkProject('diary','服务器原稿');state.revision=1;state.rows=[saved];
  const opened=(await db.cloudAll('projects'))[0];
@@ -99,15 +99,10 @@ test('concurrent scene edits keep the notebook ID and retain pre-conflict backup
  await db.cloudFlushProjects();
  assert.equal(state.calls.length,2,'the server rejects the stale revision before retrying the same notebook');
  assert.equal(state.calls.at(-1).operations[0].item.id,'diary');
- const retained=await db.cloudListPreConflictScenes();
- assert.equal(retained.length,1);
- const pair=await cache.get('cloud:owner-uuid',retained[0].key);
- assert.equal(pair.local.title,'本地编辑');
- assert.equal(pair.remote.title,'另一台设备已经修改');
- assert.equal(pair.local.drafts[0].sceneVersion,2);
+ assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined);
  assert.equal((await db.cloudPendingProjects()).length,0);
 });
-test('a cloud deletion wins without creating a notebook and keeps the unsent canvas in a backup',async()=>{
+test('a cloud deletion wins without creating a notebook or conflict copy',async()=>{
  const cache=memoryCache(),{state,db}=fixture(cache);
  state.revision=1;state.rows=[mkProject('diary')];
  const local=(await db.cloudAll('projects'))[0];
@@ -118,9 +113,5 @@ test('a cloud deletion wins without creating a notebook and keeps the unsent can
  await db.cloudFlushProjects();
  assert.equal(state.calls.length,1);
  assert.equal((await db.cloudPendingProjects()).length,0);
- const [entry]=await db.cloudListPreConflictScenes();
- assert.ok(entry);
- const pair=await cache.get('cloud:owner-uuid',entry.key);
- assert.equal(pair.local.drafts[0].layers[0].id,'unsent-ink');
- assert.equal(pair.remote,null);
+ assert.equal(await cache.get('cloud:owner-uuid','pre-conflict-scene-index'),undefined);
 });

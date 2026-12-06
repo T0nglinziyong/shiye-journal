@@ -71,7 +71,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   click('[data-route="matching"]');assert.ok($('.matching-page'));
   assert.equal(win.document.querySelector('[data-act="match-export-gpt"]'),null,'AI export is hidden');
   assert.equal(win.document.querySelector('[data-act="match-import-gpt"]'),null,'AI result import is hidden');
-  assert.equal($('[data-act="match-generate"]').disabled,true,'AI creation is unavailable');
+  assert.equal(win.document.querySelector('[data-act="match-generate"]'),null,'AI creation is hidden');
   assert.equal($('[data-act="create-from-basket"]').disabled,false,'manual creation can start with a blank page');
   click('[data-route="works"]');assert.ok($('.works-grid'));
   assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(button=>button.textContent),

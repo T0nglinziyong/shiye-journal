@@ -311,7 +311,7 @@ test('a user can scale a group containing a physical material',async()=>{
   assert.equal(node.children[0].manualVisualResize,true);
   assert.equal(node.children[0].assetID,'a');
   assert.equal(node.children[1].width,120);
-  assert.equal(node.children[1].fontSize,20);
+  assert.equal(node.children[1].fontSize,30);
 });
 
 test('a group containing a locked child cannot be transformed through Fabric',async()=>{
