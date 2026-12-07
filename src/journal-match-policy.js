@@ -31,10 +31,14 @@ export function mergeJournalMatchResults(previous,incoming){
   const matches=[...(incoming.matches||[])];
   for(const old of previous.matches||[]){
     if(old.manualSuggestion)continue;
-    const current=matches.filter(item=>!item.manualSuggestion&&item.assetId===old.assetId);
     if(polygonBox(old.polygon)){
-      if(!current.some(item=>sameLocation(item,old)))matches.push(old);
-    }else if(!current.length)matches.push(old);
+      const oldLocation={...old};delete oldLocation.superseded;
+      const current=matches.find(item=>sameLocation(item,old));
+      // Preserve the earlier evidence for the replacement picker without
+      // presenting two assets at the same photographed position.
+      if(current?.assetId!==old.assetId)
+        matches.push({...oldLocation,superseded:Boolean(current)});
+    }else if(!matches.some(item=>item.assetId===old.assetId))matches.push(old);
   }
   const regions=[...(incoming.regions||[])],seen=new Set(regions.map(item=>
     JSON.stringify([item.bbox,item.searchKind,item.regularShape])));
@@ -58,7 +62,13 @@ export function reconcileJournalMatch(previous,incoming,{selected,inventorySelec
     if(item.manualSuggestion&&nextSelected.has(item.assetId)&&
       !(result.matches||[]).some(current=>current.assetId===item.assetId))
       nextAddedAssetIds.add(item.assetId);
-  for(const item of journalMatchPresentation(result,assetIds||[]).reliable){
+  const shown=journalMatchPresentation(result,assetIds||[]);
+  const visibleIds=new Set([...shown.reliable,...shown.uncertain].map(item=>item.assetId));
+  for(const assetId of nextSelected)
+    if(priorIds.has(assetId)&&!visibleIds.has(assetId)&&!nextAddedAssetIds.has(assetId)){
+      nextSelected.delete(assetId);nextInventorySelected.delete(assetId);
+    }
+  for(const item of shown.reliable){
     if(priorIds.has(item.assetId))continue;
     nextSelected.add(item.assetId);nextInventorySelected.add(item.assetId);
   }
@@ -81,7 +91,8 @@ export function reliableJournalMatch(item){
 }
 export function journalMatchPresentation(result,assetIds){
   const visible=new Set(assetIds),suppressed=new Set(result?.overriddenAssetIds||[]),
-    all=(result?.matches||[]).filter(item=>visible.has(item.assetId)&&!suppressed.has(item.assetId));
+    all=(result?.matches||[]).filter(item=>visible.has(item.assetId)&&
+      !suppressed.has(item.assetId)&&!item.superseded);
   const reliable=[];
   for(const item of all.filter(reliableJournalMatch).sort((a,b)=>
     ((b.geometryScore||0)-(b.colorDistance||0)/4)-

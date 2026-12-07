@@ -135,9 +135,29 @@ test('box refinement preserves earlier locations and user choices while replacin
    assetIds:['found','declined','old-box','new-box','new-auto','added']});
  assert.deepEqual(next.result.matches.map(item=>item.assetId),
    ['new-box','new-auto','found','declined']);
- assert.deepEqual([...next.selected].sort(),['added','found','new-auto','old-box']);
- assert.deepEqual([...next.inventorySelected].sort(),['found','new-auto','old-box']);
+ assert.equal(next.result.matches.find(item=>item.assetId==='found').superseded,true);
+ assert.deepEqual([...next.selected].sort(),['added','new-auto','old-box']);
+ assert.deepEqual([...next.inventorySelected].sort(),['new-auto','old-box']);
  assert.deepEqual([...next.addedAssetIds].sort(),['added','old-box']);
  assert.equal(next.result.regions.length,1);
  assert.deepEqual(next.result.pageColor,[240,230,220]);
+});
+
+test('new server winner replaces an old asset at the same position after box refinement',()=>{
+ const first={width:200,height:100,matches:[
+   {assetId:'old',polygon:[[10,10],[60,10],[60,70],[10,70]],
+     geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3},
+   {assetId:'same',polygon:[[110,10],[160,10],[160,70],[110,70]],
+     geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3}]};
+ const next={width:200,height:100,matches:[
+   {assetId:'new',manualSuggestion:true,manualIndex:0,
+     polygon:[[11,10],[61,10],[61,70],[11,70]]}]};
+ const reconciled=reconcileJournalMatch(first,next,{selected:new Set(['old','same']),
+   inventorySelected:new Set(['old','same']),assetIds:['old','new','same']});
+ assert.deepEqual(reconciled.result.matches.map(item=>item.assetId),['new','old','same']);
+ assert.equal(reconciled.result.matches[1].superseded,true);
+ assert.deepEqual(journalMatchPresentation(reconciled.result,['old','new','same']).uncertain
+   .map(item=>item.assetId),['new']);
+ assert.deepEqual([...reconciled.selected],['same']);
+ assert.deepEqual([...reconciled.inventorySelected],['same']);
 });
