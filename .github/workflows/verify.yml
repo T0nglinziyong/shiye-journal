@@ -20,6 +20,11 @@ on:
         required: true
         default: false
         type: boolean
+      migrate_material_match:
+        description: '启用素材匹配检索函数（020/021，只新增函数）'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -211,10 +216,44 @@ jobs:
           SHIYE_VERIFIED_BACKUP: 'yes'
         run: node scripts/cloudbase-migrate-siglip2.mjs
 
+  migrate-cloudbase-material-match:
+    name: Migrate CloudBase material matching RPCs
+    needs: verify
+    if: always() && needs.verify.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.migrate_material_match
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudbase-test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: dev
+          persist-credentials: false
+      - name: Only migrate the tested branch head
+        env:
+          TESTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Validate both SQL changes in isolated PostgreSQL
+        run: node scripts/test-material-features-db.mjs
+      - name: Add and verify account-scoped matching functions
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+        run: node scripts/cloudbase-migrate-material-match.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: material-match-schema-before
+          path: material-match-schema-before.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy-cloudbase-dev:
     name: Deploy CloudBase dev
-    needs: [verify, migrate-cloudbase-siglip2]
-    if: always() && needs.verify.result == 'success' && (needs.migrate-cloudbase-siglip2.result == 'success' || needs.migrate-cloudbase-siglip2.result == 'skipped') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
+    needs: [verify, migrate-cloudbase-siglip2, migrate-cloudbase-material-match]
+    if: always() && needs.verify.result == 'success' && (needs.migrate-cloudbase-siglip2.result == 'success' || needs.migrate-cloudbase-siglip2.result == 'skipped') && (needs.migrate-cloudbase-material-match.result == 'success' || needs.migrate-cloudbase-material-match.result == 'skipped') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-test

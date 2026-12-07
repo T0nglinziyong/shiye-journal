@@ -5,6 +5,7 @@ never replaced by model preprocessing; only binary masks leave this module.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import base64
 import time
 
 import cv2
@@ -565,6 +566,58 @@ def _proposals(result, image, extra_result=None):
 class FastSamHybrid:
     def __init__(self, checkpoint):
         self.fast = FastSAM(str(checkpoint))
+
+    def match_proposals(self, image, device, timings=None):
+        """Return temporary FastSAM masks for SIFT search, without SAM2 refinement.
+
+        These masks are search hints only. They are never exported as cutouts or
+        accepted as proof that a library material occurs on the page.
+        """
+        timings = timings if timings is not None else {}
+        started = time.perf_counter()
+        result = self.fast.predict(cv2.cvtColor(image, cv2.COLOR_RGB2BGR),
+            device=0 if device == "cuda" else "cpu", imgsz=1024, conf=.25,
+            iou=.9, max_det=500, retina_masks=True, verbose=False)[0]
+        timings["fastInferenceMs"] = round((time.perf_counter() - started) * 1000)
+        items = _proposal_items(result, image)
+        height, width = image.shape[:2]
+        # Matching needs search windows, not the importer's costly carrier,
+        # split-source and parent/child mask reconciliation policy.
+        page_area = width * height
+        candidates = [item for item in items
+                      if .001 < item["area"] / page_area < .55
+                      and item["bbox_xyxy"][2]-item["bbox_xyxy"][0] >= 25
+                      and item["bbox_xyxy"][3]-item["bbox_xyxy"][1] >= 25]
+        candidates.sort(key=lambda item: item.get("predicted_iou", 0), reverse=True)
+        objects = []
+        def duplicate(box, other):
+            x0, y0, x1, y1 = box
+            a0, b0, a1, b1 = other
+            area = (x1-x0)*(y1-y0)
+            other_area = (a1-a0)*(b1-b0)
+            shared = max(0, min(x1, a1)-max(x0, a0))*max(0, min(y1, b1)-max(y0, b0))
+            return (shared/max(1, min(area, other_area)) > .88 and
+                    min(area, other_area)/max(1, max(area, other_area)) > .65)
+        for item in candidates:
+            if len(objects) >= 64:
+                break
+            mask = item["segmentation"]
+            x0, y0, x1, y1 = item["bbox_xyxy"]
+            box_area = (x1-x0)*(y1-y0)
+            edge_count = sum((x0 <= 2, y0 <= 2, x1 >= width-2, y1 >= height-2))
+            if (box_area > .2 * page_area and edge_count >= 2 or
+                    box_area > .6 * page_area and item["area"] / box_area < .65):
+                continue
+            if any(duplicate(item["bbox_xyxy"], entry["bbox_xyxy"])
+                   for entry in objects):
+                continue
+            packed = np.packbits(mask[y0:y1, x0:x1].reshape(-1), bitorder="little")
+            objects.append({"bbox_xyxy": [x0, y0, x1, y1], "area": item["area"],
+                "maskBits": base64.b64encode(packed.tobytes()).decode("ascii")})
+        timings["fastRegionsMs"] = round((time.perf_counter() - started) * 1000)
+        timings["fastRegions"] = len(objects)
+        return {"version": 2, "width": width, "height": height,
+                "model": "fastsam-match", "objects": objects}
 
     def segment(self, image, sam_model, device, refinement_image=None, timings=None):
         timings = timings if timings is not None else {}
