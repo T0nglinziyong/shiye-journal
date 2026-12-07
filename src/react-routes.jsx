@@ -2462,7 +2462,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
       {records.map((record,ri)=>{
         const chosen=selectedMatchUses(record).filter(item=>byId.has(item.assetId));
         const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
-        const {reliable,uncertain,textBoxes,circles}=journalMatchPresentation(result,byId.keys());
+        const {reliable,uncertain,circles}=journalMatchPresentation(result,byId.keys());
         const presented=[...new Set([...reliable,...uncertain]
           .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
           .filter(id=>byId.has(id));
@@ -2499,7 +2499,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
                 onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
           })}</div>
-          {!materialsOnlySite&&result?<details className="journal-match-work-settings"><summary>作品页面与笔迹</summary>
+          {!materialsOnlySite&&result?<details className="journal-match-work-settings"><summary>作品页面</summary>
             <label>作品名称<input defaultValue={record.workTitle||`照片 ${ri+1} · 手账`}
               onChange={event=>{record.workTitle=event.target.value;}}/></label>
             {result.width/result.height>1.1?<>
@@ -2509,11 +2509,6 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
             <label>纸张样式<select value={record.workPaperPattern||'plain'} onChange={event=>{record.workPaperPattern=event.target.value;onMatchToggle(ri,null,'refresh');}}>
               <option value="plain">纯色</option><option value="grid">方格</option><option value="lines">横线</option><option value="dots">点阵</option>
             </select></label>
-            <h3>原笔迹 · {textBoxes.length}</h3><div className="journal-match-review-rows">{textBoxes.map((item,index)=><label key={`text-${index}`}>
-              <input type="checkbox" defaultChecked={record.matchTextSelected?.has(index)!==false} onChange={event=>{
-                record.matchTextSelected||=new Set(textBoxes.map((_,i)=>i));
-                event.target.checked?record.matchTextSelected.add(index):record.matchTextSelected.delete(index);
-              }}/><span>{item.text}</span></label>)}</div>
             <h3>圆形 · {circles.length}</h3><div className="journal-match-review-rows">{circles.map((item,index)=><label key={`circle-${index}`}>
               <input type="checkbox" defaultChecked={record.matchShapeSelected?.has(index)!==false} onChange={event=>{
                 record.matchShapeSelected||=new Set(circles.map((_,i)=>i));
@@ -2639,10 +2634,9 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             </div>:null}
           </div></div>
         {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
-        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材、文字与圆形位置'}>
+        <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材与圆形位置'}>
           {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
           {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
-          {!publicSite&&matchView.textBoxes.map((item,index)=><rect key={`text-${index}`} className="text" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
           {!publicSite&&matchView.circles.map((item,index)=><rect key={`shape-${index}`} className="shape" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
         </svg>:null}{showRegions?<SamRegionOverlay regions={draft?.regions||candidates}
           frameSize={state.correctedBitmap||state.importBitmap}

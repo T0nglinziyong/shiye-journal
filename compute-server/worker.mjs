@@ -131,85 +131,68 @@ async function runFastOrLegacy(input,output,job){
 }
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
-  const segmentationJobId=job.parameters?.segmentationJobId;
-  const materialsOnly=job.parameters?.materialsOnly===true;
   const textureOnly=job.parameters?.textureOnly===true;
-  const textBoxesPromise=!materialsOnly&&orientationDaemon?orientationDaemon.analyze(input).catch(error=>{
-    console.warn('Journal text detection unavailable:',error.message);return [];
-  }):Promise.resolve([]);
+  const matchStarted=performance.now(),timing={};
   let segmentArgs=[];
-  if(segmentationJobId){
-    if(!uuid.test(segmentationJobId))throw Error('Invalid segmentation source');
-    const manifestPath=path.join(temp,'source-segments.json');
+  if(!textureOnly){
+    const fastOutput=path.join(temp,'fastsam-match');
     try{
-      await writeFile(manifestPath,await download(`${job.user_id}/compute/${segmentationJobId}/result.json`));
-      segmentArgs=['--segments',manifestPath];
-    }catch(error){console.warn('Segmentation scratch expired; texture-only match',job.id,error.message);}
+      const fast=await gpuPool.run(samDaemon=>samDaemon.run({input,output:fastOutput,
+        model:'fastsam-match'}));
+      segmentArgs=['--segments',path.join(fastOutput,'result.json')];
+      timing.fastSamMs=fast.milliseconds;
+      timing.fastRegions=fast.objects;
+    }catch(error){console.warn('FastSAM search regions unavailable:',job.id,error.message);}
   }
-  // Index preparation runs independently on import/edit or when this page
-  // opens. Matching itself performs one database retrieval for ranked assets.
-  const matchStarted=performance.now();
   const pageWordsPath=path.join(temp,'page-words.json');
   const pageCachePath=path.join(temp,'page-features.npz');
   await runJournalPython(['--page',input,...segmentArgs,
     ...(textureOnly?['--texture-only']:[]),'--page-cache',pageCachePath,
     '--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
-  const preparedMs=Math.round(performance.now()-matchStarted);
-  const [textureCandidates,colorCandidates]=await Promise.all([
-    rpc('shiye_material_feature_candidates_v1',{
-      p_user_id:job.user_id,p_words:pageWords.words,p_limit:30}),
-    !textureOnly&&pageWords.regions?.length?rpc('shiye_material_region_candidates_v1',{
-      p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:5}):Promise.resolve([])]);
-  const retrievedMs=Math.round(performance.now()-matchStarted)-preparedMs;
-  const unique=new Map(textureCandidates.map(row=>[row.asset_id,{...row,matchSource:'database'}]));
-  let colorAdded=0;
-  // Preserve the top paper-colour candidate from each coarse tile. Without
-  // this, several near-white SAM regions can fill the global colour cap first.
-  const tileFirst=new Map();
-  for(const row of colorCandidates)
-    if(row.region_index>=pageWords.segmentRegionCount&&!tileFirst.has(row.region_index))
-      tileFirst.set(row.region_index,row);
-  for(const row of tileFirst.values())
-    if(!unique.has(row.asset_id)&&colorAdded<12){
-      unique.set(row.asset_id,{...row,overlap:0,matchSource:'colorTile'});
-      colorAdded++;
-    }
-  for(const row of [...colorCandidates].sort((a,b)=>Number(b.score)-Number(a.score)))
-    if(!unique.has(row.asset_id)&&colorAdded<40){
-      unique.set(row.asset_id,{...row,overlap:0,matchSource:'segment'});
-      colorAdded++;
-    }
-  const candidates=[...unique.values()];
+  timing.preparedMs=Math.round(performance.now()-matchStarted);
+  const databaseStarted=performance.now();
+  const candidates=await rpc('shiye_material_match_candidates_v2',{
+    p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
+    p_texture_limit:30,p_colour_limit:16});
+  timing.databaseMs=Math.round(performance.now()-databaseStarted);
+  const unique=new Map(candidates.map(row=>[row.asset_id,{...row,
+    matchSource:row.match_source==='color'
+      ?row.region_index>=pageWords.segmentRegionCount?'colorTile':'segment'
+      :'database'}]));
   const manifest=path.join(temp,'candidates.json');
-  await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));
   const geometryPath=path.join(temp,'geometry.json');
-  let geometry=[],segments=[];
-  try{
+  const verify=async()=>{
+    const candidates=[...unique.values()];
+    await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));
     await runJournalPython(['--page',input,'--page-cache',pageCachePath,
       '--candidates',manifest,'--output',geometryPath]);
-    const verified=JSON.parse(await readFile(geometryPath,'utf8'));
-    geometry=verified.matches||[];
-    segments=verified.regions||[];
-  }catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
+    return JSON.parse(await readFile(geometryPath,'utf8'));
+  };
+  let verified={matches:[],regions:[]};
+  try{verified=await verify();}
+  catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
+  timing.verifiedMs=Math.round(performance.now()-matchStarted)-
+    timing.preparedMs-timing.databaseMs;
+  const selectedCandidates=[...unique.values()],geometry=verified.matches||[],segments=verified.regions||[];
   const located=new Map(geometry.map(item=>[item.assetId,item]));
-  const textBoxes=await textBoxesPromise;
   const result={version:1,width:pageWords.width,height:pageWords.height,
-    pageColor:pageWords.pageColor,regions:segments,textBoxes,
-    matches:candidates.map(row=>{
+    pageColor:pageWords.pageColor,regions:segments,textBoxes:[],
+    matches:selectedCandidates.map(row=>{
       const location=located.get(row.asset_id);
       return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
         suggested:Boolean(location?.suggested),
         ...(location?.polygon?{polygon:location.polygon,inliers:location.inliers,
           geometryScore:location.score,inlierRatio:location.inlierRatio,
-          sourceCoverage:location.sourceCoverage}:{}),
+          sourceCoverage:location.sourceCoverage,
+          colorDistance:location.colorDistance,
+          colorMismatch:location.colorMismatch}:{}),
         matchSource:row.matchSource};
     })};
   await writeFile(output,JSON.stringify(result));
   console.log('Journal database match',job.id,'words',pageWords.words.length,
-    'matches',candidates.length,'located',geometry.length,'regions',segments.length,
-    'timingMs',{prepared:preparedMs,retrieved:retrievedMs,
-      verified:Math.round(performance.now()-matchStarted)-preparedMs-retrievedMs});
+    'matches',selectedCandidates.length,'located',geometry.length,'regions',segments.length,
+    'timingMs',{...timing,totalMs:Math.round(performance.now()-matchStarted)});
 }
 function runJournalPython(args){
   const python=env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python');

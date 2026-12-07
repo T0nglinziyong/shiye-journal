@@ -79,11 +79,26 @@ test('quick material match submits a texture-only server job without segmentatio
   try{
     const {submitJournalMaterialMatch}=await moduleUnderTest();
     await submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
-      {materialsOnly:true,textureOnly:true});
+      {textureOnly:true});
     assert.equal(calls[0][0],'upload');
     assert.equal(calls[1][1],'shiye_enqueue_compute_job_v1');
     assert.equal(calls[1][2].p_kind,'journal-material-match');
-    assert.deepEqual(calls[1][2].p_parameters,{materialsOnly:true,textureOnly:true});
+    assert.deepEqual(calls[1][2].p_parameters,{textureOnly:true});
+  }finally{delete globalThis.__computeMock;}
+});
+
+test('material match can reuse the already corrected source without reuploading or reusing its segmentation',async()=>{
+  const calls=[];
+  globalThis.__computeMock={storage:{from:()=>({
+    copy:async(...args)=>{calls.push(['copy',...args]);return {data:{path:args[1]}};},
+    upload:async()=>{throw Error('corrected source should be copied');}
+  })},client:{rpc:async(name,args)=>{calls.push(['rpc',name,args]);return {data:{id:args.p_id,status:'queued'}};}}};
+  try{
+    const {submitJournalMaterialMatch}=await moduleUnderTest();
+    await submitJournalMaterialMatch(null,{sourceJobId:sourceID});
+    assert.equal(calls[0][0],'copy');
+    assert.equal(calls[0][1],`${userID}/compute/${sourceID}/input.png`);
+    assert.deepEqual(calls[1][2].p_parameters,{});
   }finally{delete globalThis.__computeMock;}
 });
 

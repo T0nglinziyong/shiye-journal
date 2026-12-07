@@ -21,6 +21,27 @@ test('colour or low-evidence retrieval cannot become an automatic located match'
  assert.deepEqual(view.circles.map(item=>item.bbox),[[120,120,140,140]]);
 });
 
+test('same-shape candidate with a strong colour mismatch is not selected',()=>{
+ const polygon=[[10,10],[60,10],[60,70],[10,70]];
+ const base={polygon,geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3};
+ const result={matches:[
+  {assetId:'correct',...base,colorDistance:5,colorMismatch:false},
+  {assetId:'wrong-colour',...base,colorDistance:80,colorMismatch:true},
+  {assetId:'less-accurate-colour',...base,colorDistance:25,colorMismatch:false}]};
+ const shown=journalMatchPresentation(result,['correct','wrong-colour','less-accurate-colour']);
+ assert.deepEqual(shown.reliable.map(item=>item.assetId),['correct']);
+ assert.deepEqual(shown.uncertain,[]);
+});
+
+test('a smaller material on a larger card keeps its own located match',()=>{
+ const base={geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3,colorDistance:3};
+ const result={matches:[
+  {assetId:'card',...base,polygon:[[0,0],[100,0],[100,100],[0,100]]},
+  {assetId:'sticker',...base,polygon:[[20,20],[50,20],[50,50],[20,50]]}]};
+ assert.deepEqual(journalMatchPresentation(result,['card','sticker']).reliable
+   .map(item=>item.assetId),['card','sticker']);
+});
+
 test('distinctive low-texture region proposes only a manual inventory candidate',()=>{
  const result={width:1000,height:1000,matches:[],regions:[
   {bbox:[100,100,300,400],candidates:[{assetId:'blue-card',score:.82},{assetId:'gray-card',score:.64}]},

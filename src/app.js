@@ -4573,8 +4573,8 @@ async function startImportJournalMatch(record,{retry=false}={}){
       const page=mode==='quick'?await quickMatchPageBlob(record):
         record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
-      const jobId=await submitJournalMaterialMatch(page,{sourceJobId:null,
-        materialsOnly:materialsOnlySite||mode==='quick',textureOnly:mode==='quick'});
+      const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
+        textureOnly:mode==='quick'});
       mark('submitMs');
       record.matchJobId=jobId;
       const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{

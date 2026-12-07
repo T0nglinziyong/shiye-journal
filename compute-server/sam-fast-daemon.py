@@ -97,8 +97,24 @@ def main():
     print(json.dumps({"ready": True}), flush=True)
 
     def execute(job):
+        nonlocal fast_hybrid
         started = time.perf_counter()
         model_size = job["model"]
+        if model_size == "fastsam-match":
+            source = Path(job["input"])
+            output = Path(job["output"])
+            image = np.asarray(Image.open(source).convert("RGB"))
+            height, width = image.shape[:2]
+            if min(width, height) < 32 or width * height > 4_000_000:
+                raise ValueError("FastSAM match image size is out of bounds")
+            timings = {}
+            with torch.inference_mode():
+                manifest = fast_hybrid.match_proposals(image, device, timings)
+            output.mkdir(parents=True, exist_ok=True)
+            (output / "result.json").write_text(json.dumps(manifest))
+            return {"objects": len(manifest["objects"]),
+                    "milliseconds": round((time.perf_counter() - started) * 1000),
+                    "timing": timings}
         hybrid = model_size == "fastsam-sam2-small"
         if hybrid:
             model_size = "small"
@@ -177,7 +193,6 @@ def main():
                 hybrid_timings["electronicCPU"] = True
                 hybrid_timings["electronicCandidates"] = len(digital_items)
             elif hybrid:
-                nonlocal fast_hybrid
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
                 items, background_masks, subregion_masks, background_models = fast_hybrid.segment(

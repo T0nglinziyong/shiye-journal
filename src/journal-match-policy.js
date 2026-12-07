@@ -20,6 +20,7 @@ export function journalMatchResultWithOverrides(result,overrides){
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
   if(item.manualOverride)return true;
+  if(item.colorMismatch===true)return false;
   if(item.matchSource==='local-template')return item.localConfidence>=.96&&
     (item.localMargin>=.04||item.localConfidence>=.995&&item.localMargin>=.015);
   if(item.matchSource==='local-orb'&&item.localMargin<.04)return false;
@@ -31,9 +32,25 @@ export function reliableJournalMatch(item){
 export function journalMatchPresentation(result,assetIds){
   const visible=new Set(assetIds),suppressed=new Set(result?.overriddenAssetIds||[]),
     all=(result?.matches||[]).filter(item=>visible.has(item.assetId)&&!suppressed.has(item.assetId));
-  const reliable=all.filter(reliableJournalMatch);
+  const reliable=[];
+  const sameLocation=(left,right)=>{
+    const a=polygonBox(left.polygon),b=polygonBox(right.polygon);
+    return a&&b&&Math.min(area(a),area(b))/Math.max(1,Math.max(area(a),area(b)))>.7&&
+      intersection(a,b)/Math.max(1,Math.min(area(a),area(b)))>.85;
+  };
+  for(const item of all.filter(reliableJournalMatch).sort((a,b)=>
+    ((b.geometryScore||0)-(b.colorDistance||0)/4)-
+    ((a.geometryScore||0)-(a.colorDistance||0)/4))){
+    if(reliable.some(prior=>Number.isFinite(prior.colorDistance)&&
+      Number.isFinite(item.colorDistance)&&sameLocation(prior,item)))continue;
+    reliable.push(item);
+  }
   const used=new Set(reliable.map(item=>item.assetId));
   const uncertain=all.filter(item=>!used.has(item.assetId)&&
+    item.colorMismatch!==true&&
+    !reliable.some(prior=>Number.isFinite(prior.colorDistance)&&
+      Number.isFinite(item.colorDistance)&&
+      item.colorDistance>prior.colorDistance+10&&sameLocation(prior,item))&&
     (item.manualOverride||item.matchSource==='local-template'&&item.localConfidence>=.82||
       item.polygon?.length===4&&
       item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))

@@ -42,7 +42,7 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/aria-label="库存 0，本次使用 1，库存不足"/);
  assert.match(markup,/aria-label="使用加一"/);
  assert.match(markup,/class="match-stock-line match-stock-shortage"/);
- assert.match(markup,/作品页面与笔迹/);
+ assert.match(markup,/作品页面/);
 });
 
 test('leaving an unfinished import shows an in-app confirmation with clear actions',()=>{
@@ -83,7 +83,7 @@ test('empty import opens inside the same three-step layout with mode-specific ex
   }
 });
 
-test('first correction page already shows located library material and text overlay',()=>{
+test('first correction page shows located library material without unrelated text overlay',()=>{
  const result={width:200,height:100,matches:[{assetId:'real',score:2,
   geometryScore:16,inliers:20,inlierRatio:.8,sourceCoverage:.3,
   polygon:[[10,10],[80,10],[80,80],[10,80]]}],
@@ -98,6 +98,7 @@ test('first correction page already shows located library material and text over
   onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:id=>`/library-${id}.png`,onMatchToggle:()=>{}}));
  assert.match(markup,/corrected.jpg/);
  assert.match(markup,/journal-inspection-overlay/);
+ assert.doesNotMatch(markup,/<rect class="text"/);
  assert.match(markup,/class="import-photo-title"[^>]*><h2>照片 1<\/h2><small class="import-processing" role="status">匹配完成 · 已核对素材库/);
  assert.doesNotMatch(markup,/<h1>校正手账照片<\/h1>/);
  assert.match(markup,/library-real.png/);

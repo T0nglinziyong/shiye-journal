@@ -148,16 +148,13 @@ export function waitForSegmentationJob(jobId,options={}){
   return waitForComputeResult(jobId,{...options,decode:loadSegmentationResult});
 }
 
-export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,materialsOnly=false,
-  textureOnly=false}={}){
+export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,textureOnly=false}={}){
   if((!sourceJobId&&(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000))||
     (sourceJobId&&!uuid.test(sourceJobId)))
     throw Error('请上传有效的手账照片');
   const user=await requireCloudUser(),id=crypto.randomUUID();
   const inputPath=`${user.id}/compute/${id}/input.png`;
   if(sourceJobId){
-    // The work import already uploaded exactly this rectified page for SAM.
-    // A storage-side copy keeps matching and segmentation in one coordinate system.
     try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),
       '校正图复用');}
     catch(error){
@@ -169,9 +166,7 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,mate
     '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
-    p_parameters:{...(sourceJobId?{segmentationJobId:sourceJobId}:{}),
-      ...(materialsOnly?{materialsOnly:true}:{}),
-      ...(textureOnly?{textureOnly:true}:{})},p_input_path:inputPath}),'匹配任务提交');
+    p_parameters:textureOnly?{textureOnly:true}:{},p_input_path:inputPath}),'匹配任务提交');
   wakeComputeJob(id,'匹配任务');
   return id;
 }
@@ -278,6 +273,8 @@ export function validateJournalMaterialResult(result){
     !Array.isArray(result.matches)||result.matches.length>1000||
     result.matches.some(item=>typeof item.assetId!=='string'||!Number.isFinite(item.score)||
       item.geometryScore!==undefined&&!Number.isFinite(item.geometryScore)||
+      item.colorDistance!==undefined&&(!Number.isFinite(item.colorDistance)||item.colorDistance<0)||
+      item.colorMismatch!==undefined&&typeof item.colorMismatch!=='boolean'||
       item.inlierRatio!==undefined&&(!Number.isFinite(item.inlierRatio)||item.inlierRatio<0||item.inlierRatio>1)||
       item.sourceCoverage!==undefined&&(!Number.isFinite(item.sourceCoverage)||item.sourceCoverage<0||item.sourceCoverage>1)||
       item.matchSource!==undefined&&!['database','segment','colorTile'].includes(item.matchSource)||

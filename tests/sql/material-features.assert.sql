@@ -37,6 +37,19 @@ do $$ begin
       '[{"labMedian":[211,129,130],"ratio":1}]',3))<>1 then
     raise exception 'Compact v4 region lookup failed';
   end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
+      array[4], '[{"labMedian":[211,129,130],"ratio":1}]'))<>1 then
+    raise exception 'Combined texture and colour lookup must return one feature per asset';
+  end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000002',
+      array[4], '[{"labMedian":[211,129,130],"ratio":1}]'))<>0 then
+    raise exception 'Combined lookup leaked across accounts';
+  end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
+      array[]::integer[], '[{"labMedian":[211,129,130],"ratio":1}]')
+      where match_source='color')<>1 then
+    raise exception 'Low-texture colour-only lookup failed';
+  end if;
 end $$;
 reset role;
 do $$ begin
