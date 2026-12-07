@@ -19,7 +19,7 @@ export function matchQuickUseLocally(source,assets,options={}){
   matchQueue=result.catch(()=>{});
   return result;
 }
-async function runQuickUseLocalMatch(source,assets,{loadLocalBlob,onProgress=()=>{},paperWidthMM=0}={}){
+async function runQuickUseLocalMatch(source,assets,{loadMaterialBlob,onProgress=()=>{},paperWidthMM=0}={}){
   if(!source?.width||!source?.height)throw Error('照片尚未完成本机解码');
   const scale=Math.min(1,1400/Math.max(source.width,source.height));
   const width=Math.max(1,Math.round(source.width*scale)),height=Math.max(1,Math.round(source.height*scale));
@@ -40,7 +40,7 @@ async function runQuickUseLocalMatch(source,assets,{loadLocalBlob,onProgress=()=
     for(let offset=0;offset<assets.length;offset+=8){
       const batch=[];
       const local=await Promise.all(assets.slice(offset,offset+8).map(async asset=>{
-        try{return {asset,blob:await loadLocalBlob(asset.blobId,asset)};}
+        try{return {asset,blob:await loadMaterialBlob(asset.blobId,asset)};}
         catch{return {asset,blob:null};}
       }));
       for(const {asset,blob} of local){

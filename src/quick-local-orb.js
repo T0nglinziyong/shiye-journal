@@ -1,4 +1,4 @@
-// Local, hit-only material localization. The worker keeps only the current
+// On-device material localization. The worker keeps only the current
 // page's ORB descriptors; no photo or descriptor leaves the browser.
 let page=null;
 const release=value=>{try{value?.delete?.();}catch{}};

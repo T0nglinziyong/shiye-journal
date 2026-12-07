@@ -24,7 +24,7 @@ try{
       return previousFetch(...args);};
     try{
       const result=await matchQuickUseLocally(page,[{id:'circle',blobId:'local'}],{
-        loadLocalBlob:async()=>assetBlob});
+        loadMaterialBlob:async()=>assetBlob});
       const match=result.matches[0];
       return {available:result.localAvailable,missing:result.localMissing,
         score:match?.score,source:match?.matchSource,polygon:match?.polygon,network};

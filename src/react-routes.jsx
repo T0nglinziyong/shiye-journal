@@ -2528,7 +2528,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
 function matchInspectionProgress(record,candidateCount,{quick=false}={}){
   const status=record?.matchStatus;
   if(status==='ready')return `匹配完成 · 已核对素材库${candidateCount?` · ${candidateCount} 件候选素材`:''}`;
-  if(status==='empty')return quick?'本机没有可匹配的素材':'素材库查询完成 · 暂无可识别的库内素材';
+  if(status==='empty')return quick?'素材库中没有可匹配的素材':'素材库查询完成 · 暂无可识别的库内素材';
   if(status==='failed')return '匹配失败 · 请重试或跳过';
   if(status==='skipped')return '已跳过素材匹配';
   const prefix=quick?(record?.corners||record?.autoPaperCorners?'页面已校正':'照片已准备'):'分割完成';
@@ -2689,7 +2689,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'})}</p>
           <small>{state.importMode==='quick'
-            ?`仅使用本机已缓存的素材图片进行比对${activeMatch?.matchResult?.localMissing?`；${activeMatch.matchResult.localMissing} 件未缓存，未参与本次匹配`:''}。选中的素材将在下一步确认库存处理。`
+            ?`从素材库读取图片，在本机进行匹配${activeMatch?.matchResult?.localMissing?`；${activeMatch.matchResult.localMissing} 件图片暂时无法读取，未参与本次匹配`:''}。选中的素材将在下一步确认库存处理。`
             :'从素材库寻找相似内容，选中的素材将在下一步确认库存处理。'}</small>
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>

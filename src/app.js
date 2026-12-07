@@ -92,6 +92,7 @@ import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {matchQuickUseLocally} from './quick-use-local.js';
+import {loadQuickMaterialBlob} from './quick-material-source.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
@@ -4540,11 +4541,11 @@ async function startImportJournalMatch(record,{retry=false}={}){
           const [pw]=importPaperDimensions(record);
           const result=await matchQuickUseLocally(source,available,{
             paperWidthMM:record.corners||record.autoPaperCorners?pw:0,
-            loadLocalBlob:async id=>{
-              const url=urls.get(id);
-              if(url)return fetch(url).then(response=>response.blob());
-              return db.localBlob(id);
-            },onProgress:progress=>{
+            loadMaterialBlob:id=>loadQuickMaterialBlob(id,{
+              url:urls.get(id),localBlob:db.localBlob,
+              previewBlob:blobId=>db.previewBlob(blobId,960,{allowRemoteOriginal:false}),
+              originalBlob:async blobId=>(await db.get('blobs',blobId))?.data||null
+            }),onProgress:progress=>{
               if(record.matchStatus==='skipped')return;
               record.matchStatus=`正在本机匹配 ${progress.completed}/${progress.total}`;
               refreshImportJournalMatch();
@@ -4554,7 +4555,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
             !state.importRecords.includes(record)||record.matchStatus==='skipped'||
             signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`)return;
           if(!result.localAvailable&&available.length)
-            throw Error('本机没有缓存素材图片。请先在素材库打开需要匹配的素材，再使用快速使用。');
+            throw Error('素材库图片暂时无法读取，请检查网络后重试。');
           record.matchResult=result;
           record.matchSelected=new Set(journalMatchPresentation(result,available.map(asset=>asset.id))
             .reliable.map(item=>item.assetId));
