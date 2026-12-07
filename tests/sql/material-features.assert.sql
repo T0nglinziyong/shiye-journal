@@ -1,6 +1,7 @@
 begin;
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>1 then
     raise exception 'Small source must be reindexed for the fixed capacity';
@@ -70,6 +71,15 @@ do $$ begin
       '[{"manualIndex":0,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>0 then
     raise exception 'Manual matching leaked across accounts';
   end if;
+end $$;
+select set_config('request.jwt.claims','{"role":"authenticated"}',true);
+do $$ begin
+  begin
+    perform * from public.shiye_material_match_candidates_v2('10000000001',
+      array[]::integer[],'[]'::jsonb,40,180);
+    raise exception 'Non-service role must not read material match candidates';
+  exception when sqlstate '22023' then null;
+  end;
 end $$;
 reset role;
 do $$ begin

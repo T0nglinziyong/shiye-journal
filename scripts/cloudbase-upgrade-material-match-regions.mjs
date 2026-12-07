@@ -33,7 +33,8 @@ for(const statement of splitSql(source)){
   await execute(`DO $cloud_migration$ BEGIN EXECUTE '${sql.replaceAll("'","''")}'; END $cloud_migration$`);
 }
 const after=first(await execute(`select pg_get_functiondef(to_regprocedure('${signature}')) as definition`));
-if(!after.definition?.includes('jsonb_array_length(p_regions) > 192')&&
-   !after.definition?.includes('jsonb_array_length(p_regions)>192'))
+if((!after.definition?.includes('jsonb_array_length(p_regions) > 192')&&
+    !after.definition?.includes('jsonb_array_length(p_regions)>192'))||
+   !after.definition?.includes('request.jwt.claims'))
   throw Error('Dense-sheet region limit was not installed');
 console.log('Dense-sheet material match RPC installed and verified');

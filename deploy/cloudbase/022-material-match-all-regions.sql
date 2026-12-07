@@ -9,7 +9,7 @@ returns table(asset_id text,feature jsonb,overlap integer,score numeric,
   match_source text,region_index integer)
 language plpgsql security definer set search_path='' as $$
 begin
-  if coalesce(current_setting('request.jwt.claim.role',true),'')<>'service_role' or
+  if coalesce((nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'role'),'')<>'service_role' or
      cardinality(p_words)>2400 or jsonb_typeof(p_regions)<>'array' or
      jsonb_array_length(p_regions)>192 or p_texture_limit<1 or
      p_texture_limit>40 or p_colour_limit<0 or p_colour_limit>180 or
