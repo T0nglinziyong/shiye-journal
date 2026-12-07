@@ -2689,7 +2689,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'})}</p>
           <small>{state.importMode==='quick'
-            ?`从素材库读取图片，在本机进行匹配${activeMatch?.matchResult?.localMissing?`；${activeMatch.matchResult.localMissing} 件图片暂时无法读取，未参与本次匹配`:''}。选中的素材将在下一步确认库存处理。`
+            ?'在本机提取 SIFT 特征，经数据库查询候选后在本机定位。照片不提交给计算服务；选中的素材将在下一步确认库存处理。'
             :'从素材库寻找相似内容，选中的素材将在下一步确认库存处理。'}</small>
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>

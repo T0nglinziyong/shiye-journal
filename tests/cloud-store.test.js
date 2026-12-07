@@ -761,18 +761,6 @@ async function activeRows(cache,kind){
  }));
 }
 function memoryCache(){const rows=new Map();return {async get(owner,key){return structuredClone(rows.get(owner+':'+key));},async put(owner,key,value){rows.set(owner+':'+key,structuredClone(value));},async clear(owner){for(const key of rows.keys())if(key.startsWith(owner+':'))rows.delete(key);}};}
-test('local material lookup reads cached bytes and never falls back to cloud',async()=>{
- const cache=memoryCache(),{state,db}=fixture(cache);
- await db.cloudCachedCollections();
- const id='local-piece',imagePath='owner-uuid/material/local-piece',scope='cloud:owner-uuid';
- await cache.put(scope,'blob-record:'+id,{revision:0,record:{storageProvider:'cloudbase',storagePath:imagePath}});
- await cache.put(scope,'image:'+imagePath,new Blob(['cached-image'],{type:'image/png'}));
- assert.equal(await (await db.cloudLocalBlob(id)).text(),'cached-image');
- assert.equal(await db.cloudLocalBlob('not-cached'),null);
- assert.equal(state.downloads,0);
- assert.equal(state.batchReads||0,0);
- assert.equal(state.versionReads||0,0);
-});
 test('uploaded originals are immediately reusable and survive a fresh cloud store without re-download',async()=>{
   const cache=memoryCache(),a=fixture(cache),data=new Blob(['new private original'],{type:'image/png'});
   await a.db.cloudTransaction(['blobs'],tx=>tx.objectStore('blobs').put({id:'new-blob',data}));

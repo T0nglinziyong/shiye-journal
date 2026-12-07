@@ -92,7 +92,6 @@ import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
 import {matchQuickUseLocally} from './quick-use-local.js';
-import {loadQuickMaterialBlob} from './quick-material-source.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
@@ -4538,24 +4537,17 @@ async function startImportJournalMatch(record,{retry=false}={}){
             (decoded=await decodeRecognitionImage(record.file,{research:false}));
           const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&
             !asset.isCreativePreset&&asset.blobId);
-          const [pw]=importPaperDimensions(record);
           const result=await matchQuickUseLocally(source,available,{
-            paperWidthMM:record.corners||record.autoPaperCorners?pw:0,
-            loadMaterialBlob:id=>loadQuickMaterialBlob(id,{
-              url:urls.get(id),localBlob:db.localBlob,
-              previewBlob:blobId=>db.previewBlob(blobId,960,{allowRemoteOriginal:false}),
-              originalBlob:async blobId=>(await db.get('blobs',blobId))?.data||null
-            }),onProgress:progress=>{
+            onProgress:progress=>{
               if(record.matchStatus==='skipped')return;
-              record.matchStatus=`正在本机匹配 ${progress.completed}/${progress.total}`;
+              record.matchStatus=progress.phase==='query'?'正在查询素材特征…':
+                `正在本机匹配 ${progress.completed}/${progress.total}`;
               refreshImportJournalMatch();
             }});
           mark('localMatchMs');
           if(state.accountId!==account||state.importMode!==mode||
             !state.importRecords.includes(record)||record.matchStatus==='skipped'||
             signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`)return;
-          if(!result.localAvailable&&available.length)
-            throw Error('素材库图片暂时无法读取，请检查网络后重试。');
           record.matchResult=result;
           record.matchSelected=new Set(journalMatchPresentation(result,available.map(asset=>asset.id))
             .reliable.map(item=>item.assetId));

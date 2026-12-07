@@ -2,7 +2,7 @@ import {openDB} from 'idb';
 import {createStorageRouter} from './storage-router.js';
 import {cloudEnabled} from './cloud-session.js';
 import {prepareProjectScene,partitionProjectList,attachSceneV2} from './scene-v2.js';
-import {cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudLocalBlob,cloudReloadBlob,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudPreview,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs} from './cloud-store.js';
+import {cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudReloadBlob,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudPreview,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs} from './cloud-store.js';
 import {createPendingRecovery,parsePendingRecovery} from './emergency-backup.js';
 // Exceptional destructive imports require an acknowledged atomic cloud commit.
 export async function confirmedTransaction(names,fn){if(cloudEnabled){await cloudFlushProjects();return cloudTransaction(names,fn);}return transaction(names,fn);}
@@ -27,7 +27,6 @@ export async function restoreEmergencyBackup(file){
 // Only used when a previously-saved image Blob cannot be decoded from
 // IndexedDB. Refetches signed remote original bytes without changing metadata.
 export const reloadCloudBlob=id=>cloudEnabled?cloudReloadBlob(id):get('blobs',id);
-export const localBlob=id=>cloudEnabled?cloudLocalBlob(id):get('blobs',id).then(row=>row?.data||null);
 export const discardPendingSync=()=>cloudEnabled?cloudDiscardPending():Promise.resolve(0);
 export const rebuildPendingSync=local=>cloudEnabled?cloudRebuildPending(local):Promise.resolve({replaced:0,pending:0});
 export const runExclusiveAccountReset=task=>cloudEnabled?cloudRunExclusiveReset(task):Promise.reject(Error('此模式不支持云端清理'));

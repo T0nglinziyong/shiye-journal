@@ -894,24 +894,6 @@ async function cloudGet(store,id){
   if(store==='projects')return withProjectBase(store,await cloudProjectDocument(record),revision);
   return decode(store,record);
 }
-// A hit-only read for on-device recognition. Never resolve a cache miss by
-// requesting blob metadata or image bytes from CloudBase.
-async function cloudLocalBlob(id){
-  if(!owner||!id)return null;
-  const pending=await pendingOverride('blobs',id);
-  if(usableBlob(pending?.record?.data))return pending.record.data;
-  const saved=blobRecords.get(id)||await cached('blob-record:'+id);
-  const path=saved?.record?.storagePath;
-  if(saved?.record?.storageProvider!=='cloudbase'||!path?.startsWith(owner+'/'))return null;
-  const original=await cached('image:'+path);
-  if(usableBlob(original))return original;
-  const tiers=await cached('cached-image-variants:'+path);
-  for(const tier of (Array.isArray(tiers)?tiers:[]).sort((a,b)=>b-a)){
-    const preview=await cached(variantBlobKey(path,tier));
-    if(usableBlob(preview))return preview;
-  }
-  return null;
-}
 // A recovery-only export of exact legacy projects held aside by the v2 reader.
 async function cloudLegacyProjectBackup(){
  const legacy=(await cloudAll('projects')).filter(isLegacySceneProject);
@@ -1723,7 +1705,7 @@ async function cloudRestoreEmergency(snapshot){
   if(typeof cache.restoreUnifiedOutboxes!=='function')throw Error('当前浏览器不支持原子恢复唯一同步队列');
   return cache.restoreUnifiedOutboxes(key,snapshot.projects,snapshot.imports);
 }
-return {cloudReloadBlob,cloudLocalBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
+return {cloudReloadBlob,cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloudCloseCacheBeforeRemoteReset,cloudSetResetCleanupPending,cloudPurgeLocalAfterReset,cloudMigrationInventory,cloudMigrationOriginalProject,cloudMigrationCommit,cloudLegacyProjectBackup,cloudAll,cloudGet,cloudPreview,cloudTransaction,cloudStageMutation,cloudCheckpoint,cloudCachedCollections,cloudRefresh,cloudCheckVersion,cloudClearCache,cloudPreviewCacheBytes,cloudClearPreviewCache,cloudResumeCache,cloudStageProject,cloudStageImport,cloudPendingProjects,cloudPendingLocalSummary,cloudPendingDetails,cloudSyncDiagnosticReport,cloudRecordSyncDiagnostic,cloudDiscardPending,cloudRebuildPending,cloudFlushProjects,cloudProjectDocument,cloudEmergencySnapshot,cloudRestoreEmergency,cloudBackupBlobIDs};
 }
 let projectPreview=()=>null;
 export const setCloudProjectPreview=producer=>{projectPreview=producer;};
@@ -1746,7 +1728,6 @@ export const cloudMigrationOriginalProject=(...args)=>current.cloudMigrationOrig
 export const cloudMigrationCommit=(...args)=>current.cloudMigrationCommit(...args);
 export const cloudAll=(...args)=>current.cloudAll(...args);
 export const cloudGet=(...args)=>current.cloudGet(...args);
-export const cloudLocalBlob=(...args)=>current.cloudLocalBlob(...args);
 export const cloudReloadBlob=(...args)=>current.cloudReloadBlob(...args);
 export const cloudTransaction=(...args)=>current.cloudTransaction(...args);
 export const cloudCheckpoint=(...args)=>current.cloudCheckpoint(...args);

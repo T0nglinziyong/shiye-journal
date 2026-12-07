@@ -1,21 +1,18 @@
 # 快速使用
 
-“快速使用”复用“使用素材”的照片检查、素材核对、库存和保存流程；识别计算只在本机执行。照片在浏览器中找纸角并校正，可信 A4 按纸张方向输出；找不到纸张时保留照片原始比例。
+“快速使用”沿用“使用素材”的照片检查、素材核对、库存和保存界面。纸张校正沿用现有本机逻辑；没有可信纸张时保持原图比例。
 
-匹配阶段不提交分割、索引或匹配计算任务。素材清单可以从账号数据库读取；素材图片优先使用本机缓存，缺失时从云端读取预览，必要时读取原图。浏览器 Worker 用 ORB 几何特征定位；特征不足时使用透明区域遮罩及多尺度模板比对。照片和特征不提交给计算服务器。强证据才自动选中，较弱的结果供人工确认。暂时无法读取图片的素材不参与本次匹配，并在界面显示数量。保存使用记录仍遵循账号原有同步机制。
+匹配时，浏览器 Worker 延迟加载 OpenCV WASM，在本机提取照片 SIFT。视觉词由固定投影词表生成，与 `compute-server/match-journal-materials.py` 的现有素材索引一致。客户端只把视觉词整数发给 CloudBase 数据库的 `shiye_quick_material_candidates_v1`；该 RPC 只读取当前登录账号、当前图片版本的素材特征。浏览器解码数据库返回的 v3/v4 紧凑 SIFT 描述子，利用 FLANN 近邻和 RANSAC 单应性在本机定位。照片、像素、关键点和定位结果不提交给计算服务，也不下载素材原图做逐件比对。库存保存仍走原有账号同步。
 
-这仍是 ORB 原型，尚未复用数据库中已有的 SIFT 素材特征。现有索引每件最多 500 个点、完整特征记录上限 64 KiB；浏览器当前使用的 `@techstark/opencv-js` 不导出 SIFT，且完整特征表只对服务端角色开放。改用现有 SIFT 索引需要账号隔离的只读数据库接口和与索引格式兼容的本机 SIFT 运行时；数据库查询不属于要跳过的计算服务。
+首次使用需下载约 48 MB 的 SIFT WASM，之后由浏览器缓存；这是当前完整 OpenCV 运行时的主要速度代价。素材必须已经建立 SIFT 索引，否则本次无法查到。数据库迁移在 `deploy/cloudbase/020-quick-use-sift.sql`，上线客户端前必须先执行该迁移。
 
-当前实现尚未达到“十张图每件素材都精准找到”的验收目标。十张照片的本机定位初检从每张图各取一个代表性素材区域：十张均定位到原位置，跨到下一张照片的十次负例均无候选。这是同源裁切的功能回归，不能替代逐件独立验收。当前仍没有逐件完整真值标注或不同拍摄条件下的召回率结论；快速使用对低纹理、旋转或图片暂时不可读的素材可能漏检。
+十张附件各取一个同源区域做功能烟测：本机匹配 9/10；第 4 张仅有 3 个通过原服务端 Lowe ratio 阈值的匹配点，服务端原算法也无法定位。这个烟测不代表逐件素材召回率，也不证明每张图中每件素材均被找到。完整验收还需要这十张照片每件素材的独立真值和素材库索引状态。
 
-本机纸张校正回归可运行：
+回归命令：
 
 ```sh
+node --test tests/quick-sift-feature.test.js
+node scripts/test-material-features-db.mjs
+node tests/quick-use-local-browser.mjs
 SHIYE_QUICK_USE_REAL_DIR=/path/to/ten-photos SHIYE_TEST_URL=http://127.0.0.1:5173 node tests/quick-use-real-browser.mjs
-SHIYE_QUICK_USE_REAL_DIR=/path/to/ten-photos node tests/quick-use-ten-photo-local.mjs
-SHIYE_QUICK_USE_REAL_DIR=/path/to/ten-photos SHIYE_TEST_URL=http://127.0.0.1:5173 node tests/quick-use-local-browser.mjs
 ```
-
-目录中的文件按附件名保存为 `1-照片-1.jpg` 至 `10-照片-10.jpg`；照片只在本机读取，不提交到仓库。
-
-十张附件的浏览器纸张回归结果：第 3、6–10 张校正 A4；第 1、2、4、5 张保留照片比例。第 2 张自动提议的区域只占照片约 26%，因此不能当成整页。该回归只验证校正与输入，不验证素材召回或匹配精度。
