@@ -21,13 +21,6 @@ const {command,evaluate,wait,click,sleep}=browser;
 try{
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await wait('.series-grid');
-  await evaluate(`(async()=>{
-    const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('shiye-pwa-full-v1');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
-    await new Promise((resolve,reject)=>{const tx=db.transaction(['assets','projects'],'readwrite');
-      tx.objectStore('assets').put(${JSON.stringify(asset)});tx.objectStore('projects').put(${JSON.stringify(work)});
-      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
-  })()`);
-  await command('Page.reload');await wait('.series-grid');
   await click('[data-route="works"]','.works-grid');
   await click('[data-id="native-export-work"][data-act="open-project"]','#canvas-page');
   await evaluate(`(()=>{
