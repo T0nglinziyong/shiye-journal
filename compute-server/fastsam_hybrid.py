@@ -599,7 +599,10 @@ class FastSamHybrid:
             return (shared/max(1, min(area, other_area)) > .88 and
                     min(area, other_area)/max(1, max(area, other_area)) > .65)
         for item in candidates:
-            if len(objects) >= 64:
+            # Keep later small objects on dense sticker sheets. The model has
+            # already produced these masks; truncating at 64 discarded the
+            # bottles at raw proposal positions 97 and 143 on the BBQ sample.
+            if len(objects) >= 160:
                 break
             mask = item["segmentation"]
             x0, y0, x1, y1 = item["bbox_xyxy"]

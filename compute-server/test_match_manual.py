@@ -56,6 +56,14 @@ class ManualMatchTest(unittest.TestCase):
         self.assertTrue(any(region is regions[0] for region in chosen))
         self.assertTrue(any(region is regions[-1] for region in chosen))
 
+    def test_dense_sheet_keeps_whole_stickers_before_inner_fragments(self):
+        regions = [{'bbox': [index*20, 0, index*20+18, 30]} for index in range(18)]
+        regions += [{'bbox': [index*20, 2, index*20+8, 12]}
+                    for index in range(18, 64)]
+        chosen = matcher.shortlist_search_regions(regions)
+        self.assertEqual(len(chosen), 20)
+        self.assertTrue(all(region in chosen for region in regions[:18]))
+
     def test_duplicate_fastsam_masks_do_not_consume_the_search_budget(self):
         regions = [{'bbox': [index*100, 0, index*100+80, 80]}
                    for index in range(19)]
@@ -102,8 +110,8 @@ class ManualMatchTest(unittest.TestCase):
             found = matcher.match_in_regions({}, page, [region], 'asset', object(),
                                               scale=.5, force=True)
         self.assertIsNotNone(found)
-        self.assertEqual(local.call_args.args[1].shape, (120, 120))
-        self.assertEqual(found['polygon'][0], [191, 92])
+        self.assertEqual(local.call_args.args[1].shape, (136, 136))
+        self.assertEqual(found['polygon'][0], [183, 84])
 
     def test_one_indexed_material_can_be_located_twice(self):
         with tempfile.TemporaryDirectory() as folder:
