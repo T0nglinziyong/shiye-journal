@@ -12,6 +12,7 @@ import {Siglip2DaemonClient} from './siglip2-daemon-client.mjs';
 import {createJobLanePool} from './job-lane-pool.mjs';
 import {createResourcePool} from './resource-pool.mjs';
 import {createCreativeWorker} from '../creative-agent/runtime/worker.mjs';
+import {oneCandidatePerPosition} from './journal-match-locations.mjs';
 
 const env=process.env;
 const required=['SHIYE_CLOUDBASE_ENV_ID','SHIYE_CLOUDBASE_SERVICE_KEY',
@@ -251,7 +252,7 @@ async function matchFinishedJournal(job,input,output,temp){
   }).filter(Boolean);
   const result={version:1,width:pageWords.width,height:pageWords.height,
     pageColor:pageWords.pageColor,regions:segments,textBoxes:[],
-    matches:[...selectedCandidates.flatMap(row=>{
+    matches:oneCandidatePerPosition([...selectedCandidates.flatMap(row=>{
       const locations=located.get(row.asset_id)||[null];
       return locations.map(location=>({assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
         suggested:Boolean(location?.suggested),
@@ -263,7 +264,7 @@ async function matchFinishedJournal(job,input,output,temp){
           colorMismatch:location.colorMismatch,
           ...(location.maskContours?{maskContours:location.maskContours}:{})}:{}),
         matchSource:row.matchSource}));
-    }),...manualSuggestions]};
+    }),...manualSuggestions])};
   await writeFile(output,JSON.stringify(result));
   console.log('Journal database match',job.id,'words',pageWords.words.length,
     'matches',selectedCandidates.length,'located',geometry.length,'regions',segments.length,
