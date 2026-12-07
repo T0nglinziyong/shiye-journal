@@ -82,7 +82,7 @@ try{
           '导出本页','导出全部','删除本页']);
       await b.click('.mobile-editor-more-menu>button:nth-child(5)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['‹ 返回','PDF','图像（ZIP）','导入 Goodnotes（PDF）']);
+        ['‹ 返回','PDF','图像（ZIP）','Goodnotes（可编辑）']);
       await b.click('.mobile-editor-more');
       assert.equal(await b.evaluate('!!document.querySelector(".mobile-editor-more-menu")'),false);
       const tools=await b.evaluate('(()=>{const bar=document.querySelector(".swift-editor-toolbar"),first=bar.querySelector(".editor-tools .btn");return {bar:bar.getBoundingClientRect().toJSON(),first:first.getBoundingClientRect().toJSON(),scrollLeft:bar.scrollLeft,buttons:bar.querySelectorAll(".editor-tools .btn").length}})()');

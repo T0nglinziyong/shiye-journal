@@ -1521,7 +1521,7 @@ function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
         <button type="button" onClick={()=>setOpen('main')}>‹ 返回</button>
         <button type="button" onClick={()=>open==='export-page'?exportPage('pdf'):exportAll('export-pdf')}>PDF</button>
         <button type="button" onClick={()=>open==='export-page'?exportPage('image'):exportAll('export-work-images')}>图像（ZIP）</button>
-        <button type="button" onClick={()=>open==='export-page'?exportPage('goodnotes'):exportAll('export-goodnotes')}>导入 Goodnotes（PDF）</button>
+        <button type="button" onClick={()=>open==='export-page'?exportPage('goodnotes'):exportAll('export-goodnotes')}>Goodnotes（可编辑）</button>
       </>}
     </div>:null}</>;
 }
