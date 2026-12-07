@@ -3954,6 +3954,10 @@ function scheduleImportPrefetch(){
     if(revision===importBatchRevision)queueMicrotask(scheduleImportPrefetch);
   });
   importPrefetchJobs.set(rec,{promise,signature:JSON.stringify(settings)});
+  // Fill both background slots immediately. Previously the second photo
+  // waited for the first background photo to finish unless another UI event
+  // happened to schedule the queue again.
+  queueMicrotask(scheduleImportPrefetch);
 }
 function resetImportBatch(){
   // Dispose only photo-owned resources, not the shared model/Worker. Saved
@@ -4586,11 +4590,12 @@ async function startImportJournalMatch(record,{retry=false}={}){
           Math.min(width,Math.ceil((box.x+box.w)*width)),
           Math.min(height,Math.ceil((box.y+box.h)*height))]);
       }
+      const manualOnly=Boolean(manualBoxes.length&&record.matchResult);
       const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
-        manualBoxes});
+        manualBoxes,manualOnly});
       mark('submitMs');
       record.matchJobId=jobId;
-      const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{
+      const result=await waitForJournalMaterialMatch(jobId,{manualOnly,onStatus:status=>{
         if(status==='running'&&!timings.queueMs)timings.queueMs=Math.round(performance.now()-phaseStarted);
         if(status==='completed'&&!timings.computeMs)
           timings.computeMs=Math.round(performance.now()-phaseStarted-(timings.queueMs||0));

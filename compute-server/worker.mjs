@@ -137,11 +137,14 @@ async function matchFinishedJournal(job,input,output,temp){
     !Array.isArray(box)||box.length!==4||!box.every(Number.isInteger)||
     box[0]<0||box[1]<0||box[2]<=box[0]||box[3]<=box[1]))
     throw Error('Invalid manual match boxes');
+  const manualOnly=job.parameters?.manualOnly===true;
+  if((job.parameters?.manualOnly!==undefined&&typeof job.parameters.manualOnly!=='boolean')||
+    (manualOnly&&!manualBoxes.length))throw Error('Invalid manual-only match mode');
   const matchStarted=performance.now(),timing={};
   let segmentArgs=[];
   let segmentManifest=null;
   const fastOutput=path.join(temp,'fastsam-match');
-  try{
+  if(!manualOnly)try{
     const fast=await gpuPool.run(samDaemon=>samDaemon.run({input,output:fastOutput,
       model:'fastsam-match'}));
     segmentManifest=JSON.parse(await readFile(path.join(fastOutput,'result.json'),'utf8'));
@@ -157,17 +160,11 @@ async function matchFinishedJournal(job,input,output,temp){
     segmentManifest||={version:2,width,height,objects:[]};
     if(segmentManifest.width!==width||segmentManifest.height!==height)throw Error('Segmentation page size mismatch');
     segmentManifest.objects=segmentManifest.objects.slice(0,250-manualBoxes.length);
-    for(const [index,box] of manualBoxes.entries()){
-      const folder=path.join(temp,'manual-match-'+index);
-      await gpuPool.run(samDaemon=>samDaemon.run({input,output:folder,model:'small',scope:'match',box,
-        preprocessing:{illumination:false,denoise:false,localContrast:false}}));
-      // SAM 2 writes prompted masks under materials/, unlike FastSAM's
-      // lightweight match-proposal manifest at the output root.
-      const found=JSON.parse(await readFile(path.join(folder,'materials','result.json'),'utf8'));
-      const object=found.objects?.[0];
-      if(!object)throw Error('第 '+(index+1)+' 个手动画框未得到分割 Mask');
-      segmentManifest.objects.unshift({...object,manualIndex:index});
-    }
+    // The user's box is the search region. A prompted SAM pass can change its
+    // extent and queues behind other GPU work without helping retrieval.
+    const manualObjects=manualBoxes.map((box,index)=>({bbox_xyxy:box,
+      area:(box[2]-box[0])*(box[3]-box[1]),manualIndex:index,manualBox:true}));
+    segmentManifest.objects.unshift(...manualObjects);
     timing.manualBoxes=manualBoxes.length;
   }
   if(segmentManifest){
@@ -177,15 +174,15 @@ async function matchFinishedJournal(job,input,output,temp){
   }
   const pageWordsPath=path.join(temp,'page-words.json');
   const pageCachePath=path.join(temp,'page-features.npz');
-  await runJournalPython(['--page',input,...segmentArgs,'--page-cache',pageCachePath,
+  await runJournalPython(['--page',input,...segmentArgs,...(manualOnly?['--manual-only']:[]),'--page-cache',pageCachePath,
     '--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
   if(manualBoxes.length&&pageWords.manualRegions?.length!==manualBoxes.length)
-    throw Error('手动画框的分割 Mask 无效，请贴近素材重新框选');
+    throw Error('手动画框无效，请贴近素材重新框选');
   timing.preparedMs=Math.round(performance.now()-matchStarted);
   const databaseStarted=performance.now();
   const [candidates,manualCandidates]=await Promise.all([
-    rpc('shiye_material_match_candidates_v2',{
+    manualOnly?[]:rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
       p_texture_limit:40,p_colour_limit:24}),
     pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
