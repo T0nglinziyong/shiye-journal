@@ -128,7 +128,7 @@ async function runFastOrLegacy(input,output,job){
       console.warn('Resident SAM unavailable; retrying standalone pipeline:',error.message);
       return runPipeline(input,output,job);
     }
-  });
+  },{priority:job.kind==='material-segmentation'});
 }
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
@@ -146,7 +146,7 @@ async function matchFinishedJournal(job,input,output,temp){
   const fastOutput=path.join(temp,'fastsam-match');
   if(!manualOnly)try{
     const fast=await gpuPool.run(samDaemon=>samDaemon.run({input,output:fastOutput,
-      model:'fastsam-match'}));
+      model:'fastsam-match'}),{priority:true});
     segmentManifest=JSON.parse(await readFile(path.join(fastOutput,'result.json'),'utf8'));
     timing.fastSamMs=fast.milliseconds;
     timing.fastRegions=fast.objects;
@@ -537,6 +537,7 @@ async function shutdown(){
   const timeout=setTimeout(()=>process.exit(0),20000);timeout.unref();
   await new Promise(resolve=>client.end(false,{},resolve));
   await creative?.close();
+  await siglip2Daemon?.stop();
   for(const daemon of samDaemons)daemon.stop();orientationDaemon?.stop();
   process.exit(0);
 }
