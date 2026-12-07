@@ -3,7 +3,7 @@ import {writeFile} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 import {project,itemFromAsset,textBlock} from '../src/domain.js';
-import {zipSync} from 'fflate';
+import {unzipSync} from 'fflate';
 
 const asset={id:'native-export-asset',title:'蓝色素材',kind:'sticker',physicalWidthMM:42,
   physicalHeightMM:42,reviewStatus:'ready',tags:[],supply:{quantity:1},
@@ -27,7 +27,7 @@ try{
     window.__goodnotesDownloads=[];
     const original=URL.createObjectURL;
     URL.createObjectURL=function(blob){
-      if(blob?.type==='application/octet-stream')window.__goodnotesDownloads.push(blob);
+      if(blob?.type==='application/zip')window.__goodnotesDownloads.push(blob);
       return original.call(URL,blob);
     };
   })()`);
@@ -43,14 +43,18 @@ try{
   assert.ok(file?.size>1000,JSON.stringify({file,errors:browser.errors}));
   assert.deepEqual(file.header,[80,75,3,4]);
   assert.deepEqual(browser.errors,[]);
+  const encoded=await evaluate(`new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=()=>reject(reader.error);reader.readAsDataURL(window.__goodnotesDownloads[0]);
+  })`);
+  const backup=Buffer.from(encoded,'base64'),members=unzipSync(backup);
+  assert.deepEqual(Object.keys(members),['Goodnotes 导出测试.goodnotes']);
+  const native=unzipSync(members['Goodnotes 导出测试.goodnotes']);
+  assert.deepEqual([...native['schema.pb']],[8,24]);
   if(process.env.SHIYE_GOODNOTES_TEST_FILE){
-    const encoded=await evaluate(`new Promise((resolve,reject)=>{
-      const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
-      reader.onerror=()=>reject(reader.error);reader.readAsDataURL(window.__goodnotesDownloads[0]);
-    })`);
-    const data=Buffer.from(encoded,'base64'),path=process.env.SHIYE_GOODNOTES_TEST_FILE;
-    await writeFile(path,data);
-    await writeFile(path.replace(/\.goodnotes$/i,'.zip'),zipSync({'app-export-goodnotes-test.goodnotes':data}));
+    const path=process.env.SHIYE_GOODNOTES_TEST_FILE;
+    await writeFile(path,members['Goodnotes 导出测试.goodnotes']);
+    await writeFile(path.replace(/\.goodnotes$/i,'.goodnotes.zip'),backup);
   }
-  console.log('Goodnotes export produces a native ZIP container from a material and text page.');
+  console.log('Goodnotes export downloads a backup ZIP containing an editable native document.');
 }finally{await browser.close();}

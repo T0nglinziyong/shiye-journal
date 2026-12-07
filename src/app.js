@@ -4719,7 +4719,7 @@ async function goodnotesLayerImage(page,node,parents,scale,pointScale){
 }
 async function exportGoodnotesPages(selectedPages,filename){
   await flushSave();
-  const {PDFDocument}=await import('pdf-lib'),{createGoodnotesNative}=await import('./goodnotes-native.js');
+  const {PDFDocument}=await import('pdf-lib'),{createGoodnotesNative,createGoodnotesBackup}=await import('./goodnotes-native.js');
   const pages=[];
   for(const entry of selectedPages){
     const page=entry.page||entry,side=entry.side||'page';
@@ -4759,15 +4759,9 @@ async function exportGoodnotesPages(selectedPages,filename){
     pages.push({width,height,paperPdf:new Uint8Array(await paperPdf.save()),elements,
       thumbnailJpeg:thumbnail?new Uint8Array(await thumbnail.arrayBuffer()):null});
   }
-  const blob=createGoodnotesNative({title:filename.replace(/\.goodnotes$/i,'')||'拾页手帐',pages});
-  if(typeof File!=='undefined'&&navigator.canShare&&navigator.share){
-    const file=new File([blob],filename,{type:'application/octet-stream'});
-    if(navigator.canShare({files:[file]})){
-      try{await navigator.share({files:[file],title:filename});return;}
-      catch(error){if(error?.name==='AbortError')return;}
-    }
-  }
-  download(blob,filename);
+  const native=createGoodnotesNative({title:filename.replace(/\.goodnotes$/i,'')||'拾页手帐',pages});
+  const backup=await createGoodnotesBackup(native,filename);
+  download(backup.blob,backup.filename);
 }
 async function exportPageImages(selectedPages,basename){
   await flushSave();

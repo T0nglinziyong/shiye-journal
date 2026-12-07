@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createCanvas} from 'canvas';
 import {PDFDocument} from 'pdf-lib';
 import {unzipSync} from 'fflate';
-import {createGoodnotesNative} from '../src/goodnotes-native.js';
+import {createGoodnotesNative,createGoodnotesBackup} from '../src/goodnotes-native.js';
 
 const readVarint=(data,start)=>{let n=0,shift=0,at=start;for(;;){const b=data[at++];n+=(b&127)*2**shift;if(!(b&128))return [n,at];shift+=7;}};
 const readRecords=data=>{const out=[];for(let at=0;at<data.length;){const [length,end]=readVarint(data,at);out.push(data.slice(end,end+length));at=end+length;}return out;};
@@ -30,4 +30,10 @@ test('native Goodnotes export keeps paper, image and editable text as distinct r
   assert.ok(fields(imageContent).some(([field])=>field===4));
   assert.ok(fields(textContent).some(([field,value])=>field===6&&new TextDecoder().decode(value).includes('\\u27979 \\u-29739 ')));
   assert.ok(zip['index.events.pb'].length>0);
+  const backup=await createGoodnotesBackup(blob,'原生导出.goodnotes');
+  assert.equal(backup.filename,'原生导出.goodnotes.zip');
+  assert.equal(backup.blob.type,'application/zip');
+  const contained=unzipSync(new Uint8Array(await backup.blob.arrayBuffer()));
+  assert.deepEqual(Object.keys(contained),['原生导出.goodnotes']);
+  assert.deepEqual(contained['原生导出.goodnotes'],new Uint8Array(await blob.arrayBuffer()));
 });
