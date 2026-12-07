@@ -31,7 +31,7 @@ test('native Goodnotes export keeps paper, image and editable text as distinct r
   assert.ok(fields(textContent).some(([field,value])=>field===6&&new TextDecoder().decode(value).includes('\\u27979 \\u-29739 ')));
   assert.ok(zip['index.events.pb'].length>0);
   const backup=await createGoodnotesBackup(blob,'原生导出.goodnotes');
-  assert.equal(backup.filename,'原生导出.goodnotes.zip');
+  assert.equal(backup.filename,'原生导出.zip');
   assert.equal(backup.blob.type,'application/zip');
   const contained=unzipSync(new Uint8Array(await backup.blob.arrayBuffer()));
   assert.deepEqual(Object.keys(contained),['原生导出.goodnotes']);

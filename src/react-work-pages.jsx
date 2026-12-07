@@ -215,7 +215,8 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
           {exportOpen?<>
             <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'pdf')}><span className="selection-action-label">PDF</span></button>
             <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'image')}><span className="selection-action-label">图像（ZIP）</span></button>
-            <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'goodnotes')}><span className="selection-action-label">Goodnotes（可编辑）</span></button>
+            <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'goodnotes')}><span className="selection-action-label">Goodnotes（ZIP）</span></button>
+            <button type="button" onClick={()=>act('work-page-export-selected',pickedLeaves,'pptx')}><span className="selection-action-label">PowerPoint（PPTX）</span></button>
           </>:<>
             <button type="button" data-expanded-submenu="" aria-expanded={moveOpen}
               disabled={!picked.length||picked.length===pages.length||incompleteCrossing}

@@ -2076,6 +2076,7 @@ async function runAppAction(action,id,value){try{
     if(!pages.length)break;
     if(value==='image')await exportPageImages(pages,`${p.title}-所选页面`);
     else if(value==='goodnotes')await exportGoodnotesPages(pages,`${p.title}-所选页面.goodnotes`);
+    else if(value==='pptx')await exportPowerPointPages(pages,`${p.title}-所选页面.pptx`);
     else await exportPDFPages(pages,`${p.title}-所选页面.pdf`);
     break;
   }
@@ -2828,6 +2829,7 @@ async function runAppAction(action,id,value){try{
   case 'export-pdf':await exportPDF();break;
   case 'export-work-images':await exportPageImages(workPages(state.activeProject),state.activeProject.title);break;
   case 'export-goodnotes':await exportGoodnotesPages(workPages(state.activeProject),state.activeProject.title+'.goodnotes');break;
+  case 'export-pptx':await exportPowerPointPages(workPages(state.activeProject),state.activeProject.title+'.pptx');break;
   case 'creative-json':openCreativeJSON();break;
   case 'import-save-defaults':{
     state.preferences=savePreferences({...state.preferences,
@@ -4717,6 +4719,21 @@ async function goodnotesLayerImage(page,node,parents,scale,pointScale){
   return {kind:'image',data:new Uint8Array(await blob.arrayBuffer()),format:'png',
     x:x/scale*pointScale,y:y/scale*pointScale,w:w/scale*pointScale,h:h/scale*pointScale};
 }
+async function editableExportElements(page,pointScale){
+  const elements=[];
+  for(const {node,parents} of goodnotesLayerTrees(page.layers)){
+    if(goodnotesNativeText(node,parents)){
+      elements.push({kind:'text',x:(node.x-node.width/2)*pointScale,y:(node.y-node.height/2)*pointScale,
+        w:node.width*pointScale,h:node.height*pointScale,text:String(node.content||''),
+        fontSize:node.fontSize*pointScale,fontName:node.fontName,color:node.color,
+        bold:node.bold,italic:node.italic,alignment:node.alignment});
+    }else{
+      const image=await goodnotesLayerImage(page,node,parents,Math.min(2,4096/Math.max(page.canvas.width,page.canvas.height)),pointScale);
+      if(image)elements.push(image);
+    }
+  }
+  return elements;
+}
 async function exportGoodnotesPages(selectedPages,filename){
   await flushSave();
   const {PDFDocument}=await import('pdf-lib'),{createGoodnotesNative,createGoodnotesBackup}=await import('./goodnotes-native.js');
@@ -4744,24 +4761,33 @@ async function exportGoodnotesPages(selectedPages,filename){
         preview.width*fit,preview.height*fit);
       thumbnail=await new Promise(resolve=>thumb.toBlob(resolve,'image/jpeg',.8));
     }
-    const elements=[];
-    for(const {node,parents} of goodnotesLayerTrees(page.layers)){
-      if(goodnotesNativeText(node,parents)){
-        elements.push({kind:'text',x:(node.x-node.width/2)*pointScale,y:(node.y-node.height/2)*pointScale,
-          w:node.width*pointScale,h:node.height*pointScale,text:String(node.content||''),
-          fontSize:node.fontSize*pointScale,color:node.color,bold:node.bold,italic:node.italic,
-          alignment:node.alignment});
-      }else{
-        const image=await goodnotesLayerImage(page,node,parents,Math.min(2,4096/Math.max(page.canvas.width,page.canvas.height)),pointScale);
-        if(image)elements.push(image);
-      }
-    }
+    const elements=await editableExportElements(page,pointScale);
     pages.push({width,height,paperPdf:new Uint8Array(await paperPdf.save()),elements,
       thumbnailJpeg:thumbnail?new Uint8Array(await thumbnail.arrayBuffer()):null});
   }
   const native=createGoodnotesNative({title:filename.replace(/\.goodnotes$/i,'')||'拾页手帐',pages});
   const backup=await createGoodnotesBackup(native,filename);
   download(backup.blob,backup.filename);
+  toast('ZIP 已下载；请先解压，再导入 Goodnotes');
+}
+async function exportPowerPointPages(selectedPages,filename){
+  await flushSave();
+  const {createEditablePptx}=await import('./pptx-export.js');
+  const pages=[];
+  for(const entry of selectedPages){
+    const page=entry.page||entry,side=entry.side||'page';
+    if(side!=='page')throw Error('PowerPoint 导出需要完整页面');
+    const height=(page.physicalPageHeightMM||297)*72/25.4,
+      width=height*page.canvas.width/page.canvas.height,
+      pointScale=height/page.canvas.height;
+    const paper=await rasterize({...page,layers:[]},Math.min(1.5,4096/Math.max(page.canvas.width,page.canvas.height)));
+    const paperBlob=await new Promise(resolve=>paper.toBlob(resolve,'image/jpeg',.9));
+    if(!paperBlob)throw Error('PowerPoint 纸张生成失败');
+    const elements=await editableExportElements(page,pointScale);
+    pages.push({width,height,paperJpeg:new Uint8Array(await paperBlob.arrayBuffer()),elements});
+  }
+  const blob=await createEditablePptx(pages,{title:filename.replace(/\.pptx$/i,'')});
+  download(blob,filename);
 }
 async function exportPageImages(selectedPages,basename){
   await flushSave();

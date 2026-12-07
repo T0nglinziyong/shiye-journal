@@ -120,11 +120,10 @@ export function createGoodnotesNative({title,pages}){
   return new Blob([zipSync(members,{level:6})],{type:'application/octet-stream'});
 }
 
-// Goodnotes also imports a backup ZIP containing .goodnotes documents. The
-// outer archive preserves the filename and file type through iOS downloads.
+// The user extracts this ordinary ZIP, then imports the native .goodnotes file.
 export async function createGoodnotesBackup(documentBlob,filename){
   const name=String(filename||'拾页手帐.goodnotes').replace(/[\\/]/g,'-');
   if(!name.toLowerCase().endsWith('.goodnotes'))throw Error('Goodnotes 文件名无效');
   const data=new Uint8Array(await documentBlob.arrayBuffer());
-  return {filename:name+'.zip',blob:new Blob([zipSync({[name]:data},{level:0})],{type:'application/zip'})};
+  return {filename:name.replace(/\.goodnotes$/i,'.zip'),blob:new Blob([zipSync({[name]:data},{level:0})],{type:'application/zip'})};
 }

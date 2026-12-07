@@ -21,19 +21,31 @@ const {command,evaluate,wait,click,sleep}=browser;
 try{
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await wait('.series-grid');
+  await evaluate(`(async()=>{
+    const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('shiye-pwa-full-v1');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    await new Promise((resolve,reject)=>{const tx=db.transaction(['assets','projects'],'readwrite');
+      tx.objectStore('assets').put(${JSON.stringify(asset)});tx.objectStore('projects').put(${JSON.stringify(work)});
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
+  })()`);
+  await command('Page.reload');await wait('.series-grid');
   await click('[data-route="works"]','.works-grid');
   await click('[data-id="native-export-work"][data-act="open-project"]','#canvas-page');
   await evaluate(`(()=>{
     window.__goodnotesDownloads=[];
+    window.__pptxDownloads=[];
+    window.__downloadNames=[];
     const original=URL.createObjectURL;
     URL.createObjectURL=function(blob){
       if(blob?.type==='application/zip')window.__goodnotesDownloads.push(blob);
+      if(blob?.type==='application/vnd.openxmlformats-officedocument.presentationml.presentation')window.__pptxDownloads.push(blob);
       return original.call(URL,blob);
     };
+    const click=HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click=function(){window.__downloadNames.push(this.download);return click.call(this);};
   })()`);
   await click('.mobile-editor-more','.mobile-editor-more-menu');
   await click('.mobile-editor-more-menu>button:nth-child(5)');
-  await click('.mobile-editor-more-menu>button:last-child');
+  await evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu button')].find(button=>button.textContent.includes('Goodnotes'))?.click()`);
   for(let attempt=0;attempt<100&&!await evaluate('window.__goodnotesDownloads.length');attempt++)await sleep(100);
   const file=await evaluate(`(async()=>{
     const blob=window.__goodnotesDownloads[0];
@@ -42,6 +54,7 @@ try{
   })()`);
   assert.ok(file?.size>1000,JSON.stringify({file,errors:browser.errors}));
   assert.deepEqual(file.header,[80,75,3,4]);
+  assert.deepEqual(await evaluate('window.__downloadNames'),['Goodnotes 导出测试.zip']);
   assert.deepEqual(browser.errors,[]);
   const encoded=await evaluate(`new Promise((resolve,reject)=>{
     const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
@@ -51,10 +64,23 @@ try{
   assert.deepEqual(Object.keys(members),['Goodnotes 导出测试.goodnotes']);
   const native=unzipSync(members['Goodnotes 导出测试.goodnotes']);
   assert.deepEqual([...native['schema.pb']],[8,24]);
+  await click('.mobile-editor-more','.mobile-editor-more-menu');
+  await click('.mobile-editor-more-menu>button:nth-child(5)');
+  await evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu button')].find(button=>button.textContent.includes('PowerPoint'))?.click()`);
+  for(let attempt=0;attempt<100&&!await evaluate('window.__pptxDownloads.length');attempt++)await sleep(100);
+  assert.deepEqual(await evaluate('window.__downloadNames'),['Goodnotes 导出测试.zip','Goodnotes 导出测试.pptx']);
+  const pptxEncoded=await evaluate(`new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=()=>reject(reader.error);reader.readAsDataURL(window.__pptxDownloads[0]);
+  })`);
+  const pptx=unzipSync(Buffer.from(pptxEncoded,'base64'));
+  assert.ok(new TextDecoder().decode(pptx['ppt/slides/slide1.xml']).includes('测试'));
+  assert.ok(pptx['ppt/media/image1.jpeg']||Object.keys(pptx).some(key=>key.startsWith('ppt/media/')));
   if(process.env.SHIYE_GOODNOTES_TEST_FILE){
     const path=process.env.SHIYE_GOODNOTES_TEST_FILE;
     await writeFile(path,members['Goodnotes 导出测试.goodnotes']);
-    await writeFile(path.replace(/\.goodnotes$/i,'.goodnotes.zip'),backup);
+    await writeFile(path.replace(/\.goodnotes$/i,'.zip'),backup);
+    await writeFile(path.replace(/\.goodnotes$/i,'.pptx'),Buffer.from(pptxEncoded,'base64'));
   }
-  console.log('Goodnotes export downloads a backup ZIP containing an editable native document.');
+  console.log('Goodnotes downloads a ZIP; PowerPoint downloads an editable PPTX.');
 }finally{await browser.close();}
