@@ -3684,6 +3684,7 @@ let importMatchIndexReady=null;
 const importPrefetchControllers=new Set();
 const importPrefetchWaiters=new WeakSet();
 let importPrefetchRunning=0;
+let importBackgroundMatchRunning=0;
 let importBatchRevision=0;
 async function extractImportCandidate(source,box,region,{mode,widthMM,heightMM,calibrated,index,sourceName='',sourceIndex=0,lighting=null}){
   // Geometry/mask discovery uses the unchanged rectified photo. Both the
@@ -3942,7 +3943,10 @@ function scheduleImportPrefetch(){
   // Queue every remaining page, one compact upload at a time. The GPU keeps
   // working while the user reviews any photo; results stay on their records.
   const rec=state.importRecords.find((item,index)=>index!==state.importIndex&&
-    !item.confirmed&&item.prefetchStatus!=='ready'&&!item.candidateData?.length&&!importPrefetchJobs.has(item));
+    !item.confirmed&&item.prefetchStatus!=='ready'&&!item.candidateData?.length&&
+    // Foreground matching already owns this corrected photo. Re-prefetching it
+    // replaces the object URL and invalidates the match cache on revisit.
+    !(isUseMaterialsMode(state.importMode)&&item.correctedURL)&&!importPrefetchJobs.has(item));
   if(!rec||rec.confirmed||rec.candidateData?.length||importPrefetchJobs.has(rec))return;
   const settings=importPrefetchSettings(rec),revision=importBatchRevision;
   const controller=new AbortController();
@@ -3951,7 +3955,10 @@ function scheduleImportPrefetch(){
   setImportPrefetchPhase(rec,'正在读取照片…','读取中');
   const promise=prefetchImportRecord(rec,settings,revision,controller.signal).catch(error=>{if(revision===importBatchRevision&&!controller.signal.aborted){rec.prefetchStatus='failed';updateImportPrefetchLabel(rec);console.warn('下一张照片后台识别失败，切换时重试',error);}}).finally(()=>{
     importPrefetchControllers.delete(controller);importPrefetchRunning--;
-    if(revision===importBatchRevision)queueMicrotask(scheduleImportPrefetch);
+    if(revision===importBatchRevision){
+      queueMicrotask(scheduleImportPrefetch);
+      queueMicrotask(scheduleImportBackgroundMatch);
+    }
   });
   importPrefetchJobs.set(rec,{promise,signature:JSON.stringify(settings)});
   // Fill both background slots immediately. Previously the second photo
@@ -3959,12 +3966,31 @@ function scheduleImportPrefetch(){
   // happened to schedule the queue again.
   queueMicrotask(scheduleImportPrefetch);
 }
+function scheduleImportBackgroundMatch(){
+  if(importBackgroundMatchRunning>=2||state.route!=='import'||
+    state.importStep!=='inspect'||!isUseMaterialsMode(state.importMode))return;
+  const record=state.importRecords.find((item,index)=>index!==state.importIndex&&
+    !item.confirmed&&item.correctedURL&&item.prefetchStatus==='ready'&&
+    !item.matchResult&&item.matchStatus!=='failed'&&!importMatchJobs.has(item));
+  if(!record)return;
+  const revision=importBatchRevision;
+  importBackgroundMatchRunning++;
+  void Promise.resolve(startImportJournalMatch(record)).catch(error=>{
+    console.warn('下一张照片后台匹配失败，打开时可重试',error);
+  }).finally(()=>{
+    if(revision!==importBatchRevision)return;
+    importBackgroundMatchRunning--;
+    queueMicrotask(scheduleImportBackgroundMatch);
+  });
+  queueMicrotask(scheduleImportBackgroundMatch);
+}
 function resetImportBatch(){
   // Dispose only photo-owned resources, not the shared model/Worker. Saved
   // library images have independent object URLs maintained by the store.
   state.importLoadGeneration=(state.importLoadGeneration||0)+1;
   importBatchRevision++;
   importMatchIndexReady=null;
+  importBackgroundMatchRunning=0;
   for(const controller of importPrefetchControllers)controller.abort();
   discardPaperPreview();
   const bitmaps=new Set(),objectURLs=new Set();

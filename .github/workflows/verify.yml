@@ -21,7 +21,7 @@ on:
         default: false
         type: boolean
       migrate_material_match:
-        description: '启用素材匹配检索函数（020/021，只新增函数）'
+        description: '更新素材匹配检索函数（020/021/022）'
         required: true
         default: false
         type: boolean
@@ -76,7 +76,7 @@ jobs:
             if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -qx 'deploy/cloudbase/018-material-image-vectors.sql'; then
               image_vectors_changed=true
             fi
-            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^deploy/cloudbase/(020-material-match-shortlist|021-manual-material-match)\.sql$'; then
+            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^deploy/cloudbase/(020-material-match-shortlist|021-manual-material-match|022-material-match-all-regions)\.sql$'; then
               material_match_changed=true
             fi
           fi
@@ -241,18 +241,26 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
-      - name: Validate both SQL changes in isolated PostgreSQL
+      - name: Validate material matching SQL in isolated PostgreSQL
         run: node scripts/test-material-features-db.mjs
       - name: Add and verify account-scoped matching functions
         env:
           TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
           TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
         run: node scripts/cloudbase-migrate-material-match.mjs
+      - name: Upgrade and verify dense-sheet matching function
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_MATERIAL_SCHEMA_BACKUP: material-match-regions-before.json
+        run: node scripts/cloudbase-upgrade-material-match-regions.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: material-match-schema-before
-          path: material-match-schema-before.json
+          path: |
+            material-match-schema-before.json
+            material-match-regions-before.json
           if-no-files-found: ignore
           retention-days: 7
 
