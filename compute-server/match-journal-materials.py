@@ -285,6 +285,61 @@ def colour_tiles(page_path, image=None):
     return tiles
 
 
+def shortlist_search_regions(regions, limit=20):
+    """Cover large, medium and small FastSAM proposals within the DB budget.
+
+    FastSAM often gives several almost identical masks for one sticker. The
+    former largest-eight/smallest-eight slice discarded all medium-sized
+    stickers, including bottles and cups on dense sheets.
+    """
+    manual = [region for region in regions if 'manualIndex' in region]
+    automatic = [region for region in regions if 'manualIndex' not in region
+                 and region.get('searchKind') != 'colorTile']
+    budget = max(0, limit-len(manual))
+    distinct = []
+    for region in automatic:
+        x0, y0, x1, y1 = region['bbox']
+        current_area = max(1, (x1-x0)*(y1-y0))
+        duplicate = False
+        for prior in distinct:
+            a0, b0, a1, b1 = prior['bbox']
+            prior_area = max(1, (a1-a0)*(b1-b0))
+            shared = max(0, min(x1,a1)-max(x0,a0))*max(0, min(y1,b1)-max(y0,b0))
+            if shared/min(current_area,prior_area) > .85 and \
+                    min(current_area,prior_area)/max(current_area,prior_area) > .7:
+                duplicate = True
+                break
+        if not duplicate:
+            distinct.append(region)
+    if len(distinct) <= budget:
+        return manual+distinct
+    # Keep the biggest whole-material proposals first, then sample the rest
+    # across sizes. This preserves established large matches while adding the
+    # medium bottles/cups that the former top-eight/bottom-eight slice lost.
+    large_count = min(8, budget//2)
+    indices = list(range(large_count)) + [large_count+index for index in
+        np.linspace(0, len(distinct)-large_count-1,
+                    budget-large_count, dtype=int)]
+    return manual+[distinct[index] for index in indices]
+
+
+def merge_region_words(page_words, regions, limit=2400):
+    seen = set(page_words)
+    sources = [iter(item.get('words', [])) for item in regions
+               if item.get('searchKind') != 'colorTile']
+    while sources and len(seen) < limit:
+        next_sources = []
+        for source in sources:
+            word = next(source, None)
+            if word is not None:
+                seen.add(word)
+                next_sources.append(source)
+            if len(seen) >= limit:
+                break
+        sources = next_sources
+    return sorted(seen)
+
+
 def rank_segment_candidates(regions, candidates):
     for region in regions:
         ranked = []
@@ -554,31 +609,15 @@ def main():
         # Indexed materials have only three SimHash bands. The old fourth page
         # band could never match them and inflated the token join by a third.
         page_words = visual_words(target_features[1], limit=400, bands=3)
-        segment_regions = [item for item in regions if item.get('searchKind') != 'colorTile']
-        if len(segment_regions) > 16:
-            manual = [item for item in segment_regions if 'manualIndex' in item]
-            automatic = [item for item in segment_regions if 'manualIndex' not in item]
-            budget = 16-len(manual)
-            segment_regions = manual+automatic[:budget//2]+automatic[-(budget-budget//2):]
+        segment_regions = shortlist_search_regions(regions)
         tile_budget = min(12, 24-len(segment_regions))
         all_tiles = [item for item in regions if item.get('searchKind') == 'colorTile']
         tile_regions = [all_tiles[index] for index in np.linspace(
             0, len(all_tiles)-1, min(tile_budget, len(all_tiles)), dtype=int)] if all_tiles else []
-        # Give each FastSAM region a share of the remaining query budget. A
-        # simple sorted union favours low-numbered hash buckets, not materials.
-        seen = set(page_words)
-        sources = [iter(item.get('words', [])) for item in segment_regions]
-        while sources and len(seen) < 2400:
-            next_sources = []
-            for source in sources:
-                word = next(source, None)
-                if word is not None:
-                    seen.add(word)
-                    next_sources.append(source)
-                if len(seen) >= 2400:
-                    break
-            sources = next_sources
-        page_words = sorted(seen)
+        # Texture evidence may come from any FastSAM mask, even when its colour
+        # summary did not fit into the 24-region database request. Otherwise
+        # medium-sized stickers disappear from both retrieval paths entirely.
+        page_words = merge_region_words(page_words, regions)
         args.output.write_text(json.dumps({"words": page_words,
                                            "pageColor": page_color,
                                            "regions": [{key: item[key] for key in ('bbox','labMedian','ratio')}
