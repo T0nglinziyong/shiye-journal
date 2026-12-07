@@ -9,9 +9,11 @@ const compatiblePaths=new Set([
   'compute-server/resource-compat.mjs',
   'compute-server/test-resource-compat.mjs',
   'compute-server/worker.mjs',
+  'compute-server/match-journal-materials.py',
   'creative-agent/runtime/resources.mjs'
 ]);
 export const computeHotfixPaths=new Set([...compatiblePaths,
+  'compute-server/test_match_manual.py',
   'tests/compute-resource-pool.test.js',
   'scripts/sync-compute-release.mjs']);
 

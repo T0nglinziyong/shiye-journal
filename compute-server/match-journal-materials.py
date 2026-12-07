@@ -367,6 +367,16 @@ def rank_segment_candidates(regions, candidates):
     return regions
 
 
+def public_match_regions(regions):
+    # Ranking keeps the full candidate list for internal SIFT searches. The
+    # client only needs a short review list for each region, and rejects more
+    # than five candidates per region.
+    return [{k: (v[:5] if k == 'candidates' else v)
+             for k, v in region.items()
+             if k not in ('maskContours', '_candidateScores')}
+            for region in regions]
+
+
 def match_in_regions(feature, page, regions, asset_id, matcher, cache=None,
                      scale=1, force=False):
     found = match_instances_in_regions(feature, page, regions, asset_id, matcher,
@@ -763,9 +773,7 @@ def main():
     args.output.write_text(json.dumps({"version": 1, "width": original_size[0],
                                        "height": original_size[1], "matches": matches,
                                        "pageColor": page_color,
-                                       "regions": [{k: v for k, v in region.items()
-                                                    if k != 'maskContours'}
-                                                   for region in ranked_regions],
+                                       "regions": public_match_regions(ranked_regions),
                                        "manualMasks": manual_masks},
                                       ensure_ascii=False))
 
