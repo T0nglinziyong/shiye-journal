@@ -40,6 +40,7 @@ jobs:
       creative_only: ${{ steps.changed.outputs.creative_only }}
       docs_only: ${{ steps.changed.outputs.docs_only }}
       image_vectors_changed: ${{ steps.changed.outputs.image_vectors_changed }}
+      material_match_changed: ${{ steps.changed.outputs.material_match_changed }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -55,6 +56,7 @@ jobs:
           creative_only=false
           docs_only=false
           image_vectors_changed=false
+          material_match_changed=false
           if [[ "${{ github.event_name }}" == push ]]; then BASE_SHA=$(git rev-parse "$GITHUB_SHA^"); fi
           if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             creative_only=true
@@ -74,10 +76,14 @@ jobs:
             if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -qx 'deploy/cloudbase/018-material-image-vectors.sql'; then
               image_vectors_changed=true
             fi
+            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^deploy/cloudbase/(020-material-match-shortlist|021-manual-material-match)\.sql$'; then
+              material_match_changed=true
+            fi
           fi
           echo "creative_only=$creative_only" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "image_vectors_changed=$image_vectors_changed" >> "$GITHUB_OUTPUT"
+          echo "material_match_changed=$material_match_changed" >> "$GITHUB_OUTPUT"
 
   creative_only:
     needs: scope
@@ -218,8 +224,8 @@ jobs:
 
   migrate-cloudbase-material-match:
     name: Migrate CloudBase material matching RPCs
-    needs: verify
-    if: always() && needs.verify.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.migrate_material_match
+    needs: [verify, scope]
+    if: always() && needs.verify.result == 'success' && github.ref == 'refs/heads/dev' && ((github.event_name == 'push' && needs.scope.outputs.material_match_changed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.migrate_material_match))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: cloudbase-test
