@@ -1,7 +1,8 @@
-"""Hand-drawn matching uses real SAM masks and scaled local search windows."""
+"""Hand-drawn matching uses the supplied box and scaled local search windows."""
 import base64
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 import zlib
@@ -18,6 +19,31 @@ spec.loader.exec_module(matcher)
 
 
 class ManualMatchTest(unittest.TestCase):
+    def test_manual_only_prepares_box_without_full_page_sift(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = np.full((300, 400, 3), 235, np.uint8)
+            cv2.rectangle(image, (100, 70), (180, 130), (30, 60, 150), -1)
+            cv2.imwrite(str(root/'page.png'), image)
+            manifest = {'version': 2, 'width': 400, 'height': 300,
+                        'objects': [{'bbox_xyxy': [100, 70, 180, 130],
+                                     'area': 4800, 'manualIndex': 0,
+                                     'manualBox': True}]}
+            (root/'segments.json').write_text(json.dumps(manifest))
+            argv = ['match-journal-materials.py', '--page', str(root/'page.png'),
+                    '--segments', str(root/'segments.json'), '--manual-only',
+                    '--page-cache', str(root/'cache.npz'), '--page-words',
+                    '--output', str(root/'words.json')]
+            with patch.object(sys, 'argv', argv):
+                matcher.main()
+            result = json.loads((root/'words.json').read_text())
+            self.assertEqual(result['words'], [])
+            self.assertEqual(result['regions'], [])
+            self.assertEqual(len(result['manualRegions']), 1)
+            self.assertEqual(result['manualRegions'][0]['bbox'], [100, 70, 180, 130])
+            with np.load(root/'cache.npz') as cache:
+                self.assertEqual(cache['descriptors'].shape, (0, 128))
+
     def test_search_regions_keep_middle_sized_stickers_and_manual_boxes(self):
         regions = [{'bbox': [index*1000, 0, index*1000+600-index*8, 400-index*4]}
                    for index in range(40)]

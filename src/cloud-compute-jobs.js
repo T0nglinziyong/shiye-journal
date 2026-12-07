@@ -71,7 +71,7 @@ async function readJob(jobId){
   return unwrap(result,'识别任务状态查询');
 }
 
-async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
+async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initialPollMs=2000}={}){
   if(!uuid.test(jobId||''))throw Error('任务编号无效');
   let wake=()=>{},timer,lastHintRetry=Date.now(),hintRetries=0,
     hintUnavailable=false,hintAuthRequired=false;
@@ -132,7 +132,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode}={}){
       // MQTT is the primary wake-up path. A short bounded fallback prevents a
       // missed notification from adding 30–60 seconds to a manual correction.
       const elapsed=30*60_000-(deadline-Date.now());
-      await pause(elapsed<15000?2000:job.status==='queued'?10000:15000);
+      await pause(elapsed<15000?initialPollMs:job.status==='queued'?10000:15000);
     }
     throw Error('识别任务等待超时；结果仍保存在云端，可重新打开后检查');
   }finally{
@@ -148,7 +148,7 @@ export function waitForSegmentationJob(jobId,options={}){
   return waitForComputeResult(jobId,{...options,decode:loadSegmentationResult});
 }
 
-export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manualBoxes=[]}={}){
+export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manualBoxes=[],manualOnly=false}={}){
   if((!sourceJobId&&(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000))||
     (sourceJobId&&!uuid.test(sourceJobId)))
     throw Error('请上传有效的手账照片');
@@ -156,6 +156,8 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     !Array.isArray(box)||box.length!==4||!box.every(Number.isInteger)||
     box[0]<0||box[1]<0||box[2]<=box[0]||box[3]<=box[1]))
     throw Error('手动匹配框无效');
+  if(typeof manualOnly!=='boolean'||manualOnly&&!manualBoxes.length)
+    throw Error('手动匹配模式无效');
   const user=await requireCloudUser(),id=crypto.randomUUID();
   const inputPath=`${user.id}/compute/${id}/input.png`;
   if(sourceJobId){
@@ -170,7 +172,8 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
-    p_parameters:manualBoxes.length?{manualBoxes}:{},p_input_path:inputPath}),'匹配任务提交');
+    p_parameters:manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{},
+    p_input_path:inputPath}),'匹配任务提交');
   wakeComputeJob(id,'匹配任务');
   return id;
 }
@@ -256,9 +259,10 @@ export async function prepareMaterialImageEmbeddings({onProgress=()=>{}}={}){
   return ids.length;
 }
 
-export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{}}={}){
+export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{},manualOnly=false}={}){
   // Reuse the durable job wait/retry mechanism, with a different result decoder.
-  return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult});
+  return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult,
+    initialPollMs:manualOnly?750:2000});
 }
 
 async function loadJournalMaterialResult(job){
