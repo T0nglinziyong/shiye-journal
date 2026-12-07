@@ -23,6 +23,8 @@ try{
     'deploy/cloudbase/015-material-feature-v3.sql',
     'tests/sql/material-feature-small-reindex.seed.sql',
     'deploy/cloudbase/016-material-feature-v4.sql',
+    'deploy/cloudbase/020-material-match-shortlist.sql',
+    'deploy/cloudbase/021-manual-material-match.sql',
     'tests/sql/material-features.assert.sql',
     'deploy/cloudbase/017-public-signup-and-compute-limits.sql',
     'tests/sql/public-compute-limits.assert.sql',

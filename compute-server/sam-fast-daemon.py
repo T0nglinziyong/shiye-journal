@@ -97,8 +97,24 @@ def main():
     print(json.dumps({"ready": True}), flush=True)
 
     def execute(job):
+        nonlocal fast_hybrid
         started = time.perf_counter()
         model_size = job["model"]
+        if model_size == "fastsam-match":
+            source = Path(job["input"])
+            output = Path(job["output"])
+            image = np.asarray(Image.open(source).convert("RGB"))
+            height, width = image.shape[:2]
+            if min(width, height) < 32 or width * height > 4_000_000:
+                raise ValueError("FastSAM match image size is out of bounds")
+            timings = {}
+            with torch.inference_mode():
+                manifest = fast_hybrid.match_proposals(image, device, timings)
+            output.mkdir(parents=True, exist_ok=True)
+            (output / "result.json").write_text(json.dumps(manifest))
+            return {"objects": len(manifest["objects"]),
+                    "milliseconds": round((time.perf_counter() - started) * 1000),
+                    "timing": timings}
         hybrid = model_size == "fastsam-sam2-small"
         if hybrid:
             model_size = "small"
@@ -111,7 +127,7 @@ def main():
         source_image = Image.open(source)
         material_scope = job.get("scope") in ("material", "material-foreground", "material-detect-all")
         material_prompt = job.get("scope") == "material" and job.get("box") is not None
-        if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None):
+        if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all", "match") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") == "match" and job.get("box") is None) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None):
             raise ValueError("Invalid material segmentation method or box")
         if material_scope:
             rgba = source_image.convert("RGBA")
@@ -126,7 +142,7 @@ def main():
         if min(width, height) < (32 if material_scope else 600) or width * height > (4_000_000 if material_scope else 20_000_000):
             raise ValueError("SAM image size is out of bounds")
         ratio = width / height
-        if not material_scope and digital_items is None and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
+        if not material_scope and job.get("scope") != "match" and digital_items is None and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
             raise ValueError("Input is not a corrected A4 page")
         if model_size not in cache:
             cache[model_size] = build_sam2(config, str(root / "checkpoints" / checkpoint),
@@ -177,7 +193,6 @@ def main():
                 hybrid_timings["electronicCPU"] = True
                 hybrid_timings["electronicCandidates"] = len(digital_items)
             elif hybrid:
-                nonlocal fast_hybrid
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
                 items, background_masks, subregion_masks, background_models = fast_hybrid.segment(

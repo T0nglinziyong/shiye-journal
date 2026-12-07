@@ -71,6 +71,34 @@ test('hybrid method uses the existing guarded small-model job with an explicit a
   }finally{delete globalThis.__computeMock;}
 });
 
+test('hand-drawn matching boxes reach the compute job without changing automatic match mode',async()=>{
+  const calls=[];
+  globalThis.__computeMock={storage:{from:()=>({
+    upload:async(...args)=>{calls.push(['upload',...args]);return {data:{path:args[0]}};}
+  })},client:{rpc:async(name,args)=>{calls.push(['rpc',name,args]);return {data:{id:args.p_id,status:'queued'}};}}};
+  try{
+    const {submitJournalMaterialMatch}=await moduleUnderTest();
+    await submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
+      {manualBoxes:[[10,20,100,120],[120,30,240,180]]});
+    assert.deepEqual(calls[1][2].p_parameters,{manualBoxes:[[10,20,100,120],[120,30,240,180]]});
+  }finally{delete globalThis.__computeMock;}
+});
+
+test('material match can reuse the already corrected source without reuploading or reusing its segmentation',async()=>{
+  const calls=[];
+  globalThis.__computeMock={storage:{from:()=>({
+    copy:async(...args)=>{calls.push(['copy',...args]);return {data:{path:args[1]}};},
+    upload:async()=>{throw Error('corrected source should be copied');}
+  })},client:{rpc:async(name,args)=>{calls.push(['rpc',name,args]);return {data:{id:args.p_id,status:'queued'}};}}};
+  try{
+    const {submitJournalMaterialMatch}=await moduleUnderTest();
+    await submitJournalMaterialMatch(null,{sourceJobId:sourceID});
+    assert.equal(calls[0][0],'copy');
+    assert.equal(calls[0][1],`${userID}/compute/${sourceID}/input.png`);
+    assert.deepEqual(calls[1][2].p_parameters,{});
+  }finally{delete globalThis.__computeMock;}
+});
+
 test('durable compute enqueue does not wait for the best-effort wake hint',async()=>{
   let releaseHint,hintStarted=false;
   const hint=new Promise(resolve=>{releaseHint=resolve;});
