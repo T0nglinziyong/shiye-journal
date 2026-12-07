@@ -90,7 +90,7 @@ import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from '.
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
-import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
+import {journalMatchPresentation,journalMatchResultWithOverrides,reconcileJournalMatch} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
@@ -4101,7 +4101,7 @@ async function rotateImportPhoto(){
   state.importFile=rec.file;state.importURL=rec.url;state.importCandidates=[];state.importCandidateData=[];state.importCandidateURLs=[];state.importCandidateSelection=new Set();rec.confirmed=false;rec.manualEdits=false;
   rec.recognitionAnalysis=null;rec.computeRawCandidates=null;rec.computeHiddenCandidates=null;rec.computeBackgrounds=[];
   rec.matchResult=null;rec.matchSelected=null;rec.matchInventorySelected=null;rec.matchSignature=null;
-  rec.matchUseOverrides={};
+  rec.matchUseOverrides={};rec.matchOverrides={};rec.matchAddedAssetIds=new Set();
   saveActiveImportRecord();
   bitmap.close?.();
   if(bitmap instanceof HTMLCanvasElement){bitmap.width=0;bitmap.height=0;}
@@ -4127,6 +4127,8 @@ async function applyPaperPreview(){
   state.correctedBitmap=state.paperPreviewBitmap;state.correctedURL=state.paperPreviewURL;state.paperPreviewBitmap=null;state.paperPreviewURL=null;state.paperPreviewApplied=false;state.showCorrectionPreview=false;state.editingPaperCorners=false;state.paperAdjustmentOriginalCorners=null;rec.correctedBitmap=state.correctedBitmap;rec.correctedURL=state.correctedURL;rec.appliedCorners=JSON.stringify(state.paperCorners);rec.appliedPaperRatio=pw/ph;rec.backgroundDetected=true;rec.manualEdits=false;rec.confirmed=false;
   if(isUseMaterialsMode(state.importMode)){
     rec.matchResult=null;rec.matchSignature=null;rec.matchStatus='matching';
+    rec.matchSelected=null;rec.matchInventorySelected=null;rec.matchUseOverrides={};
+    rec.matchOverrides={};rec.matchAddedAssetIds=new Set();
     rec.manualMatchBoxes=[];
     rec.computeSourceJobId=null;
   }
@@ -4548,10 +4550,11 @@ async function startImportJournalMatch(record,{retry=false}={}){
   const signature=`${record.computeSourceJobId||''}|${record.correctedURL||record.url}|${JSON.stringify(record.manualMatchBoxes||[])}`;
   if(importMatchJobs.has(record))return;
   if(record.matchResult&&record.matchSignature===signature&&!retry)return;
-  if(retry||record.matchSignature!==signature){record.matchResult=null;record.matchSelected=null;
-    record.matchUseOverrides={};
-    record.matchOverrides={};record.matchAddedAssetIds=new Set();
-    record.matchInventorySelected=null;record.matchStatus='matching';}
+  if(retry||record.matchSignature!==signature){
+    // Keep the reviewed result and the user's choices visible while the box
+    // refinement runs. A failed request must leave that work intact as well.
+    record.matchStatus='matching';record.matchError=null;
+  }
   if(!state.accountId){
     record.matchStatus='empty';refreshImportJournalMatch();return;
   }
@@ -4595,13 +4598,16 @@ async function startImportJournalMatch(record,{retry=false}={}){
       mark('serverAndResultMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
         signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}|${JSON.stringify(record.manualMatchBoxes||[])}`)return;
-      record.matchResult=result;
-      record.matchSelected=new Set(journalMatchPresentation(result,state.assets.filter(asset=>
-        !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id))
-        .reliable.map(item=>item.assetId));
-      record.matchTextSelected=null;record.matchShapeSelected=null;record.matchTextEdits={};
+      const reconciled=reconcileJournalMatch(record.matchResult,result,{
+        selected:record.matchSelected,inventorySelected:record.matchInventorySelected,
+        addedAssetIds:record.matchAddedAssetIds,
+        assetIds:state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&
+          !asset.isCreativePreset).map(asset=>asset.id)});
+      record.matchResult=reconciled.result;
+      record.matchSelected=reconciled.selected;
+      record.matchInventorySelected=reconciled.inventorySelected;
+      record.matchAddedAssetIds=reconciled.addedAssetIds;
       record.matchSignature=signature;
-      record.matchInventorySelected=new Set(record.matchSelected);
       record.workPaperColor||=Array.isArray(result.pageColor)?'#'+result.pageColor.map(value=>value.toString(16).padStart(2,'0')).join(''):'#fcfaf0';
       record.matchStatus='ready';refreshImportJournalMatch();
     }catch(error){

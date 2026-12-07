@@ -9,9 +9,10 @@ const fixture=await build({entryPoints:['tests/fixtures/ui-cloudbase-harness.mjs
 const asset={id:'manual-paper',blobId:'manual-paper',title:'黄色纸片',kind:'paper',
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="50" height="50"%3E%3Crect width="50" height="50" fill="%23eacb92"/%3E%3C/svg%3E',
   reviewStatus:'ready',physicalWidthMM:50,physicalHeightMM:50,tags:[],supply:{quantity:1}};
+const autoAsset={...asset,id:'auto-paper',blobId:'auto-paper',title:'原先识别的纸片'};
 const injection=fixture.outputFiles[0].text+`
 const nativeBlobFetch=window.fetch.bind(window);
-ShiyeUiFixture.installUiCloudBase(window,{assets:${JSON.stringify([asset])}});
+ShiyeUiFixture.installUiCloudBase(window,{assets:${JSON.stringify([asset,autoAsset])}});
 {
   const cloud=window.__SHIYE_UI_CLOUD__,original=cloud.client.rpc.bind(cloud.client);
   const fixtureFetch=window.fetch;
@@ -29,6 +30,10 @@ ShiyeUiFixture.installUiCloudBase(window,{assets:${JSON.stringify([asset])}});
         manualSuggestion:true,manualIndex:index,matchSource:'segment',
         polygon:[[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]]],
         maskContours:[[[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]]]]}));
+      if(!boxes.length)matches.push({assetId:'auto-paper',score:.95,
+        polygon:[[width*.7,height*.15],[width*.9,height*.15],
+          [width*.9,height*.4],[width*.7,height*.4]],
+        inliers:20,inlierRatio:.7,sourceCoverage:.3,geometryScore:20});
       const resultPath=args.p_input_path.replace(/input\\.png$/,'result.json');
       cloud.state.objects.set(resultPath,new Blob([JSON.stringify({version:1,width,height,
         matches,regions:[],textBoxes:[]})],{type:'application/json'}));
@@ -62,6 +67,10 @@ try{
     if(await evaluate('!!document.querySelector("[data-act=manual-import-box]:not([disabled])")'))break;
     await sleep(100);
   }
+  await wait('.match-candidate-grid .match-candidate-choice',30000);
+  assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'));
+  await click('.match-candidate-grid .match-candidate-choice .import-candidate-tile');
+  assert.ok(await evaluate('!document.querySelector(".match-candidate-grid .match-candidate-choice .import-candidate-tile").classList.contains("selected")'));
   await click('[data-act="manual-import-box"]','.multi-box-editor');
   const overlay=await evaluate('document.querySelector(".multi-box-editor").getBoundingClientRect().toJSON()');
   const start={x:overlay.x+overlay.width*.31,y:overlay.y+overlay.height*.32};
@@ -78,6 +87,8 @@ try{
   assert.deepEqual(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests[1].p_parameters.manualBoxes.length'),1);
   assert.ok(await evaluate('!!document.querySelector(".journal-inspection-overlay .match-mask")'));
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("框 1 · 待人工确认")'));
+  assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'));
+  assert.ok(await evaluate('!([...document.querySelectorAll(".match-candidate-grid .match-candidate-choice")].find(item=>item.textContent.includes("原先识别的纸片"))?.querySelector(".import-candidate-tile").classList.contains("selected"))'));
   assert.ok(await evaluate('!document.querySelector(".match-candidate-grid .selected")'));
   assert.ok(await evaluate('[...document.querySelectorAll(".import-primary-tools button")].some(button=>button.textContent==="区域编辑"&&button.disabled)'));
   for(const [width,height] of [[390,844],[1024,768],[1440,900]]){

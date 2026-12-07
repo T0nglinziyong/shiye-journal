@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {journalMatchPresentation,journalMatchResultWithOverrides,reliableJournalMatch} from '../src/journal-match-policy.js';
+import {journalMatchPresentation,journalMatchResultWithOverrides,reconcileJournalMatch,reliableJournalMatch} from '../src/journal-match-policy.js';
 
 test('colour or low-evidence retrieval cannot become an automatic located match',()=>{
  const polygon=[[10,10],[60,10],[60,70],[10,70]];
@@ -97,4 +97,28 @@ test('each hand-drawn box keeps one review candidate without automatic stock sel
  assert.equal(shown.reliable.length,0);
  assert.deepEqual(shown.uncertain.map(item=>item.manualIndex),[0,1,2,3,4,5]);
  assert.equal(reliableJournalMatch(result.matches[0]),false);
+});
+
+test('box refinement preserves earlier locations and user choices while replacing the old box suggestion',()=>{
+ const polygon=[[10,10],[60,10],[60,70],[10,70]];
+ const old={width:100,height:100,pageColor:[240,230,220],matches:[
+   {assetId:'found',polygon,geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3},
+   {assetId:'declined',polygon:[[65,10],[95,10],[95,40],[65,40]],
+     geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3},
+   {assetId:'old-box',manualSuggestion:true,manualIndex:0,polygon}],
+   regions:[{bbox:[10,10,60,70],searchKind:'segment'}]};
+ const fresh={width:100,height:100,matches:[
+   {assetId:'new-box',manualSuggestion:true,manualIndex:0,polygon},
+   {assetId:'new-auto',polygon:[[65,50],[95,50],[95,80],[65,80]],
+     geometryScore:20,inliers:20,inlierRatio:.6,sourceCoverage:.3}],regions:[]};
+ const next=reconcileJournalMatch(old,fresh,{selected:new Set(['found','old-box','added']),
+   inventorySelected:new Set(['found','old-box']),addedAssetIds:new Set(['added']),
+   assetIds:['found','declined','old-box','new-box','new-auto','added']});
+ assert.deepEqual(next.result.matches.map(item=>item.assetId),
+   ['new-box','new-auto','found','declined']);
+ assert.deepEqual([...next.selected].sort(),['added','found','new-auto','old-box']);
+ assert.deepEqual([...next.inventorySelected].sort(),['found','new-auto','old-box']);
+ assert.deepEqual([...next.addedAssetIds].sort(),['added','old-box']);
+ assert.equal(next.result.regions.length,1);
+ assert.deepEqual(next.result.pageColor,[240,230,220]);
 });
