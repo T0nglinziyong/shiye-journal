@@ -1143,6 +1143,20 @@ function render(){
         onSamCancel:cancelImportRegionAction,
         onManualCancel:()=>{state.showManualBox=false;render();},
         onManualDone:async boxes=>{
+          if(isUseMaterialsMode(state.importMode)){
+            const record=state.importRecords[state.importIndex];
+            const next=boxes.map(({x,y,w,h})=>({x,y,w,h}));
+            if(next.length>6){toast('一次最多调整 6 个素材框');return false;}
+            if(next.some(box=>![box.x,box.y,box.w,box.h].every(Number.isFinite)||
+              box.w<.01||box.h<.01||box.x<0||box.y<0||box.x+box.w>1.001||box.y+box.h>1.001)){
+              toast('请将素材框完整画在校正页面内');return false;
+            }
+            record.manualMatchBoxes=next;
+            state.showManualBox=false;
+            render();
+            void startImportJournalMatch(record,{retry:true});
+            return;
+          }
           if(await refreshImportCandidates(boxes,{manual:true})===false)return false;
           state.showManualBox=false;
           state.importRecords[state.importIndex].manualEdits=true;
@@ -4114,6 +4128,7 @@ async function applyPaperPreview(){
   state.correctedBitmap=state.paperPreviewBitmap;state.correctedURL=state.paperPreviewURL;state.paperPreviewBitmap=null;state.paperPreviewURL=null;state.paperPreviewApplied=false;state.showCorrectionPreview=false;state.editingPaperCorners=false;state.paperAdjustmentOriginalCorners=null;rec.correctedBitmap=state.correctedBitmap;rec.correctedURL=state.correctedURL;rec.appliedCorners=JSON.stringify(state.paperCorners);rec.appliedPaperRatio=pw/ph;rec.backgroundDetected=true;rec.manualEdits=false;rec.confirmed=false;
   if(isUseMaterialsMode(state.importMode)){
     rec.matchResult=null;rec.matchSignature=null;rec.matchStatus='matching';
+    rec.manualMatchBoxes=[];
     rec.computeSourceJobId=null;
   }
   rec.recognitionAnalysis=null;rec.computeRawCandidates=null;rec.computeHiddenCandidates=null;rec.computeBackgrounds=[];
@@ -4128,6 +4143,9 @@ async function openManualImportBox(){
   if(state.paperPreviewBitmap)await applyPaperPreview();
   if(state.paperPreviewBitmap)return;
   const rec=state.importRecords[state.importIndex];
+  if(isUseMaterialsMode(state.importMode)&&!rec?.correctedURL){
+    toast('请先完成页面矫正，再调整匹配框');return;
+  }
   if(isComputeRecognition(state.importRecognition)&&!correctionMatches(rec)){
     toast('请先预览并应用当前纸张四角，再手动补框');return;
   }
@@ -4546,7 +4564,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
   if(!isUseMaterialsMode(state.importMode)||!(record?.correctedURL||state.importMode==='quick'&&record?.url))return;
   if(record.matchStatus==='skipped'&&!retry)return;
   const mode=state.importMode;
-  const signature=`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`;
+  const signature=`${record.computeSourceJobId||''}|${record.correctedURL||record.url}|${JSON.stringify(record.manualMatchBoxes||[])}`;
   if(importMatchJobs.has(record))return;
   if(record.matchResult&&record.matchSignature===signature&&!retry)return;
   if(retry||record.matchSignature!==signature){record.matchResult=null;record.matchSelected=null;
@@ -4573,8 +4591,20 @@ async function startImportJournalMatch(record,{retry=false}={}){
       const page=mode==='quick'?await quickMatchPageBlob(record):
         record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
+      const manualBoxes=[];
+      if(record.manualMatchBoxes?.length){
+        if(!page)throw Error('校正图已不可用，请返回检查照片');
+        const header=new DataView(await page.slice(0,24).arrayBuffer());
+        if(header.byteLength<24||header.getUint32(0)!==0x89504e47||
+          header.getUint32(12)!==0x49484452)throw Error('手动匹配需要 PNG 校正图');
+        const width=header.getUint32(16),height=header.getUint32(20);
+        for(const box of record.manualMatchBoxes)manualBoxes.push([
+          Math.max(0,Math.floor(box.x*width)),Math.max(0,Math.floor(box.y*height)),
+          Math.min(width,Math.ceil((box.x+box.w)*width)),
+          Math.min(height,Math.ceil((box.y+box.h)*height))]);
+      }
       const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
-        textureOnly:mode==='quick'});
+        textureOnly:mode==='quick',manualBoxes});
       mark('submitMs');
       record.matchJobId=jobId;
       const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{
@@ -4584,7 +4614,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
       }});
       mark('serverAndResultMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
-        signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`)return;
+        signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}|${JSON.stringify(record.manualMatchBoxes||[])}`)return;
       record.matchResult=result;
       record.matchSelected=new Set(journalMatchPresentation(result,state.assets.filter(asset=>
         !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id))
@@ -4601,7 +4631,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
     }finally{importMatchJobs.delete(record);
       if(isUseMaterialsMode(state.importMode)&&state.importRecords.includes(record)&&
         (record.correctedURL||state.importMode==='quick'&&record.url)&&
-        signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`)
+        signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}|${JSON.stringify(record.manualMatchBoxes||[])}`)
         queueMicrotask(()=>void startImportJournalMatch(record));}
   })();
   importMatchJobs.set(record,run);

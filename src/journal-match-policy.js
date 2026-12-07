@@ -19,6 +19,7 @@ export function journalMatchResultWithOverrides(result,overrides){
 }
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
+  if(item.manualSuggestion)return false;
   if(item.manualOverride)return true;
   if(item.colorMismatch===true)return false;
   if(item.matchSource==='local-template')return item.localConfidence>=.96&&
@@ -46,7 +47,9 @@ export function journalMatchPresentation(result,assetIds){
     reliable.push(item);
   }
   const used=new Set(reliable.map(item=>item.assetId));
-  const uncertain=all.filter(item=>!used.has(item.assetId)&&
+  const manual=all.filter(item=>item.manualSuggestion&&polygonBox(item.polygon))
+    .sort((a,b)=>a.manualIndex-b.manualIndex);
+  const uncertain=[...manual,...all.filter(item=>!item.manualSuggestion&&!used.has(item.assetId)&&
     item.colorMismatch!==true&&
     !reliable.some(prior=>Number.isFinite(prior.colorDistance)&&
       Number.isFinite(item.colorDistance)&&
@@ -54,7 +57,7 @@ export function journalMatchPresentation(result,assetIds){
     (item.manualOverride||item.matchSource==='local-template'&&item.localConfidence>=.82||
       item.polygon?.length===4&&
       item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))
-    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,4);
+    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,4)];
   const uncertainIds=new Set(uncertain.map(item=>item.assetId));
   // Low-texture paper may have no SIFT location. A separated region colour
   // winner is reviewable, but never becomes a located/auto-selected match.
@@ -73,7 +76,7 @@ export function journalMatchPresentation(result,assetIds){
     if(!colour.has(first.assetId)||first.score>colour.get(first.assetId).score)
       colour.set(first.assetId,{assetId:first.assetId,score:first.score,matchSource:'segment'});
   }
-  uncertain.push(...[...colour.values()].sort((a,b)=>b.score-a.score).slice(0,Math.max(0,4-uncertain.length)));
+  uncertain.push(...[...colour.values()].sort((a,b)=>b.score-a.score).slice(0,Math.max(0,4-(uncertain.length-manual.length))));
   const occupied=reliable.map(item=>polygonBox(item.polygon));
   const outside=box=>Array.isArray(box)&&box.length===4&&area(box)>0&&
     !occupied.some(other=>intersection(box,other)/area(box)>.55);

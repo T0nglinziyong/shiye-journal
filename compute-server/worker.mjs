@@ -132,17 +132,48 @@ async function runFastOrLegacy(input,output,job){
 async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
   const textureOnly=job.parameters?.textureOnly===true;
+  const manualBoxes=job.parameters?.manualBoxes||[];
+  if(!Array.isArray(manualBoxes)||manualBoxes.length>6||manualBoxes.some(box=>
+    !Array.isArray(box)||box.length!==4||!box.every(Number.isInteger)||
+    box[0]<0||box[1]<0||box[2]<=box[0]||box[3]<=box[1]))
+    throw Error('Invalid manual match boxes');
   const matchStarted=performance.now(),timing={};
   let segmentArgs=[];
+  let segmentManifest=null;
   if(!textureOnly){
     const fastOutput=path.join(temp,'fastsam-match');
     try{
       const fast=await gpuPool.run(samDaemon=>samDaemon.run({input,output:fastOutput,
         model:'fastsam-match'}));
-      segmentArgs=['--segments',path.join(fastOutput,'result.json')];
+      segmentManifest=JSON.parse(await readFile(path.join(fastOutput,'result.json'),'utf8'));
       timing.fastSamMs=fast.milliseconds;
       timing.fastRegions=fast.objects;
     }catch(error){console.warn('FastSAM search regions unavailable:',job.id,error.message);}
+  }
+  if(manualBoxes.length){
+    const source=await readFile(input);
+    if(source.toString('ascii',1,4)!=='PNG'||source.length<24)throw Error('Manual matching requires PNG input');
+    const width=source.readUInt32BE(16),height=source.readUInt32BE(20);
+    if(!width||!height||manualBoxes.some(box=>box[2]>width||box[3]>height))
+      throw Error('Manual match box is outside the corrected page');
+    segmentManifest||={version:2,width,height,objects:[]};
+    if(segmentManifest.width!==width||segmentManifest.height!==height)throw Error('Segmentation page size mismatch');
+    segmentManifest.objects=segmentManifest.objects.slice(0,250-manualBoxes.length);
+    for(const [index,box] of manualBoxes.entries()){
+      const folder=path.join(temp,'manual-match-'+index);
+      await gpuPool.run(samDaemon=>samDaemon.run({input,output:folder,model:'small',scope:'match',box,
+        preprocessing:{illumination:false,denoise:false,localContrast:false}}));
+      const found=JSON.parse(await readFile(path.join(folder,'result.json'),'utf8'));
+      const object=found.objects?.[0];
+      if(!object)throw Error('第 '+(index+1)+' 个手动画框未得到分割 Mask');
+      segmentManifest.objects.unshift({...object,manualIndex:index});
+    }
+    timing.manualBoxes=manualBoxes.length;
+  }
+  if(segmentManifest){
+    const segmentPath=path.join(temp,'match-segments.json');
+    await writeFile(segmentPath,JSON.stringify(segmentManifest));
+    segmentArgs=['--segments',segmentPath];
   }
   const pageWordsPath=path.join(temp,'page-words.json');
   const pageCachePath=path.join(temp,'page-features.npz');
@@ -150,35 +181,76 @@ async function matchFinishedJournal(job,input,output,temp){
     ...(textureOnly?['--texture-only']:[]),'--page-cache',pageCachePath,
     '--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
+  if(manualBoxes.length&&pageWords.manualRegions?.length!==manualBoxes.length)
+    throw Error('手动画框的分割 Mask 无效，请贴近素材重新框选');
   timing.preparedMs=Math.round(performance.now()-matchStarted);
   const databaseStarted=performance.now();
-  const candidates=await rpc('shiye_material_match_candidates_v2',{
-    p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
-    p_texture_limit:30,p_colour_limit:16});
+  const [candidates,manualCandidates]=await Promise.all([
+    rpc('shiye_material_match_candidates_v2',{
+      p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
+      p_texture_limit:30,p_colour_limit:16}),
+    pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
+      p_user_id:job.user_id,p_regions:pageWords.manualRegions}):[]]);
+  if(pageWords.manualRegions?.some(region=>
+    !manualCandidates.some(row=>row.region_index===region.manualIndex)))
+    throw Error('素材库没有可检索的已索引素材，请先为素材建立索引');
   timing.databaseMs=Math.round(performance.now()-databaseStarted);
-  const unique=new Map(candidates.map(row=>[row.asset_id,{...row,
+  const unique=new Map([...candidates,...manualCandidates].map(row=>[row.asset_id,{...row,
     matchSource:row.match_source==='color'
       ?row.region_index>=pageWords.segmentRegionCount?'colorTile':'segment'
       :'database'}]));
+  for(const row of manualCandidates){
+    const item=unique.get(row.asset_id);
+    item.manualIndices||=[];
+    if(!item.manualIndices.includes(row.region_index))item.manualIndices.push(row.region_index);
+  }
   const manifest=path.join(temp,'candidates.json');
   const geometryPath=path.join(temp,'geometry.json');
   const verify=async()=>{
     const candidates=[...unique.values()];
-    await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,feature:row.feature}))));
+    await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,
+      feature:row.feature,manualIndices:row.manualIndices||[]}))));
     await runJournalPython(['--page',input,'--page-cache',pageCachePath,
       '--candidates',manifest,'--output',geometryPath]);
     return JSON.parse(await readFile(geometryPath,'utf8'));
   };
-  let verified={matches:[],regions:[]};
+  let verified={matches:[],regions:[],manualMasks:[]};
   try{verified=await verify();}
-  catch(error){console.warn('Optional journal location check failed',job.id,error.message);}
+  catch(error){
+    if(manualBoxes.length)throw error;
+    console.warn('Optional journal location check failed',job.id,error.message);
+  }
   timing.verifiedMs=Math.round(performance.now()-matchStarted)-
     timing.preparedMs-timing.databaseMs;
   const selectedCandidates=[...unique.values()],geometry=verified.matches||[],segments=verified.regions||[];
   const located=new Map(geometry.map(item=>[item.assetId,item]));
+  const manualSuggestions=(verified.manualMasks||[]).map(region=>{
+    const rows=manualCandidates.filter(row=>row.region_index===region.manualIndex)
+      .sort((a,b)=>Number(b.score)-Number(a.score));
+    if(!rows.length)return null;
+    const overlaps=row=>{
+      const polygon=located.get(row.asset_id)?.polygon;
+      if(!polygon)return false;
+      const xs=polygon.map(point=>point[0]),ys=polygon.map(point=>point[1]);
+      const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+      const [a,b,c,d]=region.bbox;
+      const shared=Math.max(0,Math.min(c,box[2])-Math.max(a,box[0]))*
+        Math.max(0,Math.min(d,box[3])-Math.max(b,box[1]));
+      const regionArea=(c-a)*(d-b),matchArea=(box[2]-box[0])*(box[3]-box[1]);
+      return shared/Math.max(1,regionArea)>.35&&
+        Math.min(regionArea,matchArea)/Math.max(1,Math.max(regionArea,matchArea))>.45;
+    };
+    const best=rows.filter(row=>overlaps(row)&&located.get(row.asset_id)?.colorMismatch!==true)
+      .sort((a,b)=>Number(located.get(b.asset_id)?.score||0)-Number(located.get(a.asset_id)?.score||0))[0]||rows[0];
+    const [x0,y0,x1,y1]=region.bbox;
+    return {assetId:best.asset_id,score:Number(best.score),matchSource:'segment',
+      manualSuggestion:true,manualIndex:region.manualIndex,maskContours:region.maskContours,
+      polygon:(overlaps(best)?located.get(best.asset_id)?.polygon:null)||
+        [[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};
+  }).filter(Boolean);
   const result={version:1,width:pageWords.width,height:pageWords.height,
     pageColor:pageWords.pageColor,regions:segments,textBoxes:[],
-    matches:selectedCandidates.map(row=>{
+    matches:[...selectedCandidates.map(row=>{
       const location=located.get(row.asset_id);
       return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
         suggested:Boolean(location?.suggested),
@@ -186,9 +258,10 @@ async function matchFinishedJournal(job,input,output,temp){
           geometryScore:location.score,inlierRatio:location.inlierRatio,
           sourceCoverage:location.sourceCoverage,
           colorDistance:location.colorDistance,
-          colorMismatch:location.colorMismatch}:{}),
+          colorMismatch:location.colorMismatch,
+          ...(location.maskContours?{maskContours:location.maskContours}:{})}:{}),
         matchSource:row.matchSource};
-    })};
+    }),...manualSuggestions]};
   await writeFile(output,JSON.stringify(result));
   console.log('Journal database match',job.id,'words',pageWords.words.length,
     'matches',selectedCandidates.length,'located',geometry.length,'regions',segments.length,

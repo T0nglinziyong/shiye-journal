@@ -2533,6 +2533,9 @@ function matchInspectionProgress(record,candidateCount,{quick=false}={}){
   return candidateCount?`${prefix} · 正在查找已有素材…`:'等待页面校正';
 }
 
+const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
+  `M${ring.map(point=>point.join(' ')).join('L')}Z`:'').join('');
+
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
   onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
@@ -2561,7 +2564,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const effectiveMatchResult=journalMatchResultWithOverrides(activeMatch?.matchResult,activeMatch?.matchOverrides);
   const matchView=matching?journalMatchPresentation(effectiveMatchResult,availableMatchAssets.map(asset=>asset.id)):null;
   const matchCandidates=matching?(()=>{const seen=new Set();return [...matchView.reliable,...matchView.uncertain]
-    .filter(item=>{if(seen.has(item.assetId))return false;seen.add(item.assetId);return true;});})():[];
+    .filter(item=>{if(item.manualSuggestion)return true;
+      if(seen.has(item.assetId))return false;seen.add(item.assetId);return true;});})():[];
   const matchAssets=new Map(availableMatchAssets.map(asset=>[asset.id,asset]));
   const pickerOriginal=matchPicker?.originalId;
   const pickerScores=new Map();
@@ -2635,14 +2639,15 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div></div>
         {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
         <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!manual&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材与圆形位置'}>
-          {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
-          {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
+          {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask reliable" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
+          {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask uncertain" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.circles.map((item,index)=><rect key={`shape-${index}`} className="shape" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
         </svg>:null}{showRegions?<SamRegionOverlay regions={draft?.regions||candidates}
           frameSize={state.correctedBitmap||state.importBitmap}
           mode={draft?'regions':state.importSamDisplayMode||'boxes'} selected={draft?new Set(draft.highlight||[]):state.importSamMerging?state.importSamMergeSelection:null}
           onRegionClick={state.importSamMerging&&!draft&&!busy?onSamRegionClick:null}/>:!manual&&!previewing&&!busy&&state.importFile&&(state.editingPaperCorners||!state.correctedURL)?<PaperCorrection key={`${state.importIndex}-${state.importURL}`} state={state} previewRef={previewRef} onChange={onPaperChange}/>:null}</div>
-        {manual?<ManualBoxEditor state={state} previewRef={previewRef} allowRotation={!sam} onCancel={onManualCancel}
+        {manual?<ManualBoxEditor state={state} previewRef={previewRef} allowRotation={!matching&&!sam}
+          initialBoxes={matching?activeMatch?.manualMatchBoxes||[]:null} onCancel={onManualCancel}
           onDone={onManualDone} onError={onManualError} selectedIndex={manualSelectedIndex}
           onSelectionChange={setManualSelectedIndex} onBoxesChange={setManualBoxes}/>:<>
           <div className={`import-photo-tools import-primary-tools ${previewing||state.editingPaperCorners||state.importSamMerging||snapshot?'import-mode-tools':''} ${state.importSamMerging&&!draft?'import-region-tools':''}`}>
@@ -2655,16 +2660,18 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                   <button type="button" className={`btn ${selected.length===1&&canSplit?'primary':'is-muted'}`} disabled={busy} onClick={onSamSplit}>拆分</button>
                   <button type="button" className="btn primary" disabled={busy} onClick={onSamMergeToggle}>完成框选</button></>:
               <>{button('preview-crop','页面矫正')}
-                {!snapshot&&!matching?button('manual-import-box','调整框选',state.editingPaperCorners):null}
-                {!snapshot&&!matching?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
+                {!snapshot?button('manual-import-box','调整框选',state.editingPaperCorners):null}
+                {matching?<button type="button" className="btn match-region-disabled" disabled title="匹配素材时暂不支持区域编辑">区域编辑</button>:
+                  !snapshot?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
           </div>
-          {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?
-            draft?.message||'点选区域后选择合并或拆分。':
+          {!snapshot?<small className="import-action-hint" role="status">{matching?
+            '调整框选会在框内重新分割并细查素材库；每个框至少给出一个待确认候选，区域编辑暂不可用。':
+            state.importSamMerging?draft?.message||'点选区域后选择合并或拆分。':
             '对结果不满意？尝试使用区域编辑选择不同颗粒度分割结果，或者调整框选重新识别遗漏或边界不准确素材'}</small>:null}
         </>}
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
-        {!snapshot?<><p>{matching?'校正后对照素材库；当前只检查页面范围。':'校正后自动识别；如有漏检，使用左侧的“调整框选”。'}</p><hr/></>:null}
+        {!snapshot?<><p>{matching?'校正后对照素材库；漏检时可调整框选，在框内重新分割并查找。':'校正后自动识别；如有漏检，使用左侧的“调整框选”。'}</p><hr/></>:null}
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
           {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input id="import-paper-width" type="number" min="1" max="10000" defaultValue={state.customImportWidth} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
@@ -2683,18 +2690,19 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'})}</p>
           <small>{state.importMode==='quick'
-            ?'校正照片由计算服务进行 SIFT 匹配；不会运行整页分割。选中的素材将在下一步确认库存处理。'
-            :'校正照片直接对照素材库，并补充颜色候选与原笔迹识别；不会运行整页分割。'}</small>
+            ?'平时跳过自动分割；手动调整框选时仅分割所画区域。低置信度结果需人工确认。'
+            :'自动查找素材；手动调整框选时会细查所画区域。低置信度结果需人工确认。'}</small>
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>
             <button className="btn mini" onClick={()=>onAction('import-skip-match')}>跳过匹配</button></div>:null}
           <div className="import-candidate-grid match-candidate-grid">{matchCandidates.map((item,index)=>{
             const asset=matchAssets.get(item.assetId),selected=activeMatch.matchSelected?.has(item.assetId);
-            return <div className="candidate-choice match-candidate-choice" key={item.assetId}>
+            return <div className="candidate-choice match-candidate-choice" key={item.manualSuggestion?`manual-${item.manualIndex}`:item.assetId}>
               <ImportMaterialChoice image={<RouteImage asset={asset} source={assetImage}/>}
                 title={asset?.title||'库内素材'}
                 selected={selected} uncertain={index>=matchView.reliable.length} checkInTitle
-                status={index<matchView.reliable.length?'已定位':'待人工确认'}
+                status={item.manualSuggestion?`框 ${item.manualIndex+1} · 待人工确认`:
+                  index<matchView.reliable.length?'已定位':'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
             </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{

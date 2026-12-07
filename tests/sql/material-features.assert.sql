@@ -50,6 +50,15 @@ do $$ begin
       where match_source='color')<>1 then
     raise exception 'Low-texture colour-only lookup failed';
   end if;
+  if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000001',
+      '[{"manualIndex":0,"labMedian":[25,20,20],"ratio":1,"words":[]},
+        {"manualIndex":1,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>2 then
+    raise exception 'Every user-drawn region needs a candidate, even without texture or close colour';
+  end if;
+  if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000002',
+      '[{"manualIndex":0,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>0 then
+    raise exception 'Manual matching leaked across accounts';
+  end if;
 end $$;
 reset role;
 do $$ begin
@@ -76,6 +85,10 @@ do $$ begin
   end if;
   if (select count(*) from public.shiye_material_feature_candidates_v1('10000000001',array[4],80))<>0 then
     raise exception 'Stale image version remained eligible';
+  end if;
+  if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000001',
+      '[{"manualIndex":0,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>0 then
+    raise exception 'Manual matching returned a stale material feature';
   end if;
 end $$;
 reset role;

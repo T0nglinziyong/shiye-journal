@@ -198,13 +198,21 @@ def segmented_regions(path, page_path, expected_size, page=None):
         x0, y0, x1, y1 = box
         if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
             continue
-        if not (.001 < item.get('area', 0) / (width * height) < .55):
+        if not ((.00005 if isinstance(item.get('manualIndex'), int) else .001) <
+                item.get('area', 0) / (width * height) <
+                (.95 if isinstance(item.get('manualIndex'), int) else .55)):
             continue
         shape = (y1-y0, x1-x0)
-        raw = base64.b64decode(item.get('maskBits', ''))
-        if len(raw) != (shape[0]*shape[1]+7)//8:
-            continue
-        mask = np.unpackbits(np.frombuffer(raw, np.uint8), bitorder='little')[:shape[0]*shape[1]].reshape(shape).astype(bool)
+        if item.get('maskAlphaZlib'):
+            raw = zlib.decompress(base64.b64decode(item['maskAlphaZlib']))
+            if len(raw) != shape[0]*shape[1]:
+                continue
+            mask = np.frombuffer(raw, np.uint8).reshape(shape) >= 128
+        else:
+            raw = base64.b64decode(item.get('maskBits', ''))
+            if len(raw) != (shape[0]*shape[1]+7)//8:
+                continue
+            mask = np.unpackbits(np.frombuffer(raw, np.uint8), bitorder='little')[:shape[0]*shape[1]].reshape(shape).astype(bool)
         if not mask.any():
             continue
         contour, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL,
@@ -224,12 +232,27 @@ def segmented_regions(path, page_path, expected_size, page=None):
         crop = gray[y0:y1, x0:x1].copy()
         crop[~mask] = 255
         _, descriptors = detector.detectAndCompute(crop, None)
+        contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP,
+                                       cv2.CHAIN_APPROX_SIMPLE)
+        rings = []
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:12]:
+            if cv2.contourArea(contour) < max(9, item['area']*.001):
+                continue
+            simplified = cv2.approxPolyDP(contour, 1.5, True).reshape(-1, 2)
+            if len(simplified) > 512:
+                simplified = cv2.approxPolyDP(contour, 3.0, True).reshape(-1, 2)
+            if len(simplified) > 512:
+                simplified = simplified[::max(1, len(simplified)//512 + 1)]
+            if len(simplified) >= 3:
+                rings.append([[int(px+x0), int(py+y0)] for px, py in simplified])
         regions.append({'bbox': box, 'labMedian': median, 'rgbMedian': rgb,
                         'regularShape': 'circle' if circle else None,
                         'ratio': (x1-x0)/(y1-y0),
-                        'words': visual_words(descriptors, limit=96, bands=3)})
-    regions.sort(key=lambda item: (item['bbox'][2]-item['bbox'][0])*
-                 (item['bbox'][3]-item['bbox'][1]), reverse=True)
+                        'words': visual_words(descriptors, limit=96, bands=3),
+                        'maskContours': rings,
+                        **({'manualIndex': item['manualIndex']} if isinstance(item.get('manualIndex'), int) else {})})
+    regions.sort(key=lambda item: (0 if 'manualIndex' in item else 1,
+        -(item['bbox'][2]-item['bbox'][0])*(item['bbox'][3]-item['bbox'][1])))
     return regions
 
 
@@ -281,7 +304,8 @@ def rank_segment_candidates(regions, candidates):
     return regions
 
 
-def match_in_regions(feature, page, regions, asset_id, matcher, cache=None):
+def match_in_regions(feature, page, regions, asset_id, matcher, cache=None,
+                     scale=1, force=False):
     """Retry a missed material on a few segmented regions, not on erased text.
 
     Full-page SIFT has a fixed feature budget. Handwriting and dense cards can
@@ -298,12 +322,12 @@ def match_in_regions(feature, page, regions, asset_id, matcher, cache=None):
             continue
         score = next((row['score'] for row in region.get('candidates', [])[:5]
                       if row['assetId'] == asset_id), 0)
-        if score >= .4:
+        if force or score >= .4:
             ranked.append((score, region))
     # A shared paper colour can put the same asset on many FastSAM proposals.
     # Three best windows retain local recovery without repeated SIFT matching.
-    for _, region in sorted(ranked, key=lambda row: -row[0])[:3]:
-        x0, y0, x1, y1 = region['bbox']
+    for _, region in sorted(ranked, key=lambda row: -row[0])[:6 if force else 3]:
+        x0, y0, x1, y1 = [round(value*scale) for value in region['bbox']]
         margin = max(8, round(max(x1-x0, y1-y0) * .1))
         left, top = max(0, x0-margin), max(0, y0-margin)
         right, bottom = min(page.shape[1], x1+margin), min(page.shape[0], y1+margin)
@@ -481,8 +505,9 @@ def main():
                           ((sampled.max(axis=1)-sampled.min(axis=1))<26)]
         page_color = np.median(neutral if len(neutral)>100 else sampled,
                                axis=0).astype(int)[::-1].tolist()
-        regions = [] if args.texture_only else segmented_regions(
-            args.segments, args.page, original_size, color_page)
+        regions = segmented_regions(args.segments, args.page, original_size, color_page)
+        if args.texture_only and not args.segments:
+            regions = []
         regions.extend(colour_tiles(args.page, color_page))
         detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
         target_features = detector.detectAndCompute(page, None)
@@ -500,7 +525,10 @@ def main():
         page_words = visual_words(target_features[1], limit=400, bands=3)
         segment_regions = [item for item in regions if item.get('searchKind') != 'colorTile']
         if len(segment_regions) > 16:
-            segment_regions = segment_regions[:8] + segment_regions[-8:]
+            manual = [item for item in segment_regions if 'manualIndex' in item]
+            automatic = [item for item in segment_regions if 'manualIndex' not in item]
+            budget = 16-len(manual)
+            segment_regions = manual+automatic[:budget//2]+automatic[-(budget-budget//2):]
         tile_budget = min(12, 24-len(segment_regions))
         all_tiles = [item for item in regions if item.get('searchKind') == 'colorTile']
         tile_regions = [all_tiles[index] for index in np.linspace(
@@ -525,6 +553,9 @@ def main():
                                            "regions": [{key: item[key] for key in ('bbox','labMedian','ratio')}
                                                        for item in segment_regions+tile_regions],
                                            "segmentRegionCount": len(segment_regions),
+                                           "manualRegions": [{key: item[key] for key in
+                                               ('manualIndex','bbox','labMedian','ratio','words')}
+                                               for item in segment_regions if 'manualIndex' in item],
                                            "width": original_size[0], "height": original_size[1]}))
         return
     if not args.candidates:
@@ -544,9 +575,18 @@ def main():
             # never interpreted with the new compact SIFT decoder.
             continue
         result = match_one(item['feature'], page, target_features, matcher)
+        manual_regions = [region for region in ranked_regions
+                          if region.get('manualIndex') in item.get('manualIndices', [])]
+        if manual_regions:
+            local = match_in_regions(item['feature'], page, manual_regions,
+                                     item['assetId'], matcher, local_cache,
+                                     scale=scale, force=True)
+            if local and (not result or local['score'] > result['score']):
+                result = local
         if not result and ranked_regions:
             result = match_in_regions(item['feature'], page, ranked_regions,
-                                      item['assetId'], matcher, local_cache)
+                                      item['assetId'], matcher, local_cache,
+                                      scale=scale)
         if result:
             if page_bgr is not None:
                 distance = located_color_distance(item['feature'], page_bgr, result['polygon'])
@@ -560,10 +600,35 @@ def main():
                                  for x, y in result['polygon']]
             matches.append(result)
     matches.sort(key=lambda item: item['score'], reverse=True)
+    manual_masks = [{'manualIndex': region['manualIndex'],
+                     'bbox': region['bbox'], 'maskContours': region['maskContours']}
+                    for region in regions if 'manualIndex' in region]
+    for match in matches:
+        xs = [point[0] for point in match['polygon']]
+        ys = [point[1] for point in match['polygon']]
+        box = (min(xs), min(ys), max(xs), max(ys))
+        best = None
+        for region in regions:
+            if not region.get('maskContours'):
+                continue
+            rx0, ry0, rx1, ry1 = region['bbox']
+            shared = max(0, min(box[2], rx1)-max(box[0], rx0))*\
+                     max(0, min(box[3], ry1)-max(box[1], ry0))
+            match_area = (box[2]-box[0])*(box[3]-box[1])
+            region_area = (rx1-rx0)*(ry1-ry0)
+            size_ratio = min(match_area, region_area)/max(1, max(match_area, region_area))
+            ratio = shared/max(1, min(match_area, region_area))
+            if ratio >= .65 and size_ratio >= .45 and (best is None or ratio > best[0]):
+                best = (ratio, region)
+        if best:
+            match['maskContours'] = best[1]['maskContours']
     args.output.write_text(json.dumps({"version": 1, "width": original_size[0],
                                        "height": original_size[1], "matches": matches,
                                        "pageColor": page_color,
-                                       "regions": ranked_regions},
+                                       "regions": [{k: v for k, v in region.items()
+                                                    if k != 'maskContours'}
+                                                   for region in ranked_regions],
+                                       "manualMasks": manual_masks},
                                       ensure_ascii=False))
 
 

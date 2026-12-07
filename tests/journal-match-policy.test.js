@@ -87,3 +87,14 @@ test('local template evidence needs a strong score and a distinct location winne
  assert.deepEqual(view.reliable.map(item=>item.assetId),['strong']);
  assert.deepEqual(view.uncertain.map(item=>item.assetId),['review']);
 });
+
+test('each hand-drawn box keeps one review candidate without automatic stock selection',()=>{
+ const polygon=[[10,10],[60,10],[60,70],[10,70]];
+ const result={width:100,height:100,matches:Array.from({length:6},(_,manualIndex)=>({
+   assetId:'same-material',score:.1,manualSuggestion:true,manualIndex,polygon,
+   maskContours:[[[10,10],[60,10],[60,70],[10,70]]]})),regions:[]};
+ const shown=journalMatchPresentation(result,['same-material']);
+ assert.equal(shown.reliable.length,0);
+ assert.deepEqual(shown.uncertain.map(item=>item.manualIndex),[0,1,2,3,4,5]);
+ assert.equal(reliableJournalMatch(result.matches[0]),false);
+});

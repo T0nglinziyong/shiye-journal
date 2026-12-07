@@ -127,7 +127,7 @@ def main():
         source_image = Image.open(source)
         material_scope = job.get("scope") in ("material", "material-foreground", "material-detect-all")
         material_prompt = job.get("scope") == "material" and job.get("box") is not None
-        if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None):
+        if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all", "match") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") == "match" and job.get("box") is None) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None):
             raise ValueError("Invalid material segmentation method or box")
         if material_scope:
             rgba = source_image.convert("RGBA")
@@ -142,7 +142,7 @@ def main():
         if min(width, height) < (32 if material_scope else 600) or width * height > (4_000_000 if material_scope else 20_000_000):
             raise ValueError("SAM image size is out of bounds")
         ratio = width / height
-        if not material_scope and digital_items is None and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
+        if not material_scope and job.get("scope") != "match" and digital_items is None and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
             raise ValueError("Input is not a corrected A4 page")
         if model_size not in cache:
             cache[model_size] = build_sam2(config, str(root / "checkpoints" / checkpoint),

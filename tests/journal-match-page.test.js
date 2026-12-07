@@ -133,6 +133,27 @@ test('matching remains in progress while the material index and database lookup 
  assert.match(render(),/匹配完成 · 已核对素材库/);
 });
 
+test('a hand-drawn match keeps its mask and review candidate while region editing stays disabled',()=>{
+ const result={width:200,height:100,matches:[{assetId:'manual',score:.01,
+   manualSuggestion:true,manualIndex:0,matchSource:'segment',
+   polygon:[[20,10],[80,10],[80,70],[20,70]],
+   maskContours:[[[20,10],[80,10],[80,70],[20,70]]]}],regions:[]};
+ const record={url:'original.jpg',correctedURL:'corrected.jpg',matchStatus:'ready',
+   matchResult:result,manualMatchBoxes:[{x:.1,y:.1,w:.3,h:.6}],matchSelected:new Set(),candidates:[]};
+ const state={importMode:'match',importStep:'inspect',importRecords:[record],importIndex:0,
+   assets:[{id:'manual',title:'手动候选',blobId:'manual'}],correctedURL:'corrected.jpg',
+   importURL:'original.jpg',importCandidates:[],paperSize:'a4',paperOrientation:'landscape',
+   preferences:{recognition:'fastsam-sam2-small'},importSamMergeSelection:new Set(),importFile:{}};
+ const markup=renderToStaticMarkup(createElement(inspection,{state,format:String,onAction:()=>{},
+   onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:()=>'/manual.png',
+   onMatchToggle:()=>{}}));
+ assert.match(markup,/class="match-mask uncertain"/);
+ assert.match(markup,/框 1 · 待人工确认/);
+ assert.match(markup,/手动候选/);
+ assert.match(markup,/data-act="manual-import-box"/);
+ assert.match(markup,/<button[^>]*disabled=""[^>]*>区域编辑<\/button>/);
+});
+
 test('material import and matching use the same selection and review card structure',()=>{
  const assets=Array.from({length:3},(_,i)=>({id:`asset-${i}`,blobId:`asset-${i}`,
   title:`素材 ${i+1}`,kind:'paper',physicalWidthMM:50,physicalHeightMM:80}));

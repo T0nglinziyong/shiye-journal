@@ -87,6 +87,19 @@ test('quick material match submits a texture-only server job without segmentatio
   }finally{delete globalThis.__computeMock;}
 });
 
+test('hand-drawn matching boxes reach the compute job without changing automatic match mode',async()=>{
+  const calls=[];
+  globalThis.__computeMock={storage:{from:()=>({
+    upload:async(...args)=>{calls.push(['upload',...args]);return {data:{path:args[0]}};}
+  })},client:{rpc:async(name,args)=>{calls.push(['rpc',name,args]);return {data:{id:args.p_id,status:'queued'}};}}};
+  try{
+    const {submitJournalMaterialMatch}=await moduleUnderTest();
+    await submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
+      {manualBoxes:[[10,20,100,120],[120,30,240,180]]});
+    assert.deepEqual(calls[1][2].p_parameters,{manualBoxes:[[10,20,100,120],[120,30,240,180]]});
+  }finally{delete globalThis.__computeMock;}
+});
+
 test('material match can reuse the already corrected source without reuploading or reusing its segmentation',async()=>{
   const calls=[];
   globalThis.__computeMock={storage:{from:()=>({
