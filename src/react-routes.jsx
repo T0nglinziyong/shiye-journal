@@ -686,6 +686,11 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
         onClick={()=>onAction('match-materials')}>
         <div className="card-image">⌕</div><div className="card-body"><h3>使用素材</h3><p>在完成的手账中找出库内素材</p></div>
       </button>:null}
+      {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="quick-match-materials" data-react-action="true"
+        disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
+        onClick={()=>onAction('quick-match-materials')}>
+        <div className="card-image">⌕</div><div className="card-body"><h3>快速使用</h3><p>跳过分割，查找纸上的已有素材</p></div>
+      </button>:null}
       {items.map(asset=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);
@@ -2321,37 +2326,38 @@ export function ImportSimplePage({state,onAction}){
   const button=(name,label,value,kind='btn')=><button className={kind} data-act={name} data-val={value}
     data-react-action="true" onClick={()=>onAction(name,null,value)}>{label}</button>;
   const isDone=state.importStep==='done';
-  const kind=state.importMode==='match'&&materialsOnlySite?'素材':
-    ['work','match'].includes(state.importMode)?'作品':state.importMode==='snapshot'?'快照':'素材';
+  const matching=['match','quick'].includes(state.importMode);
+  const kind=matching&&materialsOnlySite?'素材':
+    ['work','match','quick'].includes(state.importMode)?'作品':state.importMode==='snapshot'?'快照':'素材';
   const destination=state.importReturnRoute==='library'||state.importMode==='material'||
-    state.importMode==='match'&&materialsOnlySite?'素材库':'作品';
+    matching&&materialsOnlySite?'素材库':'作品';
   const cloudClassificationPending=state.importMode==='material'&&state.preferences.autoOrganize;
   return <><ImportNavigation state={state} onAction={onAction}/>{isDone?<section className="import-done" aria-labelledby="import-done-title"><div className="import-done-card">
-    <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{state.importMode==='match'?'使用完成':'导入完成'}</h1>
-    <p className="import-done-count">{state.importMode==='match'?'已核对':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
-    <p className="import-done-message">{state.importMode==='match'?materialsOnlySite?
+    <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{matching?'使用完成':'导入完成'}</h1>
+    <p className="import-done-count">{matching?'已核对':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
+    <p className="import-done-message">{matching?materialsOnlySite?
       `已记录素材使用；${state.importMatchedStockCount||0} 次库存扣减。`:
       `已保存可编辑作品；${state.importMatchedStockCount||0} 次库存扣减。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
-      {state.importMode==='match'&&!materialsOnlySite?button('import-open-works','查看作品',null,'btn primary'):null}
-      {button('import-continue','继续导入',null,state.importMode==='match'?'btn':'btn primary')}</div>
+      {matching&&!materialsOnlySite?button('import-open-works','查看作品',null,'btn primary'):null}
+      {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
   </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
       {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
-        <p className="import-demo-note">{state.importMode==='material'
+        <p className="import-demo-note">{state.importMode==='material'||state.importMode==='quick'
           ?<>请将素材平铺在纸上，留出空隙，并注意拍出<strong>纸张四角</strong>（用于素材的校正）。</>
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
         <div className="photo-preview import-demo-preview"><img
-          src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
+          src={state.importMode==='material'||state.importMode==='quick'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
           decoding="sync" fetchPriority="high"
-          alt={state.importMode==='material'?'白纸上平铺的素材示意图':'完成的双页手账示意图'}/></div>
+          alt={state.importMode==='material'||state.importMode==='quick'?'白纸上平铺的素材示意图':'完成的双页手账示意图'}/></div>
         </div></section>
       <section className="panel import-inspector"><h2>检查识别结果</h2>
         <p>添加照片后，可在这里检查校正结果与识别出的素材。</p><hr/>
-        <div className="inspector-scroll"><p>{state.importMode==='match'
+        <div className="inspector-scroll"><p>{matching
           ?'添加照片后，会在这里查找并核对库内素材。'
           :'纸张尺寸与识别选项会在照片载入后显示。'}</p></div>
       </section></div>
@@ -2359,7 +2365,8 @@ export function ImportSimplePage({state,onAction}){
 }
 
 function ImportNavigation({state,onAction}){
-  const steps=state.importMode==='match'?
+  const matching=['match','quick'].includes(state.importMode);
+  const steps=matching?
     [['inspect','检查照片'],['match','确认处理'],['done','完成']]:
     [['inspect','检查照片'],['review','确认归类'],['done','完成']];
   const index=steps.findIndex(([key])=>key===state.importStep);
@@ -2372,7 +2379,7 @@ function ImportNavigation({state,onAction}){
       </span>)}
     </div></div>
     <button type="button" className="import-cancel" data-act="import-exit" data-react-action="true"
-      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':state.importMode==='match'?'退出使用素材':'取消导入'}</button>
+      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':matching?state.importMode==='quick'?'退出快速使用':'退出使用素材':'取消导入'}</button>
   </div>{state.importExitPending?<div className="import-leave-backdrop">
     <div className="import-leave-dialog" role="alertdialog" aria-modal="true"
       aria-labelledby="import-leave-title" aria-describedby="import-leave-description">
@@ -2518,16 +2525,17 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
     </section></>;
 }
 
-function matchInspectionProgress(record,candidateCount){
+function matchInspectionProgress(record,candidateCount,{quick=false}={}){
   const status=record?.matchStatus;
   if(status==='ready')return `匹配完成 · 已核对素材库${candidateCount?` · ${candidateCount} 件候选素材`:''}`;
   if(status==='empty')return '素材库查询完成 · 暂无可识别的库内素材';
   if(status==='failed')return '匹配失败 · 请重试或跳过';
   if(status==='skipped')return '已跳过素材匹配';
-  if(status==='indexing')return '分割完成 · 正在检查素材索引…';
-  if(status==='matching')return '分割完成 · 正在查询并核对素材库…';
-  if(typeof status==='string'&&status)return `分割完成 · ${status}`;
-  return candidateCount?'分割完成 · 正在查找已有素材…':'等待素材识别';
+  const prefix=quick?(record?.corners||record?.autoPaperCorners?'页面已校正':'照片已准备'):'分割完成';
+  if(status==='indexing')return `${prefix} · 正在检查素材索引…`;
+  if(status==='matching')return `${prefix} · 正在查询并核对素材库…`;
+  if(typeof status==='string'&&status)return `${prefix} · ${status}`;
+  return candidateCount?`${prefix} · 正在查找已有素材…`:quick?'等待页面校正':'等待素材识别';
 }
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
@@ -2552,7 +2560,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   // candidate into an apparent "new box" with no cutout preview.
   useEffect(()=>{if(!manual){setManualSelectedIndex(null);setManualBoxes(null);}},[manual,state.importIndex]);
   const work=state.importMode==='work';
-  const matching=state.importMode==='match';
+  const matching=['match','quick'].includes(state.importMode);
   const activeMatch=state.importRecords[state.importIndex];
   const availableMatchAssets=(state.assets||[]).filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
   const effectiveMatchResult=journalMatchResultWithOverrides(activeMatch?.matchResult,activeMatch?.matchOverrides);
@@ -2619,10 +2627,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
         <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
-        data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
+        data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':state.importMode==='quick'?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
-      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
+      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'}):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
         <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'检查照片'}</h3>
           <div className="import-view-actions">
             {!snapshot?<div className="import-view-switch" aria-label="切换分割视图">
@@ -2676,10 +2684,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             </>:null}
-        </div>:null}{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
+        </div>:null}{matching?<><hr/><h3>{state.importMode==='quick'?'快速使用':'使用素材'} · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
-            matchInspectionProgress(activeMatch,candidates.length)}</p>
+            matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'})}</p>
           <small>从素材库寻找相似内容，选中的素材将在下一步确认库存处理。</small>
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>
