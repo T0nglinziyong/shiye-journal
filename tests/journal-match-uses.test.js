@@ -20,3 +20,13 @@ test('the same asset in separate page positions is reviewed once but used twice'
   record.matchUseOverrides={paper:4,manual:3};
   assert.deepEqual(selectedMatchUses(record),[{assetId:'paper',uses:4},{assetId:'manual',uses:3}]);
 });
+
+test('a review-only extra position does not silently add stock use',()=>{
+  const record={matchSelected:new Set(['sticker']),matchResult:{width:200,height:100,matches:[
+    {assetId:'sticker',geometryScore:12,inliers:20,inlierRatio:.7,sourceCoverage:.3,
+      polygon:[[0,0],[30,0],[30,30],[0,30]]},
+    {assetId:'sticker',reviewOnly:true,geometryScore:2.5,inliers:6,
+      inlierRatio:.3,sourceCoverage:.03,
+      polygon:[[100,0],[130,0],[130,30],[100,30]]}]}};
+  assert.deepEqual(selectedMatchUses(record),[{assetId:'sticker',uses:1}]);
+});

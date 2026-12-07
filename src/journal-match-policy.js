@@ -9,6 +9,11 @@ export const polygonBox=polygon=>{
   return [Math.min(...polygon.map(p=>p[0])),Math.min(...polygon.map(p=>p[1])),
     Math.max(...polygon.map(p=>p[0])),Math.max(...polygon.map(p=>p[1]))];
 };
+const sameLocation=(left,right)=>{
+  const a=polygonBox(left.polygon),b=polygonBox(right.polygon);
+  return a&&b&&Math.min(area(a),area(b))/Math.max(1,Math.max(area(a),area(b)))>.7&&
+    intersection(a,b)/Math.max(1,Math.min(area(a),area(b)))>.85;
+};
 export function journalMatchResultWithOverrides(result,overrides){
   if(!result||!overrides||!Object.keys(overrides).length)return result;
   return {...result,overriddenAssetIds:Object.keys(overrides),matches:(result.matches||[]).map(item=>{
@@ -26,9 +31,10 @@ export function mergeJournalMatchResults(previous,incoming){
   const matches=[...(incoming.matches||[])];
   for(const old of previous.matches||[]){
     if(old.manualSuggestion)continue;
-    const index=matches.findIndex(item=>!item.manualSuggestion&&item.assetId===old.assetId);
-    if(index<0)matches.push(old);
-    else if(polygonBox(old.polygon)&&!polygonBox(matches[index].polygon))matches[index]=old;
+    const current=matches.filter(item=>!item.manualSuggestion&&item.assetId===old.assetId);
+    if(polygonBox(old.polygon)){
+      if(!current.some(item=>sameLocation(item,old)))matches.push(old);
+    }else if(!current.length)matches.push(old);
   }
   const regions=[...(incoming.regions||[])],seen=new Set(regions.map(item=>
     JSON.stringify([item.bbox,item.searchKind,item.regularShape])));
@@ -62,6 +68,7 @@ export function reconcileJournalMatch(previous,incoming,{selected,inventorySelec
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
   if(item.manualSuggestion)return false;
+  if(item.reviewOnly)return false;
   if(item.manualOverride)return true;
   if(item.colorMismatch===true)return false;
   if(item.matchSource==='local-template')return item.localConfidence>=.96&&
@@ -76,11 +83,6 @@ export function journalMatchPresentation(result,assetIds){
   const visible=new Set(assetIds),suppressed=new Set(result?.overriddenAssetIds||[]),
     all=(result?.matches||[]).filter(item=>visible.has(item.assetId)&&!suppressed.has(item.assetId));
   const reliable=[];
-  const sameLocation=(left,right)=>{
-    const a=polygonBox(left.polygon),b=polygonBox(right.polygon);
-    return a&&b&&Math.min(area(a),area(b))/Math.max(1,Math.max(area(a),area(b)))>.7&&
-      intersection(a,b)/Math.max(1,Math.min(area(a),area(b)))>.85;
-  };
   for(const item of all.filter(reliableJournalMatch).sort((a,b)=>
     ((b.geometryScore||0)-(b.colorDistance||0)/4)-
     ((a.geometryScore||0)-(a.colorDistance||0)/4))){
@@ -91,15 +93,17 @@ export function journalMatchPresentation(result,assetIds){
   const used=new Set(reliable.map(item=>item.assetId));
   const manual=all.filter(item=>item.manualSuggestion&&polygonBox(item.polygon))
     .sort((a,b)=>a.manualIndex-b.manualIndex);
-  const uncertain=[...manual,...all.filter(item=>!item.manualSuggestion&&!used.has(item.assetId)&&
+  const uncertain=[...manual,...all.filter(item=>!item.manualSuggestion&&
+    !reliable.some(prior=>prior.assetId===item.assetId&&sameLocation(prior,item))&&
     item.colorMismatch!==true&&
     !reliable.some(prior=>Number.isFinite(prior.colorDistance)&&
       Number.isFinite(item.colorDistance)&&
       item.colorDistance>prior.colorDistance+10&&sameLocation(prior,item))&&
     (item.manualOverride||item.matchSource==='local-template'&&item.localConfidence>=.82||
+      item.reviewOnly&&item.inliers>=6&&item.sourceCoverage>=.02&&item.geometryScore>=2||
       item.polygon?.length===4&&
       item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))
-    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,4)];
+    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,12)];
   const uncertainIds=new Set(uncertain.map(item=>item.assetId));
   // Low-texture paper may have no SIFT location. A separated region colour
   // winner is reviewable, but never becomes a located/auto-selected match.

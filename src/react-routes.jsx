@@ -2680,7 +2680,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             </>:null}
-        </div>:null}{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 件已定位 · {matchView.uncertain.length} 件待确认</h3>
+        </div>:null}{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 处已定位 · {matchView.uncertain.length} 处待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length)}</p>
@@ -2695,7 +2695,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                 title={asset?.title||'库内素材'}
                 selected={selected} uncertain={index>=matchView.reliable.length} checkInTitle
                 status={item.manualSuggestion?`框 ${item.manualIndex+1} · 待人工确认`:
-                  index<matchView.reliable.length?'已定位':'待人工确认'}
+                  index<matchView.reliable.length?`已定位${matchView.uncertain.some(other=>other.assetId===item.assetId)?' · 另有待确认位置':''}`:'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
             </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
