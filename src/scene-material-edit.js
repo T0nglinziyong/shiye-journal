@@ -9,6 +9,13 @@ import {materialMaskGeometry} from './material-mask.js';
 import {AI_SCENE_POLICY,requireScenePolicy,assertPolicyOwnership,assertSceneCapability} from './scene-edit-policy.js';
 
 function target(page,id,policy){requireScenePolicy(policy);const node=assertSceneEditable(page,id);assertPolicyOwnership(node,policy);if(node.type!=='material')throw Error('请选择实体素材');return node;}
+export function naturalMaterialSize(page,node,asset){
+ const crop=node?.cropRect||{width:1,height:1};
+ const scale=page?.canvas?.height/page?.physicalPageHeightMM;
+ const width=asset?.physicalWidthMM*crop.width*scale;
+ const height=asset?.physicalHeightMM*crop.height*scale;
+ return width>0&&height>0&&Number.isFinite(width)&&Number.isFinite(height)?{width,height}:null;
+}
 export function replaceEditableMaterial(page,id,assetID,assets,{policy=AI_SCENE_POLICY}={}){
  target(page,id,policy);
  return sceneStructureTransaction(page,()=>{replaceSceneMaterial(page,id,assetID,assets);validateScenePhysical(page,assets);return findSceneNode(page,id);},{policy});

@@ -65,7 +65,10 @@ export function applyMatchingStage(draft,assets,basket,positions){
     const pageX=draft.pageMode==='single'?x*2:x;
     const item=itemFromAsset(asset,draft,pageX*draft.canvas.width,y*draft.canvas.height,10+index,true);
     item.width*=scale;item.height*=scale;item.rotation=rotation;
-    item.x=keepCornerVisible(pageX,item.width/draft.canvas.width)*draft.canvas.width;
+    // In single mode the dimmed right half of the matching workspace maps
+    // beyond the real sheet. Preserve that coordinate for the standby tray.
+    item.x=(draft.pageMode==='single'?pageX:
+      keepCornerVisible(pageX,item.width/draft.canvas.width))*draft.canvas.width;
     item.y=keepCornerVisible(y,item.height/draft.canvas.height)*draft.canvas.height;
     item.generationBaseline={...item.generationBaseline,x:item.x,y:item.y,width:item.width,height:item.height,rotation:item.rotation};
     return item;

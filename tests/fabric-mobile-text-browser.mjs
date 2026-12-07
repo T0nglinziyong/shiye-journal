@@ -27,15 +27,33 @@ try{
     await sleep(120);
   };
   const original=await evaluate(`(()=>{const node=window.__fabricFixture.draft.layers.find(item=>item.id==='paper-text');
-    return {width:node.width,height:node.height};})()`);
+    const object=window.__fabricCanvas.getActiveObject(),start=object.getPointByOrigin('left','top');
+    return {width:node.width,height:node.height,fontSize:node.fontSize,
+      start:{x:start.x,y:start.y}};})()`);
   const right=await grip('mr');
   await drag(right,{x:right.x+28,y:right.y});
   const bottom=await grip('mb');
   await drag(bottom,{x:bottom.x,y:bottom.y+28});
   const stretched=await evaluate(`(()=>{const node=window.__fabricFixture.draft.layers.find(item=>item.id==='paper-text');
-    return {width:node.width,height:node.height};})()`);
+    const object=window.__fabricCanvas.getActiveObject(),start=object.getPointByOrigin('left','top');
+    return {width:node.width,height:node.height,fontSize:node.fontSize,
+      start:{x:start.x,y:start.y}};})()`);
   assert.ok(stretched.width>original.width+10,'right grip changes text frame width');
   assert.ok(stretched.height>original.height+10,'bottom grip changes text frame height');
+  assert.equal(stretched.fontSize,original.fontSize,'side grips preserve text size');
+  assert.ok(Math.hypot(stretched.start.x-original.start.x,
+    stretched.start.y-original.start.y)<1,'side grips keep the text starting corner fixed');
+  const narrowGrip=await grip('mr');
+  await drag(narrowGrip,{x:narrowGrip.x-230,y:narrowGrip.y});
+  const narrowed=await evaluate(`(()=>{const node=window.__fabricFixture.draft.layers.find(item=>item.id==='paper-text');
+    const object=window.__fabricCanvas.getActiveObject(),start=object.getPointByOrigin('left','top');
+    return {width:node.width,fontSize:node.fontSize,start:{x:start.x,y:start.y},
+      lineCount:object._textLines.length};})()`);
+  assert.ok(narrowed.width<stretched.width-30,'narrower right edge reflows text');
+  assert.equal(narrowed.fontSize,original.fontSize);
+  assert.ok(Math.hypot(narrowed.start.x-original.start.x,
+    narrowed.start.y-original.start.y)<1,'narrowing does not move the first glyph anchor');
+  assert.ok(narrowed.lineCount>2,'text wraps at the narrowed boundary: '+JSON.stringify(narrowed));
   await evaluate(`(()=>{const canvas=window.__fabricCanvas;
     const object=canvas.getObjects().find(item=>item.sceneID==='paper-text');
     canvas.setActiveObject(object);object.enterEditing();})()`);
@@ -50,7 +68,7 @@ try{
   assert.equal(after.scrollY,before.scrollY,'editing must not pan the document vertically');
   assert.equal(after.inputPosition,'fixed');
   assert.ok(after.inputLeft>=0&&after.inputLeft<after.visualWidth&&after.inputTop>=0&&after.inputTop<after.visualHeight);
-  assert.ok(Math.abs(after.width-stretched.width)<.01&&Math.abs(after.sceneWidth-stretched.width)<.01,
+  assert.ok(Math.abs(after.width-narrowed.width)<.01&&Math.abs(after.sceneWidth-narrowed.width)<.01,
     'continuous typing wraps inside the existing text frame');
   console.log('Mobile text input stays in viewport and keeps its frame:',JSON.stringify(after));
 }finally{await browser.close();}

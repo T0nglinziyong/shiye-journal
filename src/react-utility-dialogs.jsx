@@ -19,7 +19,7 @@ function release(node){
   isolatedNodes.delete(node);
 }
 const focusable='button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
-export function useDialogFocus(onClose,deps=[]){
+export function useDialogFocus(onClose,deps=[],initialFocus='field'){
   const panel=useRef(null),close=useRef(onClose);
   close.current=onClose;
   useEffect(()=>{
@@ -34,7 +34,8 @@ export function useDialogFocus(onClose,deps=[]){
     document.body.style.overflow='hidden';
     dialogStack.push(node);
     const choices=()=>[...node.querySelectorAll(focusable)].filter(item=>!item.inert&&item.getClientRects().length);
-    (node.querySelector('input,textarea,select')||choices()[0]||node).focus();
+    (initialFocus==='panel'?node:node.querySelector('input,textarea,select')||choices()[0]||node)
+      .focus({preventScroll:true});
     const onKey=event=>{
       if(dialogStack.at(-1)!==node||event.isComposing||event.key==='Process')return;
       if(event.key==='Escape'){

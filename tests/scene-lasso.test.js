@@ -76,18 +76,18 @@ test('one lasso transform scales and rotates every selected object around the sa
   assert.ok(bounds.width>0&&bounds.height>0);
 });
 
-test('lasso resize moves text proportionally without changing its typography or frame size',()=>{
+test('lasso resize scales text typography and frame with other selected objects',()=>{
   const draft=fixture();
   const original=structuredClone(draft.layers[1].children[0]);
   assert.equal(transformSceneLasso(draft,['shape','text'],{x:80,y:80},2,0,
-    {policy:USER_SCENE_POLICY,preserveTextGeometry:true}),true);
+    {policy:USER_SCENE_POLICY}),true);
   const shape=draft.layers[0].children[0],text=draft.layers[1].children[0];
   assert.equal(shape.width,40);
   assert.equal(text.x,140);
   assert.equal(text.y,80);
-  assert.equal(text.fontSize,original.fontSize);
-  assert.equal(text.width,original.width);
-  assert.equal(text.height,original.height);
+  assert.equal(text.fontSize,original.fontSize*2);
+  assert.equal(text.width,original.width*2);
+  assert.equal(text.height,original.height*2);
   assert.equal(text.content,original.content);
 });
 

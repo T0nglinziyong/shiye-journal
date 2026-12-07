@@ -73,7 +73,7 @@ export function sceneLassoBounds(draft,ids){
   return bounds;
 }
 
-export function transformSceneLasso(draft,ids,center,scale,degrees,{to=center,policy=AI_SCENE_POLICY,confirmation,preserveTextGeometry=false}={}){
+export function transformSceneLasso(draft,ids,center,scale,degrees,{to=center,policy=AI_SCENE_POLICY,confirmation}={}){
   if(!(scale>0)||!Number.isFinite(scale)||!Number.isFinite(degrees)||
     ![center?.x,center?.y,to?.x,to?.y].every(Number.isFinite))return false;
   const nodes=editableSelection(draft,ids);if(!nodes?.length)return false;
@@ -86,15 +86,11 @@ export function transformSceneLasso(draft,ids,center,scale,degrees,{to=center,po
       layoutRotation:worldBox(draft,node.id).rotation+degrees};
     else{
       values={...around(node),rotation:(node.rotation||0)+degrees};
-      if(!preserveTextGeometry||node.type!=='text'){
-        values.width=node.width*scale;values.height=node.height*scale;
-      }
+      values.width=node.width*scale;values.height=node.height*scale;
       if(node.type==='text'){
-        if(!preserveTextGeometry){
-          if(node.textOutline){const effect={textOutline:structuredClone(node.textOutline)};scaleTextEffects(effect,scale);values.textOutline=effect.textOutline;}
-          for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing','additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])if(Number.isFinite(node[field]))values[field]=node[field]*scale;
-          if(node.textLayout)values.textLayout={...node.textLayout,minimumHeight:node.textLayout.minimumHeight*scale};
-        }
+        if(node.textOutline){const effect={textOutline:structuredClone(node.textOutline)};scaleTextEffects(effect,scale);values.textOutline=effect.textOutline;}
+        for(const field of ['fontSize','fixedLineHeight','lineHeight','lineSpacing','additionalLineSpacing','paragraphSpacing','letterSpacing','curveHeight'])if(Number.isFinite(node[field]))values[field]=node[field]*scale;
+        if(node.textLayout)values.textLayout={...node.textLayout,minimumHeight:node.textLayout.minimumHeight*scale};
       }
       if(node.type==='shape'&&Number.isFinite(node.lineWidth))values.lineWidth=node.lineWidth*scale;
     }

@@ -28,14 +28,14 @@ export async function prepareSceneFonts(draft){
  if(loads.includes('web-artistic-unavailable'))return {status:'artistic-font-unavailable',families:requested,note:'艺术字体加载失败，当前使用环境后备字体'};
  return {status:'environment-fonts-loaded',families:requested,note:'同一字体名称不证明跨设备字体文件一致'};
 }
-export async function renderSceneCanvas(draft,{scale=1,loadMaterialImage,createCanvas=()=>document.createElement('canvas'),loadShapeImage=decodeSceneImage,waitForFonts=true,backgroundYield}={}){
+export async function renderSceneCanvas(draft,{scale=1,loadMaterialImage,createCanvas=()=>document.createElement('canvas'),loadShapeImage=decodeSceneImage,waitForFonts=true,backgroundYield,drawBackground=true,includeParked=false}={}){
  if(!Number.isFinite(scale)||scale<=0||scale>8)throw Error('画面输出比例无效');
  validateSceneExtensions(draft);
  const width=Math.round(draft.canvas.width*scale),height=Math.round(draft.canvas.height*scale);
  if(width<1||height<1||width*height>32_000_000)throw Error('画面输出超过像素预算');
  const fontProfile=waitForFonts?await prepareSceneFonts(draft):{status:'not-checked'};
  const canvas=createCanvas();canvas.width=width;canvas.height=height;
- const ctx=canvas.getContext('2d');if(!ctx)throw Error('无法创建画布');ctx.scale(scale,scale);drawPaper(ctx,draft);
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('无法创建画布');ctx.scale(scale,scale);if(drawBackground)drawPaper(ctx,draft);
  const decoded=new Map(),shapes=new Map(),drawMaterial=async(item,target)=>{
    const sourceKey=item.sourceBlobId||item.sourceStaticPath||item.assetID;
    if(!decoded.has(sourceKey))decoded.set(sourceKey,Promise.resolve(loadMaterialImage?.(item.assetID,item)));
@@ -76,7 +76,7 @@ export async function renderSceneCanvas(draft,{scale=1,loadMaterialImage,createC
    for(const entry of expanded){
      await yieldIfNeeded();
      const node=entry.value;
-     if(node.hidden||node.isHidden||node.isParked||node.parked)continue;
+     if(node.hidden||node.isHidden||(!includeParked&&(node.isParked||node.parked)))continue;
      if(entry.type!=='group'){await drawLeaf(entry.type,node,target);continue;}
      const style=sceneLayerStyle(node);
      const isolate=(node.opacity??1)!==1||style.blendMode!=='normal'||!!style.mask||!!node.shadow;

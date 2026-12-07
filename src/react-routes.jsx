@@ -46,6 +46,7 @@ import {IndependentWorkCover} from './react-work-cover.jsx';
 import {workCoverDesign} from './work-cover-design.js';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {worldBox} from './scene-spatial.js';
+import {naturalMaterialSize} from './scene-material-edit.js';
 import {selectionGroupID} from './scene-selection-actions.js';
 import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
@@ -77,7 +78,7 @@ import {OrganizationBadge} from './react-organization.jsx';
 import {materialKinds,materialRoleName,materialKindDetails,tagGroups} from './material-taxonomy.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
-import {matchingStageItems,matchingPageSize,keepCornerVisible,matchingScale,matchingSizeLabel} from './matching-stage.js';
+import {matchingPageSize} from './matching-stage.js';
 import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
@@ -1148,11 +1149,10 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
   const [shelfLimit,setShelfLimit]=useState(state.matchView?.shelfLimit??80);
   const [shelfSeries,setShelfSeries]=useState(state.matchView?.shelfSeries??'all');
   const [shelfKind,setShelfKind]=useState(state.matchView?.shelfKind??'all');
-  const [activeMaterial,setActiveMaterial]=useState(state.matchView?.activeMaterial??null);
-  const [activeNodeID,setActiveNodeID]=useState(null);
-  const [livePlacement,setLivePlacement]=useState(null);
-  useEffect(()=>{state.matchView={shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeMaterial};},[shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeMaterial]);
-  const stageRef=useRef(null),dragRef=useRef(null);
+  const [activeNodeID,setActiveNodeID]=useState(state.matchView?.activeNodeID??null);
+  const [liveNodeSize,setLiveNodeSize]=useState(null);
+  useEffect(()=>{state.matchView={shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeNodeID};},[shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeNodeID]);
+  useEffect(()=>{if(!state.matchCanvasProject)void onAction('match-canvas-ensure');},[state.matchCanvasProject,onAction]);
   useEffect(()=>{
     const update=()=>refresh(version=>version+1);
     window.addEventListener('shiye-matching-refresh',update);
@@ -1165,85 +1165,38 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
   const scenePage=state.matchCanvasProject?.drafts?.[0]?.pageMode===state.matchMode&&
     state.matchCanvasProject?.drafts?.[0]?.pageRatio===state.matchRatio?
     state.matchCanvasProject.drafts[0]:null;
-  const sceneEntries=scenePage?sceneLayerEntries(scenePage,{ink:true}).filter(entry=>
-    !entry.value.hidden&&!entry.value.isParked):[];
-  const activeNode=sceneEntries.find(entry=>entry.value.id===activeNodeID);
+  const sceneEntries=scenePage?sceneLayerEntries(scenePage,{hidden:true,ink:true}).filter(entry=>
+    !entry.value.hidden):[];
+  const selectableEntries=(scenePage?.layers||[]).filter(node=>!node.hidden)
+    .map(node=>({kind:node.type,value:node}));
+  const activeNode=selectableEntries.find(entry=>entry.value.id===activeNodeID);
   const activeNodeAsset=activeNode?.kind==='material'?state.assets.find(asset=>asset.id===activeNode.value.assetID):null;
+  const selectedAssetIDs=new Set(sceneEntries.filter(entry=>entry.kind==='material'&&
+    (entry.value.id===activeNodeID||entry.parents?.some(parent=>parent.id===activeNodeID)))
+    .map(entry=>entry.value.assetID));
   const activeNodeName=activeNodeAsset?.title||({text:'文字',shape:'图形',group:'组合',ink:'笔迹'}[activeNode?.kind]||'对象');
   let activeNodeBox=null;
   try{if(activeNode)activeNodeBox=worldBox(scenePage,activeNode.value.id);}catch{}
-  const activeNodeSize=activeNodeBox&&Number.isFinite(activeNodeBox.w)&&Number.isFinite(activeNodeBox.h)?
-    `${(activeNodeBox.w*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1)} × ${(activeNodeBox.h*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1)} mm`:'尺寸待确认';
-  const stageItems=matchingStageItems(selected,livePlacement?{...state.matchPlacements,[livePlacement.id]:livePlacement}:state.matchPlacements,state.matchRatio);
-  const activeAsset=selected.find(asset=>asset.id===activeMaterial);
-  const activeItem=stageItems.find(item=>item.asset.id===activeMaterial);
+  const savedSize=activeNode?.value?.width>0&&activeNode?.value?.height>0?
+    {width:activeNode.value.width,height:activeNode.value.height}:
+    activeNodeBox?{width:activeNodeBox.w,height:activeNodeBox.h}:null;
+  const shownSize=liveNodeSize?.id===activeNodeID?liveNodeSize:savedSize;
+  const activeNodeSize=shownSize&&Number.isFinite(shownSize.width)&&Number.isFinite(shownSize.height)?
+    `${Number((shownSize.width*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1))} × ${Number((shownSize.height*scenePage.physicalPageHeightMM/scenePage.canvas.height).toFixed(1))} mm`:'尺寸待确认';
+  const naturalSize=activeNodeAsset&&naturalMaterialSize(scenePage,activeNode.value,activeNodeAsset);
+  const showResetSize=naturalSize&&shownSize&&
+    (Math.abs(shownSize.width-naturalSize.width)>.1||Math.abs(shownSize.height-naturalSize.height)>.1);
+  const usedAssetIDs=new Set(sceneEntries.filter(entry=>entry.kind==='material'&&!entry.value.isParked)
+    .map(entry=>entry.value.assetID));
+  const usedAssets=state.assets.filter(asset=>usedAssetIDs.has(asset.id));
   const query=shelfQuery.trim().toLocaleLowerCase();
   // Match the material catalog's complete taxonomy and order, including
   // categories for which this account has not imported any asset yet.
   const shelfKinds=materialKinds.map(([kind])=>kind);
-  const shelfRows=(shelfTab==='recommend'?filtered:shelfTab==='used'?selected.map(asset=>({asset,reasons:[]})):
+  const shelfRows=(shelfTab==='recommend'?filtered:shelfTab==='used'?usedAssets.map(asset=>({asset,reasons:[]})):
     state.assets.filter(asset=>!asset.isProjectInternal).map(asset=>({asset,reasons:[]})))
     .filter(({asset})=>shelfTab!=='all'||(shelfSeries==='all'||(shelfSeries==='none'?!asset.seriesID:asset.seriesID===shelfSeries))&&(shelfKind==='all'||asset.kind===shelfKind))
     .filter(({asset})=>!query||[asset.title,asset.description,asset.kind,asset.kindDetail,...(asset.tags||[]),...(asset.contentTags||[]),...(asset.themeTags||[])].join(' ').toLocaleLowerCase().includes(query));
-  const pointerDown=(event,item)=>{
-    if(event.button!==0&&event.pointerType==='mouse')return;
-    setActiveMaterial(item.asset.id);
-    const rect=stageRef.current?.getBoundingClientRect();
-    if(!rect)return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current={id:item.asset.id,element:event.currentTarget,startX:event.clientX,startY:event.clientY,
-      x:item.x,y:item.y,width:item.width,height:item.height,scale:item.scale,rotation:item.rotation,rect,mode:'move'};
-  };
-  const transformDown=(event,item)=>{
-    if(event.button!==0&&event.pointerType==='mouse')return;
-    event.preventDefault();event.stopPropagation();
-    setActiveMaterial(item.asset.id);
-    const rect=stageRef.current?.getBoundingClientRect();
-    if(!rect)return;
-    const element=event.currentTarget.parentElement;
-    element.setPointerCapture(event.pointerId);
-    const cx=rect.left+item.x*rect.width,cy=rect.top+item.y*rect.height;
-    dragRef.current={id:item.asset.id,element,mode:'transform',x:item.x,y:item.y,
-      scale:item.scale,rotation:item.rotation,cx,cy,
-      startRadius:Math.max(1,Math.hypot(event.clientX-cx,event.clientY-cy)),
-      startAngle:Math.atan2(event.clientY-cy,event.clientX-cx)};
-  };
-  const draggedPosition=(drag,event)=>{
-    return {x:keepCornerVisible(drag.x+(event.clientX-drag.startX)/drag.rect.width,drag.width),
-      y:keepCornerVisible(drag.y+(event.clientY-drag.startY)/drag.rect.height,drag.height)};
-  };
-  const draggedTransform=(drag,event)=>{
-    const dx=event.clientX-drag.cx,dy=event.clientY-drag.cy;
-    return {id:drag.id,x:drag.x,y:drag.y,
-      scale:matchingScale(drag.scale*Math.hypot(dx,dy)/drag.startRadius,
-        selected.find(asset=>asset.id===drag.id),state.matchRatio),
-      rotation:drag.rotation+(Math.atan2(dy,dx)-drag.startAngle)*180/Math.PI};
-  };
-  const pointerMove=event=>{
-    const drag=dragRef.current;
-    if(!drag||drag.element!==event.currentTarget)return;
-    if(drag.mode==='transform'){
-      setLivePlacement(draggedTransform(drag,event));
-      return;
-    }
-    const {x,y}=draggedPosition(drag,event);
-    drag.element.style.left=`${x*100}%`;drag.element.style.top=`${y*100}%`;
-  };
-  const pointerUp=event=>{
-    const drag=dragRef.current;
-    if(!drag||drag.element!==event.currentTarget)return;
-    dragRef.current=null;
-    if(drag.mode==='transform'){
-      const next=draggedTransform(drag,event);
-      setLivePlacement(null);
-      change('matchPlacements',{...state.matchPlacements,[drag.id]:{x:next.x,y:next.y,scale:next.scale,rotation:next.rotation}});
-      return;
-    }
-    const {x,y}=draggedPosition(drag,event);
-    if(x!==drag.x||y!==drag.y){
-      change('matchPlacements',{...state.matchPlacements,[drag.id]:{...state.matchPlacements?.[drag.id],x,y}});
-    }
-  };
   return <div className="matching-page" data-react-page="matching">
     <div className="view-head unified-page-heading"><div className="unified-heading-copy"><span className="eyebrow">FROM YOUR DESK TO YOUR PAGES</span><h1>素材搭配</h1></div>
       <div className="actions"><button className="btn" data-act="reset-match" data-react-action="true" onClick={action('reset-match')}>↶　重新搭配</button></div></div>
@@ -1263,31 +1216,28 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
       {scope.candidateAssetIDs.length&&guidance.summary?<p className="muted" data-creation-guidance>{guidance.summary}</p>:null}
       </div>
     </details>
-    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>本页画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{scenePage?sceneEntries.length:stageItems.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
+    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>本页画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{sceneEntries.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
       <div className="match-fold-body">
       <div className="match-stage-settings"><select id="match-mode" aria-label="页面模式" value={state.matchMode} onChange={event=>change('matchMode',event.target.value)}><option value="single">单页</option><option value="spread">双页</option></select>
         <select id="match-ratio" aria-label="纸张规格" value={state.matchRatio} onChange={event=>change('matchRatio',event.target.value)}><PaperSizeOptions includeCustom={false}/></select></div>
-      <div className="match-stage-board" style={{'--match-page-ratio':pageSize.width/pageSize.height}}><div className={`match-stage-paper ${state.matchMode==='single'?'single':''}`} ref={stageRef} onPointerDown={event=>{if(event.target===event.currentTarget)setActiveMaterial(null);}}>
+      <div className="match-stage-board" style={{'--match-page-ratio':pageSize.width/pageSize.height}}><div className={`match-stage-paper ${state.matchMode==='single'?'single':''}`} onPointerDown={event=>{if(event.target===event.currentTarget){setActiveNodeID(null);}}}>
         <span className="match-stage-gutter" aria-hidden="true"/>
         {scenePage?<MatchingCanvasScene page={scenePage} loadAsset={loadAsset} selectedID={activeNodeID}
-          revision={state.matchCanvasRevision||0} onSelect={entry=>{setActiveNodeID(entry.value.id);setActiveMaterial(null);}}/>:
-        stageItems.map(item=><div key={item.asset.id} className={`match-stage-item ${activeMaterial===item.asset.id?'active':''}`}
-          data-match-asset={item.asset.id} role="button" tabIndex={0} aria-label={`选择并拖动${item.asset.title}`}
-          style={{left:`${item.x*100}%`,top:`${item.y*100}%`,width:`${item.width*100}%`,height:`${item.height*100}%`,transform:`translate(-50%,-50%) rotate(${item.rotation}deg)`}}
-          onPointerDown={event=>pointerDown(event,item)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}
-          onClick={()=>setActiveMaterial(item.asset.id)}
-          onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setActiveMaterial(item.asset.id);}}}>
-          <RouteImage asset={item.asset} source={source}/>
-          {activeMaterial===item.asset.id?<button type="button" className="match-stage-transform" aria-label={`等比缩放并旋转${item.asset.title}`} title="拖动以等比缩放和旋转" onPointerDown={event=>transformDown(event,item)} onClick={event=>event.stopPropagation()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.8 7.4a7.5 7.5 0 1 1-1.4 7.6M5.8 3.8v3.6h3.6"/></svg></button>:null}
-        </div>)}
-        {!scenePage&&!selected.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
+          revision={state.matchCanvasRevision||0}
+          onSelect={entry=>{setActiveNodeID(entry.value.id);setLiveNodeSize(null);}}
+          onDeselect={()=>{setActiveNodeID(null);setLiveNodeSize(null);}}
+          onChange={()=>{setLiveNodeSize(null);onAction('match-canvas-changed');}}
+          onTransform={size=>setLiveNodeSize(size)}
+          onIssue={error=>onAction('match-canvas-issue',null,error.message)}/>:null}
+        {scenePage&&!sceneEntries.length?<p className="match-stage-empty">从素材架加入素材，在页面上预览尺寸和位置</p>:null}
       </div></div>
-      <div className="match-stage-feedback">{scenePage&&activeNode?<div className="match-stage-selection"><span><strong>{activeNodeName}</strong><span className="match-stage-size-line"><small>{activeNodeSize}</small></span></span>
-        <div className="match-basket-actions"><button type="button" disabled={!activeNodeAsset} onClick={activeNodeAsset?action('match-core',activeNodeAsset.id):undefined}>{activeNodeAsset?(state.coreIDs.includes(activeNodeAsset.id)?'★ 已标星':'☆ 标星'):'☆ 标星'}</button>
+      <div className="match-stage-feedback">{activeNode?<div className="match-stage-selection"><span><strong>{activeNodeName}</strong><span className="match-stage-size-line"><small>{activeNodeSize}</small>{showResetSize?<button type="button" className="match-stage-reset-size" onClick={action('match-canvas-reset-size',activeNodeID)}>恢复原尺寸</button>:null}</span></span>
+        <div className="match-basket-actions"><button type="button" data-act="match-core" disabled={!activeNodeAsset}
+          aria-pressed={activeNodeAsset?state.coreIDs.includes(activeNodeAsset.id):false}
+          onClick={activeNodeAsset?action('match-core',activeNodeAsset.id):undefined}>{activeNodeAsset?(state.coreIDs.includes(activeNodeAsset.id)?'★ 已标星':'☆ 标星'):'☆ 标星'}</button>
           <button type="button" onClick={()=>{onAction('match-canvas-remove-object',activeNodeID);setActiveNodeID(null);}}>移出本页</button></div></div>:
-      !scenePage&&activeAsset?<div className="match-stage-selection"><span><strong title={activeAsset.title}>{activeAsset.title}</strong><span className="match-stage-size-line"><small>{matchingSizeLabel(activeAsset,activeItem?.scale,state.matchRatio)||'尺寸待确认'}</small>{activeItem&&Math.abs(activeItem.scale-1)>.001?<button type="button" className="match-stage-reset-size" onClick={()=>{setLivePlacement(null);change('matchPlacements',{...state.matchPlacements,[activeAsset.id]:{...state.matchPlacements?.[activeAsset.id],x:activeItem.x,y:activeItem.y,scale:1,rotation:activeItem.rotation}});}}>恢复原尺寸</button>:null}</span></span>
-        <div className="match-basket-actions"><button type="button" data-act="match-core" data-id={activeAsset.id} data-react-action="true" onClick={action('match-core',activeAsset.id)} aria-pressed={state.coreIDs.includes(activeAsset.id)}>{state.coreIDs.includes(activeAsset.id)?'★ 已标星':'☆ 标星'}</button>
-          <button type="button" data-act="basket" data-id={activeAsset.id} data-react-action="true" onClick={()=>{setActiveMaterial(null);onAction('basket',activeAsset.id);}}>移出本页</button></div></div>:<p className="match-stage-hint">点选素材可标星或移除，拖动素材可调整位置。</p>}</div>
+      <p className="match-stage-hint">点选对象可查看并调整，拖动对象可调整位置。</p>}
+</div>
     </div></details>
       <details className="panel match-recommendations" open><summary className="match-panel-head"><h2>素材架</h2><small>{shelfRows.length} 件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary><div className="match-fold-body">
         <div className="match-shelf-tabs" role="tablist" aria-label="素材来源">{[['recommend','智能搭配'],['all','全部素材'],['used','已使用素材']].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={shelfTab===id} onClick={()=>{setShelfTab(id);setShelfLimit(80);}}>{label}</button>)}</div>
@@ -1298,12 +1248,12 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
         <div className="match-rec-grid" data-match-scroll="recommendations">{shelfRows.length?shelfRows.slice(0,shelfLimit).map(({asset})=>{
           const isExcluded=excluded.has(asset.id);
           const isUsed=state.basket.includes(asset.id);
-          return <div key={asset.id} className={`match-rec ${shelfTab==='used'?'selectable':''} ${shelfTab==='used'&&activeMaterial===asset.id?'active':''}`} data-match-asset={asset.id}>
-            {shelfTab==='used'?<button className="match-rec-select" type="button" aria-label={`在画布选中${asset.title}`} onClick={()=>setActiveMaterial(asset.id)}/>:null}
+          return <div key={asset.id} className={`match-rec ${shelfTab==='used'?'selectable':''} ${shelfTab==='used'&&selectedAssetIDs.has(asset.id)?'active':''}`} data-match-asset={asset.id}>
+            {shelfTab==='used'?<button className="match-rec-select" type="button" aria-label={`在画布选中${asset.title}`} onClick={()=>{const entry=sceneEntries.find(row=>row.kind==='material'&&row.value.assetID===asset.id);setActiveNodeID(entry?.parents?.[0]?.id||entry?.value.id||null);}}/>:null}
             <RouteImage asset={asset} source={source}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
             {materialSizeLabel(asset)?<small className="match-material-size">{materialSizeLabel(asset)}</small>:null}
             {isExcluded?<small className="match-priority excluded">已换下</small>:null}
-            <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeMaterial===asset.id)setActiveMaterial(null);onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
+            <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeNodeAsset?.id===asset.id){setActiveNodeID(null);}onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
         }):<p className="match-shelf-empty">{query?'没有匹配的素材':shelfTab==='used'?'本页尚未选择素材':'这一方向暂时没有候选'}</p>}</div>
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
