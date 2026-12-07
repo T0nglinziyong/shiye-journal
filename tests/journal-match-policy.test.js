@@ -42,6 +42,25 @@ test('a smaller material on a larger card keeps its own located match',()=>{
    .map(item=>item.assetId),['card','sticker']);
 });
 
+test('two distinct placements of one material remain visible and review-only geometry stays optional',()=>{
+ const evidence={assetId:'same',geometryScore:20,inliers:20,inlierRatio:.6,
+   sourceCoverage:.3,colorDistance:3};
+ const left={...evidence,polygon:[[10,10],[60,10],[60,70],[10,70]]};
+ const right={...evidence,polygon:[[110,10],[160,10],[160,70],[110,70]]};
+ const review={...evidence,reviewOnly:true,geometryScore:2.5,inliers:6,
+   sourceCoverage:.03,polygon:[[210,10],[260,10],[260,70],[210,70]]};
+ const shown=journalMatchPresentation({matches:[left,right,review]},['same']);
+ assert.equal(shown.reliable.length,2);
+ assert.equal(shown.uncertain.length,1);
+ assert.equal(shown.uncertain[0].reviewOnly,true);
+ assert.equal(reliableJournalMatch(review),false);
+ const merged=reconcileJournalMatch({width:300,height:100,matches:[left]},
+   {width:300,height:100,matches:[right]},
+   {selected:new Set(['same']),assetIds:['same']});
+ assert.equal(merged.result.matches.length,2);
+ assert.deepEqual([...merged.selected],['same']);
+});
+
 test('distinctive low-texture region proposes only a manual inventory candidate',()=>{
  const result={width:1000,height:1000,matches:[],regions:[
   {bbox:[100,100,300,400],candidates:[{assetId:'blue-card',score:.82},{assetId:'gray-card',score:.64}]},

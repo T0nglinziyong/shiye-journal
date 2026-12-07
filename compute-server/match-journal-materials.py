@@ -306,12 +306,44 @@ def rank_segment_candidates(regions, candidates):
 
 def match_in_regions(feature, page, regions, asset_id, matcher, cache=None,
                      scale=1, force=False):
+    found = match_instances_in_regions(feature, page, regions, asset_id, matcher,
+                                       cache, scale, force)
+    return max(found, key=lambda item: item['score']) if found else None
+
+
+def same_location(left, right):
+    a = np.asarray(left['polygon'], np.float32)
+    b = np.asarray(right['polygon'], np.float32)
+    ax0, ay0 = a.min(axis=0)
+    ax1, ay1 = a.max(axis=0)
+    bx0, by0 = b.min(axis=0)
+    bx1, by1 = b.max(axis=0)
+    shared = max(0, min(ax1, bx1)-max(ax0, bx0))*max(0, min(ay1, by1)-max(ay0, by0))
+    area_a, area_b = (ax1-ax0)*(ay1-ay0), (bx1-bx0)*(by1-by0)
+    return shared/max(1, min(area_a, area_b)) >= .7 and \
+        min(area_a, area_b)/max(1, max(area_a, area_b)) >= .55
+
+
+def distinct_locations(results, limit=6):
+    distinct = []
+    for result in sorted(results, key=lambda item:
+                         (not item.get('reviewOnly', False), item['score']), reverse=True):
+        if not any(same_location(result, prior) for prior in distinct):
+            distinct.append(result)
+        if len(distinct) >= limit:
+            break
+    return distinct
+
+
+def match_instances_in_regions(feature, page, regions, asset_id, matcher,
+                               cache=None, scale=1, force=False):
     """Retry a missed material on a few segmented regions, not on erased text.
 
     Full-page SIFT has a fixed feature budget. Handwriting and dense cards can
     consume that budget, while a small printed label contributes too few page
     keypoints. A region-local pass restores those points without losing the
-    printed lettering on the material itself. The same homography checks apply.
+    printed lettering on the material itself. Weak but plausible geometry is
+    returned for review, never automatic use.
     """
     detector = cv2.SIFT_create(nfeatures=850, contrastThreshold=.012)
     cache = cache if cache is not None else {}
@@ -322,11 +354,11 @@ def match_in_regions(feature, page, regions, asset_id, matcher, cache=None,
             continue
         score = next((row['score'] for row in region.get('candidates', [])[:5]
                       if row['assetId'] == asset_id), 0)
-        if force or score >= .4:
+        if force or score >= .3:
             ranked.append((score, region))
-    # A shared paper colour can put the same asset on many FastSAM proposals.
-    # Three best windows retain local recovery without repeated SIFT matching.
-    for _, region in sorted(ranked, key=lambda row: -row[0])[:6 if force else 3]:
+    # Several copies of one material can occur on the same page. Keep distinct
+    # windows instead of returning only the highest scoring placement.
+    for _, region in sorted(ranked, key=lambda row: -row[0])[:6 if force else 5]:
         x0, y0, x1, y1 = [round(value*scale) for value in region['bbox']]
         margin = max(8, round(max(x1-x0, y1-y0) * .1))
         left, top = max(0, x0-margin), max(0, y0-margin)
@@ -339,20 +371,22 @@ def match_in_regions(feature, page, regions, asset_id, matcher, cache=None,
             cache[key] = detector.detectAndCompute(crop, None)
         result = match_one(feature, crop, cache[key], matcher)
         if not result:
+            result = match_one(feature, crop, cache[key], matcher, review=True)
+        if not result:
             continue
         result['polygon'] = [[x+left, y+top] for x, y in result['polygon']]
         trials.append(result)
-    return max(trials, key=lambda item: item['score']) if trials else None
+    return distinct_locations(trials)
 
 
-def match_one(feature, page, target_features, matcher):
+def match_one(feature, page, target_features, matcher, review=False):
     points_a, descriptors_a = unpack_feature(feature)
     keys_b, descriptors_b = target_features
     if len(descriptors_a) < 4 or descriptors_b is None or len(descriptors_b) < 4:
         return None
     pairs = matcher.knnMatch(descriptors_a, descriptors_b, k=2)
     good = [first for pair in pairs if len(pair) == 2 for first, second in [pair]
-            if first.distance < .72 * second.distance]
+            if first.distance < (.8 if review else .72) * second.distance]
     if len(good) < 5:
         return None
     points_b = keys_b if isinstance(keys_b, np.ndarray) else np.asarray([key.pt for key in keys_b], dtype=np.float32)
@@ -369,7 +403,7 @@ def match_one(feature, page, target_features, matcher):
         return None
     spread = np.ptp(matched_a[keep, 0, :], axis=0)
     coverage = float(spread[0] * spread[1] / (feature['width'] * feature['height']))
-    if coverage < .015:
+    if coverage < (.012 if review else .015):
         return None
     # Faint repeated motifs produce ambiguous descriptors even when many
     # independent points agree on a broad, consistent paper transform.
@@ -377,7 +411,7 @@ def match_one(feature, page, target_features, matcher):
                          for point in matched_a[keep, 0, :]})
     broad_consensus = (count >= 12 and unique_points >= 10 and ratio >= .3
                        and coverage >= .2)
-    if ratio < .4 and not broad_consensus:
+    if ratio < (.25 if review else .4) and not broad_consensus:
         return None
     corners = np.float32([[0, 0], [feature['width'], 0],
                           [feature['width'], feature['height']], [0, feature['height']]])
@@ -395,13 +429,13 @@ def match_one(feature, page, target_features, matcher):
     if not cv2.isContourConvex(np.int32(quad.reshape(-1, 1, 2))):
         return None
     score = round(count * ratio * min(1, coverage / .12), 2)
-    if score < 3:
+    if score < (1.5 if review else 3):
         return None
     return {"score": score, "inliers": count, "inlierRatio": round(ratio, 3),
             "sourceCoverage": round(coverage, 3),
-            "polygon": np.round(quad, 1).tolist(),
-            "suggested": (count >= 9 and score >= 8 and coverage >= .04)
-                         or broad_consensus}
+            "polygon": np.round(quad, 1).tolist(), "reviewOnly": review,
+            "suggested": not review and ((count >= 9 and score >= 8 and coverage >= .04)
+                         or broad_consensus)}
 
 
 def located_color_distance(feature, page_bgr, polygon):
@@ -571,20 +605,20 @@ def main():
             # During the database reindex, old rows may still rank. They are
             # never interpreted with the new compact SIFT decoder.
             continue
+        results = []
         result = match_one(item['feature'], page, target_features, matcher)
+        if result:
+            results.append(result)
         manual_regions = [region for region in ranked_regions
                           if region.get('manualIndex') in item.get('manualIndices', [])]
         if manual_regions:
-            local = match_in_regions(item['feature'], page, manual_regions,
-                                     item['assetId'], matcher, local_cache,
-                                     scale=scale, force=True)
-            if local and (not result or local['score'] > result['score']):
-                result = local
-        if not result and ranked_regions:
-            result = match_in_regions(item['feature'], page, ranked_regions,
-                                      item['assetId'], matcher, local_cache,
-                                      scale=scale)
-        if result:
+            results.extend(match_instances_in_regions(item['feature'], page, manual_regions,
+                           item['assetId'], matcher, local_cache, scale=scale, force=True))
+        automatic_regions = [region for region in ranked_regions if region not in manual_regions]
+        if automatic_regions:
+            results.extend(match_instances_in_regions(item['feature'], page, automatic_regions,
+                           item['assetId'], matcher, local_cache, scale=scale))
+        for result in distinct_locations(results):
             if page_bgr is not None:
                 distance = located_color_distance(item['feature'], page_bgr, result['polygon'])
                 if distance is not None:

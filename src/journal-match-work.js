@@ -29,10 +29,11 @@ export function buildMatchedJournalWork(record,assets,title='导入手账'){
     .map(asset=>[asset.id,asset]));
   const {reliable,uncertain,textBoxes,circles}=journalMatchPresentation(result,byId.keys());
   const selected=record.matchSelected||new Set();
+  const reliableIds=new Set(reliable.map(item=>item.assetId));
   p.usedAssetIDs=[...selected].filter(id=>byId.has(id));
   p.candidateAssetIDs=[];
   p.sourceMatchJobId=record.matchJobId||null;
-  for(const match of [...reliable,...uncertain]){
+  for(const match of [...reliable,...uncertain.filter(item=>!reliableIds.has(item.assetId))]){
     if(!selected.has(match.assetId))continue;
     const asset=byId.get(match.assetId),box=polygonBox(match.polygon);
     if(!asset)continue;

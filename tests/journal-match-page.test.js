@@ -104,7 +104,7 @@ test('first correction page shows located library material without unrelated tex
  assert.match(markup,/library-real.png/);
  assert.match(markup,/真实卡片/);
  assert.match(markup,/match-candidate-grid/);
- assert.match(markup,/使用素材 · 1 件已定位/);
+ assert.match(markup,/使用素材 · 1 处已定位/);
  assert.doesNotMatch(markup,/class="candidate-size"|尺寸待检查/);
  assert.doesNotMatch(markup,/纸张尺寸|id="paper-size"|id="import-merge-carrier"|id="save-import-defaults"/);
  assert.doesNotMatch(markup,/库存1 使用|使用加一/);

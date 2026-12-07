@@ -219,44 +219,50 @@ async function matchFinishedJournal(job,input,output,temp){
   timing.verifiedMs=Math.round(performance.now()-matchStarted)-
     timing.preparedMs-timing.databaseMs;
   const selectedCandidates=[...unique.values()],geometry=verified.matches||[],segments=verified.regions||[];
-  const located=new Map(geometry.map(item=>[item.assetId,item]));
+  const located=new Map();
+  for(const item of geometry){
+    if(!located.has(item.assetId))located.set(item.assetId,[]);
+    located.get(item.assetId).push(item);
+  }
   const manualSuggestions=(verified.manualMasks||[]).map(region=>{
     const rows=manualCandidates.filter(row=>row.region_index===region.manualIndex)
       .sort((a,b)=>Number(b.score)-Number(a.score));
     if(!rows.length)return null;
-    const overlaps=row=>{
-      const polygon=located.get(row.asset_id)?.polygon;
-      if(!polygon)return false;
-      const xs=polygon.map(point=>point[0]),ys=polygon.map(point=>point[1]);
-      const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
-      const [a,b,c,d]=region.bbox;
-      const shared=Math.max(0,Math.min(c,box[2])-Math.max(a,box[0]))*
-        Math.max(0,Math.min(d,box[3])-Math.max(b,box[1]));
-      const regionArea=(c-a)*(d-b),matchArea=(box[2]-box[0])*(box[3]-box[1]);
-      return shared/Math.max(1,regionArea)>.35&&
-        Math.min(regionArea,matchArea)/Math.max(1,Math.max(regionArea,matchArea))>.45;
-    };
-    const best=rows.filter(row=>overlaps(row)&&located.get(row.asset_id)?.colorMismatch!==true)
-      .sort((a,b)=>Number(located.get(b.asset_id)?.score||0)-Number(located.get(a.asset_id)?.score||0))[0]||rows[0];
+    const overlapping=rows.map(row=>({row,location:(located.get(row.asset_id)||[])
+      .filter(location=>!location.colorMismatch).find(location=>{
+        const polygon=location.polygon;
+        if(!polygon)return false;
+        const xs=polygon.map(point=>point[0]),ys=polygon.map(point=>point[1]);
+        const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+        const [a,b,c,d]=region.bbox;
+        const shared=Math.max(0,Math.min(c,box[2])-Math.max(a,box[0]))*
+          Math.max(0,Math.min(d,box[3])-Math.max(b,box[1]));
+        const regionArea=(c-a)*(d-b),matchArea=(box[2]-box[0])*(box[3]-box[1]);
+        return shared/Math.max(1,regionArea)>.35&&
+          Math.min(regionArea,matchArea)/Math.max(1,Math.max(regionArea,matchArea))>.45;
+      })})).filter(item=>item.location)
+      .sort((a,b)=>Number(b.location.score)-Number(a.location.score));
+    const best=overlapping[0]?.row||rows[0],bestLocation=overlapping[0]?.location;
     const [x0,y0,x1,y1]=region.bbox;
     return {assetId:best.asset_id,score:Number(best.score),matchSource:'segment',
       manualSuggestion:true,manualIndex:region.manualIndex,maskContours:region.maskContours,
-      polygon:(overlaps(best)?located.get(best.asset_id)?.polygon:null)||
+      polygon:bestLocation?.polygon||
         [[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};
   }).filter(Boolean);
   const result={version:1,width:pageWords.width,height:pageWords.height,
     pageColor:pageWords.pageColor,regions:segments,textBoxes:[],
-    matches:[...selectedCandidates.map(row=>{
-      const location=located.get(row.asset_id);
-      return {assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
+    matches:[...selectedCandidates.flatMap(row=>{
+      const locations=located.get(row.asset_id)||[null];
+      return locations.map(location=>({assetId:row.asset_id,score:Number(row.score),overlap:row.overlap,
         suggested:Boolean(location?.suggested),
         ...(location?.polygon?{polygon:location.polygon,inliers:location.inliers,
           geometryScore:location.score,inlierRatio:location.inlierRatio,
           sourceCoverage:location.sourceCoverage,
+          reviewOnly:location.reviewOnly,
           colorDistance:location.colorDistance,
           colorMismatch:location.colorMismatch,
           ...(location.maskContours?{maskContours:location.maskContours}:{})}:{}),
-        matchSource:row.matchSource};
+        matchSource:row.matchSource}));
     }),...manualSuggestions]};
   await writeFile(output,JSON.stringify(result));
   console.log('Journal database match',job.id,'words',pageWords.words.length,

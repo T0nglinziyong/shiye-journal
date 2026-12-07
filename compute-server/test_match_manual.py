@@ -51,6 +51,28 @@ class ManualMatchTest(unittest.TestCase):
         self.assertEqual(local.call_args.args[1].shape, (120, 120))
         self.assertEqual(found['polygon'][0], [191, 92])
 
+    def test_one_indexed_material_can_be_located_twice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rng = np.random.default_rng(39)
+            material = rng.integers(30, 220, (120, 120, 3), dtype=np.uint8)
+            cv2.putText(material, 'ABC', (10, 70), cv2.FONT_HERSHEY_SIMPLEX,
+                        1, (0, 0, 0), 3)
+            cv2.imwrite(str(root/'material.png'), material)
+            feature = matcher.extract_feature(root/'material.png')
+            page = np.full((420, 580, 3), 255, np.uint8)
+            page[55:175, 45:165] = material
+            page[230:350, 360:480] = material
+            gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
+            regions = [{'bbox': box, 'candidates': [{'assetId': 'same', 'score': .9}]}
+                       for box in ([40, 50, 170, 180], [355, 225, 485, 355])]
+            found = matcher.match_instances_in_regions(feature, gray, regions,
+                        'same', cv2.BFMatcher(cv2.NORM_L2))
+            self.assertEqual(len(found), 2)
+            starts = sorted(item['polygon'][0][0] for item in found)
+            self.assertLess(starts[0], 200)
+            self.assertGreater(starts[1], 300)
+
 
 if __name__ == '__main__':
     unittest.main()
