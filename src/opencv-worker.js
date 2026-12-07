@@ -11,10 +11,14 @@ import {discoverResidualCarriers} from './material-residual-recovery.js';
 import {restoreRepeatedApertures} from './repeated-apertures.js';
 import {detectPaperQuadOptimized} from './paper-quad-optimized.js';
 import {warpResearchPixels} from './recognition-perspective-warp.js';
+import {prepareQuickPage,matchQuickTemplates,closeQuickPage} from './quick-local-orb.js';
 export async function processVision(cv,operation,p){
   const resources=[],own=mat=>(resources.push(mat),mat);
   try{
     if(operation==='warmup')return {ready:true};
+    if(operation==='quick-match-page')return prepareQuickPage(cv,p);
+    if(operation==='quick-match-batch')return matchQuickTemplates(cv,p);
+    if(operation==='quick-match-close'){closeQuickPage();return {closed:true};}
     if(operation==='resize'){
       const src=own(cv.matFromArray(p.sourceHeight,p.sourceWidth,cv.CV_8UC4,p.pixels)),
         roi=own(src.roi(new cv.Rect(p.x||0,p.y||0,p.cropWidth||p.sourceWidth,p.cropHeight||p.sourceHeight))),dst=own(new cv.Mat());

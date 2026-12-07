@@ -10,7 +10,7 @@ if(!directory)throw Error('SHIYE_QUICK_USE_REAL_DIR is required');
 const expectedPaper=[false,false,true,false,false,true,true,true,true,true];
 const browser=await browserHarness('quick-use-real-browser',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173');
 try{
-  await browser.wait('.series-grid');
+  await browser.wait('body');
   for(let index=1;index<=10;index++){
     const filename=path.join(directory,`${index}-照片-${index}.jpg`);
     const base64=fs.readFileSync(filename).toString('base64');

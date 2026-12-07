@@ -20,6 +20,9 @@ export function journalMatchResultWithOverrides(result,overrides){
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
   if(item.manualOverride)return true;
+  if(item.matchSource==='local-template')return item.localConfidence>=.96&&
+    (item.localMargin>=.04||item.localConfidence>=.995&&item.localMargin>=.015);
+  if(item.matchSource==='local-orb'&&item.localMargin<.04)return false;
   const count=Number(item.inliers)||0,ratio=Number(item.inlierRatio)||0,
     coverage=Number(item.sourceCoverage)||0,score=Number(item.geometryScore)||0;
   return count>=9&&ratio>=.4&&coverage>=.04&&score>=8 ||
@@ -31,7 +34,8 @@ export function journalMatchPresentation(result,assetIds){
   const reliable=all.filter(reliableJournalMatch);
   const used=new Set(reliable.map(item=>item.assetId));
   const uncertain=all.filter(item=>!used.has(item.assetId)&&
-    (item.manualOverride||item.polygon?.length===4&&
+    (item.manualOverride||item.matchSource==='local-template'&&item.localConfidence>=.82||
+      item.polygon?.length===4&&
       item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))
     .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,4);
   const uncertainIds=new Set(uncertain.map(item=>item.assetId));

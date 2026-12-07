@@ -53,3 +53,16 @@ test('user-selected alternative replaces an ambiguous candidate without duplicat
  assert.deepEqual(journalMatchPresentation(replaced,['paper-a','paper-b']).uncertain.map(item=>item.assetId),['paper-b']);
  assert.equal(base.matches[0].assetId,'paper-a');
 });
+
+test('local template evidence needs a strong score and a distinct location winner',()=>{
+ const polygon=[[10,10],[60,10],[60,70],[10,70]];
+ assert.equal(reliableJournalMatch({polygon,matchSource:'local-template',localConfidence:.99,localMargin:.05}),true);
+ assert.equal(reliableJournalMatch({polygon,matchSource:'local-template',localConfidence:.88,localMargin:.5}),false);
+ assert.equal(reliableJournalMatch({polygon,matchSource:'local-template',localConfidence:.99,localMargin:.002}),false);
+ const view=journalMatchPresentation({matches:[
+  {assetId:'strong',polygon,matchSource:'local-template',localConfidence:.99,localMargin:.05},
+  {assetId:'review',polygon,matchSource:'local-template',localConfidence:.89,localMargin:.2}]},
+ ['strong','review']);
+ assert.deepEqual(view.reliable.map(item=>item.assetId),['strong']);
+ assert.deepEqual(view.uncertain.map(item=>item.assetId),['review']);
+});
