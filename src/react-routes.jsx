@@ -2531,11 +2531,11 @@ function matchInspectionProgress(record,candidateCount,{quick=false}={}){
   if(status==='empty')return quick?'素材库中没有可匹配的素材':'素材库查询完成 · 暂无可识别的库内素材';
   if(status==='failed')return '匹配失败 · 请重试或跳过';
   if(status==='skipped')return '已跳过素材匹配';
-  const prefix=quick?(record?.corners||record?.autoPaperCorners?'页面已校正':'照片已准备'):'分割完成';
+  const prefix=record?.corners||record?.autoPaperCorners?'页面已校正':'照片已准备';
   if(status==='indexing')return `${prefix} · 正在检查素材索引…`;
-  if(status==='matching')return quick?`${prefix} · 正在本机比对素材…`:`${prefix} · 正在查询并核对素材库…`;
+  if(status==='matching')return `${prefix} · 正在查询并核对素材库…`;
   if(typeof status==='string'&&status)return `${prefix} · ${status}`;
-  return candidateCount?`${prefix} · 正在查找已有素材…`:quick?'等待页面校正':'等待素材识别';
+  return candidateCount?`${prefix} · 正在查找已有素材…`:'等待页面校正';
 }
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
@@ -2608,7 +2608,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     state.importRecords[state.importIndex]?.computeBackgrounds||[]);
   const busy=!!state.importProcessing;
   const sam=isComputeRecognition(state.importRecognition||state.preferences.recognition);
-  const showRegions=!!(!manual&&!previewing&&!state.editingPaperCorners&&(!(work||matching)||state.importSamMerging)&&
+  const showRegions=!!(!matching&&!manual&&!previewing&&!state.editingPaperCorners&&(!work||state.importSamMerging)&&
     (candidates.length||state.importSamMerging)&&
     (state.correctedURL||state.importURL));
   const canEditRegions=!!(state.correctedURL||state.importURL);
@@ -2627,13 +2627,13 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
         <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
-        data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':state.importMode==='quick'?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
+        data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
       <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'}):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
         <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'检查照片'}</h3>
           <div className="import-view-actions">
-            {!snapshot?<div className="import-view-switch" aria-label="切换分割视图">
+            {!snapshot&&!matching?<div className="import-view-switch" aria-label="切换分割视图">
               <button type="button" className={state.importSamDisplayMode!=='regions'?'active':''} disabled={!showRegions} aria-pressed={state.importSamDisplayMode!=='regions'} onClick={()=>onSamViewChange('boxes')}>候选框</button>
               <button type="button" className={state.importSamDisplayMode==='regions'?'active':''} disabled={!showRegions} aria-pressed={state.importSamDisplayMode==='regions'} onClick={()=>onSamViewChange('regions')}>彩色区域</button>
             </div>:null}
@@ -2661,10 +2661,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                   <button type="button" className={`btn ${selected.length===1&&canSplit?'primary':'is-muted'}`} disabled={busy} onClick={onSamSplit}>拆分</button>
                   <button type="button" className="btn primary" disabled={busy} onClick={onSamMergeToggle}>完成框选</button></>:
               <>{button('preview-crop','页面矫正')}
-                {!snapshot?button('manual-import-box','调整框选',state.editingPaperCorners):null}
-                {!snapshot?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
+                {!snapshot&&!matching?button('manual-import-box','调整框选',state.editingPaperCorners):null}
+                {!snapshot&&!matching?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
           </div>
-          {!snapshot?<small className="import-action-hint" role="status">{state.importSamMerging?
+          {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?
             draft?.message||'点选区域后选择合并或拆分。':
             '对结果不满意？尝试使用区域编辑选择不同颗粒度分割结果，或者调整框选重新识别遗漏或边界不准确素材'}</small>:null}
         </>}
@@ -2689,8 +2689,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length,{quick:state.importMode==='quick'})}</p>
           <small>{state.importMode==='quick'
-            ?'在本机提取 SIFT 特征，经数据库查询候选后在本机定位。照片不提交给计算服务；选中的素材将在下一步确认库存处理。'
-            :'从素材库寻找相似内容，选中的素材将在下一步确认库存处理。'}</small>
+            ?'校正照片由计算服务进行 SIFT 匹配；不会运行整页分割。选中的素材将在下一步确认库存处理。'
+            :'校正照片直接对照素材库，并补充颜色候选与原笔迹识别；不会运行整页分割。'}</small>
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>
             <button className="btn mini" onClick={()=>onAction('import-skip-match')}>跳过匹配</button></div>:null}
