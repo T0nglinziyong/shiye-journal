@@ -17,6 +17,48 @@ export function journalMatchResultWithOverrides(result,overrides){
       manualOverride:true}:item;
   })};
 }
+// Adjusting a box refines this photo; it must not erase matches already found
+// elsewhere on the page. An old manual suggestion, however, belongs to the
+// old box and is replaced by the new result for that box.
+export function mergeJournalMatchResults(previous,incoming){
+  if(!previous||previous.width!==incoming?.width||previous.height!==incoming?.height)
+    return incoming;
+  const matches=[...(incoming.matches||[])];
+  for(const old of previous.matches||[]){
+    if(old.manualSuggestion)continue;
+    const index=matches.findIndex(item=>!item.manualSuggestion&&item.assetId===old.assetId);
+    if(index<0)matches.push(old);
+    else if(polygonBox(old.polygon)&&!polygonBox(matches[index].polygon))matches[index]=old;
+  }
+  const regions=[...(incoming.regions||[])],seen=new Set(regions.map(item=>
+    JSON.stringify([item.bbox,item.searchKind,item.regularShape])));
+  for(const old of previous.regions||[]){
+    const key=JSON.stringify([old.bbox,old.searchKind,old.regularShape]);
+    if(!seen.has(key)){regions.push(old);seen.add(key);}
+  }
+  return {...incoming,matches,regions,
+    textBoxes:incoming.textBoxes?.length?incoming.textBoxes:previous.textBoxes||[],
+    pageColor:incoming.pageColor||previous.pageColor};
+}
+export function reconcileJournalMatch(previous,incoming,{selected,inventorySelected,addedAssetIds,assetIds}={}){
+  const result=mergeJournalMatchResults(previous,incoming);
+  const priorIds=new Set([...(previous?.matches||[]).map(item=>item.assetId),
+    ...(addedAssetIds||[])]);
+  const nextSelected=new Set(selected||[]),nextInventorySelected=new Set(inventorySelected||[]),
+    nextAddedAssetIds=new Set(addedAssetIds||[]);
+  // An accepted suggestion from a moved box no longer has a trustworthy old
+  // outline, but the user's explicit asset choice still belongs to this photo.
+  for(const item of previous?.matches||[])
+    if(item.manualSuggestion&&nextSelected.has(item.assetId)&&
+      !(result.matches||[]).some(current=>current.assetId===item.assetId))
+      nextAddedAssetIds.add(item.assetId);
+  for(const item of journalMatchPresentation(result,assetIds||[]).reliable){
+    if(priorIds.has(item.assetId))continue;
+    nextSelected.add(item.assetId);nextInventorySelected.add(item.assetId);
+  }
+  return {result,selected:nextSelected,inventorySelected:nextInventorySelected,
+    addedAssetIds:nextAddedAssetIds};
+}
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
   if(item.manualSuggestion)return false;
