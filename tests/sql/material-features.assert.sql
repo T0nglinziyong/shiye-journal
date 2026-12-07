@@ -37,6 +37,28 @@ do $$ begin
       '[{"labMedian":[211,129,130],"ratio":1}]',3))<>1 then
     raise exception 'Compact v4 region lookup failed';
   end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
+      array[4], '[{"labMedian":[211,129,130],"ratio":1}]'))<>1 then
+    raise exception 'Combined texture and colour lookup must return one feature per asset';
+  end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000002',
+      array[4], '[{"labMedian":[211,129,130],"ratio":1}]'))<>0 then
+    raise exception 'Combined lookup leaked across accounts';
+  end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
+      array[]::integer[], '[{"labMedian":[211,129,130],"ratio":1}]')
+      where match_source='color')<>1 then
+    raise exception 'Low-texture colour-only lookup failed';
+  end if;
+  if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000001',
+      '[{"manualIndex":0,"labMedian":[25,20,20],"ratio":1,"words":[]},
+        {"manualIndex":1,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>2 then
+    raise exception 'Every user-drawn region needs a candidate, even without texture or close colour';
+  end if;
+  if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000002',
+      '[{"manualIndex":0,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>0 then
+    raise exception 'Manual matching leaked across accounts';
+  end if;
 end $$;
 reset role;
 do $$ begin
@@ -52,6 +74,7 @@ do $$ begin
     raise exception 'Indexed asset should be absent from client preparation list';
   end if;
 end $$;
+select set_config('request.jwt.claim.sub','10000000001',true);
 reset role;
 update public.shiye_records set record='{"id":"a1","blobId":"b1","imageHash":"h1-new"}'
   where user_id='10000000001' and store='assets' and id='a1';
@@ -62,6 +85,10 @@ do $$ begin
   end if;
   if (select count(*) from public.shiye_material_feature_candidates_v1('10000000001',array[4],80))<>0 then
     raise exception 'Stale image version remained eligible';
+  end if;
+  if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000001',
+      '[{"manualIndex":0,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>0 then
+    raise exception 'Manual matching returned a stale material feature';
   end if;
 end $$;
 reset role;

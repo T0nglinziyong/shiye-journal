@@ -11,9 +11,9 @@ const candidateBoxes=candidates=>candidates.map((candidate,sourceIndex)=>{
     {...candidate,sourceIndex,rotation:candidate.rotation||0};
 });
 
-export function ManualBoxEditor({state,previewRef,allowRotation=true,onCancel,onDone,onError,
+export function ManualBoxEditor({state,previewRef,allowRotation=true,initialBoxes=null,onCancel,onDone,onError,
   selectedIndex=null,onSelectionChange=()=>{},onBoxesChange=()=>{}}){
-  const [boxes,setBoxes]=useState(()=>candidateBoxes(state.importCandidates||[]).map(box=>
+  const [boxes,setBoxes]=useState(()=>(initialBoxes||candidateBoxes(state.importCandidates||[])).map(box=>
     allowRotation?box:{...box,rotation:0,orientedBox:null}));
   const boxesRef=useRef(boxes);boxesRef.current=boxes;
   useEffect(()=>onBoxesChange(boxes),[boxes,onBoxesChange]);

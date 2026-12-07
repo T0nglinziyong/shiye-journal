@@ -18,6 +18,10 @@
 .journal-inspection-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
 .journal-inspection-overlay polygon.reliable{fill:#2d70541a;stroke:#24684b;stroke-width:2;vector-effect:non-scaling-stroke}
 .journal-inspection-overlay polygon.uncertain{fill:#d7ad3c18;stroke:#b17b18;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.journal-inspection-overlay path.match-mask{stroke:none;fill-opacity:.38}
+.journal-inspection-overlay path.match-mask.reliable{fill:#3f9b70}
+.journal-inspection-overlay path.match-mask.uncertain{fill:#d9aa42}
+.import-primary-tools .btn.match-region-disabled:disabled{background:#e9ece6!important;border-color:#e1e5dc!important;color:#9aa69b!important;opacity:.65;cursor:not-allowed}
 .journal-inspection-overlay rect.shape{fill:#8aaecb17;stroke:#5f91ac;stroke-width:1.5;vector-effect:non-scaling-stroke}
 .journal-inspection-overlay rect.text{fill:#bd9a6010;stroke:#a68551;stroke-width:1;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}
 .journal-inspection-overlay text{fill:#fff;stroke:#24684b;stroke-width:4;paint-order:stroke;font-weight:700;font-size:28px}

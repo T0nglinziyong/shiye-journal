@@ -61,6 +61,7 @@
     "perfect-freehand": "1.2.3",
     "pngjs": "7.0.0",
     "polygon-clipping": "0.15.7",
+    "pptxgenjs": "^4.0.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "roughjs": "4.6.6",

@@ -9,6 +9,11 @@ export const polygonBox=polygon=>{
   return [Math.min(...polygon.map(p=>p[0])),Math.min(...polygon.map(p=>p[1])),
     Math.max(...polygon.map(p=>p[0])),Math.max(...polygon.map(p=>p[1]))];
 };
+const sameLocation=(left,right)=>{
+  const a=polygonBox(left.polygon),b=polygonBox(right.polygon);
+  return a&&b&&Math.min(area(a),area(b))/Math.max(1,Math.max(area(a),area(b)))>.7&&
+    intersection(a,b)/Math.max(1,Math.min(area(a),area(b)))>.85;
+};
 export function journalMatchResultWithOverrides(result,overrides){
   if(!result||!overrides||!Object.keys(overrides).length)return result;
   return {...result,overriddenAssetIds:Object.keys(overrides),matches:(result.matches||[]).map(item=>{
@@ -17,9 +22,58 @@ export function journalMatchResultWithOverrides(result,overrides){
       manualOverride:true}:item;
   })};
 }
+// Adjusting a box refines this photo; it must not erase matches already found
+// elsewhere on the page. An old manual suggestion, however, belongs to the
+// old box and is replaced by the new result for that box.
+export function mergeJournalMatchResults(previous,incoming){
+  if(!previous||previous.width!==incoming?.width||previous.height!==incoming?.height)
+    return incoming;
+  const matches=[...(incoming.matches||[])];
+  for(const old of previous.matches||[]){
+    if(old.manualSuggestion)continue;
+    const current=matches.filter(item=>!item.manualSuggestion&&item.assetId===old.assetId);
+    if(polygonBox(old.polygon)){
+      if(!current.some(item=>sameLocation(item,old)))matches.push(old);
+    }else if(!current.length)matches.push(old);
+  }
+  const regions=[...(incoming.regions||[])],seen=new Set(regions.map(item=>
+    JSON.stringify([item.bbox,item.searchKind,item.regularShape])));
+  for(const old of previous.regions||[]){
+    const key=JSON.stringify([old.bbox,old.searchKind,old.regularShape]);
+    if(!seen.has(key)){regions.push(old);seen.add(key);}
+  }
+  return {...incoming,matches,regions,
+    textBoxes:incoming.textBoxes?.length?incoming.textBoxes:previous.textBoxes||[],
+    pageColor:incoming.pageColor||previous.pageColor};
+}
+export function reconcileJournalMatch(previous,incoming,{selected,inventorySelected,addedAssetIds,assetIds}={}){
+  const result=mergeJournalMatchResults(previous,incoming);
+  const priorIds=new Set([...(previous?.matches||[]).map(item=>item.assetId),
+    ...(addedAssetIds||[])]);
+  const nextSelected=new Set(selected||[]),nextInventorySelected=new Set(inventorySelected||[]),
+    nextAddedAssetIds=new Set(addedAssetIds||[]);
+  // An accepted suggestion from a moved box no longer has a trustworthy old
+  // outline, but the user's explicit asset choice still belongs to this photo.
+  for(const item of previous?.matches||[])
+    if(item.manualSuggestion&&nextSelected.has(item.assetId)&&
+      !(result.matches||[]).some(current=>current.assetId===item.assetId))
+      nextAddedAssetIds.add(item.assetId);
+  for(const item of journalMatchPresentation(result,assetIds||[]).reliable){
+    if(priorIds.has(item.assetId))continue;
+    nextSelected.add(item.assetId);nextInventorySelected.add(item.assetId);
+  }
+  return {result,selected:nextSelected,inventorySelected:nextInventorySelected,
+    addedAssetIds:nextAddedAssetIds};
+}
 export function reliableJournalMatch(item){
   if(!polygonBox(item?.polygon))return false;
+  if(item.manualSuggestion)return false;
+  if(item.reviewOnly)return false;
   if(item.manualOverride)return true;
+  if(item.colorMismatch===true)return false;
+  if(item.matchSource==='local-template')return item.localConfidence>=.96&&
+    (item.localMargin>=.04||item.localConfidence>=.995&&item.localMargin>=.015);
+  if(item.matchSource==='local-orb'&&item.localMargin<.04)return false;
   const count=Number(item.inliers)||0,ratio=Number(item.inlierRatio)||0,
     coverage=Number(item.sourceCoverage)||0,score=Number(item.geometryScore)||0;
   return count>=9&&ratio>=.4&&coverage>=.04&&score>=8 ||
@@ -28,12 +82,28 @@ export function reliableJournalMatch(item){
 export function journalMatchPresentation(result,assetIds){
   const visible=new Set(assetIds),suppressed=new Set(result?.overriddenAssetIds||[]),
     all=(result?.matches||[]).filter(item=>visible.has(item.assetId)&&!suppressed.has(item.assetId));
-  const reliable=all.filter(reliableJournalMatch);
+  const reliable=[];
+  for(const item of all.filter(reliableJournalMatch).sort((a,b)=>
+    ((b.geometryScore||0)-(b.colorDistance||0)/4)-
+    ((a.geometryScore||0)-(a.colorDistance||0)/4))){
+    if(reliable.some(prior=>Number.isFinite(prior.colorDistance)&&
+      Number.isFinite(item.colorDistance)&&sameLocation(prior,item)))continue;
+    reliable.push(item);
+  }
   const used=new Set(reliable.map(item=>item.assetId));
-  const uncertain=all.filter(item=>!used.has(item.assetId)&&
-    (item.manualOverride||item.polygon?.length===4&&
+  const manual=all.filter(item=>item.manualSuggestion&&polygonBox(item.polygon))
+    .sort((a,b)=>a.manualIndex-b.manualIndex);
+  const uncertain=[...manual,...all.filter(item=>!item.manualSuggestion&&
+    !reliable.some(prior=>prior.assetId===item.assetId&&sameLocation(prior,item))&&
+    item.colorMismatch!==true&&
+    !reliable.some(prior=>Number.isFinite(prior.colorDistance)&&
+      Number.isFinite(item.colorDistance)&&
+      item.colorDistance>prior.colorDistance+10&&sameLocation(prior,item))&&
+    (item.manualOverride||item.matchSource==='local-template'&&item.localConfidence>=.82||
+      item.reviewOnly&&item.inliers>=6&&item.sourceCoverage>=.02&&item.geometryScore>=2||
+      item.polygon?.length===4&&
       item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))
-    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,4);
+    .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,12)];
   const uncertainIds=new Set(uncertain.map(item=>item.assetId));
   // Low-texture paper may have no SIFT location. A separated region colour
   // winner is reviewable, but never becomes a located/auto-selected match.
@@ -52,7 +122,7 @@ export function journalMatchPresentation(result,assetIds){
     if(!colour.has(first.assetId)||first.score>colour.get(first.assetId).score)
       colour.set(first.assetId,{assetId:first.assetId,score:first.score,matchSource:'segment'});
   }
-  uncertain.push(...[...colour.values()].sort((a,b)=>b.score-a.score).slice(0,Math.max(0,4-uncertain.length)));
+  uncertain.push(...[...colour.values()].sort((a,b)=>b.score-a.score).slice(0,Math.max(0,4-(uncertain.length-manual.length))));
   const occupied=reliable.map(item=>polygonBox(item.polygon));
   const outside=box=>Array.isArray(box)&&box.length===4&&area(box)>0&&
     !occupied.some(other=>intersection(box,other)/area(box)>.55);
