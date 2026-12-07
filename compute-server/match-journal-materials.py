@@ -203,7 +203,9 @@ def segmented_regions(path, page_path, expected_size, page=None):
                 (.95 if isinstance(item.get('manualIndex'), int) else .55)):
             continue
         shape = (y1-y0, x1-x0)
-        if item.get('maskAlphaZlib'):
+        if item.get('manualBox') is True and isinstance(item.get('manualIndex'), int):
+            mask = np.ones(shape, dtype=bool)
+        elif item.get('maskAlphaZlib'):
             raw = zlib.decompress(base64.b64decode(item['maskAlphaZlib']))
             if len(raw) != shape[0]*shape[1]:
                 continue
@@ -551,6 +553,7 @@ def main():
     parser.add_argument('--segments', type=Path)
     parser.add_argument('--page-cache', type=Path)
     parser.add_argument('--page-words', action='store_true')
+    parser.add_argument('--manual-only', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.index_manifest:
@@ -575,6 +578,8 @@ def main():
         return
     if not args.page:
         parser.error('--page is required')
+    if args.manual_only and not args.segments:
+        parser.error('--manual-only requires --segments')
     if args.candidates and args.page_cache and args.page_cache.exists():
         with np.load(args.page_cache, allow_pickle=False) as cached:
             page = cached['gray']
@@ -594,9 +599,12 @@ def main():
         page_color = np.median(neutral if len(neutral)>100 else sampled,
                                axis=0).astype(int)[::-1].tolist()
         regions = segmented_regions(args.segments, args.page, original_size, color_page)
-        regions.extend(colour_tiles(args.page, color_page))
-        detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
-        target_features = detector.detectAndCompute(page, None)
+        if not args.manual_only:
+            regions.extend(colour_tiles(args.page, color_page))
+            detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
+            target_features = detector.detectAndCompute(page, None)
+        else:
+            target_features = ([], None)
         if args.page_words and args.page_cache:
             keys, descriptors = target_features
             points = np.asarray([key.pt for key in keys], np.float32).reshape(-1, 2)
@@ -606,6 +614,16 @@ def main():
                      points=points,
                      descriptors=descriptors if descriptors is not None else np.empty((0,128),np.float32))
     if args.page_words:
+        if args.manual_only:
+            manual = [{key: item[key] for key in
+                       ('manualIndex', 'bbox', 'labMedian', 'ratio', 'words')}
+                      for item in regions if 'manualIndex' in item]
+            args.output.write_text(json.dumps({'words': [], 'pageColor': page_color,
+                                               'regions': [], 'segmentRegionCount': 0,
+                                               'manualRegions': manual,
+                                               'width': original_size[0],
+                                               'height': original_size[1]}))
+            return
         # Indexed materials have only three SimHash bands. The old fourth page
         # band could never match them and inflated the token join by a third.
         page_words = visual_words(target_features[1], limit=400, bands=3)

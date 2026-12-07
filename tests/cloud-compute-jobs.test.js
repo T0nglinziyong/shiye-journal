@@ -22,7 +22,7 @@ async function moduleUnderTest(){
   return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
 }
 
-test('manual SAM box reuses the owner-scoped corrected page in CloudBase',async()=>{
+test('manual match box reuses the owner-scoped corrected page in CloudBase',async()=>{
   const calls=[];
   globalThis.__computeMock={storage:{from:()=>({
     copy:async(...args)=>{calls.push(['copy',...args]);return {data:{path:args[1]}};},
@@ -41,7 +41,7 @@ test('manual SAM box reuses the owner-scoped corrected page in CloudBase',async(
   }finally{delete globalThis.__computeMock;}
 });
 
-test('manual SAM box reuploads the local corrected page after scratch input expires',async()=>{
+test('manual match box reuploads the local corrected page after scratch input expires',async()=>{
   const calls=[];
   globalThis.__computeMock={storage:{from:()=>({
     copy:async()=>({error:{message:'not found',status:404},status:404}),
@@ -81,6 +81,22 @@ test('hand-drawn matching boxes reach the compute job without changing automatic
     await submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
       {manualBoxes:[[10,20,100,120],[120,30,240,180]]});
     assert.deepEqual(calls[1][2].p_parameters,{manualBoxes:[[10,20,100,120],[120,30,240,180]]});
+  }finally{delete globalThis.__computeMock;}
+});
+
+test('a previously matched page can submit only its manual regions',async()=>{
+  const calls=[];
+  globalThis.__computeMock={storage:{from:()=>({
+    upload:async(...args)=>{calls.push(['upload',...args]);return {data:{path:args[0]}};}
+  })},client:{rpc:async(name,args)=>{calls.push(['rpc',name,args]);return {data:{id:args.p_id,status:'queued'}};}}};
+  try{
+    const {submitJournalMaterialMatch}=await moduleUnderTest();
+    await submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
+      {manualBoxes:[[10,20,100,120]],manualOnly:true});
+    assert.deepEqual(calls[1][2].p_parameters,
+      {manualBoxes:[[10,20,100,120]],manualOnly:true});
+    await assert.rejects(submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
+      {manualOnly:true}),/手动匹配模式无效/);
   }finally{delete globalThis.__computeMock;}
 });
 

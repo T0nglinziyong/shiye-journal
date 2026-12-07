@@ -89,6 +89,7 @@ try{
   }
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),2);
   assert.deepEqual(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests[1].p_parameters.manualBoxes.length'),1);
+  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests[1].p_parameters.manualOnly'),true);
   assert.ok(await evaluate('!!document.querySelector(".journal-inspection-overlay .match-mask")'));
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("框 1 · 待人工确认")'));
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'));
