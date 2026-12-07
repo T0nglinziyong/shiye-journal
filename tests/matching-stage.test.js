@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {draft} from '../src/domain.js';
-import {matchingStageItems,matchingPageSize,matchingScale,applyMatchingStage,matchingSizeLabel} from '../src/matching-stage.js';
+import {matchingStageItems,matchingPageSize,matchingScale,applyMatchingStage,matchingSizeLabel,addMissingMatchingMaterials} from '../src/matching-stage.js';
 import {drawPaper} from '../src/paper-rendering.js';
 import {createCanvas} from 'canvas';
 
@@ -33,6 +33,21 @@ test('later additions enter the same page without overlap',()=>{
   applyMatchingStage(page,assets,assets.map(asset=>asset.id),{});
   assert.equal(page.items.length,12);
   assert.ok(page.items.every(item=>!item.isParked));
+});
+
+test('library additions reconcile into an existing matching canvas without moving its objects',()=>{
+  const assets=['first','library','shelf'].map(id=>({id,physicalWidthMM:30,physicalHeightMM:30}));
+  const page=draft({mode:'single',ratio:'a4'});
+  applyMatchingStage(page,assets,['first'],{});
+  const first=page.items[0],original={x:first.x,y:first.y,id:first.id};
+  assert.equal(addMissingMatchingMaterials(page,assets,['first','library','shelf']),2);
+  assert.deepEqual({x:first.x,y:first.y,id:first.id},original);
+  assert.deepEqual(new Set(page.items.map(item=>item.assetID)),new Set(['first','library','shelf']));
+  assert.equal(addMissingMatchingMaterials(page,assets,['first','library','shelf']),0);
+  assert.equal(page.items.length,3);
+  for(const item of page.items)assert.ok(item.x>0&&item.x<page.canvas.width&&
+    item.y>0&&item.y<page.canvas.height);
+  assert.notDeepEqual([page.items[1].x,page.items[1].y],[page.items[2].x,page.items[2].y]);
 });
 
 test('a placed material may sit outside the paper while keeping a corner on it',()=>{
