@@ -315,10 +315,12 @@ def shortlist_search_regions(regions, limit=20):
             distinct.append(region)
     if len(distinct) <= budget:
         return manual+distinct
-    # Keep the biggest whole-material proposals first, then sample the rest
-    # across sizes. This preserves established large matches while adding the
-    # medium bottles/cups that the former top-eight/bottom-eight slice lost.
-    large_count = min(8, budget//2)
+    # FastSAM orders the intact stickers before their interior fragments. On
+    # dense sheets, sampling after only eight skips whole bottles and cups
+    # (positions 14-18 on the BBQ reference photo) but spends the same DB
+    # budget on tiny interior fragments. Reserve two slots for later proposals
+    # and fill the rest with the first distinct whole-material regions.
+    large_count = max(0, budget-min(2, budget))
     indices = list(range(large_count)) + [large_count+index for index in
         np.linspace(0, len(distinct)-large_count-1,
                     budget-large_count, dtype=int)]
@@ -356,7 +358,11 @@ def rank_segment_candidates(regions, candidates):
             shape_penalty = min(1.5, abs(np.log(max(.01, region['ratio']/ratio))))
             score = round(1/(1+distance+shape_penalty*.5), 3)
             ranked.append({'assetId': item['assetId'], 'score': score})
-        region['candidates'] = sorted(ranked, key=lambda row: -row['score'])[:5]
+        # Keep every indexed candidate here. Each material still tests only its
+        # five best regions below. A global top-five list for a pale paper
+        # region can omit the correct material even when SIFT would locate it.
+        region['candidates'] = sorted(ranked, key=lambda row: -row['score'])
+        region['_candidateScores'] = {row['assetId']: row['score'] for row in ranked}
         region.pop('words', None)
     return regions
 
@@ -393,7 +399,8 @@ def distinct_locations(results, limit=6):
 
 
 def match_instances_in_regions(feature, page, regions, asset_id, matcher,
-                               cache=None, scale=1, force=False):
+                               cache=None, scale=1, force=False,
+                               source_features=None):
     """Retry a missed material on a few segmented regions, not on erased text.
 
     Full-page SIFT has a fixed feature budget. Handwriting and dense cards can
@@ -402,22 +409,37 @@ def match_instances_in_regions(feature, page, regions, asset_id, matcher,
     printed lettering on the material itself. Weak but plausible geometry is
     returned for review, never automatic use.
     """
-    detector = cv2.SIFT_create(nfeatures=850, contrastThreshold=.012)
+    # Small pale text and blue-on-white paper can fall below the default
+    # contrast threshold after the phone-sized page correction. The region is
+    # already bounded, so the extra points cost little and preserve geometry.
+    detector = cv2.SIFT_create(nfeatures=850, contrastThreshold=.006)
     cache = cache if cache is not None else {}
+    source_features = source_features if source_features is not None else unpack_feature(feature)
+    if len(source_features[1]) < 4:
+        return []
     trials = []
     ranked = []
     for region in regions:
         if region.get('searchKind') == 'colorTile':
             continue
-        score = next((row['score'] for row in region.get('candidates', [])[:5]
-                      if row['assetId'] == asset_id), 0)
+        scores = region.get('_candidateScores')
+        score = (scores.get(asset_id, 0) if scores is not None else
+                 next((row['score'] for row in region.get('candidates', [])
+                       if row['assetId'] == asset_id), 0))
         if force or score >= .3:
             ranked.append((score, region))
     # Several copies of one material can occur on the same page. Keep distinct
     # windows instead of returning only the highest scoring placement.
-    for _, region in sorted(ranked, key=lambda row: -row[0])[:6 if force else 5]:
+    for index, (_, region) in enumerate(sorted(ranked, key=lambda row: -row[0])[:6 if force else 8]):
+        # Dense sheets may have several near-identical colours. Only search
+        # the next three proposals when the normal five produced no geometry.
+        if not force and index >= 5 and trials:
+            break
         x0, y0, x1, y1 = [round(value*scale) for value in region['bbox']]
-        margin = max(8, round(max(x1-x0, y1-y0) * .1))
+        # Leave enough context for the homography's 85%-of-window guard. A
+        # near-edge card otherwise occupies nearly the entire tight crop and
+        # is rejected even with hundreds of consistent SIFT correspondences.
+        margin = max(12, round(max(x1-x0, y1-y0) * .18))
         left, top = max(0, x0-margin), max(0, y0-margin)
         right, bottom = min(page.shape[1], x1+margin), min(page.shape[0], y1+margin)
         crop = page[top:bottom, left:right]
@@ -426,9 +448,15 @@ def match_instances_in_regions(feature, page, regions, asset_id, matcher,
         key = (left, top, right, bottom)
         if key not in cache:
             cache[key] = detector.detectAndCompute(crop, None)
-        result = match_one(feature, crop, cache[key], matcher)
+        target = cache[key]
+        if target[1] is None or len(target[1]) < 4:
+            continue
+        pairs = matcher.knnMatch(source_features[1], target[1], k=2)
+        result = match_one(feature, crop, target, matcher,
+                           source_features=source_features, pairs=pairs)
         if not result:
-            result = match_one(feature, crop, cache[key], matcher, review=True)
+            result = match_one(feature, crop, target, matcher, review=True,
+                               source_features=source_features, pairs=pairs)
         if not result:
             continue
         result['polygon'] = [[x+left, y+top] for x, y in result['polygon']]
@@ -436,12 +464,14 @@ def match_instances_in_regions(feature, page, regions, asset_id, matcher,
     return distinct_locations(trials)
 
 
-def match_one(feature, page, target_features, matcher, review=False):
-    points_a, descriptors_a = unpack_feature(feature)
+def match_one(feature, page, target_features, matcher, review=False,
+              source_features=None, pairs=None):
+    points_a, descriptors_a = source_features if source_features is not None else unpack_feature(feature)
     keys_b, descriptors_b = target_features
     if len(descriptors_a) < 4 or descriptors_b is None or len(descriptors_b) < 4:
         return None
-    pairs = matcher.knnMatch(descriptors_a, descriptors_b, k=2)
+    if pairs is None:
+        pairs = matcher.knnMatch(descriptors_a, descriptors_b, k=2)
     good = [first for pair in pairs if len(pair) == 2 for first, second in [pair]
             if first.distance < (.8 if review else .72) * second.distance]
     if len(good) < 5:
@@ -449,8 +479,8 @@ def match_one(feature, page, target_features, matcher, review=False):
     points_b = keys_b if isinstance(keys_b, np.ndarray) else np.asarray([key.pt for key in keys_b], dtype=np.float32)
     matched_a = np.float32([points_a[p.queryIdx] for p in good]).reshape(-1, 1, 2)
     matched_b = np.float32([points_b[p.trainIdx] for p in good]).reshape(-1, 1, 2)
-    matrix, mask = cv2.findHomography(matched_a, matched_b, cv2.RANSAC, 5,
-                                     maxIters=3000, confidence=.995)
+    matrix, mask = cv2.findHomography(matched_a, matched_b, cv2.USAC_FAST, 5,
+                                     maxIters=1000, confidence=.99)
     if matrix is None or mask is None:
         return None
     keep = mask.ravel().astype(bool)
@@ -627,8 +657,11 @@ def main():
         # Indexed materials have only three SimHash bands. The old fourth page
         # band could never match them and inflated the token join by a third.
         page_words = visual_words(target_features[1], limit=400, bands=3)
-        segment_regions = shortlist_search_regions(regions)
-        tile_budget = min(12, 24-len(segment_regions))
+        # The database ranks distinct materials per proposed object. Dense
+        # sheets need every intact FastSAM object, including small objects
+        # proposed after the first 64; reserve twelve page tiles for fallback.
+        segment_regions = shortlist_search_regions(regions, limit=180)
+        tile_budget = min(12, 192-len(segment_regions))
         all_tiles = [item for item in regions if item.get('searchKind') == 'colorTile']
         tile_regions = [all_tiles[index] for index in np.linspace(
             0, len(all_tiles)-1, min(tile_budget, len(all_tiles)), dtype=int)] if all_tiles else []
@@ -638,7 +671,7 @@ def main():
         page_words = merge_region_words(page_words, regions)
         args.output.write_text(json.dumps({"words": page_words,
                                            "pageColor": page_color,
-                                           "regions": [{key: item[key] for key in ('bbox','labMedian','ratio')}
+                                           "regions": [{key: item[key] for key in ('bbox','labMedian','ratio','words') if key in item}
                                                        for item in segment_regions+tile_regions],
                                            "segmentRegionCount": len(segment_regions),
                                            "manualRegions": [{key: item[key] for key in
@@ -663,18 +696,35 @@ def main():
             # never interpreted with the new compact SIFT decoder.
             continue
         results = []
-        result = match_one(item['feature'], page, target_features, matcher)
+        source_features = unpack_feature(item['feature'])
+        result = match_one(item['feature'], page, target_features, matcher,
+                           source_features=source_features)
         if result:
             results.append(result)
         manual_regions = [region for region in ranked_regions
                           if region.get('manualIndex') in item.get('manualIndices', [])]
         if manual_regions:
             results.extend(match_instances_in_regions(item['feature'], page, manual_regions,
-                           item['assetId'], matcher, local_cache, scale=scale, force=True))
-        automatic_regions = [region for region in ranked_regions if region not in manual_regions]
+                           item['assetId'], matcher, local_cache, scale=scale, force=True,
+                           source_features=source_features))
+        # The database knows which proposal supplied this material's strongest
+        # local token evidence. Try that exact box before colour-only ranking;
+        # lighting can move the correct pale card below five similar colours.
+        retrieval_box = item.get('retrievalBox')
+        hinted_regions = [region for region in ranked_regions
+                          if retrieval_box is not None and region.get('bbox') == retrieval_box
+                          and region.get('searchKind') != 'colorTile'
+                          and region not in manual_regions]
+        if hinted_regions:
+            results.extend(match_instances_in_regions(item['feature'], page, hinted_regions,
+                           item['assetId'], matcher, local_cache, scale=scale, force=True,
+                           source_features=source_features))
+        automatic_regions = [region for region in ranked_regions
+                             if region not in manual_regions and region not in hinted_regions]
         if automatic_regions:
             results.extend(match_instances_in_regions(item['feature'], page, automatic_regions,
-                           item['assetId'], matcher, local_cache, scale=scale))
+                           item['assetId'], matcher, local_cache, scale=scale,
+                           source_features=source_features))
         for result in distinct_locations(results):
             if page_bgr is not None:
                 distance = located_color_distance(item['feature'], page_bgr, result['polygon'])

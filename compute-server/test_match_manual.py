@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -56,6 +56,14 @@ class ManualMatchTest(unittest.TestCase):
         self.assertTrue(any(region is regions[0] for region in chosen))
         self.assertTrue(any(region is regions[-1] for region in chosen))
 
+    def test_dense_sheet_keeps_whole_stickers_before_inner_fragments(self):
+        regions = [{'bbox': [index*20, 0, index*20+18, 30]} for index in range(18)]
+        regions += [{'bbox': [index*20, 2, index*20+8, 12]}
+                    for index in range(18, 64)]
+        chosen = matcher.shortlist_search_regions(regions)
+        self.assertEqual(len(chosen), 20)
+        self.assertTrue(all(region in chosen for region in regions[:18]))
+
     def test_duplicate_fastsam_masks_do_not_consume_the_search_budget(self):
         regions = [{'bbox': [index*100, 0, index*100+80, 80]}
                    for index in range(19)]
@@ -98,12 +106,18 @@ class ManualMatchTest(unittest.TestCase):
         region = {'bbox': [400, 200, 600, 400], 'candidates': [],
                   'manualIndex': 0}
         outcome = {'score': 9, 'polygon': [[1, 2], [3, 2], [3, 4], [1, 4]]}
-        with patch.object(matcher, 'match_one', return_value=outcome) as local:
-            found = matcher.match_in_regions({}, page, [region], 'asset', object(),
+        points = np.zeros((4, 2), np.float32)
+        descriptors = np.zeros((4, 128), np.float32)
+        detector = MagicMock()
+        detector.detectAndCompute.return_value = ([], descriptors)
+        with patch.object(matcher, 'unpack_feature', return_value=(points, descriptors)), \
+                patch.object(matcher.cv2, 'SIFT_create', return_value=detector), \
+                patch.object(matcher, 'match_one', return_value=outcome) as local:
+            found = matcher.match_in_regions({}, page, [region], 'asset', MagicMock(),
                                               scale=.5, force=True)
         self.assertIsNotNone(found)
-        self.assertEqual(local.call_args.args[1].shape, (120, 120))
-        self.assertEqual(found['polygon'][0], [191, 92])
+        self.assertEqual(local.call_args.args[1].shape, (136, 136))
+        self.assertEqual(found['polygon'][0], [183, 84])
 
     def test_one_indexed_material_can_be_located_twice(self):
         with tempfile.TemporaryDirectory() as folder:

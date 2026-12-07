@@ -184,7 +184,7 @@ async function matchFinishedJournal(job,input,output,temp){
   const [candidates,manualCandidates]=await Promise.all([
     manualOnly?[]:rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
-      p_texture_limit:40,p_colour_limit:24}),
+      p_texture_limit:40,p_colour_limit:180}),
     pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
       p_user_id:job.user_id,p_regions:pageWords.manualRegions}):[]]);
   if(pageWords.manualRegions?.some(region=>
@@ -192,7 +192,9 @@ async function matchFinishedJournal(job,input,output,temp){
     throw Error('素材库没有可检索的已索引素材，请先为素材建立索引');
   timing.databaseMs=Math.round(performance.now()-databaseStarted);
   const unique=new Map([...candidates,...manualCandidates].map(row=>[row.asset_id,{...row,
-    matchSource:row.match_source==='color'
+    matchSource:row.match_source==='segment'
+      ?(row.region_index>=pageWords.segmentRegionCount?'colorTile':'segment')
+      :row.match_source==='color'
       ?row.region_index>=pageWords.segmentRegionCount?'colorTile':'segment'
       :'database'}]));
   for(const row of manualCandidates){
@@ -205,7 +207,10 @@ async function matchFinishedJournal(job,input,output,temp){
   const verify=async()=>{
     const candidates=[...unique.values()];
     await writeFile(manifest,JSON.stringify(candidates.map(row=>({assetId:row.asset_id,
-      feature:row.feature,manualIndices:row.manualIndices||[]}))));
+      feature:row.feature,manualIndices:row.manualIndices||[],
+      retrievalBox:Number.isInteger(row.region_index)&&
+        row.region_index<pageWords.segmentRegionCount
+        ?pageWords.regions[row.region_index]?.bbox:null}))));
     await runJournalPython(['--page',input,'--page-cache',pageCachePath,
       '--candidates',manifest,'--output',geometryPath]);
     return JSON.parse(await readFile(geometryPath,'utf8'));

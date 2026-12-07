@@ -1,6 +1,7 @@
 begin;
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_v1('10000000001'))<>1 then
     raise exception 'Small source must be reindexed for the fixed capacity';
@@ -41,14 +42,25 @@ do $$ begin
       array[4], '[{"labMedian":[211,129,130],"ratio":1}]'))<>1 then
     raise exception 'Combined texture and colour lookup must return one feature per asset';
   end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
+      array[4], '[{"labMedian":[211,129,130],"ratio":1,"words":[4]}]')
+      where region_index=0)<>1 then
+    raise exception 'Texture-ranked candidates must keep their strongest local box';
+  end if;
   if (select count(*) from public.shiye_material_match_candidates_v2('10000000002',
       array[4], '[{"labMedian":[211,129,130],"ratio":1}]'))<>0 then
     raise exception 'Combined lookup leaked across accounts';
   end if;
   if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
       array[]::integer[], '[{"labMedian":[211,129,130],"ratio":1}]')
-      where match_source='color')<>1 then
+      where match_source='segment')<>1 then
     raise exception 'Low-texture colour-only lookup failed';
+  end if;
+  if (select count(*) from public.shiye_material_match_candidates_v2('10000000001',
+      array[]::integer[],(select jsonb_agg(jsonb_build_object(
+        'labMedian',jsonb_build_array(211,129,130),'ratio',1,'words',jsonb_build_array(4)))
+        from generate_series(1,25)),40,160))<>1 then
+    raise exception 'Dense-page automatic regions must retain the indexed material';
   end if;
   if (select count(*) from public.shiye_material_match_manual_candidates_v1('10000000001',
       '[{"manualIndex":0,"labMedian":[25,20,20],"ratio":1,"words":[]},
@@ -59,6 +71,15 @@ do $$ begin
       '[{"manualIndex":0,"labMedian":[210,130,130],"ratio":1,"words":[4]}]'))<>0 then
     raise exception 'Manual matching leaked across accounts';
   end if;
+end $$;
+select set_config('request.jwt.claims','{"role":"authenticated"}',true);
+do $$ begin
+  begin
+    perform * from public.shiye_material_match_candidates_v2('10000000001',
+      array[]::integer[],'[]'::jsonb,40,180);
+    raise exception 'Non-service role must not read material match candidates';
+  exception when sqlstate '22023' then null;
+  end;
 end $$;
 reset role;
 do $$ begin

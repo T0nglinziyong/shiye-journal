@@ -25,6 +25,7 @@ try{
     'deploy/cloudbase/016-material-feature-v4.sql',
     'deploy/cloudbase/020-material-match-shortlist.sql',
     'deploy/cloudbase/021-manual-material-match.sql',
+    'deploy/cloudbase/022-material-match-all-regions.sql',
     'tests/sql/material-features.assert.sql',
     'deploy/cloudbase/017-public-signup-and-compute-limits.sql',
     'tests/sql/public-compute-limits.assert.sql',
