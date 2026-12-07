@@ -184,7 +184,7 @@ async function matchFinishedJournal(job,input,output,temp){
   const [candidates,manualCandidates]=await Promise.all([
     manualOnly?[]:rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
-      p_texture_limit:40,p_colour_limit:160}),
+      p_texture_limit:40,p_colour_limit:180}),
     pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
       p_user_id:job.user_id,p_regions:pageWords.manualRegions}):[]]);
   if(pageWords.manualRegions?.some(region=>

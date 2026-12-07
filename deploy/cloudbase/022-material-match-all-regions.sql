@@ -12,7 +12,7 @@ begin
   if coalesce(current_setting('request.jwt.claim.role',true),'')<>'service_role' or
      cardinality(p_words)>2400 or jsonb_typeof(p_regions)<>'array' or
      jsonb_array_length(p_regions)>192 or p_texture_limit<1 or
-     p_texture_limit>40 or p_colour_limit<0 or p_colour_limit>160 or
+     p_texture_limit>40 or p_colour_limit<0 or p_colour_limit>180 or
      exists(select 1 from jsonb_array_elements(p_regions) q where
        q.value ? 'words' and (jsonb_typeof(q.value->'words')<>'array' or
        jsonb_array_length(q.value->'words')>288)) then
@@ -24,12 +24,18 @@ begin
         (q.value #>> '{labMedian,0}')::integer as l,
         (q.value #>> '{labMedian,1}')::integer as a,
         (q.value #>> '{labMedian,2}')::integer as b,
-        greatest(.01,(q.value->>'ratio')::numeric) as aspect,
+        greatest(.01::double precision,(q.value->>'ratio')::double precision) as aspect,
         array(select w::integer from jsonb_array_elements_text(
           coalesce(q.value->'words','[]'::jsonb)) w) as words
       from jsonb_array_elements(p_regions) with ordinality q
     ), eligible as (
-      select f.asset_id,f.feature,f.words
+      select f.asset_id,f.feature,f.words,
+        (f.feature #>> '{summary,labMedian,0}')::integer as l,
+        (f.feature #>> '{summary,labMedian,1}')::integer as a,
+        (f.feature #>> '{summary,labMedian,2}')::integer as b,
+        greatest(.01::double precision,
+          (f.feature->>'width')::double precision /
+          greatest(1,(f.feature->>'height')::integer)) as aspect
       from public.shiye_material_features f
       join public.shiye_records r on r.user_id=f.user_id and
         r.store='assets' and r.id=f.asset_id
@@ -59,11 +65,10 @@ begin
       group by q.idx,t.asset_id
     ), scored as (
       select q.idx,e.asset_id,coalesce(h.hits,0) as hits,
-        round((1/(1+abs(q.l-(e.feature #>> '{summary,labMedian,0}')::integer)/18.0+
-          abs(q.a-(e.feature #>> '{summary,labMedian,1}')::integer)/14.0+
-          abs(q.b-(e.feature #>> '{summary,labMedian,2}')::integer)/14.0+
-          least(1.5,abs(ln(q.aspect/greatest(.01,
-            (e.feature->>'width')::numeric/greatest(1,(e.feature->>'height')::numeric)))))*.5
+        round((1.0::double precision/(1.0+abs(q.l-e.l)/18.0::double precision+
+          abs(q.a-e.a)/14.0::double precision+
+          abs(q.b-e.b)/14.0::double precision+
+          least(1.5::double precision,abs(ln(q.aspect/e.aspect)))*.5
           ))::numeric,4) as colour_score
       from regions q cross join eligible e
       left join region_hits h on h.idx=q.idx and h.asset_id=e.asset_id
@@ -77,7 +82,7 @@ begin
     ), regional as (
       select r.asset_id,max(r.hits) as hits,max(r.colour_score) as colour_score,
         (array_agg(r.idx order by r.hits desc,r.colour_score desc,r.idx))[1] as idx
-      from ranked r where (r.hits>0 and r.texture_rank<=8) or r.colour_rank<=4
+      from ranked r where (r.hits>0 and r.texture_rank<=16) or r.colour_rank<=8
       group by r.asset_id
       order by max(r.colour_score) desc,max(r.hits) desc,r.asset_id
       limit p_colour_limit
@@ -90,7 +95,7 @@ begin
         'segment'::text as source,r.idx from regional r
       where not exists(select 1 from global_ranked g where g.asset_id=r.asset_id)
     )
-    select e.asset_id,e.feature,s.hits,s.rank_score,s.source,s.idx
+    select e.asset_id,e.feature,s.hits,round(s.rank_score::numeric,4),s.source,s.idx
     from selected s join eligible e on e.asset_id=s.asset_id
     order by case when s.source='database' then 0 else 1 end,
       s.rank_score desc,e.asset_id;

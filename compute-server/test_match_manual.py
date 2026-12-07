@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -106,8 +106,14 @@ class ManualMatchTest(unittest.TestCase):
         region = {'bbox': [400, 200, 600, 400], 'candidates': [],
                   'manualIndex': 0}
         outcome = {'score': 9, 'polygon': [[1, 2], [3, 2], [3, 4], [1, 4]]}
-        with patch.object(matcher, 'match_one', return_value=outcome) as local:
-            found = matcher.match_in_regions({}, page, [region], 'asset', object(),
+        points = np.zeros((4, 2), np.float32)
+        descriptors = np.zeros((4, 128), np.float32)
+        detector = MagicMock()
+        detector.detectAndCompute.return_value = ([], descriptors)
+        with patch.object(matcher, 'unpack_feature', return_value=(points, descriptors)), \
+                patch.object(matcher.cv2, 'SIFT_create', return_value=detector), \
+                patch.object(matcher, 'match_one', return_value=outcome) as local:
+            found = matcher.match_in_regions({}, page, [region], 'asset', MagicMock(),
                                               scale=.5, force=True)
         self.assertIsNotNone(found)
         self.assertEqual(local.call_args.args[1].shape, (136, 136))
