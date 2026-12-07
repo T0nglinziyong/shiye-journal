@@ -1,5 +1,6 @@
 import {paperDimensions} from './paper-sizes.js';
 import {itemFromAsset} from './domain.js';
+import {sceneLayerEntries} from './scene-model.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const inside=(value,size)=>size>=1?.5:clamp(value,size/2,1-size/2);
@@ -74,4 +75,37 @@ export function applyMatchingStage(draft,assets,basket,positions){
     return item;
   });
   return {placed:draft.items.length,remaining:0,template:'素材页'};
+}
+
+// The basket and the temporary Scene are two views of the same selection.
+// A library/detail action can change the basket while the canvas is unmounted;
+// add only missing materials when it is opened again, retaining every edit.
+export function addMissingMatchingMaterials(page,assets,basket){
+  if(!page)return 0;
+  const entries=sceneLayerEntries(page,{hidden:true});
+  const present=new Set(entries.filter(entry=>entry.kind==='material')
+    .map(entry=>entry.value.assetID));
+  const byID=new Map(assets.map(asset=>[asset.id,asset]));
+  const occupied=entries.filter(entry=>entry.kind==='material').map(entry=>entry.value);
+  let added=0;
+  for(const id of basket){
+    if(present.has(id))continue;
+    const asset=byID.get(id);
+    if(!asset||asset.isProjectInternal)continue;
+    const item=itemFromAsset(asset,page,page.canvas.width/2,page.canvas.height/2,
+      10+page.layers.length+added,false);
+    let best=null;
+    for(let row=0;row<5;row++)for(let col=0;col<5;col++){
+      const x=page.canvas.width*(.12+.19*col),y=page.canvas.height*(.12+.19*row);
+      const overlap=occupied.reduce((sum,other)=>sum+
+        Math.max(0,(item.width+other.width)/2-Math.abs(x-other.x))*
+        Math.max(0,(item.height+other.height)/2-Math.abs(y-other.y)),0);
+      if(!best||overlap<best.overlap)best={x,y,overlap};
+    }
+    item.x=best.x;item.y=best.y;
+    item.generationBaseline={...item.generationBaseline,x:item.x,y:item.y};
+    page.items.push(item);
+    occupied.push(item);present.add(id);added++;
+  }
+  return added;
 }

@@ -226,6 +226,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
 
   useLayoutEffect(()=>{
     let disposed=false,canvas=null;
+    const imageRetryCounts=new Map(),imageRetryTimers=new Map();
     const start=async()=>{
       try{
         attachSceneV2(draft);
@@ -307,6 +308,19 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }
           else signatures.delete(id);
         };
+        const retryMissingMaterial=(node,error)=>{
+          const key=renderKey(node);
+          signatures.delete(key);
+          const attempts=(imageRetryCounts.get(key)||0)+1;
+          if(matchingPreview&&node.type==='material'&&attempts<=4){
+            imageRetryCounts.set(key,attempts);
+            clearTimeout(imageRetryTimers.get(key));
+            imageRetryTimers.set(key,setTimeout(()=>{
+              imageRetryTimers.delete(key);
+              if(!disposed&&projected().some(item=>renderKey(item)===key))reconcileRef.current?.();
+            },Math.min(4000,250*2**(attempts-1))));
+          }else callbacks.current.onIssue?.(error);
+        };
         const addProjected=(node,sceneIndex,version,onAdded)=>{
           const key=renderKey(node);
           return bridge.fromNode(node).then(object=>{
@@ -347,7 +361,9 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             if(keepSelected)canvas.renderAll();else canvas.requestRenderAll();
             layoutPreview.refresh();
             if(object)onAdded?.(object);
-          }).catch(error=>{if(!disposed){signatures.delete(key);callbacks.current.onIssue?.(error);}});
+            imageRetryCounts.delete(key);
+            clearTimeout(imageRetryTimers.get(key));imageRetryTimers.delete(key);
+          }).catch(error=>{if(!disposed)retryMissingMaterial(node,error);});
         };
         reconcileRef.current=()=>{
           layoutPreview.reset();
@@ -1047,7 +1063,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         const initialNodes=projected();
         const initialVersions=new Map(initialNodes.map(node=>[renderKey(node),sceneVersions.get(renderKey(node))||0]));
         void projectFabricLayers(canvas,initialNodes,bridge,{readOnly,
-          onIssue:error=>callbacks.current.onIssue?.(error),
+          onIssue:(error,node)=>retryMissingMaterial(node,error),
           onAdded:(object,node)=>{
             const proxy=canvas.getActiveObject();
             if(proxy?.scenePreview&&proxy.sceneMultiPose)
@@ -1070,7 +1086,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
       }catch(error){if(!disposed)callbacks.current.onIssue?.(error);}
     };
     void start();
-    return ()=>{disposed=true;reconcileRef.current=null;if(canvas){callbacks.current.onReady?.(null);
+    return ()=>{disposed=true;reconcileRef.current=null;for(const timer of imageRetryTimers.values())clearTimeout(timer);if(canvas){callbacks.current.onReady?.(null);
       canvas.sceneCancelGesture?.(false);canvas.sceneRemovePointerHandlers?.();void canvas.dispose();}
       if(sessionRef.current===canvas)sessionRef.current=null;};
   },[draft.id,readOnly]);

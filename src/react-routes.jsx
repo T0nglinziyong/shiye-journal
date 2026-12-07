@@ -1152,12 +1152,12 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
   const [activeNodeID,setActiveNodeID]=useState(state.matchView?.activeNodeID??null);
   const [liveNodeSize,setLiveNodeSize]=useState(null);
   useEffect(()=>{state.matchView={shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeNodeID};},[shelfTab,shelfQuery,shelfLimit,shelfSeries,shelfKind,activeNodeID]);
-  useEffect(()=>{if(!state.matchCanvasProject)void onAction('match-canvas-ensure');},[state.matchCanvasProject,onAction]);
   useEffect(()=>{
     const update=()=>refresh(version=>version+1);
     window.addEventListener('shiye-matching-refresh',update);
     return ()=>window.removeEventListener('shiye-matching-refresh',update);
   },[]);
+  useEffect(()=>{void onAction('match-canvas-ensure');},[state.matchCanvasProject,onAction]);
   const change=(id,value,options)=>{onMatchingChange(id,value,options);refresh(version=>version+1);};
   const action=(name,id,value)=>()=>onAction(name,id,value);
   const {selected,excluded,scope,filtered,styles,chosenPurposes,guidance}=matchingViewModel(state);

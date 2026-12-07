@@ -143,7 +143,7 @@ import {cloudPreferencesRecord,cloudPreferencesFromMeta} from './cloud-preferenc
 import {cloudAISettingsRecord,cloudAISettingsFromMeta} from './cloud-ai-settings.js';
 import {cloudMatchingSettingsRecord,cloudMatchingSettingsFromMeta,applyMatchingDefaults} from './cloud-matching-settings.js';
 import {uid,draft,project,itemFromAsset,validatePhysicalDraft,textBlock,primitive} from './domain.js';
-import {applyMatchingStage} from './matching-stage.js';
+import {applyMatchingStage,addMissingMatchingMaterials} from './matching-stage.js';
 import {detectPaperCandidates,reprocessPaperCandidates,cropBitmap,alignMaterialPreview,initialMaterialRotation} from './image.js';
 import {filterAutomaticMaterialBoxes} from './automatic-material-size-filter.js';
 import {estimatePageLighting} from './material-color-restoration.js';
@@ -714,6 +714,7 @@ actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:p
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
 if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
+if(name==='matching')matchingCanvasProject();
 if(priorRoute!=='editor'&&name==='editor'){
   state.pageFlipDirection=null;
   editorSessionBaseline=newEditorSession(state.activeProject,saveVersions);
@@ -1895,15 +1896,12 @@ async function runAppAction(action,id,value){try{
     await actionStore.dispatch({type:'matching/basket',payload:{id}});
     const existingPage=matchingCanvasPage(state.matchCanvasProject);
     const page=existingPage||matchingCanvasPage(matchingCanvasProject());
-    if(page&&page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio){
+    if(page){
       if(before){
         for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
           removeSceneNode(page,entry.value.id);
-      }else if(existingPage){
-        const chosen=asset(id);
-        if(chosen){const item=itemFromAsset(chosen,page,page.canvas.width/2,page.canvas.height/2,10+page.layers.length,false);
-          page.items.push(item);}
       }
+      addMissingMatchingMaterials(page,state.assets,state.basket);
       reconcileMatchingMaterialPresence(page,state.assets);
       state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
       void matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
@@ -3090,11 +3088,15 @@ async function offlineTaskAccount(){return cloudEnabled?(await requireCloudUser(
 async function importOfflineText(text){const accountID=state.accountId,{importEditableWork}=await import('./offline-creation.js');if(state.accountId!==accountID)throw Error('账号已变化，未导入旧任务');const p=importEditableWork(text,state.assets);if(p.creationMode==='hybrid'){const references=state.projects.filter(x=>x.isSnapshot&&x.imageCreation&&x.offlineBundleId===p.offlineBundleId);if(references.length===1){p.sourceSnapshotID=references[0].id;p.reconstruction.sourceSnapshotID=references[0].id;}}return importOfflineProject(p);}
 function matchingCanvasProject(){
   const existing=state.matchCanvasProject,page=matchingCanvasPage(existing);
-  if(page&&page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio)return existing;
-  if(page?.layers?.length){
+  if(page&&(page.pageMode===state.matchMode&&page.pageRatio===state.matchRatio||page.layers?.length)){
     // Restored sessions can briefly have stale controls. Preserve their
     // canonical Scene; an explicit mode change already confirms in the UI.
     state.matchMode=page.pageMode;state.matchRatio=page.pageRatio;
+    if(addMissingMatchingMaterials(page,state.assets,state.basket)){
+      reconcileMatchingMaterialPresence(page,state.assets);
+      state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+      void matchingSession.persist().catch(console.warn);
+    }
     return existing;
   }
   const p=matchingCreationProject(state,matchingScope(),state.basket,false);
