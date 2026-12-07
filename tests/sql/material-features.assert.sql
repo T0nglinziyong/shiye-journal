@@ -51,15 +51,6 @@ do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_ids_v1())<>0 then
     raise exception 'Indexed asset should be absent from client preparation list';
   end if;
-  if (select count(*) from public.shiye_quick_material_candidates_v1(array[4,8],80))<>1 then
-    raise exception 'Quick Use did not retrieve the current account feature';
-  end if;
-end $$;
-select set_config('request.jwt.claim.sub','10000000002',true);
-do $$ begin
-  if (select count(*) from public.shiye_quick_material_candidates_v1(array[4,8],80))<>0 then
-    raise exception 'Quick Use leaked another account feature';
-  end if;
 end $$;
 select set_config('request.jwt.claim.sub','10000000001',true);
 reset role;
@@ -85,9 +76,6 @@ set local role authenticated;
 do $$ begin
   if (select count(*) from public.shiye_material_feature_missing_ids_v1())<>1 then
     raise exception 'Changed image should be exposed for background reindexing';
-  end if;
-  if (select count(*) from public.shiye_quick_material_candidates_v1(array[4],80))<>0 then
-    raise exception 'Quick Use returned a stale image feature';
   end if;
 end $$;
 rollback;

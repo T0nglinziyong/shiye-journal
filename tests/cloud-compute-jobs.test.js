@@ -71,6 +71,22 @@ test('hybrid method uses the existing guarded small-model job with an explicit a
   }finally{delete globalThis.__computeMock;}
 });
 
+test('quick material match submits a texture-only server job without segmentation',async()=>{
+  const calls=[];
+  globalThis.__computeMock={storage:{from:()=>({
+    upload:async(...args)=>{calls.push(['upload',...args]);return {data:{path:args[0]}};}
+  })},client:{rpc:async(name,args)=>{calls.push(['rpc',name,args]);return {data:{id:args.p_id,status:'queued'}};}}};
+  try{
+    const {submitJournalMaterialMatch}=await moduleUnderTest();
+    await submitJournalMaterialMatch(new Blob(['page'],{type:'image/png'}),
+      {materialsOnly:true,textureOnly:true});
+    assert.equal(calls[0][0],'upload');
+    assert.equal(calls[1][1],'shiye_enqueue_compute_job_v1');
+    assert.equal(calls[1][2].p_kind,'journal-material-match');
+    assert.deepEqual(calls[1][2].p_parameters,{materialsOnly:true,textureOnly:true});
+  }finally{delete globalThis.__computeMock;}
+});
+
 test('durable compute enqueue does not wait for the best-effort wake hint',async()=>{
   let releaseHint,hintStarted=false;
   const hint=new Promise(resolve=>{releaseHint=resolve;});

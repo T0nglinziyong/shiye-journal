@@ -377,6 +377,7 @@ def main():
     parser.add_argument('--segments', type=Path)
     parser.add_argument('--page-cache', type=Path)
     parser.add_argument('--page-words', action='store_true')
+    parser.add_argument('--texture-only', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.index_manifest:
@@ -419,8 +420,10 @@ def main():
                           ((sampled.max(axis=1)-sampled.min(axis=1))<26)]
         page_color = np.median(neutral if len(neutral)>100 else sampled,
                                axis=0).astype(int)[::-1].tolist()
-        regions = segmented_regions(args.segments, args.page, original_size)
-        regions.extend(colour_tiles(args.page))
+        regions = [] if args.texture_only else segmented_regions(
+            args.segments, args.page, original_size)
+        if not args.texture_only:
+            regions.extend(colour_tiles(args.page))
         detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
         target_features = detector.detectAndCompute(page, None)
         if args.page_words and args.page_cache:

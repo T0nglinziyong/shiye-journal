@@ -133,6 +133,7 @@ async function matchFinishedJournal(job,input,output,temp){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
   const segmentationJobId=job.parameters?.segmentationJobId;
   const materialsOnly=job.parameters?.materialsOnly===true;
+  const textureOnly=job.parameters?.textureOnly===true;
   const textBoxesPromise=!materialsOnly&&orientationDaemon?orientationDaemon.analyze(input).catch(error=>{
     console.warn('Journal text detection unavailable:',error.message);return [];
   }):Promise.resolve([]);
@@ -150,14 +151,15 @@ async function matchFinishedJournal(job,input,output,temp){
   const matchStarted=performance.now();
   const pageWordsPath=path.join(temp,'page-words.json');
   const pageCachePath=path.join(temp,'page-features.npz');
-  await runJournalPython(['--page',input,...segmentArgs,'--page-cache',pageCachePath,
+  await runJournalPython(['--page',input,...segmentArgs,
+    ...(textureOnly?['--texture-only']:[]),'--page-cache',pageCachePath,
     '--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
   const preparedMs=Math.round(performance.now()-matchStarted);
   const [textureCandidates,colorCandidates]=await Promise.all([
     rpc('shiye_material_feature_candidates_v1',{
       p_user_id:job.user_id,p_words:pageWords.words,p_limit:30}),
-    pageWords.regions?.length?rpc('shiye_material_region_candidates_v1',{
+    !textureOnly&&pageWords.regions?.length?rpc('shiye_material_region_candidates_v1',{
       p_user_id:job.user_id,p_regions:pageWords.regions,p_limit:5}):Promise.resolve([])]);
   const retrievedMs=Math.round(performance.now()-matchStarted)-preparedMs;
   const unique=new Map(textureCandidates.map(row=>[row.asset_id,{...row,matchSource:'database'}]));

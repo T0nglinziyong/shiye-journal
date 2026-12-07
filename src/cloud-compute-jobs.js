@@ -148,7 +148,8 @@ export function waitForSegmentationJob(jobId,options={}){
   return waitForComputeResult(jobId,{...options,decode:loadSegmentationResult});
 }
 
-export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,materialsOnly=false}={}){
+export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,materialsOnly=false,
+  textureOnly=false}={}){
   if((!sourceJobId&&(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000))||
     (sourceJobId&&!uuid.test(sourceJobId)))
     throw Error('请上传有效的手账照片');
@@ -169,7 +170,8 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,mate
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
     p_parameters:{...(sourceJobId?{segmentationJobId:sourceJobId}:{}),
-      ...(materialsOnly?{materialsOnly:true}:{})},p_input_path:inputPath}),'匹配任务提交');
+      ...(materialsOnly?{materialsOnly:true}:{}),
+      ...(textureOnly?{textureOnly:true}:{})},p_input_path:inputPath}),'匹配任务提交');
   wakeComputeJob(id,'匹配任务');
   return id;
 }

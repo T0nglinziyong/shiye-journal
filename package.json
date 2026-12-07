@@ -33,7 +33,6 @@
     "vite": "^6.3.5"
   },
   "dependencies": {
-    "@banou/opencv-wasm": "^0.0.6",
     "@cloudbase/js-sdk": "3.10.2",
     "@dnd-kit/react": "^0.5.3",
     "@earendil-works/pi-agent-core": "^1.6.0",

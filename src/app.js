@@ -91,7 +91,6 @@ import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-s
 import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides} from './journal-match-policy.js';
-import {matchQuickUseLocally} from './quick-use-local.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
@@ -4508,6 +4507,23 @@ function prepareImportMatchIndex(record){
   }}).catch(error=>{importMatchIndexReady=null;throw error;});
   return importMatchIndexReady;
 }
+async function quickMatchPageBlob(record){
+  if(record.correctedURL)return fetch(record.correctedURL).then(response=>response.blob());
+  let decoded=null;
+  try{
+    const source=record.bitmap||(decoded=await decodeRecognitionImage(record.file,{research:false}));
+    if(!source?.width||!source?.height)throw Error('照片尚未完成解码');
+    const scale=Math.min(1,1800/Math.max(source.width,source.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(source.width*scale));
+    canvas.height=Math.max(1,Math.round(source.height*scale));
+    canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    canvas.width=canvas.height=0;
+    if(!blob)throw Error('照片编码失败，请重试');
+    return blob;
+  }finally{decoded?.close?.();}
+}
 async function startImportJournalMatch(record,{retry=false}={}){
   if(!isUseMaterialsMode(state.importMode)||!(record?.correctedURL||state.importMode==='quick'&&record?.url))return;
   if(record.matchStatus==='skipped'&&!retry)return;
@@ -4529,35 +4545,6 @@ async function startImportJournalMatch(record,{retry=false}={}){
     const mark=phase=>{const now=performance.now();timings[phase]=Math.round(now-phaseStarted);
       timings.totalMs=Math.round(now-started);phaseStarted=now;record.matchTimings=timings;};
     try{
-      if(mode==='quick'){
-        record.matchStatus='matching';refreshImportJournalMatch();
-        let decoded=null;
-        try{
-          const source=record.correctedBitmap||record.bitmap||
-            (decoded=await decodeRecognitionImage(record.file,{research:false}));
-          const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&
-            !asset.isCreativePreset&&asset.blobId);
-          const result=await matchQuickUseLocally(source,available,{
-            onProgress:progress=>{
-              if(record.matchStatus==='skipped')return;
-              record.matchStatus=progress.phase==='query'?'正在查询素材特征…':
-                `正在本机匹配 ${progress.completed}/${progress.total}`;
-              refreshImportJournalMatch();
-            }});
-          mark('localMatchMs');
-          if(state.accountId!==account||state.importMode!==mode||
-            !state.importRecords.includes(record)||record.matchStatus==='skipped'||
-            signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`)return;
-          record.matchResult=result;
-          record.matchSelected=new Set(journalMatchPresentation(result,available.map(asset=>asset.id))
-            .reliable.map(item=>item.assetId));
-          record.matchTextSelected=null;record.matchShapeSelected=null;record.matchTextEdits={};
-          record.matchSignature=signature;
-          record.matchInventorySelected=new Set(record.matchSelected);
-          record.matchStatus=available.length?'ready':'empty';refreshImportJournalMatch();
-          return;
-        }finally{decoded?.close?.();}
-      }
       record.matchStatus='indexing';refreshImportJournalMatch();
       // A single index check serves the whole batch. On the active photo it
       // was started before segmentation, so this wait is often already done.
@@ -4565,10 +4552,11 @@ async function startImportJournalMatch(record,{retry=false}={}){
       mark('indexWaitMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
       record.matchStatus='matching';refreshImportJournalMatch();
-      const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
+      const page=mode==='quick'?await quickMatchPageBlob(record):
+        record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
-      const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
-        materialsOnly:materialsOnlySite||state.importMode==='quick'});
+      const jobId=await submitJournalMaterialMatch(page,{sourceJobId:mode==='quick'?null:record.computeSourceJobId||null,
+        materialsOnly:materialsOnlySite||mode==='quick',textureOnly:mode==='quick'});
       mark('submitMs');
       record.matchJobId=jobId;
       const result=await waitForJournalMaterialMatch(jobId,{onStatus:status=>{
@@ -4578,7 +4566,7 @@ async function startImportJournalMatch(record,{retry=false}={}){
       }});
       mark('serverAndResultMs');
       if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
-        signature!==`${record.computeSourceJobId||''}|${record.correctedURL}`)return;
+        signature!==`${record.computeSourceJobId||''}|${record.correctedURL||record.url}`)return;
       record.matchResult=result;
       record.matchSelected=new Set(journalMatchPresentation(result,state.assets.filter(asset=>
         !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset).map(asset=>asset.id))
