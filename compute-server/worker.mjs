@@ -161,7 +161,9 @@ async function matchFinishedJournal(job,input,output,temp){
       const folder=path.join(temp,'manual-match-'+index);
       await gpuPool.run(samDaemon=>samDaemon.run({input,output:folder,model:'small',scope:'match',box,
         preprocessing:{illumination:false,denoise:false,localContrast:false}}));
-      const found=JSON.parse(await readFile(path.join(folder,'result.json'),'utf8'));
+      // SAM 2 writes prompted masks under materials/, unlike FastSAM's
+      // lightweight match-proposal manifest at the output root.
+      const found=JSON.parse(await readFile(path.join(folder,'materials','result.json'),'utf8'));
       const object=found.objects?.[0];
       if(!object)throw Error('第 '+(index+1)+' 个手动画框未得到分割 Mask');
       segmentManifest.objects.unshift({...object,manualIndex:index});
@@ -185,7 +187,7 @@ async function matchFinishedJournal(job,input,output,temp){
   const [candidates,manualCandidates]=await Promise.all([
     rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
-      p_texture_limit:30,p_colour_limit:16}),
+      p_texture_limit:40,p_colour_limit:24}),
     pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
       p_user_id:job.user_id,p_regions:pageWords.manualRegions}):[]]);
   if(pageWords.manualRegions?.some(region=>

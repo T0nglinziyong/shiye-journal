@@ -72,6 +72,10 @@ try{
   await click('.match-candidate-grid .match-candidate-choice .import-candidate-tile');
   assert.ok(await evaluate('!document.querySelector(".match-candidate-grid .match-candidate-choice .import-candidate-tile").classList.contains("selected")'));
   await click('[data-act="manual-import-box"]','.multi-box-editor');
+  assert.ok(await evaluate('!!document.querySelector(".journal-inspection-overlay .reliable")'),
+    'existing recognized positions stay visible while drawing a new box');
+  assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'),
+    'existing recognized material choices stay visible while editing');
   const overlay=await evaluate('document.querySelector(".multi-box-editor").getBoundingClientRect().toJSON()');
   const start={x:overlay.x+overlay.width*.31,y:overlay.y+overlay.height*.32};
   const end={x:overlay.x+overlay.width*.54,y:overlay.y+overlay.height*.59};

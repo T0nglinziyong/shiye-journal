@@ -18,6 +18,34 @@ spec.loader.exec_module(matcher)
 
 
 class ManualMatchTest(unittest.TestCase):
+    def test_search_regions_keep_middle_sized_stickers_and_manual_boxes(self):
+        regions = [{'bbox': [index*1000, 0, index*1000+600-index*8, 400-index*4]}
+                   for index in range(40)]
+        manual = {'bbox': [20, 20, 90, 100], 'manualIndex': 0}
+        chosen = matcher.shortlist_search_regions([manual]+regions)
+        self.assertEqual(len(chosen), 20)
+        self.assertIs(chosen[0], manual)
+        self.assertTrue(any(region in regions[15:25] for region in chosen),
+                        'medium-sized proposals must not be discarded')
+        self.assertTrue(any(region is regions[0] for region in chosen))
+        self.assertTrue(any(region is regions[-1] for region in chosen))
+
+    def test_duplicate_fastsam_masks_do_not_consume_the_search_budget(self):
+        regions = [{'bbox': [index*100, 0, index*100+80, 80]}
+                   for index in range(19)]
+        duplicates = [{'bbox': [0, 0, 80, 80]} for _ in range(30)]
+        chosen = matcher.shortlist_search_regions(regions+duplicates)
+        self.assertEqual(len(chosen), 19)
+        self.assertEqual(len({tuple(item['bbox']) for item in chosen}), 19)
+
+    def test_texture_words_include_regions_outside_colour_shortlist(self):
+        regions = [{'words': [index+100], 'bbox': [index, 0, index+1, 1]}
+                   for index in range(40)]
+        words = matcher.merge_region_words([1], regions, limit=100)
+        self.assertIn(120, words)
+        self.assertIn(139, words)
+        self.assertEqual(len(words), 41)
+
     def test_sam_alpha_mask_is_used_as_region_and_keeps_its_contour(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
