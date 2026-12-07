@@ -40,6 +40,7 @@ const decodeSceneImage=async(...args)=>(await sceneRuntime()).decodeSceneImage(.
 import {sceneLayerEntries,attachSceneV2,moveSceneNode,groupSceneLayers,ungroupSceneLayers,findSceneNode,removeSceneNode,assertSceneEditable} from './scene-model.js';
 import {setWorldPosition,worldBox} from './scene-spatial.js';
 import {reconcileMatchingMaterialPresence,materialTouchesPaper} from './scene-material-presence.js';
+import {sceneDisplaySiblings} from './craft-display.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
 import {selectionGroupID,duplicateSceneGroup,deleteSceneGroup} from './scene-selection-actions.js';
@@ -2074,7 +2075,9 @@ async function runAppAction(action,id,value){try{
       .map(leaf=>({page:leaf.page,side:leaf.side}));
     if(!pages.length)break;
     if(value==='image')await exportPageImages(pages,`${p.title}-所选页面`);
-    else await exportPDFPages(pages,`${p.title}-所选页面.pdf`,{share:value==='goodnotes'});
+    else if(value==='goodnotes')await exportGoodnotesPages(pages,`${p.title}-所选页面.goodnotes`);
+    else if(value==='pptx')await exportPowerPointPages(pages,`${p.title}-所选页面.pptx`);
+    else await exportPDFPages(pages,`${p.title}-所选页面.pdf`);
     break;
   }
   case 'open-project':{const opening=++editorOpenSequence;let p=state.projects.find(p=>p.id===id);if(!p)break;
@@ -2825,7 +2828,8 @@ async function runAppAction(action,id,value){try{
   case 'export-png':await exportPNG();break;case 'print':await printPage();break;
   case 'export-pdf':await exportPDF();break;
   case 'export-work-images':await exportPageImages(workPages(state.activeProject),state.activeProject.title);break;
-  case 'export-goodnotes':await exportPDFPages(workPages(state.activeProject),state.activeProject.title+'.pdf',{share:true});break;
+  case 'export-goodnotes':await exportGoodnotesPages(workPages(state.activeProject),state.activeProject.title+'.goodnotes');break;
+  case 'export-pptx':await exportPowerPointPages(workPages(state.activeProject),state.activeProject.title+'.pptx');break;
   case 'creative-json':openCreativeJSON();break;
   case 'import-save-defaults':{
     state.preferences=savePreferences({...state.preferences,
@@ -4666,6 +4670,125 @@ async function exportPDFPages(selectedPages,filename,{share=false}={}){
   }
   download(blob,filename);
 }
+function goodnotesLayerTrees(nodes,parents=[]){
+  const result=[];
+  for(const display of sceneDisplaySiblings(nodes)){
+    const node=display.__sceneProjection?{...display,craftDisplaySlices:undefined}:display;
+    if(node.hidden||node.isHidden||node.isParked||node.parked)continue;
+    if(node.type==='group'&&!(node.opacity!==undefined&&node.opacity!==1)&&
+      !node.vectorMask&&!node.shadow&&node.blendMode!=='multiply'){
+      result.push(...goodnotesLayerTrees(node.children||[],[...parents,node]));
+    }else result.push({node,parents});
+  }
+  return result;
+}
+function goodnotesSingleTree(node,parents){
+  return parents.reduceRight((children,parent)=>[{...parent,children}], [node]);
+}
+function goodnotesNativeText(node,parents){
+  return !parents.length&&node.type==='text'&&Math.abs(node.rotation||0)<.001&&
+    !node.curveHeight&&(!node.textWidthScale||node.textWidthScale===1)&&!node.shadow&&!node.vectorMask&&
+    !node.graphicGradient&&!node.closedBacking&&!node.textEffect&&
+    Number.isFinite(node.fontSize)&&node.fontSize>0;
+}
+async function goodnotesLayerImage(page,node,parents,scale,pointScale){
+  const source={...page,layers:goodnotesSingleTree(node,parents)};
+  const rendered=await rasterize(source,scale,{drawBackground:false}),ctx=rendered.getContext('2d',{willReadFrequently:true});
+  let bounds;
+  try{bounds=worldBox(page,node.id);}catch{bounds=null;}
+  const rotation=(bounds?.rotation||0)*Math.PI/180,
+    bw=bounds?Math.abs(bounds.w*Math.cos(rotation))+Math.abs(bounds.h*Math.sin(rotation)):page.canvas.width,
+    bh=bounds?Math.abs(bounds.h*Math.cos(rotation))+Math.abs(bounds.w*Math.sin(rotation)):page.canvas.height,
+    extra=40;
+  const left=Math.max(0,Math.floor(((bounds?.cx??page.canvas.width/2)-bw/2-extra)*scale)),
+    top=Math.max(0,Math.floor(((bounds?.cy??page.canvas.height/2)-bh/2-extra)*scale)),
+    right=Math.min(rendered.width,Math.ceil(((bounds?.cx??page.canvas.width/2)+bw/2+extra)*scale)),
+    bottom=Math.min(rendered.height,Math.ceil(((bounds?.cy??page.canvas.height/2)+bh/2+extra)*scale));
+  if(right<=left||bottom<=top)return null;
+  const pixels=ctx.getImageData(left,top,right-left,bottom-top),data=pixels.data;
+  let minX=pixels.width,minY=pixels.height,maxX=-1,maxY=-1;
+  for(let y=0;y<pixels.height;y++)for(let x=0;x<pixels.width;x++)if(data[(y*pixels.width+x)*4+3]>2){
+    if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+  if(maxX<minX)return null;
+  const x=left+minX,y=top+minY,w=maxX-minX+1,h=maxY-minY+1;
+  const crop=document.createElement('canvas');crop.width=w;crop.height=h;
+  crop.getContext('2d').drawImage(rendered,x,y,w,h,0,0,w,h);
+  const blob=await new Promise(resolve=>crop.toBlob(resolve,'image/png'));
+  if(!blob)throw Error('Goodnotes 素材图像生成失败');
+  return {kind:'image',data:new Uint8Array(await blob.arrayBuffer()),format:'png',
+    x:x/scale*pointScale,y:y/scale*pointScale,w:w/scale*pointScale,h:h/scale*pointScale};
+}
+async function editableExportElements(page,pointScale){
+  const elements=[];
+  for(const {node,parents} of goodnotesLayerTrees(page.layers)){
+    if(goodnotesNativeText(node,parents)){
+      elements.push({kind:'text',x:(node.x-node.width/2)*pointScale,y:(node.y-node.height/2)*pointScale,
+        w:node.width*pointScale,h:node.height*pointScale,text:String(node.content||''),
+        fontSize:node.fontSize*pointScale,fontName:node.fontName,color:node.color,
+        bold:node.bold,italic:node.italic,alignment:node.alignment});
+    }else{
+      const image=await goodnotesLayerImage(page,node,parents,Math.min(2,4096/Math.max(page.canvas.width,page.canvas.height)),pointScale);
+      if(image)elements.push(image);
+    }
+  }
+  return elements;
+}
+async function exportGoodnotesPages(selectedPages,filename){
+  await flushSave();
+  const {PDFDocument}=await import('pdf-lib'),{createGoodnotesNative,createGoodnotesBackup}=await import('./goodnotes-native.js');
+  const pages=[];
+  for(const entry of selectedPages){
+    const page=entry.page||entry,side=entry.side||'page';
+    if(side!=='page')throw Error('Goodnotes 导出需要完整页面');
+    const heightMM=page.physicalPageHeightMM||297,
+      height=heightMM*72/25.4,width=height*page.canvas.width/page.canvas.height,
+      pointScale=height/page.canvas.height;
+    const paper=await rasterize({...page,layers:[]},Math.min(1.5,4096/Math.max(page.canvas.width,page.canvas.height)));
+    const paperPdf=await PDFDocument.create(),pdfPage=paperPdf.addPage([width,height]);
+    const paperJpeg=await new Promise(resolve=>paper.toBlob(resolve,'image/jpeg',.9));
+    if(!paperJpeg)throw Error('Goodnotes 纸张生成失败');
+    const jpegBytes=new Uint8Array(await paperJpeg.arrayBuffer());
+    const pdfImage=await paperPdf.embedJpg(jpegBytes);
+    pdfPage.drawImage(pdfImage,{x:0,y:0,width,height});
+    let thumbnail=null;
+    if(!pages.length){
+      const preview=await rasterize(page,Math.min(1,144/Math.max(page.canvas.width,page.canvas.height)),{preview:true});
+      const thumb=document.createElement('canvas');thumb.width=96;thumb.height=144;
+      const thumbContext=thumb.getContext('2d');thumbContext.fillStyle='#fff';thumbContext.fillRect(0,0,96,144);
+      const fit=Math.min(96/preview.width,144/preview.height);
+      thumbContext.drawImage(preview,(96-preview.width*fit)/2,(144-preview.height*fit)/2,
+        preview.width*fit,preview.height*fit);
+      thumbnail=await new Promise(resolve=>thumb.toBlob(resolve,'image/jpeg',.8));
+    }
+    const elements=await editableExportElements(page,pointScale);
+    pages.push({width,height,paperPdf:new Uint8Array(await paperPdf.save()),elements,
+      thumbnailJpeg:thumbnail?new Uint8Array(await thumbnail.arrayBuffer()):null});
+  }
+  const native=createGoodnotesNative({title:filename.replace(/\.goodnotes$/i,'')||'拾页手帐',pages});
+  const backup=await createGoodnotesBackup(native,filename);
+  download(backup.blob,backup.filename);
+  toast('ZIP 已下载；请先解压，再导入 Goodnotes');
+}
+async function exportPowerPointPages(selectedPages,filename){
+  await flushSave();
+  const {createEditablePptx}=await import('./pptx-export.js');
+  const pages=[];
+  for(const entry of selectedPages){
+    const page=entry.page||entry,side=entry.side||'page';
+    if(side!=='page')throw Error('PowerPoint 导出需要完整页面');
+    const height=(page.physicalPageHeightMM||297)*72/25.4,
+      width=height*page.canvas.width/page.canvas.height,
+      pointScale=height/page.canvas.height;
+    const paper=await rasterize({...page,layers:[]},Math.min(1.5,4096/Math.max(page.canvas.width,page.canvas.height)));
+    const paperBlob=await new Promise(resolve=>paper.toBlob(resolve,'image/jpeg',.9));
+    if(!paperBlob)throw Error('PowerPoint 纸张生成失败');
+    const elements=await editableExportElements(page,pointScale);
+    pages.push({width,height,paperJpeg:new Uint8Array(await paperBlob.arrayBuffer()),elements});
+  }
+  const blob=await createEditablePptx(pages,{title:filename.replace(/\.pptx$/i,'')});
+  download(blob,filename);
+}
 async function exportPageImages(selectedPages,basename){
   await flushSave();
   if(selectedPages.length===1){
@@ -4695,11 +4818,11 @@ async function rasterizeExportPage(entry,scale){
   return canvas;
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
-async function rasterize(d,scale,{preview=false}={}){
+async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
  const sources=editorEntry(d).filter(e=>e.kind==='material').map(e=>e.value);
  const ids=[...new Set(sources.filter(node=>!node.sourceStaticPath&&!(!node.sourceBlobId&&asset(node.assetID)?.staticPath))
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
- try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
+ try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
 async function receiveImportPhotos(files){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{saveActiveImportRecord();const start=state.importRecords.length;for(const file of images)state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
   // Public material import and journal matching both use the server's whole-page segmentation.
