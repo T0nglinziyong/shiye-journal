@@ -99,7 +99,7 @@ test('old materials from the same imported photo share one intake record',()=>{
   const plan=planLegacyInventoryBatchConversion(assets);
   const intakes=plan.records.filter(row=>row.direction==='intake');
   assert.equal(intakes.length,3);
-  assert.deepEqual(intakes.find(row=>row.lines.length===2).lines,
+  assert.deepEqual([...intakes.find(row=>row.lines.length===2).lines].sort((left,right)=>left.assetId.localeCompare(right.assetId)),
     [{assetId:'a',quantity:2},{assetId:'b',quantity:3}]);
   for(const asset of assets)assert.equal(stockCount(plan.assets.find(row=>row.id===asset.id),intakes),asset.stockCount);
 });
