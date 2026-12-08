@@ -1,11 +1,14 @@
 import {SeriesArtwork} from './react-series-artwork.jsx';
 import {seriesCoverModes,seriesCoverMode} from './series-cover-layout.js';
+import {normalizePurchaseDetails,purchaseMethods} from './purchase-details.js';
 import React,{useRef,useState} from 'react';
 import {useUnsavedInput} from './unsaved-inputs.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,onError,defaultCoverLayout='auto'}){
   const [title,setTitle]=useState(series?.title||''),[about,setAbout]=useState(series?.introduction||''),
+    [purchaseMerchant,setPurchaseMerchant]=useState(series?.purchaseMerchant||''),
+    [purchaseMethod,setPurchaseMethod]=useState(series?.purchaseMethod||''),
     [styles,setStyles]=useState((series?.styleTags||[]).join('、')),
     [semantics,setSemantics]=useState((series?.semanticTags||[]).join('、')),
     [automatic,setAutomatic]=useState(series?.coverAssetIDs==null),
@@ -13,7 +16,7 @@ export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,
     [layoutModified,setLayoutModified]=useState(false),
     [chosen,setChosen]=useState(()=>series?.coverAssetIDs?.filter(id=>members.some(asset=>asset.id===id))||[]),
     [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const formState=JSON.stringify({title,about,styles,semantics,automatic,chosen,coverLayout});
+  const formState=JSON.stringify({title,about,purchaseMerchant,purchaseMethod,styles,semantics,automatic,chosen,coverLayout});
   const initial=useRef(formState);
   useUnsavedInput('系列信息',formState!==initial.current);
   const choose=id=>{
@@ -25,7 +28,8 @@ export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,
     if(busy)return;
     if(!title.trim()){setError('请填写系列名称');return;}
     setBusy(true);setError('');
-    try{await onSave({title:title.trim(),introduction:about.trim(),styleTags:styles,
+    try{await onSave({title:title.trim(),introduction:about.trim(),
+      ...normalizePurchaseDetails({purchaseMerchant,purchaseMethod}),styleTags:styles,
       semanticTags:semantics,coverLayout:layoutModified||series?.coverLayout!=null?coverLayout:null,
       coverAssetIDs:automatic?null:[...chosen],
       coverAssetID:automatic?null:chosen[0]||null});onClose();}
@@ -40,14 +44,20 @@ export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,
         <button type="button" className="btn" id="series-cancel" onClick={onClose}>取消</button></div>
       <div className="stack"><label>系列名称<input id="series-name" value={title}
         onChange={event=>setTitle(event.target.value)}/></label>
-        <label>系列介绍<textarea id="series-about" value={about}
+        <div className="series-purchase-fields"><span>商家与购买方式</span>
+          <input id="series-purchase-merchant" aria-label="商家" maxLength="120" placeholder="商家名称（选填）"
+            value={purchaseMerchant} onChange={event=>setPurchaseMerchant(event.target.value)}/>
+          <select id="series-purchase-method" aria-label="购买方式" value={purchaseMethod}
+            onChange={event=>setPurchaseMethod(event.target.value)}>
+            {purchaseMethods.map(([id,label])=><option value={id} key={id}>{label}</option>)}
+          </select></div>
+        <label>系列备注<textarea id="series-about" value={about}
           onChange={event=>setAbout(event.target.value)}/></label>
         {!publicSite?<><label>风格标签<input id="series-style-tags" value={styles}
           onChange={event=>setStyles(event.target.value)}/></label>
         <label>内容标签<input id="series-semantic-tags" value={semantics}
           onChange={event=>setSemantics(event.target.value)}/></label>
         <p>用逗号分隔多个标签，搜索系列时也能找到它们。</p></>:null}
-        <h3>系列封面</h3><p>整齐摆放最多显示九件；自由叠放可以使用全部素材。</p>
         {!publicSite?<button type="button" className="btn" id="series-auto-cover" onClick={()=>{
           setAutomatic(true);setChosen(members.map(asset=>asset.id));
         }}>使用自动封面</button>:null}

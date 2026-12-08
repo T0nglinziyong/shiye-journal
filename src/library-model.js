@@ -1,5 +1,6 @@
 import {searchableAssetText} from './asset-query.js';
 import {materialUsageCount,stockCount} from './material-inventory.js';
+import {purchaseMethodLabel} from './purchase-details.js';
 export function seriesInventoryTotals(assets,projects=[]){
   const totals=new Map();
   for(const asset of assets){
@@ -23,7 +24,9 @@ export function parseTags(text) {
   return [...new Set(String(text || '').split(/[,，、]/).map(s => s.trim()).filter(Boolean))];
 }
 export function searchableSeries(series, assets) {
-  return [series.title, series.introduction, ...(series.styleTags || []), ...(series.semanticTags || []),
+  return [series.title, series.introduction,series.purchaseMerchant,
+    series.purchaseMethod?purchaseMethodLabel(series.purchaseMethod):'',
+    ...(series.styleTags || []), ...(series.semanticTags || []),
     ...assets.filter(a => a.seriesID === series.id && !a.isProjectInternal).flatMap(a =>
       [searchableAssetText(a)])]
     .join(' ').normalize('NFKC').toLocaleLowerCase();

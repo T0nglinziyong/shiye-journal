@@ -113,10 +113,15 @@
 .asset-inventory-target .asset-inventory-tabs{width:100%;min-width:0;box-sizing:border-box}
 .asset-inventory-field{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:10px;min-height:68px;border-bottom:1px solid #e5e8e2;font-weight:600;padding:0 2px}
 .asset-inventory-control{box-sizing:border-box;display:block;position:relative;width:100%;min-width:0}
-.asset-inventory-control input{box-sizing:border-box;display:block;width:100%;max-width:100%;min-width:0;min-height:42px;padding:7px 10px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit;font-weight:400}
+.asset-inventory-control input,.asset-inventory-control select{box-sizing:border-box;display:block;width:100%;max-width:100%;min-width:0;min-height:42px;padding:7px 10px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit;font-weight:400}
 .asset-inventory-control input[type=datetime-local]{-webkit-appearance:none;appearance:none}
 .asset-inventory-number input{padding-right:35px}
 .asset-inventory-number small{position:absolute;right:11px;top:50%;transform:translateY(-50%);padding-left:8px;border-left:1px solid #d7ded5;color:#79837a;font-weight:400;pointer-events:none}
+.asset-inventory-money input{padding-right:38px}
+.asset-inventory-money small{position:absolute;right:11px;top:50%;transform:translateY(-50%);color:#79837a;font-weight:400;pointer-events:none}
+.asset-inventory-previous{display:block;margin:8px 0 8px auto;padding:0;border:0;background:transparent;color:#426448;text-decoration:underline;text-underline-offset:3px;font:inherit;font-size:13px;cursor:pointer}
+.asset-inventory-purchase-detail{margin:12px 0;padding:2px 14px;border-radius:12px;background:#f6f8f3}
+.asset-inventory-purchase-detail p{margin:12px 0}
 .asset-inventory-photo input{font-size:12px}
 .asset-inventory-photo img{display:block;max-width:90px;max-height:76px;margin:6px 0;object-fit:contain}
 .asset-inventory-preview{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0;padding:14px;border-radius:12px;background:#f0f4ec;color:#315b34}

@@ -986,7 +986,8 @@ function render(){
       onAIAction:handleAIPanelAction,onAIOpen:openAICreation,
       onAIPromptChange:value=>{state.aiPrompt=value;}})
     :state.route==='assetDetail'&&asset(state.detailAssetID)
-      ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),seriesTitle:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID)?.title,
+      ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),
+        series:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID),
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
         onSelectSimilar:id=>{
           state.similarReturnStack.push({id:state.detailAssetID,scrollY:window.scrollY});
@@ -3632,6 +3633,7 @@ function openSeriesEditor(id){
       const next={...existing,id:existing?.id||uid(),
         createdAt:existing?.createdAt||new Date().toISOString(),
         title:values.title,introduction:values.introduction,
+        purchaseMerchant:values.purchaseMerchant,purchaseMethod:values.purchaseMethod,
         styleTags:parseTags(values.styleTags),semanticTags:parseTags(values.semanticTags),
         coverAssetIDs:values.coverAssetIDs,coverAssetID:values.coverAssetID,coverLayout:values.coverLayout,
         updatedAt:new Date().toISOString()};

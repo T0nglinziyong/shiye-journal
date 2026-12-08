@@ -1,6 +1,7 @@
 // A library asset is one physical design. stockCount records how many usable
 // copies the owner has; scene materialUnitIndex remains a separate page-level
 // allocation rule and never changes this count by itself.
+import {normalizePurchaseDetails,purchaseAmountCents} from './purchase-details.js';
 export function stockCount(asset){
   const value=asset?.stockCount;
   return Number.isSafeInteger(value)&&value>=0?value:1;
@@ -55,7 +56,8 @@ export function setMaterialUsageCount(asset,value,currentCount){
 
 // Manual inventory entries are append-only. Corrections set a target count;
 // earlier imports and uses remain visible in the history.
-export function recordMaterialInventory(asset,{kind,quantity,at,note='',photoBlobId=null},currentUsageCount){
+export function recordMaterialInventory(asset,{kind,quantity,at,note='',photoBlobId=null,
+  purchaseMerchant='',purchaseMethod='',totalAmount=''},currentUsageCount){
   const amount=Number(quantity),before=stockCount(asset),usedBefore=Number(currentUsageCount);
   if(!Number.isSafeInteger(amount)||amount<0||amount>99999||
     (kind!=='correct-stock'&&kind!=='correct-usage'&&amount===0))
@@ -77,6 +79,13 @@ export function recordMaterialInventory(asset,{kind,quantity,at,note='',photoBlo
   const event={id:crypto.randomUUID(),kind,quantity:amount,at:timestamp,note:String(note).trim(),
     stockBefore:before,stockAfter:after,usageBefore:usedBefore,usageAfter:usedAfter,
     ...(photoBlobId?{photoBlobId}:{})};
+  if(kind==='intake'){
+    const details=normalizePurchaseDetails({purchaseMerchant,purchaseMethod});
+    const cents=purchaseAmountCents(totalAmount);
+    if(details.purchaseMerchant)event.purchaseMerchant=details.purchaseMerchant;
+    if(details.purchaseMethod)event.purchaseMethod=details.purchaseMethod;
+    if(cents!==null){event.purchaseAmountCents=cents;event.purchaseCurrency='CNY';}
+  }
   next.inventoryLedger=[...(asset.inventoryLedger||[]),event];
   return next;
 }

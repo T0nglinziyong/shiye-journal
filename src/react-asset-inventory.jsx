@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {materialUsageCount,stockCount} from './material-inventory.js';
+import {formatPurchaseAmount,previousPurchaseDetails,purchaseMethodLabel,purchaseMethods} from './purchase-details.js';
 
 const labels={intake:'入库',use:'使用', 'correct-stock':'修正余量',
   'correct-usage':'修正使用数量',match:'使用照片',import:'首次导入'};
@@ -28,15 +29,19 @@ export function inventoryHistory(asset){
     (Date.parse(b.at)||0)-(Date.parse(a.at)||0));
 }
 
-export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='entry',onClose,onSave}){
+export function AssetInventoryDialog({asset,series,projects=[],source,loadPhoto,start='entry',onClose,onSave}){
   const [screen,setScreen]=useState(start),[kind,setKind]=useState('intake');
   const [target,setTarget]=useState('stock'),[filter,setFilter]=useState('all');
   const [selected,setSelected]=useState(null),[quantity,setQuantity]=useState('1');
   const [at,setAt]=useState(localDate),[note,setNote]=useState('');
+  const [purchaseMerchant,setPurchaseMerchant]=useState(series?.purchaseMerchant||'');
+  const [purchaseMethod,setPurchaseMethod]=useState(series?.purchaseMethod||'');
+  const [totalAmount,setTotalAmount]=useState('');
   const [photo,setPhoto]=useState(null),[photoURL,setPhotoURL]=useState('');
   const [saving,setSaving]=useState(false),[error,setError]=useState('');
   const stock=stockCount(asset),usage=materialUsageCount(asset,projects);
   const history=useMemo(()=>inventoryHistory(asset),[asset]);
+  const previousPurchase=useMemo(()=>previousPurchaseDetails(asset),[asset]);
   const [recordPhotos,setRecordPhotos]=useState({});
   useEffect(()=>{let active=true;const ids=[...new Set(history.map(item=>
     item.photoBlobId||item.correctedPhotoBlobId).filter(Boolean))].slice(0,30);
@@ -56,7 +61,8 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
     kind==='correction'&&target==='usage'?amount:usage;
   const save=async()=>{if(saving)return;setSaving(true);setError('');try{
     await onSave({kind:kind==='correction'?`correct-${target}`:kind,
-      quantity,at:new Date(at).toISOString(),note,photo});onClose();
+      quantity,at:new Date(at).toISOString(),note,photo,
+      ...(kind==='intake'?{purchaseMerchant,purchaseMethod,totalAmount}:{})});onClose();
   }catch(cause){setError(cause.message||'保存失败');}finally{setSaving(false);}};
   const photoFor=item=>item.photoBlobId||item.correctedPhotoBlobId;
   const photoView=item=>{const id=photoFor(item),url=id&&(recordPhotos[id]||source(id));return url?<img src={url} alt="关联照片"/>:null;};
@@ -83,6 +89,22 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
           <input type="file" accept="image/*" onChange={event=>setPhoto(event.target.files?.[0]||null)}/></span></label>:null}
         <label className="asset-inventory-field"><span>{kind==='intake'?'购入时间':kind==='use'?'使用时间':'修正时间'}</span>
           <span className="asset-inventory-control"><input type="datetime-local" value={at} onChange={event=>setAt(event.target.value)}/></span></label>
+        {kind==='intake'?<>
+          <label className="asset-inventory-field"><span>购买商家</span><span className="asset-inventory-control">
+            <input type="text" maxLength="120" placeholder="商家名称（选填）" value={purchaseMerchant}
+              onChange={event=>setPurchaseMerchant(event.target.value)}/></span></label>
+          <label className="asset-inventory-field"><span>购买方式</span><span className="asset-inventory-control">
+            <select value={purchaseMethod} onChange={event=>setPurchaseMethod(event.target.value)}>
+              {purchaseMethods.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </select></span></label>
+          {previousPurchase?<button type="button" className="asset-inventory-previous" onClick={()=>{
+            setPurchaseMerchant(previousPurchase.purchaseMerchant);
+            setPurchaseMethod(previousPurchase.purchaseMethod);
+          }}>沿用上次购入：{previousPurchase.purchaseMerchant||'未填商家'} · {purchaseMethodLabel(previousPurchase.purchaseMethod)}</button>:null}
+          <label className="asset-inventory-field"><span>购入金额</span><span className="asset-inventory-control asset-inventory-money">
+            <input type="number" min="0" max="9999999.99" step="0.01" inputMode="decimal" placeholder="选填，人民币"
+              value={totalAmount} onChange={event=>setTotalAmount(event.target.value)}/><small>元</small></span></label>
+        </>:null}
         <label className="asset-inventory-field"><span>备注（选填）</span><span className="asset-inventory-control"><input type="text" maxLength="200" placeholder="添加备注…"
           value={note} onChange={event=>setNote(event.target.value)}/></span></label>
         <div className="asset-inventory-preview asset-inventory-entry-preview"><div>库存余量 <b>{stock} → {Number.isFinite(nextStock)?nextStock:'—'} 件</b></div>
@@ -97,7 +119,8 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
           <button type="button" key={item.id} onClick={()=>{setSelected(item);setScreen('detail');}}>
             <span className="asset-inventory-record-photo">{photoView(item)||'▤'}</span>
             <span><small>{timeText(item.at)}</small><strong>{labels[item.kind]}</strong><small>{item.note||
-              (item.kind==='match'?'照片识别后确认':'')}</small></span>
+              (item.kind==='intake'?[item.purchaseMerchant,item.purchaseMethod?purchaseMethodLabel(item.purchaseMethod):'',formatPurchaseAmount(item.purchaseAmountCents)].filter(Boolean).join(' · '):
+                item.kind==='match'?'照片识别后确认':'')}</small></span>
             <span className="asset-inventory-record-amount">{changeText(item)}<small>{item.stockAfter!==undefined?`变动后余量 ${item.stockAfter}`:''}</small></span><span>›</span>
           </button>)}{!history.length?<p>暂无库存记录</p>:null}</div>
       </>:selected?<><div className="asset-inventory-preview"><strong>{labels[selected.kind]}</strong>
@@ -105,6 +128,11 @@ export function AssetInventoryDialog({asset,projects=[],source,loadPhoto,start='
         <small>{timeText(selected.at)}</small></div>
         {selected.stockBefore!==undefined?<div className="asset-inventory-preview">库存余量 <b>{selected.stockBefore} → {selected.stockAfter} 件</b></div>:null}
         {selected.usageBefore!==undefined&&selected.usageBefore!==null?<div className="asset-inventory-preview">累计使用 <b>{selected.usageBefore} → {selected.usageAfter} 件</b></div>:null}
+        {selected.kind==='intake'?<div className="asset-inventory-purchase-detail">
+          <p>购买商家：{selected.purchaseMerchant||'未记录'}</p>
+          <p>购买方式：{purchaseMethodLabel(selected.purchaseMethod)}</p>
+          <p>购入金额：{formatPurchaseAmount(selected.purchaseAmountCents)||'未记录'}</p>
+        </div>:null}
         {photoView(selected)?<div className="asset-inventory-detail-photo">{photoView(selected)}</div>:null}
         <p>备注：{selected.note||'无备注'}</p><p>记录来源：{selected.source==='match'?'照片识别后确认':selected.source==='import'?'导入素材':selected.source==='edit'?'编辑素材信息':'手动记录'}</p>
       </>:null}</div>

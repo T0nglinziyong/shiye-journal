@@ -214,6 +214,9 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
 .series-editor-dialog .stack{gap:10px}
 .series-editor-dialog .stack>p,.series-editor-dialog .stack>h3{margin:0}
 .series-editor-dialog textarea{min-height:70px;height:70px}
+.series-purchase-fields{display:grid;gap:7px}
+.series-purchase-fields>span{font-weight:600}
+.series-purchase-fields input,.series-purchase-fields select{box-sizing:border-box;width:100%;min-height:42px;padding:8px 12px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit}
 .series-editor-dialog .cover-picker{max-height:160px;overflow:auto;align-content:start}
 .series-editor-dialog .dialog-head,.material-editor-dialog .dialog-head{margin-bottom:12px}
 .dialog-head button{font-size:16px;line-height:1.2}
