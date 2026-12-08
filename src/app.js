@@ -86,12 +86,11 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
-import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
+import {selectedMatchUses} from './journal-match-uses.js';
+import {planLegacyInventoryConversion} from './legacy-inventory-conversion.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,reconcileJournalMatch} from './journal-match-policy.js';
-import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
 import {describeSyncError} from './sync-browser-compat.js';
@@ -118,6 +117,8 @@ import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
+import {inventoryRecords,applyInventoryRecordMutation,createMatchedInventoryRecord,
+  applyMaterialConsumptionMode} from './inventory-records.js';
 import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
@@ -208,7 +209,7 @@ import {MatchingTargetDialog} from './react-matching-target.jsx';
 import {matchingCanvasPage,copyMatchingPageToNotebook} from './matching-canvas.js';
 import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
 import {prepareWorkCoverImage} from './work-cover-upload.js';
-import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
+import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,InventoryDataPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
 
 import {installRuntimeDiagnostics,recordRuntimeIssue,runtimeIssueSnapshot} from './runtime-diagnostics.js';
 import {pendingUnsavedInputs} from './unsaved-inputs.js';
@@ -219,7 +220,7 @@ modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
-const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+const state={route:'series',assets:[],series:[],projects:[],books:[],inventoryRecords:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
 state.similarReturnStack=[];
 state.similarReturnToken=0;
 let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
@@ -519,7 +520,7 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW!=='1';
 const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
-  if(materialsOnlySite&&target!=='library')return;
+  if(materialsOnlySite&&!['library','data'].includes(target))return;
   if(target==='library'&&['series','library'].includes(state.route))return;
   if(target===state.route)return;
   if(mainRoute(state.route)===target){
@@ -562,7 +563,7 @@ document.addEventListener('click',scheduleBackgroundReconcile);
 document.addEventListener('focusout',scheduleBackgroundReconcile);
 modal.addEventListener('close',scheduleBackgroundReconcile);
 let navigationScope=null;
-const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates']);
+const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates','data']);
 function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
@@ -804,6 +805,33 @@ actionStore.subscribe(event=>{
   }
 });
 let renderInProgress=false,renderQueued=false;
+async function commitInventoryRecordChanges(changes,{photoFiles=[],afterPersist}={}){
+  const nextChanges=changes.map(change=>({...change,after:change.after?{...change.after}:null}));
+  const blobs=[];
+  for(const file of photoFiles){
+    if(!(file instanceof Blob)||!file.type.startsWith('image/'))throw Error('附件只支持图片');
+    const id=crypto.randomUUID();blobs.push({id,data:file});
+    const target=nextChanges.find(change=>change.after)?.after;
+    if(!target)throw Error('没有可保存附件的记录');
+    target.photoBlobIds=[...(target.photoBlobIds||[]),id];
+  }
+  const updatedAssets=applyInventoryRecordMutation(nextChanges,state.assets);
+  const operations=[...updatedAssets.map(item=>({store:'assets',action:'put',item})),
+    ...nextChanges.map(({before,after})=>after?{store:'meta',action:'put',item:after}:
+      {store:'meta',action:'delete',id:before.id}),
+    ...blobs.map(item=>({store:'blobs',action:'put',item}))];
+  await db.stageImport({names:[...new Set(operations.map(op=>op.store))],operations});
+  const updatedById=new Map(updatedAssets.map(item=>[item.id,item]));
+  state.assets=state.assets.map(item=>updatedById.get(item.id)||item);
+  const removed=new Set(nextChanges.filter(change=>!change.after).map(change=>change.before.id));
+  const added=new Map(nextChanges.filter(change=>change.after).map(change=>[change.after.id,change.after]));
+  state.inventoryRecords=[...state.inventoryRecords.filter(row=>!removed.has(row.id)&&!added.has(row.id)),...added.values()];
+  for(const row of blobs)urls.set(row.id,URL.createObjectURL(row.data));
+  // A merge can delete the record currently open in the dialog. Let the
+  // dialog leave that screen before the route receives the new record list.
+  afterPersist?.();
+  render();toast('库存变动记录已保存');
+}
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -880,6 +908,9 @@ function render(){
       render();
       toast(recover?`已恢复 ${count} 项`:`已移除 ${count} 项恢复记录`);
     },onError:error=>toast('操作未完成，资料仍在最近删除：'+(error.message||error.name))});
+  const inventoryDialogProps={assets:state.assets,series:state.series,records:state.inventoryRecords,
+    onCommit:commitInventoryRecordChanges,source:image,
+    loadPhoto:id=>privateImages.load(id,false,{background:true})};
   const reactPage=state.route==='library'&&parity.libraryTab==='trash'&&state.seriesID==='all'
     ?trashPage('asset')
     :state.route==='works'&&parity.workTab==='trash'
@@ -890,7 +921,7 @@ function render(){
     :state.route==='library'&&state.series.some(s=>s.id===state.seriesID)
     ?createElement(SeriesContentsPage,{state,source:image,kindName,format:fmt,onAction:handle,
       selection:parity,onSelectionToggle:selectionToggle,
-      onBatchAction,onBatchError,onEditAsset:openDetail,
+      onBatchAction,onBatchError,onEditAsset:openDetail,inventoryDialogProps,
       onEditSeries:()=>openSeriesEditor(state.seriesID),
       onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
         state.kind='all';state.status='all';state.libraryRecent=false;
@@ -898,7 +929,7 @@ function render(){
     :state.route==='library'
       ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
         tab:parity.libraryTab,onTabChange:materialTab,
-        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
+        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
         onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
     :state.route==='works'
       ?createElement(WorksPage,{state,projects:state.projects,isUntouchedLegacyExample,assets:state.assets,
@@ -915,7 +946,8 @@ function render(){
           view.localWorkCoverDispose=localWorkCovers.observe(view);
         }})
     :state.route==='series'
-    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,display:state.preferences.display,
+    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,
+      inventoryRecords:state.inventoryRecords,display:state.preferences.display,
       defaultCoverLayout:state.preferences.seriesCoverLayout,
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
@@ -931,6 +963,9 @@ function render(){
     :state.route==='matching'
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
+    :state.route==='data'
+    ?createElement(InventoryDataPage,{state,source:image,onInventoryRecordCommit:commitInventoryRecordChanges,
+      loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
       // A Date string can repeat for two edits in one millisecond. The local
@@ -986,8 +1021,12 @@ function render(){
       onAIAction:handleAIPanelAction,onAIOpen:openAICreation,
       onAIPromptChange:value=>{state.aiPrompt=value;}})
     :state.route==='assetDetail'&&asset(state.detailAssetID)
-      ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),seriesTitle:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID)?.title,
+      ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),
+        series:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID),
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
+        seriesList:state.series,inventoryRecords:state.inventoryRecords,
+        onInventoryRecordCommit:commitInventoryRecordChanges,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
         onSelectSimilar:id=>{
           state.similarReturnStack.push({id:state.detailAssetID,scrollY:window.scrollY});
           state.detailAssetID=id;privateImages.focus(asset(id)?.blobId||null);
@@ -995,18 +1034,6 @@ function render(){
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
         },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
-        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
-        onInventorySave:async entry=>{
-          const record=asset(state.detailAssetID);if(!record)throw Error('素材已不存在');
-          const photoBlobId=entry.photo?uid():null;
-          const next=recordMaterialInventory(record,{...entry,photoBlobId},
-            materialUsageCount(record,state.projects));
-          await db.transaction(entry.photo?['assets','blobs']:['assets'],tx=>{
-            tx.objectStore('assets').put(next);
-            if(entry.photo)tx.objectStore('blobs').put({id:photoBlobId,data:entry.photo});
-          });
-          Object.assign(record,next);render();toast('库存记录已保存');
-        },
         reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
@@ -1020,7 +1047,9 @@ function render(){
     :state.route==='settings'&&state.settingsSection==='导入与识别'
       ?createElement(SettingsRecognitionPage,{preferences:state.preferences,onAction:handle})
     :state.route==='settings'&&state.settingsSection==='数据与诊断'
-      ?createElement(SettingsDataPage,{state,cloudEnabled,onAction:handle})
+      ?createElement(SettingsDataPage,{state,cloudEnabled,source:image,onAction:handle,
+        onInventoryRecordCommit:commitInventoryRecordChanges,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='settings'&&state.settingsSection==='AI 与创作'
       ?createElement(SettingsAIPage,{settings:state.aiSettings,preferences:state.preferences,onAction:handle})
     :state.route==='import'&&(state.importStep==='done'||!state.importRecords[state.importIndex])
@@ -1791,14 +1820,12 @@ async function runAppAction(action,id,value){try{
     state.importSaving=true;state.importSaveProgress='正在保存使用记录…';render();
     await new Promise(resolve=>setTimeout(resolve,0));
     try{
-    const updates=new Map(),source=state.assets.map(asset=>({...asset})),projects=[],photoBlobs=[];
+    const updates=new Map(),source=state.assets.map(asset=>({...asset})),photoBlobs=[],matchRecords=[];
     let confirmedCount=0;
-    for(const [index,record] of state.importRecords.entries()){
+    for(const record of state.importRecords){
       if(!record.matchResult)continue;
       const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
-      const deductStock=matchRecordDeductsStock(record,state.importBatchDeductStock);
-      if(!materialsOnlySite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
-        importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
+      const deductStock=true;
       if(!ids.length)continue;
       let correctedPhoto;
       try{correctedPhoto=await record.correctedPhotoBlobPromise;}
@@ -1812,22 +1839,25 @@ async function runAppAction(action,id,value){try{
         throw Error('矫正后的手账照片尚未准备完整，请重试');
       const correctedPhotoBlobId=uid();
       photoBlobs.push({id:correctedPhotoBlobId,data:correctedPhoto});
-      for(const change of consumeMatchedAssets(source,ids,record.matchJobId,undefined,
-        {deductStock,correctedPhotoBlobId})){
+      if([...state.inventoryRecords,...matchRecords].some(row=>
+        row.sourceMatchJobIds?.includes(record.matchJobId)))continue;
+      const outflow=createMatchedInventoryRecord(ids,record.matchJobId,
+        {deductStock,correctedPhotoBlobId});
+      for(const change of applyInventoryRecordMutation([{before:null,after:outflow}],source)){
         updates.set(change.id,change);
         Object.assign(source.find(asset=>asset.id===change.id),change);
-        if(deductStock)confirmedCount+=change.inventoryMatchUses.at(-1).quantity;
       }
+      matchRecords.push(outflow);
+      if(deductStock)confirmedCount+=outflow.lines.reduce((sum,line)=>sum+line.quantity,0);
     }
-    if(!materialsOnlySite&&!projects.length){toast('请先完成匹配，再保存作品');break;}
-    await db.transaction(materialsOnlySite?['assets','blobs']:['assets','projects','blobs'],tx=>{
+    await db.transaction(['assets','blobs','meta'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
-        for(const project of projects)tx.objectStore('projects').put(project);
         for(const photo of photoBlobs)tx.objectStore('blobs').put(photo);
+        for(const record of matchRecords)tx.objectStore('meta').put(record);
     });
     for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
-    state.projects.push(...projects);
-    state.importSavedCount=materialsOnlySite?updates.size:projects.length;state.importMatchedStockCount=confirmedCount;
+    state.inventoryRecords.push(...matchRecords);
+    state.importSavedCount=updates.size;state.importMatchedStockCount=confirmedCount;
     state.importStep='done';state.importSaveProgress='';render();
     }finally{state.importSaving=false;if(state.importSaveProgress){state.importSaveProgress='';render();}}
     break;
@@ -1837,10 +1867,9 @@ async function runAppAction(action,id,value){try{
   case 'import-switch':await switchImportRecord(Number(id));break;case 'import-back':if(state.importStep==='review'||state.importStep==='match'){state.importStep='inspect';await switchImportRecord(state.importIndex,true);}else route(state.importReturnRoute||'library',{back:true,replaceHistory:true});break;
   case 'import-exit':if(state.importStep!=='done'&&state.importRecords.length){state.importExitPending=true;render();break;}
     // Empty and completed batches have nothing to discard.
-    {const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
+    {const destination=state.importMode==='match'?'library':state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
   case 'import-exit-cancel':state.importExitPending=false;render();break;
   case 'import-exit-confirm':{const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});break;}
-  case 'import-open-works':if(state.importStep==='done')route('works',{replaceHistory:true});break;
   case 'import-continue':if(state.importStep==='done'){resetImportBatch();render();}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
   case 'rotate-photo':await rotateImportPhoto();break;
@@ -3315,6 +3344,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   for(const store of stores){if(store==='meta'){
       state.userTemplates=journalTemplateRecords(rows.meta);
       state.books=journalBookRecords(rows.meta);
+      state.inventoryRecords=inventoryRecords(rows.meta);
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
     else state[store]=rows[store];}
@@ -3610,8 +3640,28 @@ function openDetail(id){
     onClose:closeOverlay,onSave:async values=>{
       const next=assetEditorValue(record,values);
       if(next===record){toast('素材信息未变化');return;}
-      const rotated=await applyMaterialDisplayRotation(db,record,next);
-      if(!rotated.blob)await db.put('assets',next);
+      const typeChanged=Boolean(next.nonConsumable)!==Boolean(record.nonConsumable);
+      const conversion=typeChanged&&record.inventoryRecordTracking!==true?
+        planLegacyInventoryConversion(record,state.inventoryRecords,state.projects,next.nonConsumable):null;
+      if(conversion&&next.processingRecord?.displayRotationDegrees!==record.processingRecord?.displayRotationDegrees)
+        throw Error('请先单独保存显示角度，再切换耗材类型');
+      const withInventory=conversion?{...applyMaterialConsumptionMode(next,next.nonConsumable),
+        inventoryRecordTracking:true}:next;
+      if(conversion)delete withInventory.stockCount;
+      const rotated=await applyMaterialDisplayRotation(db,record,withInventory);
+      if(conversion){
+        const operations=[{store:'assets',action:'put',item:rotated.asset},
+          {store:'meta',action:'put',item:conversion.backup},
+          ...conversion.removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
+          ...conversion.revisedRecords.map(item=>({store:'meta',action:'put',item})),
+          ...conversion.records.map(item=>({store:'meta',action:'put',item}))];
+        await db.stageImport({names:['assets','meta'],operations});
+        const removed=new Set(conversion.removedRecords.map(item=>item.id));
+        const revisedRecords=new Map(conversion.revisedRecords.map(item=>[item.id,item]));
+        state.inventoryRecords=[...state.inventoryRecords.filter(item=>!removed.has(item.id))
+          .map(item=>revisedRecords.get(item.id)||item),...conversion.records];
+        delete record.stockCount;
+      }else if(!rotated.blob)await db.put('assets',next);
       else{
         refreshRotatedMaterial(record.blobId,rotated.blob);
         const indexAccount=state.accountId;
@@ -3632,6 +3682,7 @@ function openSeriesEditor(id){
       const next={...existing,id:existing?.id||uid(),
         createdAt:existing?.createdAt||new Date().toISOString(),
         title:values.title,introduction:values.introduction,
+        purchaseMerchant:values.purchaseMerchant,purchaseMethod:values.purchaseMethod,
         styleTags:parseTags(values.styleTags),semanticTags:parseTags(values.semanticTags),
         coverAssetIDs:values.coverAssetIDs,coverAssetID:values.coverAssetID,coverLayout:values.coverLayout,
         updatedAt:new Date().toISOString()};
@@ -3996,7 +4047,7 @@ function resetImportBatch(){
   const bitmaps=new Set(),objectURLs=new Set();
   for(const r of state.importRecords){for(const b of [r.bitmap,r.correctedBitmap])if(b)bitmaps.add(b);for(const u of [r.url,r.correctedURL,...(r.candidateURLs||[])])if(u)objectURLs.add(u);}
   for(const b of bitmaps)b.close?.();for(const u of objectURLs)URL.revokeObjectURL(u);
-  Object.assign(state,{importStep:'inspect',importExitPending:false,importRecords:[],importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
+  Object.assign(state,{importStep:'inspect',importExitPending:false,importRecords:[],importIntake:{batch:{mode:'per-photo'},photos:{}},importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
 }
 function openImportGallery(mode){
   const returnRoute=state.route;
@@ -5292,7 +5343,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.similarReturnStack=[];state.similarReturnToken=0;
     similarIndexSignature=null;similarIndexPromise=null;similarFirstSyncPromise=null;similarResultCache.clear();
     state.activeProject=null;state.activeDraft=null;
-    state.assets=[];state.series=[];state.projects=[];state.books=[];state.openBookID=null;state.trash=[];state.basket=[];
+    state.assets=[];state.series=[];state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();
     deferredSyncedPreferences=null;deferredSyncedAISettings=null;
     clearTimeout(matchingDefaultsTimer);matchingDefaultsTimer=null;
@@ -5312,6 +5363,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
+      state.inventoryRecords=inventoryRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);
       const aiSettings=cloudAISettingsFromMeta(cachedMeta);
       const matching=cloudMatchingSettingsFromMeta(cachedMeta);

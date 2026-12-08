@@ -79,6 +79,7 @@
 .import-match-page .match-stock-line{white-space:nowrap;overflow:hidden;text-overflow:clip;font-size:clamp(9px,2.35vw,12px);letter-spacing:-.35px}
 .import-match-page .match-stock-shortage{color:#b43f37;font-weight:700}
 .import-match-page .review-default{width:min(100%,320px)}
+.import-match-page .review-record-head+.review-candidates{margin-top:18px}
 .import-match-page .review-default select{max-width:100%;width:100%}
 .import-match-page .record-series-label{display:grid;gap:8px;width:min(100%,440px)}
 .import-match-page .record-series-label select{width:100%;min-height:38px}

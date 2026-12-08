@@ -1,15 +1,15 @@
 import {finishSelection} from './library-selection-model.js';
 import {addMatchingFromLibrary} from './matching-selection.js';
 import {beginAssetReclassification,runAssetReclassification} from './asset-reclassification.js';
-import {withUsageStatus} from './library-model.js';
 import {hiddenAssetCopy} from './asset-retention.js';
 import {updateShell} from './react-shell.jsx';
 import {decodeImageBlob} from './image-blob-decoder.js';
+import {planLegacyInventoryBatchConversion} from './legacy-inventory-conversion.js';
 
 export async function runAssetBatchAction(c,selection,action,value){
   const {state,db,render}=c;
   const selected=()=>state.assets.filter(asset=>selection.selected.has(asset.id));
-  if(['delete','assign-series','assign-new-series','set-used','classify'].includes(action)
+  if(['delete','assign-series','assign-new-series','set-consumable','classify'].includes(action)
     &&selected().some(asset=>asset.isCreativePreset))
     throw Error('预设素材属于公共图库；可加入创作、导出或打印，不能修改图库原件');
   switch(action){
@@ -42,12 +42,28 @@ export async function runAssetBatchAction(c,selection,action,value){
         createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
       return assignSeries(c,selection,series.id,series);
     }
-    case 'set-used':{
-      const used=!!value,at=new Date().toISOString();
-      const revised=selected().map(asset=>withUsageStatus(asset,used,at));
-      await db.transaction(['assets'],tx=>{for(const asset of revised)tx.objectStore('assets').put(asset);});
-      for(const asset of revised)Object.assign(state.assets.find(item=>item.id===asset.id),asset);
-      render();c.toast('已设置 '+revised.length+' 件素材为'+(used?'已使用':'未使用'));return;
+    case 'set-consumable':{
+      const nonConsumable=!!value,at=new Date().toISOString();
+      const conversion=planLegacyInventoryBatchConversion(selected(),state.inventoryRecords,state.projects);
+      const converted=new Map(conversion.assets.map(asset=>[asset.id,{...asset,nonConsumable}]));
+      const revised=selected().map(asset=>converted.get(asset.id)||
+        {...asset,nonConsumable,updatedAt:at});
+      const newRecords=conversion.records;
+      const removedRecords=conversion.removedRecords;
+      const operations=[...revised.map(item=>({store:'assets',action:'put',item})),
+        ...newRecords.map(item=>({store:'meta',action:'put',item})),
+        ...removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
+        ...conversion.revisedRecords.map(item=>({store:'meta',action:'put',item})),
+        ...conversion.backups.map(item=>({store:'meta',action:'put',item}))];
+      await db.stageImport({names:['assets','meta'],operations});
+      for(const asset of revised){const existing=state.assets.find(item=>item.id===asset.id);
+        if(asset.inventoryRecordTracking===true)delete existing.stockCount;
+        Object.assign(existing,asset);}
+      const removedIds=new Set(removedRecords.map(item=>item.id));
+      const revisedRecords=new Map(conversion.revisedRecords.map(item=>[item.id,item]));
+      state.inventoryRecords=[...state.inventoryRecords.filter(item=>!removedIds.has(item.id))
+        .map(item=>revisedRecords.get(item.id)||item),...newRecords];
+      render();c.toast('已设置 '+revised.length+' 件素材为'+(nonConsumable?'非耗材':'是耗材'));return;
     }
     case 'classify':{
       const records=await beginAssetReclassification(selected().map(asset=>structuredClone(asset)),

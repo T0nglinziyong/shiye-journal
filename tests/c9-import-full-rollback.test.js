@@ -36,7 +36,11 @@ const expected={
   // organization in the existing atomic transaction; mask bytes stay unchanged.
   // Newly imported materials stay pending until cloud classification succeeds;
   // the import transaction and stored mask bytes remain unchanged.
-  'import-save.js':'8a6a9203a49d1d9b9a5f39c2bdcb32743f199da3',
+  // Reviewed change: material imports now atomically store the selected
+  // pieces and their shared intake records. Recognition and masks are unchanged.
+  // Reviewed change: a network-resource intake marks only its imported materials
+  // non-consumable in the same atomic transaction. Recognition and masks are unchanged.
+  'import-save.js':'57b8b33ea959a7ef47d2205cab0f0f88512187a0',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){

@@ -121,6 +121,9 @@ body:has(.library-management-tray:not([hidden])) #toast{bottom:100px;z-index:90}
 .material-editor-preview>img{padding:12px;object-fit:contain}
 .material-info-panel,.material-info-panel label{min-width:0}
 .material-info-panel input,.material-info-panel select{width:100%;min-width:0;max-width:100%}
+.material-info-panel .material-consumable-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
+.material-info-panel .material-consumable-field input[type=checkbox]{width:22px;height:22px;min-width:22px;margin:0}
+.material-info-panel .material-consumable-field small{grid-column:1 / -1;color:#788376}
 .swift-series-controls .four-filter-controls{flex:none}
 
 /* Stable filter geometry and preview slots, independent of their contents. */
@@ -214,6 +217,9 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
 .series-editor-dialog .stack{gap:10px}
 .series-editor-dialog .stack>p,.series-editor-dialog .stack>h3{margin:0}
 .series-editor-dialog textarea{min-height:70px;height:70px}
+.series-purchase-fields{display:grid;gap:7px}
+.series-purchase-fields>span{font-weight:600}
+.series-purchase-fields input,.series-purchase-fields select{box-sizing:border-box;width:100%;min-height:42px;padding:8px 12px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit}
 .series-editor-dialog .cover-picker{max-height:160px;overflow:auto;align-content:start}
 .series-editor-dialog .dialog-head,.material-editor-dialog .dialog-head{margin-bottom:12px}
 .dialog-head button{font-size:16px;line-height:1.2}

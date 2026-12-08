@@ -19,5 +19,6 @@ export function seriesContentsModel(state){
   const filter=filters(series.id);
   const effectiveSeries={...series,coverLayout:series.coverLayout??state.preferences?.seriesCoverLayout??'auto'};
   return {series:effectiveSeries,filter,all:state.assets.filter(asset=>asset.seriesID===series.id&&!asset.isProjectInternal),
-    members:seriesMembers(series.id,state.assets,filter,state.projects),covers:seriesCovers(effectiveSeries,state.assets)};
+    members:seriesMembers(series.id,state.assets,filter,state.projects,state.inventoryRecords,state.series),
+    covers:seriesCovers(effectiveSeries,state.assets)};
 }

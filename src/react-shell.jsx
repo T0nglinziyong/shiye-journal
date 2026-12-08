@@ -62,7 +62,7 @@ function AppShell(){
     (shell.route==='import'&&route===(shell.importMode==='work'?'works':'library'));
   const navigate=route=>{
     setAddOpen(false);
-    if(publicSite&&!creationPreview&&route!=='library'||route==='data')shellActions.unavailable?.();
+    if(publicSite&&!creationPreview&&!['library','data'].includes(route))shellActions.unavailable?.();
     else shellActions.navigate?.(route);
   };
   const startImport=mode=>{setAddOpen(false);shellActions.startImport?.(mode);};
@@ -71,7 +71,7 @@ function AppShell(){
       <button type="button" data-route="works" className={active('works')?'active':''} onClick={()=>navigate('works')}><Icon name="book"/><span>作品</span></button>
       {mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-label="添加" aria-expanded={addOpen} onClick={()=>setAddOpen(value=>!value)}><Icon name={addOpen?'close':'plus'}/><span className="mobile-add-label">添加</span></button>:null}
       <button type="button" data-route="matching" className={active('matching')?'active':''} onClick={()=>navigate('matching')}><Icon name="layers"/><span>搭配</span></button>
-      <button type="button" data-route="data" onClick={()=>navigate('data')}><Icon name="status"/><span>数据</span></button>
+      <button type="button" data-route="data" className={active('data')?'active':''} onClick={()=>navigate('data')}><Icon name="status"/><span>数据</span></button>
       {!mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-expanded={addOpen} onClick={()=>setAddOpen(value=>!value)}><Icon name="plus"/><span>添加</span></button>:null}
     </nav>;
   return <>

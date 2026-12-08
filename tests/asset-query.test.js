@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {queryAssets} from '../src/asset-query.js';
+import {queryAssets,searchAssets} from '../src/asset-query.js';
+
+test('library, shelf and inventory picker share partial text and relevance across series, tags and descriptions',()=>{
+  const series=[{id:'vintage',title:'复古旅行'}];
+  const assets=[
+    {id:'description',title:'纸片',description:'复古旅行场景'},
+    {id:'series',title:'纸片',seriesID:'vintage'},
+    {id:'tag',title:'纸片',tags:['复古旅行']},
+    {id:'title',title:'复古旅行纸片'}];
+  const expected=['title','series','tag','description'];
+  assert.deepEqual(searchAssets(assets,'古旅',{series}).map(asset=>asset.id),expected);
+  assert.deepEqual(queryAssets(assets,{query:'古旅',series,sort:'relevance'}).map(asset=>asset.id),expected);
+  assert.deepEqual(searchAssets(assets,'旅行 纸片',{series}).map(asset=>asset.id),expected);
+});
 import {seriesMembers,searchableSeries,seriesInventoryTotals} from '../src/library-model.js';
 import {seriesContentsModel,clearSeriesContentFilters,snapshotSeriesContentFilters,
   restoreSeriesContentFilters} from '../src/series-contents.js';
@@ -29,6 +42,18 @@ test('public used filter follows actual usage count instead of a manual flag',()
     {id:'matched',usageStatus:'unused',inventoryMatchIds:['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']}];
   assert.deepEqual(queryAssets(assets,{status:'used',usageByCount:true}).map(row=>row.id),['matched']);
   assert.deepEqual(queryAssets(assets,{status:'unused',usageByCount:true}).map(row=>row.id),['old']);
+});
+
+test('耗材筛选与余量都随素材类型切换，记录数量不变',()=>{
+  const intake={direction:'intake',lines:[{assetId:'a',quantity:2}]};
+  const outflow={direction:'outflow',lines:[{assetId:'a',quantity:3}]};
+  const asset={id:'a',inventoryRecordTracking:true,nonConsumable:false};
+  const options={inventoryRecords:[intake,outflow]};
+  assert.deepEqual(queryAssets([asset],{...options,status:'consumable'}),[asset]);
+  assert.deepEqual(queryAssets([asset],{...options,status:'outOfStock'}),[asset]);
+  asset.nonConsumable=true;
+  assert.deepEqual(queryAssets([asset],{...options,status:'nonConsumable'}),[asset]);
+  assert.deepEqual(queryAssets([asset],{...options,status:'inStock'}),[asset]);
 });
 
 test('remaining stock filters use the displayed balance and combine with other facets',()=>{

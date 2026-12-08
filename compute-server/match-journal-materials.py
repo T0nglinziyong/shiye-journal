@@ -7,7 +7,12 @@ image is downloaded during ordinary matching.
 import argparse
 import base64
 import json
+import os
+import sys
+import time
 import zlib
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -17,10 +22,15 @@ import numpy as np
 # a shared 64 KiB ceiling is roughly half of that, regardless of source codec.
 MAX_FEATURE_POINTS = 500
 MAX_INDEX_BYTES = 64 * 1024
+VISUAL_WORD_PROJECTIONS = np.random.default_rng(20261129).standard_normal(
+    (4, 14, 128), dtype=np.float32)
+PAGE_MEMORY_CACHE = OrderedDict()
+PAGE_MEMORY_LIMIT = 8
 
 
-def grayscale(path, longest=1800):
-    image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+def grayscale(path, longest=1800, image=None):
+    if image is None:
+        image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
     if image is None:
         raise ValueError("Image could not be decoded")
     if image.ndim == 2:
@@ -44,13 +54,11 @@ def visual_words(descriptors, limit=1200, bands=4):
         return []
     # Four stable 14-bit SimHash bands. Fixed seed makes imported material and
     # later page features comparable without a trained vocabulary/model.
-    rng = np.random.default_rng(20261129)
-    projections = rng.standard_normal((4, 14, 128), dtype=np.float32)
     sample = descriptors[:limit].astype(np.float32)
     sample /= np.maximum(np.linalg.norm(sample, axis=1, keepdims=True), 1)
     words = set()
     for band in range(bands):
-        signs = (sample @ projections[band].T) > 0
+        signs = (sample @ VISUAL_WORD_PROJECTIONS[band].T) > 0
         packed = signs @ (1 << np.arange(14, dtype=np.int32))
         words.update((band * 16384 + packed).tolist())
     return sorted(words)
@@ -345,19 +353,27 @@ def merge_region_words(page_words, regions, limit=2400):
 
 
 def rank_segment_candidates(regions, candidates):
+    eligible = []
+    for item in candidates:
+        feature = item['feature']
+        color = (feature.get('summary') or {}).get('labMedian')
+        if isinstance(color, list) and len(color) == 3:
+            eligible.append((item['assetId'], color,
+                             feature.get('width', 1)/max(1, feature.get('height', 1))))
+    if eligible:
+        ids = [item[0] for item in eligible]
+        colors = np.asarray([item[1] for item in eligible], dtype=np.float64)
+        ratios = np.asarray([item[2] for item in eligible], dtype=np.float64)
+        limits = np.asarray((18, 14, 14), dtype=np.float64)
     for region in regions:
         ranked = []
-        for item in candidates:
-            feature = item['feature']
-            summary = feature.get('summary') or {}
-            color = summary.get('labMedian')
-            if not isinstance(color, list) or len(color) != 3:
-                continue
-            distance = sum(((a-b)/limit)**2 for a,b,limit in zip(region['labMedian'],color,(18,14,14)))**.5
-            ratio = feature.get('width', 1)/max(1,feature.get('height', 1))
-            shape_penalty = min(1.5, abs(np.log(max(.01, region['ratio']/ratio))))
-            score = round(1/(1+distance+shape_penalty*.5), 3)
-            ranked.append({'assetId': item['assetId'], 'score': score})
+        if eligible:
+            distance = np.sqrt(np.sum(((colors - region['labMedian'])/limits)**2, axis=1))
+            shape_penalty = np.minimum(1.5,
+                np.abs(np.log(np.maximum(.01, region['ratio']/ratios))))
+            scores = np.round(1/(1+distance+shape_penalty*.5), 3)
+            ranked = [{'assetId': asset_id, 'score': float(score)}
+                      for asset_id, score in zip(ids, scores)]
         # Keep every indexed candidate here. Each material still tests only its
         # five best regions below. A global top-five list for a pale paper
         # region can omit the correct material even when SIFT would locate it.
@@ -367,11 +383,62 @@ def rank_segment_candidates(regions, candidates):
     return regions
 
 
+def public_match_regions(regions):
+    # Ranking keeps the full candidate list for internal SIFT searches. The
+    # client only needs a short review list for each region, and rejects more
+    # than five candidates per region.
+    return [{k: (v[:5] if k == 'candidates' else v)
+             for k, v in region.items()
+             if k not in ('maskContours', '_candidateScores')}
+            for region in regions]
+
+
 def match_in_regions(feature, page, regions, asset_id, matcher, cache=None,
                      scale=1, force=False):
     found = match_instances_in_regions(feature, page, regions, asset_id, matcher,
                                        cache, scale, force)
     return max(found, key=lambda item: item['score']) if found else None
+
+
+def ranked_match_regions(regions, asset_id, force=False):
+    ranked = []
+    for region in regions:
+        if region.get('searchKind') == 'colorTile':
+            continue
+        scores = region.get('_candidateScores')
+        score = (scores.get(asset_id, 0) if scores is not None else
+                 next((row['score'] for row in region.get('candidates', [])
+                       if row['assetId'] == asset_id), 0))
+        if force or score >= .3:
+            ranked.append((score, region))
+    return sorted(ranked, key=lambda row: -row[0])[:6 if force else 8]
+
+
+def region_crop(page, region, scale):
+    x0, y0, x1, y1 = [round(value*scale) for value in region['bbox']]
+    margin = max(12, round(max(x1-x0, y1-y0) * .18))
+    left, top = max(0, x0-margin), max(0, y0-margin)
+    right, bottom = min(page.shape[1], x1+margin), min(page.shape[0], y1+margin)
+    crop = page[top:bottom, left:right]
+    if crop.shape[0] < 35 or crop.shape[1] < 35:
+        return None
+    key = (left, top, right, bottom)
+    return crop, key, left, top
+
+
+def cached_region_target(page, region, cache, scale, detector):
+    region_data = region_crop(page, region, scale)
+    if region_data is None:
+        return None
+    crop, key, left, top = region_data
+    if key not in cache:
+        keys, descriptors = detector.detectAndCompute(crop, None)
+        cache[key] = (np.asarray([point.pt for point in keys], np.float32)
+                      .reshape(-1, 2), descriptors)
+    target = cache[key]
+    if target[1] is None or len(target[1]) < 4:
+        return None
+    return crop, target, left, top
 
 
 def same_location(left, right):
@@ -418,39 +485,18 @@ def match_instances_in_regions(feature, page, regions, asset_id, matcher,
     if len(source_features[1]) < 4:
         return []
     trials = []
-    ranked = []
-    for region in regions:
-        if region.get('searchKind') == 'colorTile':
-            continue
-        scores = region.get('_candidateScores')
-        score = (scores.get(asset_id, 0) if scores is not None else
-                 next((row['score'] for row in region.get('candidates', [])
-                       if row['assetId'] == asset_id), 0))
-        if force or score >= .3:
-            ranked.append((score, region))
+    ranked = ranked_match_regions(regions, asset_id, force)
     # Several copies of one material can occur on the same page. Keep distinct
     # windows instead of returning only the highest scoring placement.
-    for index, (_, region) in enumerate(sorted(ranked, key=lambda row: -row[0])[:6 if force else 8]):
+    for index, (_, region) in enumerate(ranked):
         # Dense sheets may have several near-identical colours. Only search
         # the next three proposals when the normal five produced no geometry.
         if not force and index >= 5 and trials:
             break
-        x0, y0, x1, y1 = [round(value*scale) for value in region['bbox']]
-        # Leave enough context for the homography's 85%-of-window guard. A
-        # near-edge card otherwise occupies nearly the entire tight crop and
-        # is rejected even with hundreds of consistent SIFT correspondences.
-        margin = max(12, round(max(x1-x0, y1-y0) * .18))
-        left, top = max(0, x0-margin), max(0, y0-margin)
-        right, bottom = min(page.shape[1], x1+margin), min(page.shape[0], y1+margin)
-        crop = page[top:bottom, left:right]
-        if crop.shape[0] < 35 or crop.shape[1] < 35:
+        result_target = cached_region_target(page, region, cache, scale, detector)
+        if result_target is None:
             continue
-        key = (left, top, right, bottom)
-        if key not in cache:
-            cache[key] = detector.detectAndCompute(crop, None)
-        target = cache[key]
-        if target[1] is None or len(target[1]) < 4:
-            continue
+        crop, target, left, top = result_target
         pairs = matcher.knnMatch(source_features[1], target[1], k=2)
         result = match_one(feature, crop, target, matcher,
                            source_features=source_features, pairs=pairs)
@@ -472,13 +518,22 @@ def match_one(feature, page, target_features, matcher, review=False,
         return None
     if pairs is None:
         pairs = matcher.knnMatch(descriptors_a, descriptors_b, k=2)
-    good = [first for pair in pairs if len(pair) == 2 for first, second in [pair]
-            if first.distance < (.8 if review else .72) * second.distance]
-    if len(good) < 5:
-        return None
     points_b = keys_b if isinstance(keys_b, np.ndarray) else np.asarray([key.pt for key in keys_b], dtype=np.float32)
-    matched_a = np.float32([points_a[p.queryIdx] for p in good]).reshape(-1, 1, 2)
-    matched_b = np.float32([points_b[p.trainIdx] for p in good]).reshape(-1, 1, 2)
+    if (isinstance(pairs, tuple) and len(pairs) == 2 and
+            isinstance(pairs[0], np.ndarray)):
+        indices, distances = pairs
+        good = np.flatnonzero(distances[:, 0] < (.8 if review else .72) * distances[:, 1])
+        if len(good) < 5:
+            return None
+        matched_a = np.float32(points_a[good]).reshape(-1, 1, 2)
+        matched_b = np.float32(points_b[indices[good, 0]]).reshape(-1, 1, 2)
+    else:
+        good = [first for pair in pairs if len(pair) == 2 for first, second in [pair]
+                if first.distance < (.8 if review else .72) * second.distance]
+        if len(good) < 5:
+            return None
+        matched_a = np.float32([points_a[p.queryIdx] for p in good]).reshape(-1, 1, 2)
+        matched_b = np.float32([points_b[p.trainIdx] for p in good]).reshape(-1, 1, 2)
     matrix, mask = cv2.findHomography(matched_a, matched_b, cv2.USAC_FAST, 5,
                                      maxIters=1000, confidence=.99)
     if matrix is None or mask is None:
@@ -574,7 +629,12 @@ def located_color_distance(feature, page_bgr, polygon):
     return round(max(median_distance, histogram_distance), 1)
 
 
-def main():
+def main(argv=None):
+    phase_started = time.perf_counter()
+    timing_ms = {}
+    def mark(name, started):
+        timing_ms[name] = round((time.perf_counter() - started) * 1000)
+        return time.perf_counter()
     parser = argparse.ArgumentParser()
     parser.add_argument('--page', type=Path)
     parser.add_argument('--candidates', type=Path)
@@ -584,8 +644,9 @@ def main():
     parser.add_argument('--page-cache', type=Path)
     parser.add_argument('--page-words', action='store_true')
     parser.add_argument('--manual-only', action='store_true')
+    parser.add_argument('--gpu-batch', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.index_manifest:
         entries = json.loads(args.index_manifest.read_text())
         result = []
@@ -610,7 +671,19 @@ def main():
         parser.error('--page is required')
     if args.manual_only and not args.segments:
         parser.error('--manual-only requires --segments')
-    if args.candidates and args.page_cache and args.page_cache.exists():
+    memory_key = str(args.page_cache) if args.page_cache else None
+    memory_page = PAGE_MEMORY_CACHE.pop(memory_key, None) if args.candidates else None
+    if memory_page is not None:
+        started = time.perf_counter()
+        page = memory_page['gray']
+        original_size = memory_page['size']
+        scale = memory_page['scale']
+        page_color = memory_page['pageColor']
+        regions = memory_page['regions']
+        target_features = memory_page['features']
+        mark('cacheMemory', started)
+    elif args.candidates and args.page_cache and args.page_cache.exists():
+        started = time.perf_counter()
         with np.load(args.page_cache, allow_pickle=False) as cached:
             page = cached['gray']
             original_size = tuple(int(v) for v in cached['size'])
@@ -620,21 +693,29 @@ def main():
             points = cached['points']
             descriptors = cached['descriptors']
             target_features = (points, descriptors if len(descriptors) else None)
+        mark('cacheLoad', started)
     else:
-        page, original_size, scale = grayscale(args.page)
-        color_page = cv2.imread(str(args.page), cv2.IMREAD_COLOR)
+        started = time.perf_counter()
+        source_image = cv2.imread(str(args.page), cv2.IMREAD_UNCHANGED)
+        page, original_size, scale = grayscale(args.page, image=source_image)
+        color_page = (cv2.cvtColor(source_image, cv2.COLOR_GRAY2BGR)
+                      if source_image.ndim == 2 else source_image[:, :, :3])
         sampled = cv2.resize(color_page, (128, 128), interpolation=cv2.INTER_AREA).reshape(-1,3)
         neutral = sampled[(sampled.mean(axis=1)>180)&
                           ((sampled.max(axis=1)-sampled.min(axis=1))<26)]
         page_color = np.median(neutral if len(neutral)>100 else sampled,
                                axis=0).astype(int)[::-1].tolist()
+        started = mark('pageDecode', started)
         regions = segmented_regions(args.segments, args.page, original_size, color_page)
         if not args.manual_only:
             regions.extend(colour_tiles(args.page, color_page))
+            started = mark('regions', started)
             detector = cv2.SIFT_create(nfeatures=5000, contrastThreshold=.015)
             target_features = detector.detectAndCompute(page, None)
+            started = mark('pageSift', started)
         else:
             target_features = ([], None)
+            started = mark('regions', started)
         if args.page_words and args.page_cache:
             keys, descriptors = target_features
             points = np.asarray([key.pt for key in keys], np.float32).reshape(-1, 2)
@@ -643,6 +724,14 @@ def main():
                      regions=np.frombuffer(json.dumps(regions).encode('utf8'), np.uint8),
                      points=points,
                      descriptors=descriptors if descriptors is not None else np.empty((0,128),np.float32))
+            if memory_key is not None:
+                PAGE_MEMORY_CACHE[memory_key] = {'gray': page, 'size': original_size,
+                    'scale': scale, 'pageColor': page_color, 'regions': regions,
+                    'features': (points, descriptors)}
+                PAGE_MEMORY_CACHE.move_to_end(memory_key)
+                while len(PAGE_MEMORY_CACHE) > PAGE_MEMORY_LIMIT:
+                    PAGE_MEMORY_CACHE.popitem(last=False)
+            mark('cacheWrite', started)
     if args.page_words:
         if args.manual_only:
             manual = [{key: item[key] for key in
@@ -652,7 +741,9 @@ def main():
                                                'regions': [], 'segmentRegionCount': 0,
                                                'manualRegions': manual,
                                                'width': original_size[0],
-                                               'height': original_size[1]}))
+                                               'height': original_size[1],
+                                               'timingMs': {**timing_ms,
+                                                   'total': round((time.perf_counter()-phase_started)*1000)}}))
             return
         # Indexed materials have only three SimHash bands. The old fourth page
         # band could never match them and inflated the token join by a third.
@@ -669,6 +760,7 @@ def main():
         # summary did not fit into the 24-region database request. Otherwise
         # medium-sized stickers disappear from both retrieval paths entirely.
         page_words = merge_region_words(page_words, regions)
+        timing_ms['total'] = round((time.perf_counter()-phase_started)*1000)
         args.output.write_text(json.dumps({"words": page_words,
                                            "pageColor": page_color,
                                            "regions": [{key: item[key] for key in ('bbox','labMedian','ratio','words') if key in item}
@@ -677,11 +769,16 @@ def main():
                                            "manualRegions": [{key: item[key] for key in
                                                ('manualIndex','bbox','labMedian','ratio','words')}
                                                for item in segment_regions if 'manualIndex' in item],
-                                           "width": original_size[0], "height": original_size[1]}))
+                                           "width": original_size[0], "height": original_size[1],
+                                           "timingMs": timing_ms}))
         return
     if not args.candidates:
         parser.error('--candidates is required')
-    matcher = cv2.BFMatcher(cv2.NORM_L2)
+    if args.gpu_batch:
+        from batched_gpu_matcher import BatchedGpuMatcher
+        matcher = BatchedGpuMatcher()
+    else:
+        matcher = cv2.BFMatcher(cv2.NORM_L2)
     page_bgr = cv2.imread(str(args.page), cv2.IMREAD_COLOR)
     if page_bgr is not None and page_bgr.shape[:2] != page.shape[:2]:
         page_bgr = cv2.resize(page_bgr, (page.shape[1], page.shape[0]),
@@ -689,24 +786,18 @@ def main():
     candidates = json.loads(args.candidates.read_text())
     matches = []
     local_cache = {}
+    started = time.perf_counter()
     ranked_regions = rank_segment_candidates(regions, candidates)
+    started = mark('regionRank', started)
+    prepared = []
     for item in candidates:
         if item['feature'].get('version') not in (3, 4):
             # During the database reindex, old rows may still rank. They are
             # never interpreted with the new compact SIFT decoder.
             continue
-        results = []
         source_features = unpack_feature(item['feature'])
-        result = match_one(item['feature'], page, target_features, matcher,
-                           source_features=source_features)
-        if result:
-            results.append(result)
         manual_regions = [region for region in ranked_regions
                           if region.get('manualIndex') in item.get('manualIndices', [])]
-        if manual_regions:
-            results.extend(match_instances_in_regions(item['feature'], page, manual_regions,
-                           item['assetId'], matcher, local_cache, scale=scale, force=True,
-                           source_features=source_features))
         # The database knows which proposal supplied this material's strongest
         # local token evidence. Try that exact box before colour-only ranking;
         # lighting can move the correct pale card below five similar colours.
@@ -715,12 +806,68 @@ def main():
                           if retrieval_box is not None and region.get('bbox') == retrieval_box
                           and region.get('searchKind') != 'colorTile'
                           and region not in manual_regions]
+        automatic_regions = [region for region in ranked_regions
+                             if region not in manual_regions and region not in hinted_regions]
+        prepared.append((item, source_features, manual_regions, hinted_regions,
+                         automatic_regions))
+    if args.gpu_batch:
+        # Plan every candidate/window pair before running geometry so each
+        # photographed crop and all its material descriptors reach CUDA once.
+        requests = []
+        detector = cv2.SIFT_create(nfeatures=850, contrastThreshold=.006)
+        crop_threads = int(os.environ.get('SHIYE_GPU_CROP_THREADS', '8'))
+        if not 1 <= crop_threads <= 8:
+            raise ValueError('SIFT crop thread count must be between 1 and 8')
+        region_plan = []
+        for item, _, manual_regions, hinted_regions, automatic_regions in prepared:
+            for selection, force in ((manual_regions, True), (hinted_regions, True),
+                                     (automatic_regions, False)):
+                region_plan.extend(region for _, region in ranked_match_regions(
+                    selection, item['assetId'], force))
+        if crop_threads > 1:
+            unique_regions = {}
+            for region in region_plan:
+                region_data = region_crop(page, region, scale)
+                if region_data is not None:
+                    unique_regions[region_data[1]] = region
+            def extract_region(region):
+                local_detector = cv2.SIFT_create(nfeatures=850, contrastThreshold=.006)
+                return cached_region_target(page, region, local_cache, scale, local_detector)
+            with ThreadPoolExecutor(max_workers=crop_threads) as executor:
+                list(executor.map(extract_region, unique_regions.values()))
+        for item, source_features, manual_regions, hinted_regions, automatic_regions in prepared:
+            source = source_features[1]
+            if len(source) < 4:
+                continue
+            if target_features[1] is not None and len(target_features[1]) >= 4:
+                requests.append((source, target_features[1]))
+            for selection, force in ((manual_regions, True), (hinted_regions, True),
+                                     (automatic_regions, False)):
+                for _, region in ranked_match_regions(selection, item['assetId'], force):
+                    result_target = cached_region_target(page, region, local_cache,
+                                                         scale, detector)
+                    if result_target is not None:
+                        requests.append((source, result_target[1][1]))
+        started = mark('cropSift', started)
+        matcher.prefetch(requests)
+        started = mark('gpuBatchMatch', started)
+        timing_ms['gpuPairs'] = matcher.stats['pairs']
+        timing_ms['gpuTargets'] = matcher.stats['targets']
+        timing_ms['gpuQueries'] = matcher.stats['queries']
+    for item, source_features, manual_regions, hinted_regions, automatic_regions in prepared:
+        results = []
+        result = match_one(item['feature'], page, target_features, matcher,
+                           source_features=source_features)
+        if result:
+            results.append(result)
+        if manual_regions:
+            results.extend(match_instances_in_regions(item['feature'], page, manual_regions,
+                           item['assetId'], matcher, local_cache, scale=scale, force=True,
+                           source_features=source_features))
         if hinted_regions:
             results.extend(match_instances_in_regions(item['feature'], page, hinted_regions,
                            item['assetId'], matcher, local_cache, scale=scale, force=True,
                            source_features=source_features))
-        automatic_regions = [region for region in ranked_regions
-                             if region not in manual_regions and region not in hinted_regions]
         if automatic_regions:
             results.extend(match_instances_in_regions(item['feature'], page, automatic_regions,
                            item['assetId'], matcher, local_cache, scale=scale,
@@ -737,6 +884,7 @@ def main():
             result['polygon'] = [[round(x / scale, 1), round(y / scale, 1)]
                                  for x, y in result['polygon']]
             matches.append(result)
+    started = mark('candidateMatch', started)
     matches.sort(key=lambda item: item['score'], reverse=True)
     manual_masks = [{'manualIndex': region['manualIndex'],
                      'bbox': region['bbox'], 'maskContours': region['maskContours']}
@@ -760,15 +908,43 @@ def main():
                 best = (ratio, region)
         if best:
             match['maskContours'] = best[1]['maskContours']
+    mark('attachMasks', started)
+    timing_ms['total'] = round((time.perf_counter()-phase_started)*1000)
     args.output.write_text(json.dumps({"version": 1, "width": original_size[0],
                                        "height": original_size[1], "matches": matches,
                                        "pageColor": page_color,
-                                       "regions": [{k: v for k, v in region.items()
-                                                    if k != 'maskContours'}
-                                                   for region in ranked_regions],
-                                       "manualMasks": manual_masks},
+                                       "regions": public_match_regions(ranked_regions),
+                                       "manualMasks": manual_masks,
+                                       "timingMs": timing_ms},
                                       ensure_ascii=False))
 
 
+def serve():
+    # One process keeps OpenCV, NumPy and CUDA loaded across page preparation,
+    # database lookup and geometry verification. Requests are intentionally
+    # serialized: the worker already limits jobs and this bounds GPU memory.
+    if os.environ.get('SHIYE_MATCH_GPU_BATCH') == '1':
+        from batched_gpu_matcher import BatchedGpuMatcher
+        BatchedGpuMatcher()
+        import torch
+        with torch.inference_mode():
+            warm = torch.zeros((32, 128), device='cuda')
+            (warm @ warm.T).sum().item()
+    print(json.dumps({'ready': True}), flush=True)
+    for line in sys.stdin:
+        request = None
+        try:
+            request = json.loads(line)
+            main(request['args'])
+            response = {'id': request['id'], 'ok': True}
+        except Exception as error:
+            response = {'id': request.get('id') if isinstance(request, dict) else None,
+                        'ok': False, 'error': str(error)}
+        print(json.dumps(response, separators=(',', ':')), flush=True)
+
+
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['--serve']:
+        serve()
+    else:
+        main()

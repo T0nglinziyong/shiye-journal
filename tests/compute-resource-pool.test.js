@@ -56,3 +56,19 @@ test('failed GPU work releases its slot to the next task',async()=>{
   assert.equal(await second,'sam');
   assert.equal(gpu.waiting,0);
 });
+
+test('short GPU work overtakes at most two waiting long jobs',async()=>{
+  const gpu=createResourcePool(['sam']);
+  let release;
+  const first=gpu.run(()=>new Promise(resolve=>{release=resolve;}));
+  const order=[];
+  const jobs=[
+    ...['long-1','long-2','long-3'].map(name=>gpu.run(()=>order.push(name))),
+    ...['short-1','short-2','short-3'].map(name=>gpu.run(()=>order.push(name),{priority:true}))
+  ];
+  assert.equal(gpu.waiting,6);
+  release();
+  await Promise.all([first,...jobs]);
+  assert.deepEqual(order,['short-1','short-2','long-1','short-3','long-2','long-3']);
+  assert.equal(gpu.waiting,0);
+});
