@@ -150,8 +150,17 @@
 .inventory-record-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:13px 5px;border:0;border-bottom:1px solid #e3e9df;background:transparent;color:#2b402f;text-align:left;cursor:pointer}
 .inventory-record-row span{font-size:12px;color:#728074}
 .inventory-record-lines{margin:14px 0}.inventory-record-lines h3{font-size:15px;margin:0 0 8px}
-.inventory-record-picker{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.inventory-record-line{display:grid;grid-template-columns:minmax(0,1fr) 86px auto;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #e9ece6}
+.inventory-record-picker{display:grid;grid-template-columns:1fr;gap:8px}
+.inventory-record-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:9px;max-height:300px;margin:10px 0 12px;overflow-y:auto}
+.inventory-record-choice{position:relative;display:grid;gap:5px;min-width:0;padding:7px;border:1px solid #d7e2d8;border-radius:11px;background:#fffefa;color:#304b38;text-align:left;cursor:pointer}
+.inventory-record-choice.selected{border-color:#526b4b;background:#f0f5ed}
+.inventory-record-choice>span:last-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.inventory-record-choice b{position:absolute;top:11px;right:11px;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#526b4b;color:white;font-size:13px}
+.inventory-record-thumb{display:grid;place-items:center;width:100%;aspect-ratio:1;background:#f2f5ef;border-radius:7px;overflow:hidden}
+.inventory-record-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.inventory-record-line{display:grid;grid-template-columns:44px minmax(0,1fr) 86px auto;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #e9ece6}
+.inventory-record-line .inventory-record-thumb{width:44px}
+.inventory-record-line>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
 .inventory-record-line button{border:0;background:transparent;color:#a4423b}
 .inventory-record-attachment{display:grid;gap:6px;margin:12px 0}.inventory-record-attachments{display:flex;flex-wrap:wrap;gap:6px}
 .inventory-record-attachment-item{display:grid;gap:4px;padding:5px;border:1px solid #d9e2d6;border-radius:9px}
@@ -164,6 +173,8 @@
 .review-photo-intake{background:#f7f9f4}.review-photo-intake .inventory-record-fields{margin:0}
 .review-inventory-records>label,.review-photo-intake>label{width:100%}
 .review-record .review-photo-intake select,.review-inventory-records select{border:1px solid #d6ded3;background:#fffefa}
+.review-photo-intake .inventory-record-fields label,.review-inventory-records .inventory-record-fields label{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0}
+.review-photo-intake .inventory-record-fields label>input,.review-photo-intake .inventory-record-fields label>select,.review-inventory-records .inventory-record-fields label>input,.review-inventory-records .inventory-record-fields label>select{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%}
 .inventory-data-page{box-sizing:border-box;max-width:920px;margin:0 auto;padding:28px 20px 110px;color:#263b2d}
 .inventory-data-heading p{margin:0;color:#809082;font-size:12px;letter-spacing:.16em}.inventory-data-heading h1{margin:5px 0 20px;font-size:29px}
 .inventory-data-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:24px}
@@ -179,26 +190,28 @@
 .inventory-data-recent .intake,.inventory-data-recent .outflow{padding:5px 8px;border-radius:8px;background:#edf5e8;color:#2f5d2d;font-size:12px}.inventory-data-recent .outflow{background:#f7efe8;color:#825b3c}
 .inventory-data-empty{margin:20px 0 4px;color:#748475;font-size:13px}
 @media(max-width:560px){.inventory-data-page{padding:18px 16px 100px}.inventory-data-summary>div{padding:12px}.inventory-data-summary strong{font-size:23px}.inventory-data-records{padding:16px}}
-@media(max-width:560px){.inventory-record-fields{grid-template-columns:1fr}.inventory-record-line{grid-template-columns:minmax(0,1fr) 70px auto}}
+@media(max-width:560px){.inventory-record-fields{grid-template-columns:1fr}.inventory-record-line{grid-template-columns:44px minmax(0,1fr) 70px auto}}
 .asset-inventory-detail-photo img{display:block;width:100%;max-height:44dvh;object-fit:contain;border-radius:12px;background:#f0f4ec}
 @media(max-width:699px){.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.asset-inventory-field,.asset-inventory-target{grid-template-columns:92px minmax(0,1fr);font-size:13px}.asset-inventory-material strong{font-size:16px}}
+ .cloud-admin-backdrop.inventory-record-backdrop{display:block;padding:0;background:#f7f8f5}
+ .cloud-admin-panel.inventory-record-dialog{width:100%;height:100dvh;max-height:none;max-width:none;border:0;border-radius:0;box-shadow:none;padding:20px max(20px,calc((100vw - 800px)/2)) 24px;background:#f7f8f5}
+ .inventory-record-dialog .asset-inventory-head,.inventory-record-dialog .asset-inventory-scroll{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
+ .inventory-record-dialog .asset-inventory-scroll{padding-bottom:max(28px,env(safe-area-inset-bottom))}
 @media(max-width:699px){
- .cloud-admin-backdrop.inventory-record-backdrop{place-items:end center;padding:0}
- .cloud-admin-panel.inventory-record-dialog{width:100%;height:min(92dvh,850px);max-height:min(92dvh,850px);border-radius:18px 18px 0 0;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
+ .cloud-admin-panel.inventory-record-dialog{padding:calc(12px + env(safe-area-inset-top)) 16px 0}
  .inventory-record-dialog .asset-inventory-head{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
  .inventory-record-dialog .asset-inventory-head h2{min-width:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .inventory-record-dialog .asset-inventory-scroll{min-width:0;padding-right:0}
  .inventory-record-dialog .inventory-record-fields{grid-template-columns:1fr;gap:12px}
  .inventory-record-dialog .inventory-record-picker{grid-template-columns:1fr}
- .inventory-record-dialog .inventory-record-line{grid-template-columns:minmax(0,1fr) 72px auto}
- .inventory-record-dialog .inventory-record-line>span{overflow-wrap:anywhere}
+ .inventory-record-dialog .inventory-record-line{grid-template-columns:44px minmax(0,1fr) 72px auto}
  .inventory-record-dialog .inventory-record-attachment input{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%}
  .inventory-record-dialog .inventory-record-lines>select,.inventory-record-dialog .inventory-record-split-money input,.inventory-record-dialog .inventory-record-conflict input,.inventory-record-dialog .inventory-record-conflict select{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
 }
 @media(max-width:380px){
- .inventory-record-dialog .inventory-record-line{grid-template-columns:minmax(0,1fr) auto}
- .inventory-record-dialog .inventory-record-line>span{grid-column:1/-1}
- .inventory-record-dialog .inventory-record-line>input{grid-column:1}
+ .inventory-record-dialog .inventory-record-line{grid-template-columns:38px minmax(0,1fr) 58px auto;gap:5px}
+ .inventory-record-dialog .inventory-record-line .inventory-record-thumb{width:38px}
+ .inventory-record-dialog .inventory-record-line button{font-size:12px}
 }
 @media(max-width:380px){#view .detail-inventory-head{gap:7px}#view .detail-inventory-head strong{gap:5px;font-size:14px}#view .detail-inventory-head strong svg{width:20px;height:20px}#view .detail-inventory-head button{font-size:12px}#view .detail-inventory-stats{font-size:10px}#view .detail-inventory-stats .detail-inventory-balance{font-size:12px}#view .detail-inventory-stats b{font-size:23px}}
 /* Series context is a label beside the back action, never a floating heading. */

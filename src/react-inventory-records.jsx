@@ -53,13 +53,15 @@ const draftFrom=record=>record?{
 }:{direction:'intake',reason:'使用',deductStock:true,lines:[],purchaseMerchant:'',purchaseMethod:'',
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
-export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,
-  start='list',onClose,onCommit,legacyHistory=[],loadPhoto}){
+export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,initialAssetIds=[],
+  start='list',onClose,onCommit,legacyHistory=[],loadPhoto,source=()=>''}){
   const [screen,setScreen]=useState(start==='new'?'edit':'list');
   const [selectedId,setSelectedId]=useState(null);
+  const initialLines=()=>[...new Set([initialAssetId,...initialAssetIds].filter(Boolean))]
+    .map(assetId=>({assetId,quantity:1}));
   const [draft,setDraft]=useState(()=>({...draftFrom(null),
-    lines:initialAssetId?[{assetId:initialAssetId,quantity:1}]:[]}));
-  const [search,setSearch]=useState(''),[assetChoice,setAssetChoice]=useState('');
+    lines:initialLines()}));
+  const [search,setSearch]=useState('');
   const [seriesChoice,setSeriesChoice]=useState('');
   const [splitQty,setSplitQty]=useState({}),[splitAmounts,setSplitAmounts]=useState({left:'',right:''});
   const [mergeId,setMergeId]=useState(''),[resolutions,setResolutions]=useState({});
@@ -70,16 +72,19 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const byId=useMemo(()=>new Map(assets.map(asset=>[asset.id,asset])),[assets]);
   const shown=records.filter(record=>!initialAssetId||record.lines.some(line=>line.assetId===initialAssetId));
   const available=assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset&&
-    (`${asset.title} ${asset.id}`).toLowerCase().includes(search.toLowerCase())).slice(0,100);
+    (`${asset.title} ${asset.id}`).toLowerCase().includes(search.trim().toLowerCase())).slice(0,60);
+  const assetImage=asset=>asset&&(source(asset.blobId)||asset.staticPath)||'';
+  const thumb=asset=><span className="inventory-record-thumb">{assetImage(asset)?<img
+    src={assetImage(asset)} alt="" loading="lazy" decoding="async"/>:null}</span>;
   const setField=value=>setDraft(old=>({...old,...value}));
   const begin=(record=null,direction='intake')=>{
     setSelectedId(record?.id||null);setDraft(record?draftFrom(record):{...draftFrom(null),direction,
-      lines:initialAssetId?[{assetId:initialAssetId,quantity:1}]:[]});
+      lines:initialLines()});
     setPhotoFiles([]);setError('');setScreen('edit');
   };
   const closeOrBack=()=>{if(screen==='list')onClose();else {setScreen('list');setError('');}};
-  const addAsset=id=>{if(!id)return;setDraft(old=>({...old,lines:old.lines.some(row=>row.assetId===id)?old.lines:
-    [...old.lines,{assetId:id,quantity:1}]}));setAssetChoice('');};
+  const toggleAsset=id=>{if(!id)return;setDraft(old=>({...old,lines:old.lines.some(row=>row.assetId===id)?
+    old.lines.filter(row=>row.assetId!==id):[...old.lines,{assetId:id,quantity:1}]}));};
   const addSeries=id=>{const members=assets.filter(asset=>asset.seriesID===id&&
     !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
     setDraft(old=>({...old,lines:[...old.lines,...members.filter(asset=>
@@ -146,8 +151,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   }catch(cause){setError(cause.message||'合并失败');}};
   const heading=screen==='list'?'库存变动记录':screen==='split'?'拆分记录':
     screen==='merge'?'合并记录':selected?'编辑整笔记录':'新建库存记录';
-  return createPortal(<div className="cloud-admin-backdrop inventory-record-backdrop" onMouseDown={event=>{
-    if(event.target===event.currentTarget)onClose();}}>
+  return createPortal(<div className="cloud-admin-backdrop inventory-record-backdrop">
     <section className="cloud-admin-panel asset-inventory-dialog inventory-record-dialog" role="dialog" aria-modal="true" aria-label={heading}>
       <header className="asset-inventory-head"><button type="button" onClick={closeOrBack}>‹ {screen==='list'?'关闭':'返回'}</button>
         <h2>{heading}</h2>{screen==='edit'?<button type="button" disabled={busy} onClick={save}>保存</button>:
@@ -161,7 +165,6 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             <span>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.note||record.purchaseMerchant||record.reason||'未填写备注'}</span>
           </button>)}{!shown.length?<p>暂无相关记录</p>:null}
           {legacyHistory.length?<details className="inventory-legacy"><summary>早期记录（{legacyHistory.length}）</summary>
-            <p>早期单素材记录仍计入现有余量；新建库存变动记录从此处统一管理。</p>
             {legacyHistory.map((entry,index)=><p key={entry.id||index}>{entry.kind==='intake'?'入库':entry.kind==='use'?'消耗':'记录'} · {entry.quantity||''} · {entry.at||entry.createdAt||''}</p>)}
           </details>:null}</>:null}
         {screen==='edit'?<>
@@ -170,14 +173,21 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
               onClick={()=>setField({direction:'outflow'})}>消耗</button></div>:null}
           <InventoryRecordFields direction={draft.direction} value={draft} onChange={setField}/>
           <div className="inventory-record-lines"><h3>关联素材与数量</h3>
-            <div className="inventory-record-picker"><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="搜索素材"/>
-              <select value={assetChoice} onChange={event=>{setAssetChoice(event.target.value);addAsset(event.target.value);}}>
-                <option value="">＋ 添加素材</option>{available.map(asset=><option key={asset.id} value={asset.id}>{asset.title}</option>)}
-              </select></div>
+            <div className="inventory-record-picker"><input type="search" value={search}
+              onChange={event=>setSearch(event.target.value)} placeholder="搜索素材" aria-label="搜索素材"/></div>
+            <div className="inventory-record-choices" aria-label="选择关联素材">
+              {available.map(asset=>{const chosen=draft.lines.some(line=>line.assetId===asset.id);
+                return <button type="button" className={`inventory-record-choice ${chosen?'selected':''}`}
+                  key={asset.id} aria-pressed={chosen} onClick={()=>toggleAsset(asset.id)}>
+                  {thumb(asset)}<span title={asset.title}>{asset.title}</span>{chosen?<b aria-hidden="true">✓</b>:null}
+                </button>;})}
+              {!available.length?<p>没有找到素材</p>:null}
+            </div>
             <select value={seriesChoice} onChange={event=>{setSeriesChoice(event.target.value);addSeries(event.target.value);}}>
               <option value="">按系列批量加入素材</option>{series.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
             {draft.lines.map(line=><div className="inventory-record-line" key={line.assetId}>
+              {thumb(byId.get(line.assetId))}
               <span>{byId.get(line.assetId)?.title||'已移除素材'}</span>
               <input type="number" min="1" max="999999999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
                 onChange={event=>setField({lines:draft.lines.map(row=>row.assetId===line.assetId?
@@ -197,6 +207,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
         </>:null}
         {screen==='split'&&selected?<><p>{initialAssetId?'只拆分当前素材；其他素材仍留在原记录。':'选择要移入新记录的数量；两笔记录的数量之和保持不变。'}</p>
           {selected.lines.filter(line=>!initialAssetId||line.assetId===initialAssetId).map(line=><label className="inventory-record-line" key={line.assetId}>
+            {thumb(byId.get(line.assetId))}
             <span>{byId.get(line.assetId)?.title||'素材'}，原有 {line.quantity}</span>
             <input type="number" min="0" max={line.quantity} value={splitQty[line.assetId]||0}
               onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value}))}/></label>)}

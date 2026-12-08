@@ -102,10 +102,33 @@ test('two import photos can share one editable intake record',async()=>{
  assert.equal(saved.meta[0].purchaseMerchant,'纸品店');
  assert.equal(saved.meta[0].purchaseAmountCents,2550);
 });
+test('network-resource intake makes only its imported photo materials non-consumable',async()=>{
+ const {state,batches,db}=fixture(true);
+ state.importMode='material';
+ state.importRecords.push({...state.importRecords[0],file:{name:'second.jpg'},
+   selectedCandidates:[{...state.importRecords[0].selectedCandidates[0]}]});
+ state.importIntake={batch:{mode:'per-photo'},photos:{
+   0:{mode:'new',fields:{purchaseMethod:'network-resource'}},
+   1:{mode:'new',fields:{purchaseMethod:'taobao'}}}};
+ await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+ assert.deepEqual(batches[0].assets.map(asset=>asset.nonConsumable),[true,false]);
+ assert.deepEqual(batches[0].meta.map(record=>record.purchaseMethod),['network-resource','taobao']);
+});
+test('whole-batch network-resource intake marks every imported material non-consumable',async()=>{
+ const {state,batches,db}=fixture(true);
+ state.importMode='material';
+ state.importRecords.push({...state.importRecords[0],file:{name:'second.jpg'},
+   selectedCandidates:[{...state.importRecords[0].selectedCandidates[0]}]});
+ state.importIntake={batch:{mode:'new',fields:{purchaseMethod:'network-resource'}}};
+ await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+ assert.deepEqual(batches[0].assets.map(asset=>asset.nonConsumable),[true,true]);
+ assert.equal(batches[0].meta.length,1);
+});
 test('import can attach new materials to an existing intake record',async()=>{
  const {state,batches,db}=fixture(true);
  state.importMode='material';
- const prior=createInventoryRecord({lines:[{assetId:'existing',quantity:2}],note:'上次购买'});
+ const prior=createInventoryRecord({lines:[{assetId:'existing',quantity:2}],note:'上次购买',
+   purchaseMethod:'network-resource'});
  state.inventoryRecords=[prior];
  state.importIntake={batch:{mode:'existing',recordId:prior.id}};
  await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
@@ -113,6 +136,7 @@ test('import can attach new materials to an existing intake record',async()=>{
  assert.equal(saved.meta.length,1);
  assert.equal(saved.meta[0].id,prior.id);
  assert.deepEqual(saved.meta[0].lines.map(line=>line.quantity),[2,1]);
+ assert.equal(saved.assets[0].nonConsumable,true);
 });
 test('imported work material assigned to library is used, and internal elements remain editable',async()=>{
   const {state,db,batches}=fixture(true);

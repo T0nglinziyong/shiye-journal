@@ -3,13 +3,15 @@ import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {selectionActive} from './library-selection-model.js';
 import {selectionMenuWidth,reserveSelectionMenuSpace,selectionSideGeometry} from './selection-side-panels.js';
+import {InventoryRecordsDialog} from './react-inventory-records.jsx';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const labelButton=(label,onClick,{className='btn',...extra}={})=><button type="button" className={className} onClick={onClick} {...extra}>
   <span className="selection-action-label">{label}</span></button>;
 
-export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onError,series=[],projects=[],workTab='all'}){
+export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onError,series=[],projects=[],workTab='all',inventoryDialogProps=null}){
   const [,setRevision]=useState(0),[menuOpen,setMenuOpen]=useState(false),
+    [recordAssetIds,setRecordAssetIds]=useState(null),
     [submenu,setSubmenu]=useState(''),[newSeries,setNewSeries]=useState(false),
     [busy,setBusy]=useState(false),
     [viewport,setViewport]=useState(0),[parentBox,setParentBox]=useState(null),
@@ -91,7 +93,7 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
         ['PNG 图像','export','PNG 图像'],['PDF 文件','export','PDF 文件']];
       return [['按原格式分别导出','export','按原格式分别导出']];
     })();
-  const groups=mode==='asset'?[['导出素材','export'],['重新整理','classify'],
+  const groups=mode==='asset'?[['录入变动','inventory'],['导出素材','export'],['重新整理','classify'],
     ['加入系列','series'],['设置状态','status']]:mode==='series'?
     [['导出系列','export'],['编辑系列信息','edit-series']]:
     [[workTab==='snapshot'?'导出快照':'导出作品','export'],['重新整理','classify'],
@@ -138,6 +140,15 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
             aria-expanded={['export','series','status'].includes(key)?submenu===key:undefined}
             onClick={()=>{
               if(['export','series','status'].includes(key))setSubmenu(value=>value===key?'':key);
+              else if(key==='inventory'){
+                const available=new Set((inventoryDialogProps?.assets||[])
+                  .filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
+                  .map(asset=>asset.id));
+                if([...selection.selected].some(id=>!available.has(id))){
+                  onError?.(Error('所选素材中有不能录入库存的项目'));return;
+                }
+                setMenuOpen(false);setSubmenu('');setRecordAssetIds([...selection.selected]);
+              }
               else if(key==='edit-series')void execute('edit-series');
               else void execute(key);
             }}><span className="selection-action-label">{label}</span>
@@ -156,6 +167,8 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
           .map(([label,action,value])=>labelButton(label,()=>runChoice(action,value),{key:label}))}</div>
       </section>,document.body):null}
     </>,document.body):null}
+    {recordAssetIds&&inventoryDialogProps?<InventoryRecordsDialog {...inventoryDialogProps}
+      initialAssetIds={recordAssetIds} start="new" onClose={()=>setRecordAssetIds(null)}/>:null}
     {newSeries?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setNewSeries(false);}}>
       <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label="新建系列">

@@ -11,6 +11,7 @@ import {initialMaterialClassification,defaultKindDetail} from './material-classi
 import {materialImageAttributes} from './material-image-attributes.js';
 import {boundedMap} from './bounded-map.js';
 import {createInventoryRecord,editInventoryRecord} from './inventory-records.js';
+import {NETWORK_RESOURCE_PURCHASE_METHOD} from './purchase-details.js';
 
 const preparedStorage=new WeakMap();
 export function primeImportCandidateStorage(candidate,recognitionPixels=900){
@@ -231,6 +232,8 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
             purchaseMethod:fields.purchaseMethod?'user':'default',
             purchaseAmountCents:fields.totalAmount!==undefined&&String(fields.totalAmount).trim()?'user':'default'}});
       }
+      if(after.purchaseMethod===NETWORK_RESOURCE_PURCHASE_METHOD)
+        for(const asset of group.assets)asset.nonConsumable=true;
       intakeChanges.push({before,after});
     }
     // The record is authoritative; the temporary import quantity has already

@@ -157,12 +157,32 @@ $('[data-route="data"]').click();
 await waitFor(()=>!!$('.inventory-data-page'));
 $('.inventory-data-actions button:first-child').click();
 await waitFor(()=>!!$('.inventory-record-dialog'));
-const assetSelect=$('.inventory-record-picker select');
-assetSelect.value='public-asset';assetSelect.dispatchEvent(new win.Event('change',{bubbles:true}));
+const assetChoice=[...win.document.querySelectorAll('.inventory-record-choice')]
+  .find(button=>button.textContent.includes('测试纸张'));
+assert.ok(assetChoice?.querySelector('img'));
+assetChoice.click();
 await waitFor(()=>!!$('.inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
 await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('4')&&
   $('.inventory-data-summary')?.textContent.includes('1'));
 assert.ok($('.inventory-data-recent').textContent.includes('入库'));
+$('.inventory-record-dialog .asset-inventory-head button:first-child').click();
+$('[data-route="library"]').click();
+await waitFor(()=>!!$('.asset-grid [data-id="public-asset"]'));
+$('.library-select-toggle').click();
+$('.asset-grid [data-id="public-asset"]').click();
+await waitFor(()=>!!$('[data-selection-more]'));
+$('[data-selection-more]').click();
+await waitFor(()=>!!$('.selection-more-menu'));
+[...win.document.querySelectorAll('.selection-more-menu button')]
+  .find(button=>button.textContent.includes('录入变动')).click();
+await waitFor(()=>!!$('.inventory-record-dialog .inventory-record-line'));
+assert.equal($('.inventory-record-choice.selected')?.getAttribute('aria-pressed'),'true');
+assert.match($('.inventory-record-line').textContent,/测试纸张/);
+$('.inventory-record-dialog .asset-inventory-head button:last-child').click();
+await waitFor(()=>$('.inventory-record-row')?.textContent.includes('入库'));
+$('[data-route="data"]').click();
+await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('5')&&
+  $('.inventory-data-summary')?.textContent.includes('2'));
 await win.happyDOM.abort();
 console.log('Public materials site UI passed');
