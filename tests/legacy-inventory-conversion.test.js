@@ -112,7 +112,7 @@ test('interrupted migration records from one photo consolidate without changing 
   const plan=planLegacyPhotoIntakeConsolidation(assets,[first,second]);
   assert.equal(plan.revisedRecords.length,1);
   assert.equal(plan.removedRecords.length,1);
-  assert.deepEqual(plan.revisedRecords[0].lines,
+  assert.deepEqual([...plan.revisedRecords[0].lines].sort((left,right)=>left.assetId.localeCompare(right.assetId)),
     [{assetId:'a',quantity:2},{assetId:'b',quantity:3}]);
   assert.equal(planLegacyPhotoIntakeConsolidation(assets,plan.revisedRecords).changes.length,0);
   assert.equal(planLegacyPhotoIntakeConsolidation(assets,

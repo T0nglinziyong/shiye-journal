@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/inventory-migration.yml
       - scripts/cloudbase-migrate-inventory.mjs
+      - scripts/check-inventory-migration-readiness.mjs
   workflow_dispatch:
     inputs:
       apply:
@@ -42,7 +43,7 @@ jobs:
           TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
           SHIYE_INVENTORY_MIGRATION_ENV: shiye-pg-test-d1gg723f7fb356ccc
         run: node scripts/cloudbase-migrate-inventory.mjs --dry-run
-      - name: Ensure both sites run the record-based inventory format
+      - name: Ensure both deployed sites can read inventory records
         if: inputs.apply
         run: |
           git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
