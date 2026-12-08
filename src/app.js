@@ -958,7 +958,7 @@ function render(){
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='data'
-    ?createElement(InventoryDataPage,{state,onInventoryRecordCommit:commitInventoryRecordChanges,
+    ?createElement(InventoryDataPage,{state,source:image,onInventoryRecordCommit:commitInventoryRecordChanges,
       loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
@@ -1041,7 +1041,7 @@ function render(){
     :state.route==='settings'&&state.settingsSection==='导入与识别'
       ?createElement(SettingsRecognitionPage,{preferences:state.preferences,onAction:handle})
     :state.route==='settings'&&state.settingsSection==='数据与诊断'
-      ?createElement(SettingsDataPage,{state,cloudEnabled,onAction:handle,
+      ?createElement(SettingsDataPage,{state,cloudEnabled,source:image,onAction:handle,
         onInventoryRecordCommit:commitInventoryRecordChanges,
         loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='settings'&&state.settingsSection==='AI 与创作'
