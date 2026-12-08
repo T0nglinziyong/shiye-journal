@@ -217,10 +217,32 @@
 .inventory-kind-row{display:grid;grid-template-columns:80px minmax(0,1fr) 34px;align-items:center;gap:9px;width:100%;min-height:40px;padding:4px 0;border:0;background:transparent;color:#3d5240;text-align:left;font-size:13px}
 .inventory-kind-row strong{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.inventory-kind-row[aria-pressed="true"]{color:#244f34;font-weight:700}
 .inventory-kind-track{height:7px;overflow:hidden;border-radius:20px;background:#edf1e9}.inventory-kind-track i{display:block;height:100%;border-radius:20px;background:#93a88b;transition:width .18s ease}.inventory-kind-row[aria-pressed="true"] .inventory-kind-track i{background:#526b4b}
-.inventory-keyword-cloud{display:flex;align-content:center;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 15px;min-height:172px;padding:16px 8px;text-align:center}
-.inventory-keyword-word{max-width:100%;padding:6px 3px;border:0;background:transparent;color:#82917c;line-height:1.25;overflow-wrap:anywhere}
-.inventory-keyword-word.level-1{color:#647b61;font-size:15px}.inventory-keyword-word.level-2{color:#496b51;font-size:19px;font-weight:550}.inventory-keyword-word.level-3{color:#2f5d43;font-size:25px;font-weight:650}
-.inventory-keyword-word[aria-pressed="true"]{color:#263b2d;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.inventory-keyword-view,.inventory-keyword-metric,.inventory-keyword-match{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid #e1e8dc;border-radius:9px;background:#f4f6f0}
+.inventory-keyword-view button,.inventory-keyword-metric button,.inventory-keyword-match button{min-height:31px;padding:5px 10px;border:0;border-radius:6px;background:transparent;color:#758375;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+.inventory-keyword-view button[aria-pressed="true"],.inventory-keyword-metric button[aria-pressed="true"],.inventory-keyword-match button[aria-pressed="true"]{background:#fffefa;color:#294d36;box-shadow:0 1px 3px #263b2d14}
+.inventory-keyword-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:18px}
+.inventory-keyword-scope{min-height:34px;padding:5px 10px;border:1px solid #dce5d8;border-radius:8px;background:transparent;color:#758375;font:inherit;font-size:12px;cursor:pointer}
+.inventory-keyword-scope[aria-pressed="true"]{border-color:#8fa78b;background:#edf3e9;color:#294d36}
+.inventory-keyword-cloud{width:100%;min-height:250px;margin-top:12px;overflow:hidden}
+.inventory-keyword-svg{display:block;width:100%;height:auto;overflow:visible}
+.inventory-keyword-word{fill:#82917c;color:#82917c;cursor:pointer;transition:fill .15s ease,color .15s ease,opacity .15s ease}
+.inventory-keyword-word.inventory-keyword-tone-1{fill:#54725e}.inventory-keyword-word.inventory-keyword-tone-2{fill:#365f4a}.inventory-keyword-word.inventory-keyword-tone-3{fill:#9bad9a}
+.inventory-keyword-word:hover,.inventory-keyword-word:focus-visible,.inventory-keyword-word[aria-pressed="true"]{fill:#214b36;color:#214b36;outline:none;text-decoration:underline;text-underline-offset:4px}
+.inventory-keyword-word:focus-visible{filter:drop-shadow(0 0 3px #9db59c)}
+.inventory-keyword-fallback{display:flex;align-content:center;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px 14px;min-height:250px;padding:16px 8px;text-align:center}
+.inventory-keyword-fallback .inventory-keyword-word{max-width:100%;padding:6px 3px;border:0;background:transparent;font-size:17px;overflow-wrap:anywhere}
+.inventory-keyword-ranking{display:grid;gap:2px;max-height:330px;overflow:auto;margin-top:14px;scrollbar-width:thin}
+.inventory-keyword-rank{display:grid;grid-template-columns:25px minmax(70px,1fr) minmax(40px,1.1fr) 28px;align-items:center;gap:8px;min-width:0;min-height:38px;padding:3px 5px;border:0;border-radius:6px;background:transparent;color:#405a46;text-align:left;font:inherit;font-size:12px;cursor:pointer}
+.inventory-keyword-rank:hover,.inventory-keyword-rank[aria-pressed="true"]{background:#f0f5ed}.inventory-keyword-rank[aria-pressed="true"]{color:#214b36;font-weight:650}
+.inventory-keyword-rank-number{color:#9aa99a;font-size:11px;font-variant-numeric:tabular-nums}.inventory-keyword-rank-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.inventory-keyword-rank-track{height:9px;overflow:hidden;border-radius:3px;background:#f0f2eb}.inventory-keyword-rank-track i{display:block;height:100%;border-radius:3px;background:#8ca88a;transition:width .2s ease}
+.inventory-keyword-rank[aria-pressed="true"] .inventory-keyword-rank-track i{background:#3e6b4c}.inventory-keyword-rank strong{text-align:right;font-variant-numeric:tabular-nums}
+.inventory-keyword-selection{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #e8ece5}
+.inventory-keyword-selected-list{display:flex;flex-wrap:wrap;gap:6px}.inventory-keyword-selected-list button{display:inline-flex;align-items:center;gap:7px;min-height:28px;padding:4px 8px;border:1px solid #cbdcca;border-radius:20px;background:#edf4eb;color:#36583e;font:inherit;font-size:12px;cursor:pointer}
+.inventory-keyword-selected-list span{font-size:16px;line-height:1}.inventory-keyword-match{justify-self:start}
+.inventory-keyword-preview{display:flex;align-items:center;gap:8px;color:#5d715f;font-size:12px}.inventory-keyword-preview>span{white-space:nowrap}
+.inventory-keyword-preview-covers{display:flex;gap:4px;min-width:0;margin-left:auto}.inventory-keyword-preview-covers button{display:grid;place-items:center;width:32px;height:32px;overflow:hidden;padding:0;border:1px solid #e2e9df;border-radius:5px;background:#f6f7f2;cursor:pointer}
+.inventory-keyword-preview-covers img,.inventory-keyword-preview-covers .tape-flat-preview{width:100%;height:100%;object-fit:contain}.inventory-keyword-see-all{padding:0;border:0;background:transparent;color:#315c3f;font:inherit;white-space:nowrap;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .inventory-insight-clear,.inventory-insight-more{padding:0;border:0;background:transparent;color:#526b4b;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .inventory-insight-clear{margin-top:8px}.inventory-insight-more{display:block;margin:18px auto 0}
 .inventory-insight-assets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}

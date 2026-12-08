@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assetInsightKeywords,inventoryInsights} from '../src/inventory-insights.js';
+import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights} from '../src/inventory-insights.js';
 
 test('inventory insights count visible assets, distinct keywords and six months of recorded changes',()=>{
   const assets=[
@@ -24,4 +24,21 @@ test('inventory insights count visible assets, distinct keywords and six months 
   assert.equal(result.months.at(-1).outflow,1);
   assert.deepEqual(result.months.at(-1).assetIDs,['a','b']);
   assert.equal(result.usageByAsset.get('c'),2);
+});
+
+test('keyword discovery suppresses generic and color tags but can rank all tags by count',()=>{
+  const assets=[
+    {id:'a',contentTags:['花草'],colorTags:['绿色'],tags:['素材']},
+    {id:'b',contentTags:['花草'],colorTags:['绿色']},
+    {id:'c',themeTags:['旅行'],colorTags:['绿色']},
+    {id:'d',themeTags:['旅行'],colorTags:['绿色']},
+    {id:'e',themeTags:['旅行'],colorTags:['绿色']}
+  ];
+  const discovered=inventoryKeywordInsights(assets);
+  assert.deepEqual(discovered.map(item=>item.name),['花草','旅行']);
+  assert.equal(discovered[0].count,2);
+  const all=inventoryKeywordInsights(assets,{metric:'count',includeColorMaterial:true});
+  assert.equal(all[0].name,'绿色');
+  assert.equal(all[0].count,5);
+  assert.equal(all.some(item=>item.name==='素材'),false);
 });

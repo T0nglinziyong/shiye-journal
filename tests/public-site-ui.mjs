@@ -18,7 +18,7 @@ win.indexedDB=indexedDB;win.IDBKeyRange=IDBKeyRange;win.structuredClone=structur
 installUiCloudBase(win,{assets:[{id:'public-asset',blobId:'public-blob',
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/%3E',
   title:'测试纸张',kind:'paper',role:'background',physicalWidthMM:50,physicalHeightMM:70,
-  stockCount:3,reviewStatus:'ready',usageStatus:'unused',materialTags:['和纸'],
+  stockCount:3,reviewStatus:'ready',usageStatus:'unused',contentTags:['纸张'],materialTags:['和纸'],
   createdAt:'2026-11-30T00:00:00.000Z'}]});
 win.URL.createObjectURL=()=>`blob:test-${Math.random()}`;win.URL.revokeObjectURL=()=>{};
 win.eval(await builtApp(root,html,win));
@@ -41,7 +41,11 @@ $('.inventory-kind-row').click();
 await waitFor(()=>$('.inventory-insight-results h2')?.textContent==='纸张');
 assert.equal($('.inventory-insight-results h2').textContent,'纸张');
 assert.ok($('.inventory-insight-assets').textContent.includes('测试纸张'));
-$('.inventory-keyword-word').click();
+$('.inventory-keyword-scope').click();
+$('.inventory-keyword-view button:nth-child(2)').click();
+await waitFor(()=>!!$('.inventory-keyword-ranking'));
+[...win.document.querySelectorAll('.inventory-keyword-rank')]
+  .find(button=>button.textContent.includes('和纸')).click();
 await waitFor(()=>$('.inventory-insight-results h2')?.textContent==='和纸');
 assert.equal($('.inventory-insight-results h2').textContent,'和纸');
 assert.ok($('.inventory-insight-assets').textContent.includes('测试纸张'));

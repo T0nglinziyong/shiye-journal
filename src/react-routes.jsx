@@ -86,7 +86,8 @@ import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inve
 import {recordedIntakeCount} from './inventory-records.js';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
 import {formatPurchaseAmount} from './purchase-details.js';
-import {assetInsightKeywords,inventoryInsights} from './inventory-insights.js';
+import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights} from './inventory-insights.js';
+import {InventoryKeywordCloud} from './react-inventory-keyword-cloud.jsx';
 import {selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false,flattenTape=false}){
@@ -2197,10 +2198,19 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const [dialog,setDialog]=useState(null);
   const [focus,setFocus]=useState(null);
   const [shown,setShown]=useState(8);
+  const [keywordView,setKeywordView]=useState('cloud');
+  const [keywordMetric,setKeywordMetric]=useState('discover');
+  const [includeColorMaterial,setIncludeColorMaterial]=useState(false);
+  const [keywordMatch,setKeywordMatch]=useState('all');
   const resultsRef=useRef(null);
   const records=state.inventoryRecords||[];
-  const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
-  const insights=inventoryInsights(available,records);
+  const available=useMemo(()=>state.assets.filter(asset=>!asset.hidden&&
+    !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
+  const insights=useMemo(()=>inventoryInsights(available,records),[available,records]);
+  const keywords=useMemo(()=>keywordMetric==='discover'&&!includeColorMaterial?insights.keywords:
+    inventoryKeywordInsights(available,{metric:keywordMetric,includeColorMaterial}),
+    [available,insights,keywordMetric,includeColorMaterial]);
+  const selectedKeywords=focus?.type==='keywords'?focus.values:[];
   const inventoryIndex=inventoryCountIndex(records);
   const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
   const totalAmountCents=records.filter(record=>record.direction==='intake'&&
@@ -2210,20 +2220,31 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const month=focus?.type==='month'?insights.months.find(item=>item.key===focus.value):null;
   const monthIDs=month?new Set(month.assetIDs):null;
   const focused=available.filter(asset=>focus?.type==='kind'?asset.kind===focus.value:
-    focus?.type==='keyword'?assetInsightKeywords(asset).includes(focus.value):
+    focus?.type==='keywords'?(keywordMatch==='all'?focus.values.every(value=>
+      assetInsightKeywords(asset).includes(value)):focus.values.some(value=>
+      assetInsightKeywords(asset).includes(value))):
       monthIDs?monthIDs.has(asset.id):true)
     .sort((a,b)=>(insights.usageByAsset.get(b.id)||0)-(insights.usageByAsset.get(a.id)||0)||
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
   const focusLabel=focus?.type==='kind'?materialKindName(focus.value):
-    focus?.type==='keyword'?focus.value:month?`${month.label}有变动的素材`:'素材一览';
+    focus?.type==='keywords'?focus.values.join(keywordMatch==='all'?' + ':' / '):
+      month?`${month.label}有变动的素材`:'素材一览';
   const selectFocus=(type,value)=>{
     setFocus(current=>current?.type===type&&current.value===value?null:{type,value});
     setShown(8);
     if(typeof requestAnimationFrame==='function')
       requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
   };
+  const selectKeyword=value=>{
+    setFocus(current=>{
+      const previous=current?.type==='keywords'?current.values:[];
+      const values=previous.includes(value)?previous.filter(item=>item!==value):[...previous,value];
+      return values.length?{type:'keywords',values}:null;
+    });
+    setShown(8);
+  };
   const maxKind=Math.max(1,insights.kinds[0]?.count||0);
-  const maxKeyword=insights.keywords[0]?.count||0;
+  const maxKeyword=Math.max(1,keywords[0]?.score||0);
   const maxMonth=Math.max(1,...insights.months.map(item=>Math.max(item.intake,item.outflow)));
   const recentIntake=insights.months.reduce((sum,item)=>sum+item.intake,0);
   const recentOutflow=insights.months.reduce((sum,item)=>sum+item.outflow,0);
@@ -2266,15 +2287,46 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
     </section>
     <section className="inventory-insight-section" aria-label="素材关键词">
-      <div className="inventory-insight-heading"><h2>常见关键词</h2><span>按素材数量排列</span></div>
-      {insights.keywords.length?<div className="inventory-keyword-cloud">
-        {insights.keywords.map(item=><button key={item.name} type="button"
-          className={`inventory-keyword-word level-${maxKeyword===1?0:
-            item.count/maxKeyword>=.7?3:item.count/maxKeyword>=.45?2:item.count/maxKeyword>=.25?1:0}`}
-          aria-pressed={focus?.type==='keyword'&&focus.value===item.name}
-          aria-label={`${item.name}，${item.count} 种素材`} onClick={()=>selectFocus('keyword',item.name)}>
-          {item.name}</button>)}
-      </div>:<p className="inventory-insight-empty">给素材添加标签后，这里会显示常见关键词。</p>}
+      <div className="inventory-insight-heading"><h2>素材关键词</h2>
+        <div className="inventory-keyword-view" role="group" aria-label="关键词显示方式">
+          <button type="button" aria-pressed={keywordView==='cloud'} onClick={()=>setKeywordView('cloud')}>词云</button>
+          <button type="button" aria-pressed={keywordView==='rank'} onClick={()=>setKeywordView('rank')}>排行</button>
+        </div>
+      </div>
+      <div className="inventory-keyword-options">
+        <div className="inventory-keyword-metric" role="group" aria-label="关键词排序方式">
+          <button type="button" aria-pressed={keywordMetric==='discover'} onClick={()=>setKeywordMetric('discover')}>主题发现</button>
+          <button type="button" aria-pressed={keywordMetric==='count'} onClick={()=>setKeywordMetric('count')}>出现次数</button>
+        </div>
+        <button type="button" className="inventory-keyword-scope" aria-pressed={includeColorMaterial}
+          onClick={()=>setIncludeColorMaterial(value=>!value)}>色彩与材质</button>
+      </div>
+      {keywords.length?keywordView==='cloud'?<InventoryKeywordCloud words={keywords}
+        selected={selectedKeywords} onSelect={selectKeyword}/>:<div className="inventory-keyword-ranking">
+        {keywords.slice(0,24).map((item,index)=><button key={item.name} type="button"
+          className="inventory-keyword-rank" aria-pressed={selectedKeywords.includes(item.name)}
+          aria-label={`${item.name}，${item.count} 种素材`} onClick={()=>selectKeyword(item.name)}>
+          <span className="inventory-keyword-rank-number">{String(index+1).padStart(2,'0')}</span>
+          <span className="inventory-keyword-rank-name">{item.name}</span>
+          <span className="inventory-keyword-rank-track"><i style={{width:`${Math.max(3,item.score/maxKeyword*100)}%`}}/></span>
+          <strong>{item.count}</strong>
+        </button>)}
+      </div>:<p className="inventory-insight-empty">给素材添加标签后，这里会显示关键词。</p>}
+      {selectedKeywords.length?<div className="inventory-keyword-selection">
+        <div className="inventory-keyword-selected-list">{selectedKeywords.map(word=><button key={word}
+          type="button" onClick={()=>selectKeyword(word)} aria-label={`移除关键词 ${word}`}>{word}<span aria-hidden="true">×</span></button>)}</div>
+        {selectedKeywords.length>1?<div className="inventory-keyword-match" role="group" aria-label="多个关键词的匹配方式">
+          <button type="button" aria-pressed={keywordMatch==='all'} onClick={()=>setKeywordMatch('all')}>同时包含</button>
+          <button type="button" aria-pressed={keywordMatch==='any'} onClick={()=>setKeywordMatch('any')}>包含任一</button>
+        </div>:null}
+        <div className="inventory-keyword-preview">
+          <span>{focused.length} 种素材</span>
+          <div className="inventory-keyword-preview-covers">{focused.slice(0,4).map(asset=><button
+            key={asset.id} type="button" aria-label={`查看 ${asset.title}`} onClick={()=>onAction?.('detail',asset.id)}>
+            <RouteImage asset={asset} source={source}/></button>)}</div>
+          <button type="button" className="inventory-keyword-see-all" onClick={()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'start'})}>查看素材 ↓</button>
+        </div>
+      </div>:null}
     </section>
     <section className="inventory-insight-section inventory-insight-results" ref={resultsRef}
       aria-label="相关素材">

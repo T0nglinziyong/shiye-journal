@@ -49,6 +49,7 @@
     "ajv": "8.20.0",
     "canvas": "3.2.3",
     "cos-nodejs-sdk-v5": "3.0.0",
+    "d3-cloud": "2.0.0",
     "eventsource-parser": "4.1.1",
     "fabric": "^7.4.0",
     "fflate": "0.8.2",
