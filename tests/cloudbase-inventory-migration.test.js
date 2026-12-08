@@ -23,6 +23,7 @@ test('cloud migration backs up before replacing shared inventory rows',()=>{
 
 test('CloudBase empty SELECT pages end pagination without hiding malformed results',()=>{
   assert.deepEqual(selectRows({Columns:null,Rows:null}),[]);
+  assert.deepEqual(selectRows({Columns:['id'],Rows:null}),[]);
   assert.deepEqual(selectRows({Columns:['id'],Rows:['["one"]']}),[{id:'one'}]);
   assert.throws(()=>selectRows({Columns:null,Rows:['["one"]']}),/invalid row set/);
 });

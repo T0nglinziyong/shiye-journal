@@ -8,8 +8,9 @@ import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 
 const literal=value=>`'${String(value).replaceAll("'","''")}'`;
 export const selectRows=response=>{
-  // ExecutePGSql may return both fields as null for an empty SELECT page.
-  if(response?.Columns==null&&response?.Rows==null)return [];
+  // ExecutePGSql can retain column metadata while returning no rows.
+  if(response?.Rows==null&&
+    (response?.Columns==null||Array.isArray(response.Columns)))return [];
   if(!Array.isArray(response?.Columns)||!Array.isArray(response?.Rows))
     throw Error('CloudBase SQL returned an invalid row set');
   return response.Rows.map(row=>{const values=JSON.parse(row);
