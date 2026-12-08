@@ -157,8 +157,10 @@ $('[data-route="data"]').click();
 await waitFor(()=>!!$('.inventory-data-page'));
 $('.inventory-data-actions button:first-child').click();
 await waitFor(()=>!!$('.inventory-record-dialog'));
-const assetSelect=$('.inventory-record-picker select');
-assetSelect.value='public-asset';assetSelect.dispatchEvent(new win.Event('change',{bubbles:true}));
+const assetChoice=[...win.document.querySelectorAll('.inventory-record-choice')]
+  .find(button=>button.textContent.includes('测试纸张'));
+assert.ok(assetChoice?.querySelector('img'));
+assetChoice.click();
 await waitFor(()=>!!$('.inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
 await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('4')&&
