@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isLegacyMaterialCandidate,planLegacyInventoryConversion,planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
+import {isLegacyMaterialCandidate,planLegacyInventoryConversion,planLegacyInventoryBatchConversion,
+  planLegacyPhotoIntakeConsolidation} from '../src/legacy-inventory-conversion.js';
 import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 import {createInventoryRecord} from '../src/inventory-records.js';
 
@@ -86,4 +87,34 @@ test('legacy string false flags stay in the CloudBase conversion scope',()=>{
   assert.deepEqual(planLegacyInventoryBatchConversion([asset]).assets.map(row=>row.id),['legacy-flags']);
   assert.equal(isLegacyMaterialCandidate({...asset,isProjectInternal:'true'}),false);
   assert.equal(isLegacyMaterialCandidate({...asset,isCreativePreset:'true'}),false);
+});
+
+test('old materials from the same imported photo share one intake record',()=>{
+  const assets=[
+    {id:'a',stockCount:2,sourcePageID:'photo-one',createdAt:'2026-01-01T00:00:00Z'},
+    {id:'b',stockCount:3,sourcePageID:'photo-one',createdAt:'2026-01-01T00:00:01Z'},
+    {id:'c',stockCount:4,sourcePageID:'photo-two'},
+    {id:'d',stockCount:5},
+  ];
+  const plan=planLegacyInventoryBatchConversion(assets);
+  const intakes=plan.records.filter(row=>row.direction==='intake');
+  assert.equal(intakes.length,3);
+  assert.deepEqual([...intakes.find(row=>row.lines.length===2).lines].sort((left,right)=>left.assetId.localeCompare(right.assetId)),
+    [{assetId:'a',quantity:2},{assetId:'b',quantity:3}]);
+  for(const asset of assets)assert.equal(stockCount(plan.assets.find(row=>row.id===asset.id),intakes),asset.stockCount);
+});
+
+test('interrupted migration records from one photo consolidate without changing amounts',()=>{
+  const assets=[{id:'a',stockCount:2,sourcePageID:'same'},
+    {id:'b',stockCount:3,sourcePageID:'same'}];
+  const first=planLegacyInventoryConversion(assets[0]).records[0];
+  const second=planLegacyInventoryConversion(assets[1]).records[0];
+  const plan=planLegacyPhotoIntakeConsolidation(assets,[first,second]);
+  assert.equal(plan.revisedRecords.length,1);
+  assert.equal(plan.removedRecords.length,1);
+  assert.deepEqual([...plan.revisedRecords[0].lines].sort((left,right)=>left.assetId.localeCompare(right.assetId)),
+    [{assetId:'a',quantity:2},{assetId:'b',quantity:3}]);
+  assert.equal(planLegacyPhotoIntakeConsolidation(assets,plan.revisedRecords).changes.length,0);
+  assert.equal(planLegacyPhotoIntakeConsolidation(assets,
+    [first,{...second,purchaseMerchant:'用户填写'}]).changes.length,0);
 });
