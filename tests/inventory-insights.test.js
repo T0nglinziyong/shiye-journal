@@ -42,3 +42,26 @@ test('keyword discovery suppresses generic and color tags but can rank all tags 
   assert.equal(all[0].count,5);
   assert.equal(all.some(item=>item.name==='素材'),false);
 });
+
+test('activity ranges share the same record totals and expose selectable days',()=>{
+  const assets=[{id:'a',kind:'sticker'},{id:'b',kind:'paper'}];
+  const records=[
+    {direction:'intake',at:'2026-12-02T12:00:00Z',lines:[{assetId:'a',quantity:3}]},
+    {direction:'outflow',at:'2026-12-02T13:00:00Z',lines:[{assetId:'b',quantity:2}]},
+    {direction:'intake',at:'2026-04-01T12:00:00Z',lines:[{assetId:'b',quantity:4}]},
+    {direction:'outflow',at:'2025-10-01T12:00:00Z',lines:[{assetId:'a',quantity:1}]}
+  ];
+  const now=new Date('2026-12-08T12:00:00Z');
+  const month=inventoryInsights(assets,records,now,'month').activity;
+  assert.equal(month.buckets.length,5);
+  assert.equal(month.totalIntake,3);
+  assert.equal(month.totalOutflow,2);
+  assert.deepEqual(month.days.get('2026-12-02').assetIDs,['a','b']);
+  const year=inventoryInsights(assets,records,now,'year').activity;
+  assert.equal(year.buckets.length,12);
+  assert.equal(year.totalIntake,7);
+  assert.equal(year.totalOutflow,2);
+  const all=inventoryInsights(assets,records,now,'all').activity;
+  assert.equal(all.buckets[0].key,'m-2025-10');
+  assert.equal(all.totalOutflow,3);
+});
