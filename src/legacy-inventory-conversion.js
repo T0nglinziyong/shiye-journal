@@ -1,8 +1,8 @@
 import {materialUsageCount,stockCount} from './material-inventory.js';
 import {createInventoryRecord,editInventoryRecord} from './inventory-records.js';
 
-// A user-triggered conversion summarizes each old material in at most one
-// intake and one outflow row. Related original rows are backed up atomically.
+// CloudBase migration summarizes each old material in at most one intake and
+// one outflow row. Related original rows are backed up atomically.
 function detachLegacyLines(records,ids){
   const removedRecords=[],revisedRecords=[];
   for(const row of records){
@@ -18,7 +18,7 @@ export function planLegacyInventoryConversion(asset,records=[],projects=[],nonCo
   if(asset.inventoryRecordTracking===true)return null;
   const related=records.filter(row=>(row.lines||[]).some(line=>line.assetId===asset.id));
   const stock=stockCount(asset),used=materialUsageCount(asset,projects,records);
-  const intake=stock+used;
+  const intake=asset.nonConsumable===true&&nonConsumable===true?stock:stock+used;
   if(!Number.isSafeInteger(intake)||intake>999999999||used>999999999)
     throw Error(`「${asset.title||'素材'}」的历史数量超过记录范围`);
   const now=new Date().toISOString(),added=[];

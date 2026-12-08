@@ -56,3 +56,12 @@ test('batch conversion detaches all old lines once from shared records',()=>{
   assert.deepEqual(plan.revisedRecords[0].lines,[{assetId:'new',quantity:3}]);
   assert.deepEqual(plan.records.filter(row=>row.direction==='intake').map(row=>row.lines[0].quantity),[1,2]);
 });
+
+test('already nonconsumable old material keeps its visible balance',()=>{
+  const asset={id:'reusable',stockCount:2,nonConsumable:true,
+    inventoryMatchUses:[{matchId:'job',quantity:3}]};
+  const plan=planLegacyInventoryConversion(asset);
+  assert.equal(stockCount(plan.asset,plan.records),2);
+  assert.equal(materialUsageCount(plan.asset,[],plan.records),3);
+  assert.deepEqual(plan.records.map(row=>row.lines[0].quantity),[2,3]);
+});

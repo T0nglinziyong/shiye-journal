@@ -89,7 +89,7 @@ import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
 import {selectedMatchUses} from './journal-match-uses.js';
-import {planLegacyInventoryConversion,planLegacyInventoryBatchConversion} from './legacy-inventory-conversion.js';
+import {planLegacyInventoryConversion} from './legacy-inventory-conversion.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,reconcileJournalMatch} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
@@ -830,24 +830,6 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[]}={}){
   for(const row of blobs)urls.set(row.id,URL.createObjectURL(row.data));
   render();toast('库存变动记录已保存');
 }
-async function convertLegacyInventory(){
-  const plan=planLegacyInventoryBatchConversion(state.assets,state.inventoryRecords,state.projects);
-  if(!plan.assets.length)return;
-  if(!confirm(`将 ${plan.assets.length} 件旧素材转换为汇总库存记录？每件素材最多显示一笔入库和一笔消耗记录，旧数据会先备份。`))return;
-  const operations=[...plan.assets.map(item=>({store:'assets',action:'put',item})),
-    ...plan.removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
-    ...plan.revisedRecords.map(item=>({store:'meta',action:'put',item})),
-    ...plan.records.map(item=>({store:'meta',action:'put',item})),
-    ...plan.backups.map(item=>({store:'meta',action:'put',item}))];
-  await db.stageImport({names:['assets','meta'],operations});
-  const revised=new Map(plan.assets.map(item=>[item.id,item]));
-  state.assets=state.assets.map(item=>revised.get(item.id)||item);
-  const removed=new Set(plan.removedRecords.map(item=>item.id));
-  const revisedRecords=new Map(plan.revisedRecords.map(item=>[item.id,item]));
-  state.inventoryRecords=[...state.inventoryRecords.filter(item=>!removed.has(item.id))
-    .map(item=>revisedRecords.get(item.id)||item),...plan.records];
-  render();toast(`已转换 ${plan.assets.length} 件旧素材`);
-}
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -978,7 +960,6 @@ function render(){
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='data'
     ?createElement(InventoryDataPage,{state,onInventoryRecordCommit:commitInventoryRecordChanges,
-      onConvertLegacyInventory:convertLegacyInventory,
       loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,

@@ -2191,13 +2191,10 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-export function InventoryDataPage({state,onInventoryRecordCommit,onConvertLegacyInventory,loadInventoryPhoto}){
+export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto}){
   const [dialog,setDialog]=useState(null);
-  const [converting,setConverting]=useState(false);
   const records=state.inventoryRecords||[];
   const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
-  const legacyCount=state.assets.filter(asset=>asset.inventoryRecordTracking!==true&&
-    !asset.isProjectInternal&&!asset.isCreativePreset).length;
   const inventoryIndex=inventoryCountIndex(records);
   const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
   const recent=[...records].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,8);
@@ -2213,10 +2210,6 @@ export function InventoryDataPage({state,onInventoryRecordCommit,onConvertLegacy
       <button type="button" onClick={()=>setDialog('list')}>查看全部 ›</button></div>
       <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
         <button type="button" onClick={()=>setDialog('list')}>修改、拆分或合并</button></div>
-      {legacyCount?<div className="inventory-data-actions"><button type="button" disabled={converting}
-        onClick={async()=>{setConverting(true);try{await onConvertLegacyInventory();}
-          catch(error){alert(error.message||'旧数据转换失败');}finally{setConverting(false);}}}>
-        {converting?'正在转换…':`转换旧数据格式（${legacyCount} 件）`}</button></div>:null}
       {recent.length?<div className="inventory-data-recent">{recent.map(record=><button type="button"
         key={record.id} onClick={()=>setDialog('list')}>
         <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
