@@ -41,7 +41,7 @@ test('matching page overlays only geometric matches and shows original inventory
  assert.match(markup,/aria-label="余量 0，本次使用 1，使用后余量为负"/);
  assert.match(markup,/aria-label="使用加一"/);
  assert.match(markup,/class="match-stock-line match-stock-shortage"/);
- assert.match(markup,/作品页面/);
+ assert.doesNotMatch(markup,/作品页面|作品名称|纸张样式/);
 });
 
 test('leaving an unfinished import shows an in-app confirmation with clear actions',()=>{
@@ -52,6 +52,15 @@ test('leaving an unfinished import shows an in-app confirmation with clear actio
  assert.match(markup,/放弃这批照片/);
  assert.match(markup,/继续编辑/);
  assert.match(markup,/放弃并退出/);
+});
+
+test('material import keeps the intake form concise',()=>{
+ const markup=renderToStaticMarkup(createElement(review,{state:{importMode:'material',
+   importStep:'review',importRecords:[],series:[],inventoryRecords:[],
+   importIntake:{batch:{mode:'new'},photos:{}}},onAction:()=>{},onSeriesChange:()=>{}}));
+ assert.match(markup,/入库记录/);
+ assert.match(markup,/入库日期/);
+ assert.doesNotMatch(markup,/同一张照片内的素材共用一笔|留空则使用录入时间/);
 });
 
 test('material detail back label follows the similar-search entry path',()=>{

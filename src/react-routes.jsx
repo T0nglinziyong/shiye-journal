@@ -1926,8 +1926,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
         <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset,inventoryRecords)}</b> 件</span>
           <span>累计入库 {asset.inventoryRecordTracking===true?recordedIntakeCount(asset.id,inventoryRecords):'—'} 件</span>
-          <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span>
-          <span>变动记录 {(asset.inventoryRecordTracking===true?0:inventoryHistory(asset).length)+inventoryRecords.filter(row=>row.lines.some(line=>line.assetId===asset.id)).length} 次</span></div>
+          <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
@@ -2372,20 +2371,16 @@ export function ImportSimplePage({state,onAction}){
     data-react-action="true" onClick={()=>onAction(name,null,value)}>{label}</button>;
   const isDone=state.importStep==='done';
   const matching=state.importMode==='match';
-  const kind=matching&&materialsOnlySite?'素材':
-    ['work','match'].includes(state.importMode)?'作品':state.importMode==='snapshot'?'快照':'素材';
-  const destination=state.importReturnRoute==='library'||state.importMode==='material'||
-    matching&&materialsOnlySite?'素材库':'作品';
+  const kind=matching?'素材':state.importMode==='work'?'作品':state.importMode==='snapshot'?'快照':'素材';
+  const destination=matching||state.importReturnRoute==='library'||state.importMode==='material'?'素材库':'作品';
   const cloudClassificationPending=state.importMode==='material'&&state.preferences.autoOrganize;
   return <><ImportNavigation state={state} onAction={onAction}/>{isDone?<section className="import-done" aria-labelledby="import-done-title"><div className="import-done-card">
     <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{matching?'使用完成':'导入完成'}</h1>
     <p className="import-done-count">{matching?'已核对':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
-    <p className="import-done-message">{matching?materialsOnlySite?
-      `已记录 ${state.importMatchedStockCount||0} 次素材使用。`:
-      `已保存可编辑作品，并记录 ${state.importMatchedStockCount||0} 次素材使用。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
+    <p className="import-done-message">{matching?
+      `已记录 ${state.importMatchedStockCount||0} 次素材使用。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
-      {matching&&!materialsOnlySite?button('import-open-works','查看作品',null,'btn primary'):null}
       {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
   </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
@@ -2503,7 +2498,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
       {records.map((record,ri)=>{
         const chosen=selectedMatchUses(record).filter(item=>byId.has(item.assetId));
         const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
-        const {reliable,uncertain,circles}=journalMatchPresentation(result,byId.keys());
+        const {reliable,uncertain}=journalMatchPresentation(result,byId.keys());
         const presented=[...new Set([...reliable,...uncertain]
           .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
           .filter(id=>byId.has(id));
@@ -2532,22 +2527,6 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
                 onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
           })}</div>
-          {!materialsOnlySite&&result?<details className="journal-match-work-settings"><summary>作品页面</summary>
-            <label>作品名称<input defaultValue={record.workTitle||`照片 ${ri+1} · 手账`}
-              onChange={event=>{record.workTitle=event.target.value;}}/></label>
-            {result.width/result.height>1.1?<>
-              <label>左页颜色<input type="color" value={record.workPaperColorLeft||record.workPaperColor||'#fcfaf0'} onChange={event=>{record.workPaperColorLeft=event.target.value;onMatchToggle(ri,null,'refresh');}}/></label>
-              <label>右页颜色<input type="color" value={record.workPaperColorRight||record.workPaperColor||'#fcfaf0'} onChange={event=>{record.workPaperColorRight=event.target.value;onMatchToggle(ri,null,'refresh');}}/></label>
-            </>:<label>页面颜色<input type="color" value={record.workPaperColor||'#fcfaf0'} onChange={event=>{record.workPaperColor=event.target.value;onMatchToggle(ri,null,'refresh');}}/></label>}
-            <label>纸张样式<select value={record.workPaperPattern||'plain'} onChange={event=>{record.workPaperPattern=event.target.value;onMatchToggle(ri,null,'refresh');}}>
-              <option value="plain">纯色</option><option value="grid">方格</option><option value="lines">横线</option><option value="dots">点阵</option>
-            </select></label>
-            <h3>圆形 · {circles.length}</h3><div className="journal-match-review-rows">{circles.map((item,index)=><label key={`circle-${index}`}>
-              <input type="checkbox" defaultChecked={record.matchShapeSelected?.has(index)!==false} onChange={event=>{
-                record.matchShapeSelected||=new Set(circles.map((_,i)=>i));
-                event.target.checked?record.matchShapeSelected.add(index):record.matchShapeSelected.delete(index);
-              }}/><span>圆形 {index+1}</span></label>)}</div>
-          </details>:null}
         </div>;
       })}
     </section></>;
@@ -2868,7 +2847,6 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
       {!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
-        <p>同一张照片内的素材共用一笔；也可以让整批照片共用一笔，或关联已有记录。</p>
         <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
           <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
           <option value="existing">整批关联已有记录</option></select></label>

@@ -138,7 +138,10 @@
 .asset-inventory-record-photo img{width:100%;height:100%;object-fit:cover}
 .asset-inventory-record-amount{display:grid;gap:3px;text-align:right;color:#315b34;font-weight:700}
 .inventory-record-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
-.inventory-record-fields label,.review-inventory-records label,.review-photo-intake label{display:grid;gap:5px;min-width:0;color:#3d5140;font-size:13px;font-weight:600}
+.inventory-record-fields{align-items:start}
+.inventory-record-fields label{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;min-width:0;color:#3d5140;font-size:13px;font-weight:600}
+.inventory-record-dialog .inventory-record-fields label>input,.inventory-record-dialog .inventory-record-fields label>select{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.review-inventory-records label,.review-photo-intake label{display:grid;gap:5px;min-width:0;color:#3d5140;font-size:13px;font-weight:600}
 .inventory-record-fields input,.inventory-record-fields select,.review-inventory-records select,.review-photo-intake select,.inventory-record-picker input,.inventory-record-picker select,.inventory-record-lines select,.inventory-record-line input,.inventory-record-split-money input,.inventory-record-conflict select{box-sizing:border-box;width:100%;min-height:40px;min-width:0;padding:8px;border:1px solid #d6ded3;border-radius:9px;background:#fffefa;color:#243a29;font:inherit;font-weight:400}
 .inventory-record-fields small{font-size:11px;color:#7b897d;font-weight:400}
 .inventory-record-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
@@ -159,6 +162,8 @@
 .review-inventory-records,.review-photo-intake{display:grid;gap:10px;margin:12px 0;padding:14px;border:1px solid #dfe6dc;border-radius:13px;background:#fffefa}
 .review-inventory-records h2{margin:0;font-size:17px}.review-inventory-records p{margin:0;color:#6b796d;font-size:12px}
 .review-photo-intake{background:#f7f9f4}.review-photo-intake .inventory-record-fields{margin:0}
+.review-inventory-records>label,.review-photo-intake>label{width:100%}
+.review-record .review-photo-intake select,.review-inventory-records select{border:1px solid #d6ded3;background:#fffefa}
 .inventory-data-page{box-sizing:border-box;max-width:920px;margin:0 auto;padding:28px 20px 110px;color:#263b2d}
 .inventory-data-heading p{margin:0;color:#809082;font-size:12px;letter-spacing:.16em}.inventory-data-heading h1{margin:5px 0 20px;font-size:29px}
 .inventory-data-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:24px}
@@ -177,6 +182,24 @@
 @media(max-width:560px){.inventory-record-fields{grid-template-columns:1fr}.inventory-record-line{grid-template-columns:minmax(0,1fr) 70px auto}}
 .asset-inventory-detail-photo img{display:block;width:100%;max-height:44dvh;object-fit:contain;border-radius:12px;background:#f0f4ec}
 @media(max-width:699px){.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.asset-inventory-field,.asset-inventory-target{grid-template-columns:92px minmax(0,1fr);font-size:13px}.asset-inventory-material strong{font-size:16px}}
+@media(max-width:699px){
+ .cloud-admin-backdrop.inventory-record-backdrop{place-items:end center;padding:0}
+ .cloud-admin-panel.inventory-record-dialog{width:100%;height:min(92dvh,850px);max-height:min(92dvh,850px);border-radius:18px 18px 0 0;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
+ .inventory-record-dialog .asset-inventory-head{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+ .inventory-record-dialog .asset-inventory-head h2{min-width:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .inventory-record-dialog .asset-inventory-scroll{min-width:0;padding-right:0}
+ .inventory-record-dialog .inventory-record-fields{grid-template-columns:1fr;gap:12px}
+ .inventory-record-dialog .inventory-record-picker{grid-template-columns:1fr}
+ .inventory-record-dialog .inventory-record-line{grid-template-columns:minmax(0,1fr) 72px auto}
+ .inventory-record-dialog .inventory-record-line>span{overflow-wrap:anywhere}
+ .inventory-record-dialog .inventory-record-attachment input{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%}
+ .inventory-record-dialog .inventory-record-lines>select,.inventory-record-dialog .inventory-record-split-money input,.inventory-record-dialog .inventory-record-conflict input,.inventory-record-dialog .inventory-record-conflict select{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+}
+@media(max-width:380px){
+ .inventory-record-dialog .inventory-record-line{grid-template-columns:minmax(0,1fr) auto}
+ .inventory-record-dialog .inventory-record-line>span{grid-column:1/-1}
+ .inventory-record-dialog .inventory-record-line>input{grid-column:1}
+}
 @media(max-width:380px){#view .detail-inventory-head{gap:7px}#view .detail-inventory-head strong{gap:5px;font-size:14px}#view .detail-inventory-head strong svg{width:20px;height:20px}#view .detail-inventory-head button{font-size:12px}#view .detail-inventory-stats{font-size:10px}#view .detail-inventory-stats .detail-inventory-balance{font-size:12px}#view .detail-inventory-stats b{font-size:23px}}
 /* Series context is a label beside the back action, never a floating heading. */
 #view .detail-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}

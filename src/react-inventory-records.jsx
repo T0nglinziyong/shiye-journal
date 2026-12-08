@@ -38,7 +38,7 @@ export function InventoryRecordFields({direction='intake',value,onChange,compact
         placeholder="选填，元" onChange={event=>set('totalAmount',event.target.value)}/></label>
     </>}
     <label>{direction==='intake'?'入库日期':'消耗日期'}<input type="datetime-local" value={value.at||''}
-      onChange={event=>set('at',event.target.value)}/><small>留空则使用录入时间</small></label>
+      onChange={event=>set('at',event.target.value)}/></label>
     <label>备注<input value={value.note||''} maxLength="500" placeholder="选填"
       onChange={event=>set('note',event.target.value)}/></label>
   </div>;
@@ -146,7 +146,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   }catch(cause){setError(cause.message||'合并失败');}};
   const heading=screen==='list'?'库存变动记录':screen==='split'?'拆分记录':
     screen==='merge'?'合并记录':selected?'编辑整笔记录':'新建库存记录';
-  return createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
+  return createPortal(<div className="cloud-admin-backdrop inventory-record-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
     <section className="cloud-admin-panel asset-inventory-dialog inventory-record-dialog" role="dialog" aria-modal="true" aria-label={heading}>
       <header className="asset-inventory-head"><button type="button" onClick={closeOrBack}>‹ {screen==='list'?'关闭':'返回'}</button>
