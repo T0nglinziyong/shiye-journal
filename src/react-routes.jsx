@@ -2198,7 +2198,7 @@ function OfflineStorageStatus({state,cloudEnabled}){
 export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source,onAction}){
   const [dialog,setDialog]=useState(null);
   const [focus,setFocus]=useState(null);
-  const [shown,setShown]=useState(8);
+  const [shown,setShown]=useState(24);
   const [keywordView,setKeywordView]=useState('cloud');
   const [keywordMetric,setKeywordMetric]=useState('discover');
   const [includeColorMaterial,setIncludeColorMaterial]=useState(false);
@@ -2206,6 +2206,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const [activityView,setActivityView]=useState('bars');
   const [activityRange,setActivityRange]=useState('halfYear');
   const resultsRef=useRef(null);
+  const resultsScrollRef=useRef(null);
   const records=state.inventoryRecords||[];
   const available=useMemo(()=>state.assets.filter(asset=>!asset.hidden&&
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
@@ -2234,7 +2235,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       activityItem?`${focus.type==='day'?focus.value.replace(/^\d{4}-/, '').replace('-', '月')+'日':activityItem.label}有变动的素材`:'素材一览';
   const selectFocus=(type,value)=>{
     setFocus(current=>current?.type===type&&current.value===value?null:{type,value});
-    setShown(8);
+    setShown(24);
     if(typeof requestAnimationFrame==='function')
       requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
   };
@@ -2244,7 +2245,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       const values=previous.includes(value)?previous.filter(item=>item!==value):[...previous,value];
       return values.length?{type:'keywords',values}:null;
     });
-    setShown(8);
+    setShown(24);
   };
   const maxKind=Math.max(1,insights.kinds[0]?.count||0);
   const maxKeyword=Math.max(1,keywords[0]?.score||0);
@@ -2255,6 +2256,20 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     current?.type==='activity'||current?.type==='day'?null:current);};
   const setActivityMode=value=>{setActivityView(value);setFocus(current=>
     current?.type==='activity'||current?.type==='day'?null:current);};
+  useEffect(()=>{
+    if(resultsScrollRef.current)resultsScrollRef.current.scrollTop=0;
+  },[focus]);
+  useEffect(()=>{
+    const list=resultsScrollRef.current;
+    if(!list||!list.clientHeight||shown>=focused.length)return;
+    if(list.scrollHeight-list.scrollTop-list.clientHeight<160)
+      setShown(count=>Math.min(count+24,focused.length));
+  },[shown,focused.length,focus]);
+  const loadMoreResults=event=>{
+    const list=event.currentTarget;
+    if(list.scrollHeight-list.scrollTop-list.clientHeight<160)
+      setShown(count=>Math.min(count+24,focused.length));
+  };
   return <main className="inventory-data-page" data-react-page="inventoryData">
     <section className="inventory-data-summary" aria-label="库存概览">
       <div><small>素材种类</small><strong>{available.length}</strong></div>
@@ -2278,6 +2293,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         {[['month','近1月'],['halfYear','近半年'],['year','近1年'],['all','全部']].map(([value,label])=><button
           key={value} type="button" aria-pressed={activityRange===value} onClick={()=>setRange(value)}>{label}</button>)}
       </div>
+      <div className="inventory-insight-scroll" tabIndex="0" aria-label="入库与使用内容">
       {activityView==='bars'?<p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>:null}
       {activityView==='calendar'?<InventoryActivityCalendar activity={insights.activity}
         selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}/>:
@@ -2294,6 +2310,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         </button>)}
         </div></div>}
       <div className="inventory-activity-key"><span><i/>入库</span><span><i/>使用</span></div>
+      </div>
     </section>
     <section className="inventory-insight-section" aria-label="素材类型分布">
       <div className="inventory-insight-heading"><h2>素材类型</h2>
@@ -2301,6 +2318,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
           <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>饼图</button>
           <button type="button" aria-pressed={kindView==='rank'} onClick={()=>setKindView('rank')}>排行</button>
         </div></div>
+      <div className="inventory-insight-scroll" tabIndex="0" aria-label="素材类型内容">
       {insights.kinds.length?kindView==='pie'?<InventoryKindPie items={insights.kinds}
         selected={focus?.type==='kind'?focus.value:null} onSelect={value=>selectFocus('kind',value)}/>:
         <div className="inventory-kind-list">{insights.kinds.map(item=><button
@@ -2310,6 +2328,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         <span>{item.name}</span><span className="inventory-kind-track"><i style={{width:`${item.count/maxKind*100}%`}}/></span>
         <strong>{item.count}</strong>
       </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
+      </div>
     </section>
     <section className="inventory-insight-section" aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
@@ -2326,6 +2345,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         <button type="button" className="inventory-keyword-scope" aria-pressed={includeColorMaterial}
           onClick={()=>setIncludeColorMaterial(value=>!value)}>色彩与材质</button>
       </div>
+      <div className="inventory-insight-scroll" tabIndex="0" aria-label="素材关键词内容">
       {keywords.length?keywordView==='cloud'?<InventoryKeywordCloud words={keywords}
         selected={selectedKeywords} onSelect={selectKeyword}/>:<div className="inventory-keyword-ranking">
         {keywords.slice(0,24).map((item,index)=><button key={item.name} type="button"
@@ -2340,21 +2360,23 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       {selectedKeywords.length?<div className="inventory-keyword-selection">
         <div className="inventory-keyword-selected-list">{selectedKeywords.map(word=><button key={word}
           type="button" onClick={()=>selectKeyword(word)} aria-label={`移除关键词 ${word}`}>{word}<span aria-hidden="true">×</span></button>)}
-          <button type="button" className="inventory-keyword-clear" onClick={()=>{setFocus(null);setShown(8);}}>清除</button>
+          <button type="button" className="inventory-keyword-clear" onClick={()=>{setFocus(null);setShown(24);}}>清除</button>
         </div>
       </div>:null}
+      </div>
     </section>
     <section className="inventory-insight-section inventory-insight-results" ref={resultsRef}
       aria-label="相关素材">
       <div className="inventory-insight-heading"><h2>{focusLabel}</h2><span>{focused.length} 种</span></div>
+      <div className="inventory-insight-scroll" ref={resultsScrollRef} tabIndex="0"
+        aria-label="相关素材列表" onScroll={loadMoreResults}>
       {focused.length?<div className="inventory-insight-assets">{focused.slice(0,shown).map(asset=><button
         key={asset.id} type="button" className="inventory-insight-asset"
         onClick={()=>onAction?.('detail',asset.id)}>
         <span className="inventory-insight-cover"><RouteImage asset={asset} source={source}/></span>
         <span className="inventory-insight-asset-name">{asset.title}</span>
       </button>)}</div>:<p className="inventory-insight-empty">没有符合条件的素材。</p>}
-      {focused.length>shown?<button type="button" className="inventory-insight-more"
-        onClick={()=>setShown(count=>count+8)}>再看 8 件</button>:null}
+      </div>
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
       start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
