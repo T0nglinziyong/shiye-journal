@@ -40,9 +40,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       creative_only: ${{ steps.changed.outputs.creative_only }}
-      docs_only: ${{ steps.changed.outputs.docs_only }}
       image_vectors_changed: ${{ steps.changed.outputs.image_vectors_changed }}
       material_match_changed: ${{ steps.changed.outputs.material_match_changed }}
+      check_mode: ${{ steps.plan.outputs.check_mode }}
+      focused_ui: ${{ steps.plan.outputs.focused_ui }}
+      focused_tests: ${{ steps.plan.outputs.focused_tests }}
+      site_changed: ${{ steps.plan.outputs.site_changed }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -53,26 +56,19 @@ jobs:
         shell: bash
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+          TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
         run: |
           set -euo pipefail
           creative_only=false
-          docs_only=false
           image_vectors_changed=false
           material_match_changed=false
           if [[ "${{ github.event_name }}" == push ]]; then BASE_SHA=$(git rev-parse "$GITHUB_SHA^"); fi
           if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             creative_only=true
-            if [[ "${{ github.event_name }}" == pull_request ]]; then docs_only=true; fi
             while IFS= read -r path; do
               case "$path" in
-                creative-agent/runtime/*|creative-agent/skills/*|src/background-creation-session.js|src/matching-session.js|src/matching-view.css|tests/creative*.test.js|tests/background-creation-session.test.js|tests/matching-session.test.js|tests/creation-skill-illustrations.test.js|tests/journal-writing-topics.test.js|.github/workflows/verify.yml) ;;
+                creative-agent/runtime/*|creative-agent/skills/*|src/background-creation-session.js|src/matching-session.js|src/matching-view.css|tests/creative*.test.js|tests/background-creation-session.test.js|tests/matching-session.test.js|tests/creation-skill-illustrations.test.js|tests/journal-writing-topics.test.js) ;;
                 *) creative_only=false; break ;;
-              esac
-            done < <(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")
-            while IFS= read -r path; do
-              case "$path" in
-                *.md|docs/*) ;;
-                *) docs_only=false; break ;;
               esac
             done < <(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")
             if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -qx 'deploy/cloudbase/018-material-image-vectors.sql'; then
@@ -82,14 +78,27 @@ jobs:
               material_match_changed=true
             fi
           fi
+          if [[ "$TARGET_BRANCH" == main ]]; then creative_only=false; fi
           echo "creative_only=$creative_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "image_vectors_changed=$image_vectors_changed" >> "$GITHUB_OUTPUT"
           echo "material_match_changed=$material_match_changed" >> "$GITHUB_OUTPUT"
+      - id: plan
+        name: Select checks for the changed area
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | node scripts/plan-checks.mjs "$TARGET_BRANCH"
+          else
+            printf 'check_mode=full\nfocused_ui=true\nfocused_tests=\nsite_changed=true\ncheck_reason=Missing comparison base\n' >> "$GITHUB_OUTPUT"
+          fi
 
   creative_only:
     needs: scope
-    if: needs.scope.outputs.creative_only == 'true' && needs.scope.outputs.docs_only != 'true'
+    if: needs.scope.outputs.creative_only == 'true' && needs.scope.outputs.check_mode != 'docs'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -105,9 +114,39 @@ jobs:
       - name: Creative harness, completion and writing regressions
         run: node --test --test-force-exit --test-concurrency=2 tests/creative*.test.js tests/background-creation-session.test.js tests/matching-session.test.js tests/creation-library.test.js tests/creation-skill-illustrations.test.js tests/journal-writing-topics.test.js
 
+  focused:
+    needs: scope
+    if: needs.scope.outputs.check_mode == 'focused' && needs.scope.outputs.creative_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Built UI and route smoke
+        if: needs.scope.outputs.focused_ui == 'true'
+        run: npm run test:ui
+      - name: Changed-area unit tests
+        shell: bash
+        env:
+          FOCUSED_TESTS: ${{ needs.scope.outputs.focused_tests }}
+          FOCUSED_UI: ${{ needs.scope.outputs.focused_ui }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$FOCUSED_TESTS" ]]; then
+            if [[ "$FOCUSED_UI" != true ]]; then npm run pretest; fi
+            read -r -a files <<< "$FOCUSED_TESTS"
+            node --test --test-force-exit --test-concurrency=2 "${files[@]}"
+          fi
+
   unit-and-ui:
     needs: scope
-    if: needs.scope.outputs.creative_only != 'true' && needs.scope.outputs.docs_only != 'true'
+    if: needs.scope.outputs.check_mode == 'full' && needs.scope.outputs.creative_only != 'true'
     name: checks / ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -157,7 +196,7 @@ jobs:
         if: matrix.shard == 'ui'
         run: VITE_SHIYE_SITE_MODE=public VITE_SHIYE_ENABLE_CREATION_PREVIEW=1 npm run build:ui && node tests/dev-creation-ui.mjs
       - name: Package local box acceptance harness
-        if: github.event_name == 'pull_request' && matrix.shard == 'ui'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && matrix.shard == 'ui'
         run: |
           mkdir -p /tmp/shiye-box-harness/scripts
           cp -R src /tmp/shiye-box-harness/
@@ -166,7 +205,7 @@ jobs:
           mkdir -p /tmp/shiye-box-harness/node_modules/@techstark
           cp -R node_modules/@techstark/opencv-js /tmp/shiye-box-harness/node_modules/@techstark/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name == 'pull_request' && matrix.shard == 'ui'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && matrix.shard == 'ui'
         with:
           name: box-discovery-harness
           path: /tmp/shiye-box-harness/
@@ -175,7 +214,7 @@ jobs:
 
   verify:
     if: always()
-    needs: [scope, creative_only, unit-and-ui]
+    needs: [scope, creative_only, focused, unit-and-ui]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -187,16 +226,19 @@ jobs:
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           CREATIVE_ONLY: ${{ needs.scope.outputs.creative_only }}
-          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
+          CHECK_MODE: ${{ needs.scope.outputs.check_mode }}
           CREATIVE_RESULT: ${{ needs.creative_only.result }}
+          FOCUSED_RESULT: ${{ needs.focused.result }}
           FULL_RESULT: ${{ needs.unit-and-ui.result }}
         shell: bash
         run: |
           test "$SCOPE_RESULT" = success
-          if [[ "$DOCS_ONLY" == true ]]; then
+          if [[ "$CHECK_MODE" == docs ]]; then
             exit 0
           elif [[ "$CREATIVE_ONLY" == true ]]; then
             test "$CREATIVE_RESULT" = success
+          elif [[ "$CHECK_MODE" == focused ]]; then
+            test "$FOCUSED_RESULT" = success
           else
             test "$FULL_RESULT" = success
           fi
@@ -312,8 +354,8 @@ jobs:
 
   deploy-cloudbase-main:
     name: Deploy CloudBase main
-    needs: verify
-    if: always() && needs.verify.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, scope]
+    if: always() && needs.verify.result == 'success' && needs.scope.outputs.site_changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-production
