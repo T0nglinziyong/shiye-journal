@@ -7,28 +7,38 @@ import {normalizeStatusFilter} from './catalog-filter-state.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
-function assetSearchFields(asset){
+function assetSearchFields(asset,seriesById){
   const label=(list,id)=>list.find(([value])=>value===id)?.[1]||id;
-  return {name:normalized(asset.title),tags:normalized([
+  const series=seriesById?.get(asset.seriesID);
+  return {name:normalized(asset.title),series:normalized(series?.title),tags:normalized([
     materialKindName(asset.kind),label(materialKindDetails,asset.kindDetail),
     materialRoleName(asset.role),...(asset.secondaryRoles||[]).map(materialRoleName),
     ...(asset.contentCategories||[]).map(id=>label(contentCategories,id)),
     ...(asset.layoutFits||[]).map(id=>label(layoutFits,id)),
-    ...tagGroups.flatMap(([key])=>asset[key]||[]),...(asset.semanticTags||[]),
+    ...tagGroups.flatMap(([key])=>asset[key]||[]),...(asset.tags||[]),...(asset.semanticTags||[]),
     ...(asset.palette||[]),
     asset.isCreativePreset?'预设':null].filter(Boolean).join(' ')),
     description:normalized([asset.description,asset.templateUseNotes].filter(Boolean).join(' '))};
 }
-export function searchableAssetText(asset){return Object.values(assetSearchFields(asset)).join(' ');}
-export function assetRelevanceScore(asset,terms){
-  const fields=assetSearchFields(asset);
+export function searchableAssetText(asset,seriesById){return Object.values(assetSearchFields(asset,seriesById)).join(' ');}
+export function assetRelevanceScore(asset,terms,seriesById){
+  const fields=assetSearchFields(asset,seriesById);
   return terms.reduce((score,term)=>score+(fields.name.includes(term)?100:
-    fields.tags.includes(term)?10:fields.description.includes(term)?1:0),0);
+    fields.series.includes(term)?30:fields.tags.includes(term)?10:
+      fields.description.includes(term)?1:0),0);
+}
+export function searchAssets(assets,query,{series=[],limit=Infinity}={}){
+  const terms=assetSearchTerms(query),seriesById=new Map(series.map(row=>[row.id,row]));
+  const matches=assets.filter(asset=>terms.every(term=>searchableAssetText(asset,seriesById).includes(term)));
+  if(terms.length)matches.sort((a,b)=>assetRelevanceScore(b,terms,seriesById)-
+    assetRelevanceScore(a,terms,seriesById)||String(a.id).localeCompare(String(b.id)));
+  return matches.slice(0,limit);
 }
 export function queryAssets(assets,{query='',kind='all',status='all',seriesID='all',
   kindFilter='all',statusFilter='all',seriesFilter='all',
-  sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[],inventoryRecords=[]}={}){
+  sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[],inventoryRecords=[],series=[]}={}){
   const terms=assetSearchTerms(query);
+  const seriesById=new Map(series.map(row=>[row.id,row]));
   const inventoryIndex=inventoryCountIndex(inventoryRecords);
   const choices=value=>String(value||'all').split('|').filter(Boolean);
   const statusMatch=(asset,value)=>{
@@ -57,7 +67,7 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
     if(!matchesAny(status,id=>statusMatch(asset,id)))return false;
     if(!choices(normalizeStatusFilter(statusFilter)).every(id=>id==='all'||statusMatch(asset,id)))return false;
     if(recent&&(!Number.isFinite(Date.parse(asset.createdAt))||now-date(asset.createdAt)>30*864e5))return false;
-    if(terms.length){const text=searchableAssetText(asset);
+    if(terms.length){const text=searchableAssetText(asset,seriesById);
       if(!terms.every(term=>text.includes(term)))return false;}
     return true;
   });
@@ -69,7 +79,7 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   const ascending=sort==='name'||sort==='oldest'||sort==='updated-oldest'||
     sort==='relevance-asc'||sort==='usage-asc'||sort==='stock-asc';
   const relevanceScores=relevance&&terms.length?
-    new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
+    new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms,seriesById)])):null;
   const usageScores=byUsage?
     new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects,inventoryRecords,inventoryIndex)])):null;
   matches.sort((a,b)=>{

@@ -16,6 +16,7 @@ import {sceneLayerEntries} from './scene-v2.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {materialOnVisiblePage,standbyMaterialRows} from './material-standby.js';
+import {searchAssets} from './asset-query.js';
 import {paperColorFor} from './paper-colors.js';
 import {DragDropProvider} from '@dnd-kit/react';
 import {useSortable,isSortable} from '@dnd-kit/react/sortable';
@@ -167,20 +168,25 @@ function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
   const [query,setQuery]=useState(''),[group,setGroup]=useState('all');
   const [kind,setKind]=useState('all'),[shown,setShown]=useState(40);
   const byID=useMemo(()=>new Map(materials.map(asset=>[asset.id,asset])),[materials]);
+  const ranked=useMemo(()=>new Map(searchAssets(materials,query,{series})
+    .map((asset,index)=>[asset.id,index])),[materials,query,series]);
   const matches=asset=>!!asset&&
     (group==='all'||(group==='none'?!asset.seriesID:asset.seriesID===group))&&
     (kind==='all'||asset.kind===kind)&&
-    (!query||asset.title?.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+    (!query||ranked.has(asset.id));
   const rows=useMemo(()=>{
-    if(tab==='standby')return standbyMaterialRows(draft,materials,visibleSide)
+    let list;
+    if(tab==='standby')list=standbyMaterialRows(draft,materials,visibleSide)
       .filter(row=>matches(row.asset));
-    if(tab==='used')return draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
+    else if(tab==='used')list=draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
       byID.get(item.assetID)?.kind!=='tape')
       .map(item=>({asset:byID.get(item.assetID),item})).filter(row=>matches(row.asset));
-    const list=materials.filter(asset=>!asset.isProjectInternal&&matches(asset));
-    list.sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
-    return list.map(asset=>({asset}));
-  },[tab,draft.items,materials,byID,group,kind,query,visibleSide]);
+    else list=materials.filter(asset=>!asset.isProjectInternal&&matches(asset))
+      .map(asset=>({asset}));
+    if(query)list.sort((a,b)=>ranked.get(a.asset.id)-ranked.get(b.asset.id));
+    else if(tab==='all')list.sort((a,b)=>Date.parse(b.asset.createdAt||0)-Date.parse(a.asset.createdAt||0));
+    return list;
+  },[tab,draft.items,materials,byID,group,kind,query,ranked,visibleSide]);
   useEffect(()=>setShown(40),[tab,query,group,kind]);
   return <><div className="swift-segments">
     {[['used','本页使用'],['standby','本页备选'],['all','所有素材']].map(([id,label])=><button
@@ -205,11 +211,12 @@ function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
     </div>{!rows.length?<p>没有符合条件的素材</p>:rows.length>shown?<small>下滑继续显示 · 共 {rows.length} 件</small>:null}</>;
 }
 
-function TapePicker({materials,source,onPick}){
+function TapePicker({materials,series,source,onPick}){
   const [query,setQuery]=useState(''),[shown,setShown]=useState(40);
-  const rows=useMemo(()=>materials.filter(asset=>asset.kind==='tape'&&!asset.isProjectInternal&&
-    (!query||asset.title?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
-    .sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)),[materials,query]);
+  const rows=useMemo(()=>{const list=searchAssets(materials.filter(asset=>asset.kind==='tape'&&
+    !asset.isProjectInternal),query,{series});
+    if(!query)list.sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
+    return list;},[materials,query,series]);
   useEffect(()=>setShown(40),[query]);
   return <><input className="canvas-material-search" type="search" value={query}
     onChange={event=>setQuery(event.target.value)} placeholder="搜索胶带" aria-label="搜索胶带"/>
@@ -486,7 +493,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
       onPick={(id,itemID)=>choose(itemID?'fabric-unpark':
         materials.find(asset=>asset.id===id)?.kind==='tape'?'fabric-start-tape':'fabric-add-material',
       itemID||id)}/>:null}
-    {menu.kind==='tape'?<TapePicker materials={materials} source={source}
+    {menu.kind==='tape'?<TapePicker materials={materials} series={state.series||[]} source={source}
       onPick={id=>choose('fabric-start-tape',id)}/>:null}
     {menu.kind==='pen'?<div className="stack">{[['pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']]
       .map(([id,label])=><button key={id} type="button" aria-checked={(tools.fabricPenStyle||'pressure')===id}

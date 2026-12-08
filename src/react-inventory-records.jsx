@@ -3,6 +3,8 @@ import {createPortal} from 'react-dom';
 import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
   mergeInventoryRecordForAsset} from './inventory-records.js';
 import {purchaseAmountCents,purchaseMethods} from './purchase-details.js';
+import {searchAssets} from './asset-query.js';
+import {TapeAssetImage} from './tape-asset-image.jsx';
 
 const formatInput=at=>at?new Date(new Date(at).getTime()-new Date(at).getTimezoneOffset()*60000)
   .toISOString().slice(0,16):'';
@@ -19,6 +21,17 @@ function RecordAttachment({id,index,loadPhoto,onRemove}){
   return <div className="inventory-record-attachment-item">
     {url?<a href={url} target="_blank" rel="noreferrer" aria-label={`查看附件 ${index+1}`}>
       <img src={url} alt={`附件 ${index+1}`}/></a>:<span>附件 {index+1}</span>}
+    <button type="button" onClick={onRemove}>移除</button>
+  </div>;
+}
+function PendingAttachment({file,index,onRemove}){
+  const [url,setUrl]=useState('');
+  React.useEffect(()=>{
+    const objectURL=URL.createObjectURL(file);setUrl(objectURL);
+    return ()=>URL.revokeObjectURL(objectURL);
+  },[file]);
+  return <div className="inventory-record-attachment-item">
+    {url?<img src={url} alt={`待保存附件 ${index+1}`}/>:<span>附件 {index+1}</span>}
     <button type="button" onClick={onRemove}>移除</button>
   </div>;
 }
@@ -70,12 +83,13 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const selected=records.find(row=>row.id===selectedId)||null;
   const byId=useMemo(()=>new Map(assets.map(asset=>[asset.id,asset])),[assets]);
-  const shown=records.filter(record=>!initialAssetId||record.lines.some(line=>line.assetId===initialAssetId));
-  const available=assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset&&
-    (`${asset.title} ${asset.id}`).toLowerCase().includes(search.trim().toLowerCase())).slice(0,60);
-  const assetImage=asset=>asset&&(source(asset.blobId)||asset.staticPath)||'';
-  const thumb=asset=><span className="inventory-record-thumb">{assetImage(asset)?<img
-    src={assetImage(asset)} alt="" loading="lazy" decoding="async"/>:null}</span>;
+  const shown=records.filter(record=>!initialAssetId||record.lines.some(line=>line.assetId===initialAssetId))
+    .sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)||String(b.id).localeCompare(String(a.id)));
+  const available=searchAssets(assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&
+    !asset.isCreativePreset),search,{series,limit:60});
+  const assetImage=asset=>asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath)||'';
+  const thumb=asset=><span className="inventory-record-thumb">{assetImage(asset)?
+    <TapeAssetImage asset={asset} src={assetImage(asset)} alt=""/>:null}</span>;
   const setField=value=>setDraft(old=>({...old,...value}));
   const begin=(record=null,direction='intake')=>{
     setSelectedId(record?.id||null);setDraft(record?draftFrom(record):{...draftFrom(null),direction,
@@ -119,6 +133,8 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
     const next=Math.max(1,Math.min(999999999,(Number.isSafeInteger(current)&&current>0?current:1)+delta));
     return {...line,quantity:next};
   })}));
+  const adjustSplitQuantity=(assetId,delta,max)=>setSplitQty(old=>({
+    ...old,[assetId]:String(Math.max(0,Math.min(max,(Number(old[assetId])||0)+delta)))}));
   const startSplit=()=>{setSplitQty({});setSplitAmounts({left:moneyInput(selected.purchaseAmountCents),right:''});
     setScreen('split');setError('');};
   const confirmSplit=()=>{
@@ -171,8 +187,9 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
           screen==='merge'?<button type="button" disabled={busy} onClick={confirmMerge}>完成</button>:<span/>}</header>
       <div className="asset-inventory-scroll">
         {screen==='list'?<>{shown.map(record=><button className="inventory-record-row" type="button" key={record.id} onClick={()=>begin(record)}>
-            <strong>{record.direction==='intake'?'入库':'消耗'} · {record.lines.length} 种素材</strong>
-            <span>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.note||record.purchaseMerchant||record.reason||'未填写备注'}</span>
+            <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
+            <span><strong>{record.note||record.purchaseMerchant||record.reason||'未填写备注'}</strong>
+              <small>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.lines.length} 种素材</small></span>
           </button>)}{!shown.length?<p>暂无相关记录</p>:null}</>:null}
         {screen==='edit'?<>
           {!selected?<div className="asset-inventory-tabs"><button type="button" className={draft.direction==='intake'?'active':''}
@@ -209,10 +226,13 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
                 onClick={()=>setField({lines:draft.lines.filter(row=>row.assetId!==line.assetId)})}>×</button>
             </div>)}</div>
           <label className="inventory-record-attachment">照片附件<input type="file" accept="image/*" multiple
-            onChange={event=>setPhotoFiles([...event.target.files])}/></label>
-          {draft.photoBlobIds?.length?<div className="inventory-record-attachments">
+            onChange={event=>{const files=[...event.target.files];setPhotoFiles(old=>[...old,...files]);event.target.value='';}}/></label>
+          {draft.photoBlobIds?.length||photoFiles.length?<div className="inventory-record-attachments">
             {draft.photoBlobIds.map((id,index)=><RecordAttachment key={id} id={id} index={index} loadPhoto={loadPhoto}
-              onRemove={()=>setField({photoBlobIds:draft.photoBlobIds.filter(value=>value!==id)})}/>)}</div>:null}
+              onRemove={()=>setField({photoBlobIds:draft.photoBlobIds.filter(value=>value!==id)})}/>)}
+            {photoFiles.map((file,index)=><PendingAttachment key={`${file.name}:${file.size}:${index}`}
+              file={file} index={draft.photoBlobIds.length+index}
+              onRemove={()=>setPhotoFiles(old=>old.filter((_,position)=>position!==index))}/>)}</div>:null}
           {selected?<div className="inventory-record-actions"><button type="button" onClick={startSplit}>拆分记录</button>
             <button type="button" onClick={()=>{setMergeId('');setResolutions({});setMergeAllocatedAmount('');setScreen('merge');}}>合并到其他记录</button>
             <button type="button" className="danger" onClick={()=>{
@@ -220,11 +240,19 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             }}>删除记录</button></div>:null}
         </>:null}
         {screen==='split'&&selected?<><p>{initialAssetId?'只拆分当前素材；其他素材仍留在原记录。':'选择要移入新记录的数量；两笔记录的数量之和保持不变。'}</p>
-          {selected.lines.filter(line=>!initialAssetId||line.assetId===initialAssetId).map(line=><label className="inventory-record-line" key={line.assetId}>
+          {selected.lines.filter(line=>!initialAssetId||line.assetId===initialAssetId).map(line=><div className="inventory-record-line inventory-record-split-line" key={line.assetId}>
             {thumb(byId.get(line.assetId))}
             <span>{byId.get(line.assetId)?.title||'素材'}，原有 {line.quantity}</span>
-            <input type="number" min="0" max={line.quantity} value={splitQty[line.assetId]||0}
-              onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value}))}/></label>)}
+            <span className="inventory-record-quantity">
+              <button type="button" aria-label={`减少${byId.get(line.assetId)?.title||'素材'}拆分数量`}
+                disabled={!Number(splitQty[line.assetId])} onClick={()=>adjustSplitQuantity(line.assetId,-1,line.quantity)}>−</button>
+              <input type="text" inputMode="numeric" pattern="[0-9]*" value={splitQty[line.assetId]??''}
+                placeholder="0" aria-label={`${byId.get(line.assetId)?.title||'素材'}拆分数量`}
+                onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value.replace(/\D/g,'')}))}/>
+              <button type="button" aria-label={`增加${byId.get(line.assetId)?.title||'素材'}拆分数量`}
+                disabled={Number(splitQty[line.assetId])>=line.quantity}
+                onClick={()=>adjustSplitQuantity(line.assetId,1,line.quantity)}>＋</button>
+            </span></div>)}
           {selected.direction==='intake'&&selected.purchaseAmountCents!==null?<div className="inventory-record-split-money">
             <p>原记录填写了整笔金额，请分别确认两笔金额；不按数量自动分摊。</p>
             <label>原记录金额<input type="number" min="0" step="0.01" value={splitAmounts.left}

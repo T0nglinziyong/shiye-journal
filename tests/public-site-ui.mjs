@@ -33,7 +33,8 @@ for(const route of ['works','matching']){
 }
 $('[data-route="data"]').click();
 await waitFor(()=>!!$('.inventory-data-page'));
-assert.ok($('.inventory-data-records').textContent.includes('库存变动记录'));
+assert.ok($('.inventory-data-records').textContent.includes('录入变动'));
+assert.ok($('.inventory-data-records').textContent.includes('查看记录'));
 $('[data-route="library"]').click();
 await waitFor(()=>!!$('.series-grid'));
 assert.ok($('.main-nav-add'));
@@ -165,7 +166,7 @@ await waitFor(()=>!!$('.inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
 await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('4')&&
   $('.inventory-data-summary')?.textContent.includes('1')&&!$('.inventory-record-dialog'));
-assert.ok($('.inventory-data-recent').textContent.includes('入库'));
+assert.ok($('.inventory-data-summary').textContent.includes('总金额'));
 $('[data-route="library"]').click();
 await waitFor(()=>!!$('.asset-grid [data-id="public-asset"]'));
 $('.library-select-toggle').click();
@@ -194,11 +195,22 @@ await waitFor(()=>!!$('.inventory-record-dialog .inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
 await waitFor(()=>!$('.inventory-record-dialog'));
 $('[data-route="data"]').click();
-await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('5')&&
-  $('.inventory-data-summary')?.textContent.includes('2'));
-$('.inventory-data-title button').click();
+await waitFor(()=>$('.inventory-data-summary>div:nth-child(2) strong')?.textContent==='5');
+$('.inventory-data-actions button:last-child').click();
 await waitFor(()=>!!$('.inventory-record-dialog'));
 assert.equal($('.inventory-record-dialog .inventory-record-actions'),null);
 assert.equal($('.inventory-legacy'),null);
+assert.ok($('.inventory-record-row .intake'));
+$('.inventory-record-row').click();
+await waitFor(()=>!!$('.inventory-record-dialog .inventory-record-actions'));
+$('.inventory-record-dialog .inventory-record-actions button:first-child').click();
+await waitFor(()=>$('.inventory-record-dialog h2')?.textContent==='拆分记录');
+const splitInput=$('.inventory-record-dialog .inventory-record-quantity input');
+assert.equal(splitInput.value,'');
+$('.inventory-record-dialog .inventory-record-quantity button:last-child').click();
+await waitFor(()=>splitInput.value==='1');
+Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set.call(splitInput,'a2');
+splitInput.dispatchEvent(new win.Event('input',{bubbles:true}));
+await waitFor(()=>splitInput.value==='2');
 await win.happyDOM.abort();
 console.log('Public materials site UI passed');

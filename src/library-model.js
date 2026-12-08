@@ -49,7 +49,7 @@ export function markProjectAssetsUsed(project, assets, at = new Date().toISOStri
   return assets.filter(asset => ids.has(asset.id) && asset.kind!=='tape' && !asset.isCreativePreset &&
     asset.usageStatus !== 'used').map(asset => withUsageStatus(asset, true, at));
 }
-export function seriesMembers(seriesID, assets, filters = {},projects=[],records=[]) {
+export function seriesMembers(seriesID, assets, filters = {},projects=[],records=[],series=[]) {
   const sort=filters.sort==='name'?(filters.ascending?'name':'name-desc'):
     filters.sort==='updated'?(filters.ascending?'updated-oldest':'updated'):
     filters.sort==='relevance'?(filters.ascending?'relevance-asc':'relevance'):
@@ -58,6 +58,6 @@ export function seriesMembers(seriesID, assets, filters = {},projects=[],records
     filters.ascending?'oldest':'newest';
   return queryAssets(assets,{query:filters.query,kind:filters.kind,statusFilter:filters.status,
     seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects,
-    inventoryRecords:records});
+    inventoryRecords:records,series});
 }
 import {queryAssets} from './asset-query.js';

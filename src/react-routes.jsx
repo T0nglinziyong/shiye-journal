@@ -57,7 +57,7 @@ import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {searchableSeries,seriesInventoryTotals} from './library-model.js';
-import {assetSearchTerms,assetRelevanceScore} from './asset-query.js';
+import {assetSearchTerms,assetRelevanceScore,searchAssets} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
@@ -89,7 +89,7 @@ import {formatPurchaseAmount} from './purchase-details.js';
 import {selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false,flattenTape=false}){
-  const src=asset&&(source(asset.blobId)||asset.staticPath);
+  const src=asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
     priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
@@ -1193,14 +1193,17 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
   const usedAssetIDs=new Set(sceneEntries.filter(entry=>entry.kind==='material'&&!entry.value.isParked)
     .map(entry=>entry.value.assetID));
   const usedAssets=state.assets.filter(asset=>usedAssetIDs.has(asset.id));
-  const query=shelfQuery.trim().toLocaleLowerCase();
+  const query=shelfQuery.trim();
   // Match the material catalog's complete taxonomy and order, including
   // categories for which this account has not imported any asset yet.
   const shelfKinds=materialKinds.map(([kind])=>kind);
-  const shelfRows=(shelfTab==='recommend'?filtered:shelfTab==='used'?usedAssets.map(asset=>({asset,reasons:[]})):
+  let shelfRows=(shelfTab==='recommend'?filtered:shelfTab==='used'?usedAssets.map(asset=>({asset,reasons:[]})):
     state.assets.filter(asset=>!asset.isProjectInternal).map(asset=>({asset,reasons:[]})))
-    .filter(({asset})=>shelfTab!=='all'||(shelfSeries==='all'||(shelfSeries==='none'?!asset.seriesID:asset.seriesID===shelfSeries))&&(shelfKind==='all'||asset.kind===shelfKind))
-    .filter(({asset})=>!query||[asset.title,asset.description,asset.kind,asset.kindDetail,...(asset.tags||[]),...(asset.contentTags||[]),...(asset.themeTags||[])].join(' ').toLocaleLowerCase().includes(query));
+    .filter(({asset})=>shelfTab!=='all'||(shelfSeries==='all'||(shelfSeries==='none'?!asset.seriesID:asset.seriesID===shelfSeries))&&(shelfKind==='all'||asset.kind===shelfKind));
+  if(query){const ranks=new Map(searchAssets(shelfRows.map(row=>row.asset),query,{series:state.series})
+    .map((asset,index)=>[asset.id,index]));
+    shelfRows=shelfRows.filter(row=>ranks.has(row.asset.id))
+      .sort((a,b)=>ranks.get(a.asset.id)-ranks.get(b.asset.id));}
   return <div className="matching-page" data-react-page="matching">
     <div className="view-head unified-page-heading"><div className="unified-heading-copy"><span className="eyebrow">FROM YOUR DESK TO YOUR PAGES</span><h1>素材搭配</h1></div>
       <div className="actions"><button className="btn" data-act="reset-match" data-react-action="true" onClick={action('reset-match')}>↶　重新搭配</button></div></div>
@@ -2195,26 +2198,22 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
   const inventoryIndex=inventoryCountIndex(records);
   const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
-  const recent=[...records].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,8);
+  const totalAmountCents=records.filter(record=>record.direction==='intake'&&
+    Number.isSafeInteger(record.purchaseAmountCents)).reduce((sum,record)=>sum+record.purchaseAmountCents,0);
+  const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>sum+
+    record.lines.reduce((count,line)=>count+line.quantity,0),0);
   return <main className="inventory-data-page" data-react-page="inventoryData">
     <header className="inventory-data-heading"><h1>数据</h1></header>
     <section className="inventory-data-summary" aria-label="库存概览">
       <div><small>素材种类</small><strong>{available.length}</strong></div>
       <div><small>当前余量</small><strong>{totalStock}</strong></div>
-      <div><small>变动记录</small><strong>{records.length}</strong></div>
+      <div><small>总使用数量</small><strong>{totalUsage}</strong></div>
+      <div><small>总金额</small><strong>{formatPurchaseAmount(totalAmountCents)}</strong></div>
     </section>
     <section className="inventory-data-records"><div className="inventory-data-title">
-      <h2>库存变动记录</h2>
-      <button type="button" onClick={()=>setDialog('list')}>查看全部 ›</button></div>
-      <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button></div>
-      {recent.length?<div className="inventory-data-recent">{recent.map(record=><button type="button"
-        key={record.id} onClick={()=>setDialog('list')}>
-        <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
-        <span><strong>{record.note||record.purchaseMerchant||record.reason||'未填写备注'}</strong>
-          <small>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.lines.length} 种素材</small></span>
-        <b>{record.direction==='intake'&&record.purchaseAmountCents!==null?
-          formatPurchaseAmount(record.purchaseAmountCents):''}</b>
-      </button>)}</div>:<p className="inventory-data-empty">暂无记录</p>}
+      <h2>库存变动</h2></div>
+      <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
+        <button type="button" onClick={()=>setDialog('list')}>查看记录</button></div>
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
       start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
@@ -2604,8 +2603,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const pickerSuggestions=[...pickerScores].sort((a,b)=>b[1]-a[1]).map(([id])=>matchAssets.get(id)).filter(Boolean);
   const occupiedMatchIds=new Set([...(matchView?.reliable||[]),...(matchView?.uncertain||[])]
     .filter(item=>(item.originalAssetId||item.assetId)!==pickerOriginal).map(item=>item.assetId));
-  const pickerOptions=matchPicker?(matchSearch.trim()?availableMatchAssets.filter(asset=>
-    asset.title?.toLocaleLowerCase().includes(matchSearch.trim().toLocaleLowerCase())).slice(0,24):
+  const pickerOptions=matchPicker?(matchSearch.trim()?searchAssets(availableMatchAssets,matchSearch,
+    {series:state.series,limit:24}):
     pickerSuggestions.length?pickerSuggestions.slice(0,8):availableMatchAssets.slice(0,12))
     .filter(asset=>!occupiedMatchIds.has(asset.id)&&!activeMatch?.matchAddedAssetIds?.has(asset.id)):[];
   const candidates=state.importCandidates||[];

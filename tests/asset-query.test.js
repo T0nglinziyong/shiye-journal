@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {queryAssets} from '../src/asset-query.js';
+import {queryAssets,searchAssets} from '../src/asset-query.js';
+
+test('library, shelf and inventory picker share partial text and relevance across series, tags and descriptions',()=>{
+  const series=[{id:'vintage',title:'复古旅行'}];
+  const assets=[
+    {id:'description',title:'纸片',description:'复古旅行场景'},
+    {id:'series',title:'纸片',seriesID:'vintage'},
+    {id:'tag',title:'纸片',tags:['复古旅行']},
+    {id:'title',title:'复古旅行纸片'}];
+  const expected=['title','series','tag','description'];
+  assert.deepEqual(searchAssets(assets,'古旅',{series}).map(asset=>asset.id),expected);
+  assert.deepEqual(queryAssets(assets,{query:'古旅',series,sort:'relevance'}).map(asset=>asset.id),expected);
+  assert.deepEqual(searchAssets(assets,'旅行 纸片',{series}).map(asset=>asset.id),expected);
+});
 import {seriesMembers,searchableSeries,seriesInventoryTotals} from '../src/library-model.js';
 import {seriesContentsModel,clearSeriesContentFilters,snapshotSeriesContentFilters,
   restoreSeriesContentFilters} from '../src/series-contents.js';
