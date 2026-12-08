@@ -5,7 +5,7 @@ const mainSHA=git('rev-parse','refs/remotes/origin/main');
 const devSHA=git('rev-parse','HEAD');
 const mainInventory=git('show',`${mainSHA}:src/material-inventory.js`);
 if(!mainInventory.includes('inventoryRecordTracking===true')||
-  !mainInventory.includes('inventoryCountIndex(records')))
+  !mainInventory.includes('inventoryCountIndex(records)'))
   throw Error('The main branch cannot read record-based inventory yet');
 
 for(const [branch,sha,url] of [
