@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planLegacyInventoryConversion,planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
+import {isLegacyMaterialCandidate,planLegacyInventoryConversion,planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
 import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 import {createInventoryRecord} from '../src/inventory-records.js';
 
@@ -77,4 +77,13 @@ test('deleted material and its restore card convert together',()=>{
   assert.equal(plan.revisedTrash[0].item.stockCount,undefined);
   assert.equal(plan.backups[0].trashEntries[0].item.stockCount,2);
   assert.equal(stockCount(plan.assets[0],plan.records),2);
+});
+
+test('legacy string false flags stay in the CloudBase conversion scope',()=>{
+  const asset={id:'legacy-flags',stockCount:1,isProjectInternal:'false',
+    isCreativePreset:'false'};
+  assert.equal(isLegacyMaterialCandidate(asset),true);
+  assert.deepEqual(planLegacyInventoryBatchConversion([asset]).assets.map(row=>row.id),['legacy-flags']);
+  assert.equal(isLegacyMaterialCandidate({...asset,isProjectInternal:'true'}),false);
+  assert.equal(isLegacyMaterialCandidate({...asset,isCreativePreset:'true'}),false);
 });

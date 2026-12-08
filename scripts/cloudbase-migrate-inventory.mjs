@@ -2,7 +2,7 @@
 // required. Each small account batch is backed up and committed atomically.
 import {pathToFileURL} from 'node:url';
 import {signCloudbaseRequest,TEST_ENV} from './cloudbase-test-release.mjs';
-import {planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
+import {isLegacyMaterialCandidate,planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
 import {inventoryRecords} from '../src/inventory-records.js';
 import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 
@@ -117,8 +117,7 @@ async function main(){
       let conflicts=0;
       for(;;){
         const data=await readAccount(userID);
-        const remaining=data.assets.filter(asset=>asset.inventoryRecordTracking!==true&&
-          (!asset.isProjectInternal||asset.hiddenFromLibraryAt)&&!asset.isCreativePreset);
+        const remaining=data.assets.filter(isLegacyMaterialCandidate);
         if(!remaining.length)break;
         const batch=apply?remaining.slice(0,3):remaining;
         const plan=planLegacyInventoryBatchConversion(batch,data.records,data.projects,data.trash);
@@ -164,6 +163,8 @@ async function main(){
       AND coalesce(a.record->>'isCreativePreset','false') <> 'true'`))[0]?.count);
   if(!Number.isSafeInteger(remaining))throw Error('Could not verify remaining legacy materials');
   if(!Number.isSafeInteger(accountRemaining))throw Error('Could not verify account legacy materials');
+  if(!apply&&materials!==accountRemaining)
+    throw Error(`Inventory scan mismatch: planned ${materials}, active ${accountRemaining}`);
   if(apply&&remaining!==0)throw Error(`Inventory migration incomplete: ${remaining} old materials remain`);
   console.log(JSON.stringify({mode:apply?'applied':'dry-run',accounts,materials,intakes,outflows,
     remaining,accountRemaining,unscopedRemaining:remaining-accountRemaining}));
