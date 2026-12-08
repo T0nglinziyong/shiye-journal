@@ -37,10 +37,6 @@ export function InventoryRecordFields({direction='intake',value,onChange,compact
       <label>整笔金额<input type="number" min="0" step="0.01" inputMode="decimal" value={value.totalAmount??''}
         placeholder="选填，元" onChange={event=>set('totalAmount',event.target.value)}/></label>
     </>}
-    {direction==='outflow'?<label>库存处理<select value={value.deductStock===false?'count':'deduct'}
-      onChange={event=>set('deductStock',event.target.value==='deduct')}>
-      <option value="deduct">扣除库存</option><option value="count">只计使用次数</option>
-    </select></label>:null}
     <label>{direction==='intake'?'入库日期':'消耗日期'}<input type="datetime-local" value={value.at||''}
       onChange={event=>set('at',event.target.value)}/><small>留空则使用录入时间</small></label>
     <label>备注<input value={value.note||''} maxLength="500" placeholder="选填"
@@ -183,7 +179,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             </select>
             {draft.lines.map(line=><div className="inventory-record-line" key={line.assetId}>
               <span>{byId.get(line.assetId)?.title||'已移除素材'}</span>
-              <input type="number" min="1" max="99999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
+              <input type="number" min="1" max="999999999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
                 onChange={event=>setField({lines:draft.lines.map(row=>row.assetId===line.assetId?
                   {...row,quantity:event.target.value}:row)})}/>
               <button type="button" onClick={()=>setField({lines:draft.lines.filter(row=>row.assetId!==line.assetId)})}>移除</button>

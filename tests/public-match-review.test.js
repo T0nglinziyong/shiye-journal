@@ -29,15 +29,14 @@ test('public match review keeps candidates visible so a second tap can deselect 
   const html=renderToStaticMarkup(createElement(matchPage,{state,source:id=>`/asset-${id}.png`,
     onAction:()=>{},onMatchToggle:()=>{},onMatchRetry:()=>{},onMatchSkip:()=>{}}));
   assert.match(html,/检查照片.*确认处理.*完成/);
-  assert.match(html,/本批默认处理/);
-  assert.match(html,/只增加使用次数/);
+  assert.doesNotMatch(html,/本批默认处理|只增加使用次数/);
   assert.match(html,/照片 1 的校正结果/);
-  assert.match(html,/照片 1 素材处理/);
+  assert.doesNotMatch(html,/照片 1 素材处理/);
   assert.match(html,/review-candidates/);
   assert.match(html,/蓝纸/);
-  assert.match(html,/aria-label="库存 0，本次使用 1，库存不足"/);
+  assert.match(html,/aria-label="余量 0，本次使用 1，使用后余量为负"/);
   assert.match(html,/private-corrected.jpg/);
-  assert.match(html,/库存不足/);
+  assert.match(html,/使用后余量为负/);
   assert.match(html,/未勾选纸，未选择，点击选择/);
   assert.match(html,/蓝纸，已选择，点击取消/);
   assert.match(html,/aria-pressed="false"/);

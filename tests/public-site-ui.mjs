@@ -78,7 +78,7 @@ assert.equal($('.detail-copy > .eyebrow'),null);
 assert.ok($('.detail-title-row h1'));
 assert.ok($('.detail-title-row .detail-heart'));
 const facts=[...win.document.querySelectorAll('.detail-facts small')].map(node=>node.textContent);
-assert.deepEqual(facts,['真实尺寸','素材类型','主要作用','材质与质感']);
+assert.deepEqual(facts,['真实尺寸','素材类型','耗材类型','材质与质感']);
 assert.match($('.detail-inventory').textContent,/余量 3 件.*累计消耗 0 件/);
 $('.detail-inventory-head button:first-of-type').click();
 await waitFor(()=>!!$('.asset-inventory-dialog'));

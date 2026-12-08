@@ -91,6 +91,15 @@ try{
     await named('.selection-more-menu','导出素材 ›');await wait('.selection-submenu button');
     await named('.selection-submenu','白底 JPEG');
     for(let attempt=0;attempt<400&&await evaluate('!!document.querySelector(".selection-more-menu")');attempt++)await sleep(25);
+    await named('.library-management-tray:not([hidden])','更多操作');
+    await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
+    assert.deepEqual(await labels('.selection-side-panel'),['是耗材','非耗材']);
+    await named('.selection-side-panel','非耗材');await sleep(120);
+    assert.equal((await records('assets')).find(a=>a.id==='selection-a').nonConsumable,true);
+    await named('.library-management-tray:not([hidden])','更多操作');
+    await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
+    await named('.selection-side-panel','是耗材');await sleep(120);
+    assert.equal((await records('assets')).find(a=>a.id==='selection-a').nonConsumable,false);
     await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');assert.equal(await evaluate('!!document.querySelector("#view[data-rendered-route=works] .library-management-tray[data-selection-mode=asset]:not([hidden])")'),false);
     if(w===390){
       await openSeries();
@@ -122,7 +131,7 @@ try{
     await click('[data-route="matching"]','.matching-page');await openSeries();await click('.swift-tabs button:nth-child(2)','.asset-grid');assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] .basket-card-check")'));assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);
     await click('.catalog-pill:not(.catalog-sort-pill)','.catalog-control-popover');
     assert.deepEqual(await labels('.catalog-filter-group:nth-of-type(2)'),
-      ['全部状态','已收藏','已整理','未整理','已使用','未使用','有余量','无余量','系列中','系列外']);
+      ['全部状态','已收藏','已整理','未整理','是耗材','非耗材','有余量','无余量','系列中','系列外']);
     await named('.catalog-filter-group:nth-of-type(2)','有余量');
     assert.equal(await evaluate('document.querySelector("[data-id=selection-a][data-act=detail]")?.hidden'),false);
     await named('.catalog-filter-group:nth-of-type(2)','无余量');

@@ -100,7 +100,9 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
   const submenuChoices=submenu==='export'?exportChoices:
     submenu==='series'?[['新建系列…','new-series'],['不归入系列','assign-series',null],
       ...series.map(entry=>[entry.title,'assign-series',entry.id])]:
-    submenu==='status'?[['已使用','set-used',true],['未使用','set-used',false]]:[];
+    submenu==='status'?(mode==='asset'?
+      [['是耗材','set-consumable',false],['非耗材','set-consumable',true]]:
+      [['已使用','set-used',true],['未使用','set-used',false]]):[];
   const runChoice=(action,value)=>{
     if(action==='new-series'){
       setMenuOpen(false);setSubmenu('');setNewSeries(true);return;

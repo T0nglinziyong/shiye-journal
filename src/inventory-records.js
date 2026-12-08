@@ -11,8 +11,8 @@ export const inventoryRecords=rows=>(rows||[]).filter(isInventoryRecord)
 function validQuantity(value){
   const number=Number(value);
   if(value===''||value===null||typeof value==='boolean'||
-    !Number.isSafeInteger(number)||number<1||number>99999)
-    throw Error('每种素材的数量须为 1 到 99999 的整数');
+    !Number.isSafeInteger(number)||number<1||number>999999999)
+    throw Error('每种素材的数量须为 1 到 999999999 的整数');
   return number;
 }
 
@@ -22,7 +22,7 @@ export function normalizeInventoryLines(lines){
   for(const line of lines){
     if(typeof line?.assetId!=='string'||!line.assetId)throw Error('关联素材无效');
     const total=(totals.get(line.assetId)||0)+validQuantity(line.quantity);
-    if(total>99999)throw Error('单种素材的数量不能超过 99999');
+    if(total>999999999)throw Error('单种素材的数量不能超过 999999999');
     totals.set(line.assetId,total);
   }
   return [...totals].map(([assetId,quantity])=>({assetId,quantity}));
@@ -67,13 +67,16 @@ export function editInventoryRecord(before,changes){
 
 export function applyInventoryRecordMutation(changes,assets,{at=new Date().toISOString()}={}){
   const deltas=new Map();
+  const directions=new Map();
   for(const {before,after} of changes){
-    for(const line of before?.lines||[])
-      deltas.set(line.assetId,(deltas.get(line.assetId)||0)-line.quantity*
-        (before.direction==='intake'?1:before.deductStock===false?0:-1));
-    for(const line of after?.lines||[])
-      deltas.set(line.assetId,(deltas.get(line.assetId)||0)+line.quantity*
-        (after.direction==='intake'?1:after.deductStock===false?0:-1));
+    for(const [record,sign] of [[before,-1],[after,1]])for(const line of record?.lines||[]){
+      const direction=record.direction;
+      if(!directions.has(line.assetId))directions.set(line.assetId,{intake:0,outflow:0});
+      directions.get(line.assetId)[direction]+=sign*line.quantity;
+      // Legacy assets retain their existing stock baseline until their data is converted.
+      const legacyFactor=direction==='intake'?1:record.deductStock===false?0:-1;
+      deltas.set(line.assetId,(deltas.get(line.assetId)||0)+sign*line.quantity*legacyFactor);
+    }
   }
   const byId=new Map((assets||[]).map(asset=>[asset.id,asset]));
   for(const {before,after} of changes)for(const line of [...(before?.lines||[]),...(after?.lines||[])]){
@@ -81,12 +84,23 @@ export function applyInventoryRecordMutation(changes,assets,{at=new Date().toISO
     if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)
       throw Error('记录关联了不存在或不可用的素材');
   }
-  return [...deltas].filter(([,delta])=>delta!==0).map(([id,delta])=>{
+  return [...directions].map(([id])=>{
     const asset=byId.get(id);
     if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)
       throw Error('记录关联了不存在或不可用的素材');
-    return setStockCount(asset,stockCount(asset)+delta,at);
-  });
+    if(asset.inventoryRecordTracking===true)return null;
+    const delta=deltas.get(id);
+    return delta?setStockCount(asset,stockCount(asset)+delta,at):null;
+  }).filter(Boolean);
+}
+
+export function recordedIntakeCount(assetId,records){
+  return (records||[]).filter(row=>row.direction==='intake').reduce((count,row)=>count+
+    (row.lines||[]).filter(line=>line.assetId===assetId).reduce((sum,line)=>sum+line.quantity,0),0);
+}
+
+export function applyMaterialConsumptionMode(asset,nonConsumable){
+  return {...asset,nonConsumable:nonConsumable===true};
 }
 
 export function createMatchedInventoryRecord(ids,matchJobId,{deductStock=true,correctedPhotoBlobId=null,

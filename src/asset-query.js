@@ -2,7 +2,7 @@
 // always precedes pagination; missing dates and duplicate titles have a stable
 // ID tie-break so a card cannot jump between pages on repeated renders.
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
-import {materialUsageCount,stockCount} from './material-inventory.js';
+import {materialUsageCount,stockCount,inventoryCountIndex} from './material-inventory.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
@@ -29,15 +29,18 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   kindFilter='all',statusFilter='all',seriesFilter='all',
   sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[],inventoryRecords=[]}={}){
   const terms=assetSearchTerms(query);
+  const inventoryIndex=inventoryCountIndex(inventoryRecords);
   const choices=value=>String(value||'all').split('|').filter(Boolean);
   const statusMatch=(asset,value)=>{
     switch(value){
       case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
-      case 'used':return usageByCount?materialUsageCount(asset,projects,inventoryRecords)>0:asset.usageStatus==='used';
-      case 'unused':return (usageByCount?materialUsageCount(asset,projects,inventoryRecords)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
-      case 'inStock':return stockCount(asset)>0;
-      case 'outOfStock':return stockCount(asset)===0;
+      case 'used':return usageByCount?materialUsageCount(asset,projects,inventoryRecords,inventoryIndex)>0:asset.usageStatus==='used';
+      case 'unused':return (usageByCount?materialUsageCount(asset,projects,inventoryRecords,inventoryIndex)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
+      case 'consumable':return asset.nonConsumable!==true&&!asset.isCreativePreset;
+      case 'nonConsumable':return asset.nonConsumable===true&&!asset.isCreativePreset;
+      case 'inStock':return stockCount(asset,inventoryIndex)>0;
+      case 'outOfStock':return stockCount(asset,inventoryIndex)<=0;
       case 'preset':return !!asset.isCreativePreset;
       case 'favorite':return !!asset.isFavorite;
       case 'inside':return !!asset.seriesID;
@@ -68,11 +71,11 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   const relevanceScores=relevance&&terms.length?
     new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
   const usageScores=byUsage?
-    new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects,inventoryRecords)])):null;
+    new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects,inventoryRecords,inventoryIndex)])):null;
   matches.sort((a,b)=>{
     const first=relevanceScores?relevanceScores.get(a)-relevanceScores.get(b):
       usageScores?usageScores.get(a)-usageScores.get(b):
-      byStock?stockCount(a)-stockCount(b):
+      byStock?stockCount(a,inventoryIndex)-stockCount(b,inventoryIndex):
       byName?normalized(a.title).localeCompare(normalized(b.title),'zh-CN'):
       sort.startsWith('updated')?date(a.updatedAt||a.createdAt)-date(b.updatedAt||b.createdAt):
       date(a.createdAt)-date(b.createdAt);

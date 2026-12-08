@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInventoryRecord,editInventoryRecord,applyInventoryRecordMutation,
   mergeInventoryRecordValues,mergeInventoryRecordForAsset,recordedOutflowCount,
-  createMatchedInventoryRecord} from '../src/inventory-records.js';
-import {materialUsageCount} from '../src/material-inventory.js';
+  createMatchedInventoryRecord,recordedIntakeCount,applyMaterialConsumptionMode} from '../src/inventory-records.js';
+import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 
 const assets=[{id:'a',title:'贴纸',stockCount:5},{id:'b',title:'底纸',stockCount:3}];
 const record=(direction,lines,extras={})=>createInventoryRecord({direction,lines,...extras});
@@ -94,4 +94,29 @@ test('只计使用次数的识别记录可编辑且不改变库存',()=>{
   assert.equal(materialUsageCount(assets[0],[],[record]),2);
   const revised=editInventoryRecord(record,{deductStock:true});
   assert.equal(applyInventoryRecordMutation([{before:record,after:revised}],assets)[0].stockCount,3);
+});
+
+test('当前格式耗材的入库、消耗与余量由同一组记录决定，允许负余量',()=>{
+  const original={id:'a',title:'贴纸',inventoryRecordTracking:true,nonConsumable:false,stockCount:0};
+  const intake=record('intake',[{assetId:'a',quantity:2}]);
+  const outflow=record('outflow',[{assetId:'a',quantity:3}],{deductStock:false});
+  assert.deepEqual(applyInventoryRecordMutation([{before:null,after:intake}],[original]),[]);
+  assert.deepEqual(applyInventoryRecordMutation([{before:null,after:outflow}],[original]),[]);
+  assert.equal(recordedIntakeCount('a',[intake,outflow]),2);
+  assert.equal(materialUsageCount(original,[],[intake,outflow]),3);
+  assert.equal(stockCount(original,[intake,outflow]),-1);
+  const revised=editInventoryRecord(outflow,{lines:[{assetId:'a',quantity:4}]});
+  assert.deepEqual(applyInventoryRecordMutation([{before:outflow,after:revised}],[original]),[]);
+  assert.equal(stockCount(original,[intake,revised]),-2);
+});
+
+test('非耗材保留入库余量，同时消耗记录数量照常统计',()=>{
+  const intake=record('intake',[{assetId:'a',quantity:2}]);
+  const outflow=record('outflow',[{assetId:'a',quantity:3}]);
+  const consumed={id:'a',inventoryRecordTracking:true,nonConsumable:false,stockCount:-1};
+  const reusable=applyMaterialConsumptionMode(consumed,true,[intake,outflow]);
+  assert.equal(stockCount(reusable,[intake,outflow]),2);
+  assert.equal(materialUsageCount(reusable,[],[intake,outflow]),3);
+  assert.deepEqual(applyInventoryRecordMutation([{before:null,after:outflow}],[reusable]),[]);
+  assert.equal(stockCount(applyMaterialConsumptionMode(reusable,false,[intake,outflow]),[intake,outflow]),-1);
 });

@@ -88,7 +88,8 @@ import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
-import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
+import {selectedMatchUses} from './journal-match-uses.js';
+import {planLegacyInventoryConversion,planLegacyInventoryBatchConversion} from './legacy-inventory-conversion.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,reconcileJournalMatch} from './journal-match-policy.js';
 import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
@@ -117,7 +118,8 @@ import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
-import {inventoryRecords,applyInventoryRecordMutation,createMatchedInventoryRecord} from './inventory-records.js';
+import {inventoryRecords,applyInventoryRecordMutation,createMatchedInventoryRecord,
+  applyMaterialConsumptionMode} from './inventory-records.js';
 import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
@@ -828,6 +830,24 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[]}={}){
   for(const row of blobs)urls.set(row.id,URL.createObjectURL(row.data));
   render();toast('库存变动记录已保存');
 }
+async function convertLegacyInventory(){
+  const plan=planLegacyInventoryBatchConversion(state.assets,state.inventoryRecords,state.projects);
+  if(!plan.assets.length)return;
+  if(!confirm(`将 ${plan.assets.length} 件旧素材转换为汇总库存记录？每件素材最多显示一笔入库和一笔消耗记录，旧数据会先备份。`))return;
+  const operations=[...plan.assets.map(item=>({store:'assets',action:'put',item})),
+    ...plan.removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
+    ...plan.revisedRecords.map(item=>({store:'meta',action:'put',item})),
+    ...plan.records.map(item=>({store:'meta',action:'put',item})),
+    ...plan.backups.map(item=>({store:'meta',action:'put',item}))];
+  await db.stageImport({names:['assets','meta'],operations});
+  const revised=new Map(plan.assets.map(item=>[item.id,item]));
+  state.assets=state.assets.map(item=>revised.get(item.id)||item);
+  const removed=new Set(plan.removedRecords.map(item=>item.id));
+  const revisedRecords=new Map(plan.revisedRecords.map(item=>[item.id,item]));
+  state.inventoryRecords=[...state.inventoryRecords.filter(item=>!removed.has(item.id))
+    .map(item=>revisedRecords.get(item.id)||item),...plan.records];
+  render();toast(`已转换 ${plan.assets.length} 件旧素材`);
+}
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -958,6 +978,7 @@ function render(){
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='data'
     ?createElement(InventoryDataPage,{state,onInventoryRecordCommit:commitInventoryRecordChanges,
+      onConvertLegacyInventory:convertLegacyInventory,
       loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
@@ -1818,7 +1839,7 @@ async function runAppAction(action,id,value){try{
     for(const [index,record] of state.importRecords.entries()){
       if(!record.matchResult)continue;
       const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
-      const deductStock=matchRecordDeductsStock(record,state.importBatchDeductStock);
+      const deductStock=true;
       if(!materialsOnlySite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
         importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;
@@ -3639,8 +3660,28 @@ function openDetail(id){
     onClose:closeOverlay,onSave:async values=>{
       const next=assetEditorValue(record,values);
       if(next===record){toast('素材信息未变化');return;}
-      const rotated=await applyMaterialDisplayRotation(db,record,next);
-      if(!rotated.blob)await db.put('assets',next);
+      const typeChanged=Boolean(next.nonConsumable)!==Boolean(record.nonConsumable);
+      const conversion=typeChanged&&record.inventoryRecordTracking!==true?
+        planLegacyInventoryConversion(record,state.inventoryRecords,state.projects,next.nonConsumable):null;
+      if(conversion&&next.processingRecord?.displayRotationDegrees!==record.processingRecord?.displayRotationDegrees)
+        throw Error('请先单独保存显示角度，再切换耗材类型');
+      const withInventory=conversion?{...applyMaterialConsumptionMode(next,next.nonConsumable),
+        inventoryRecordTracking:true}:next;
+      if(conversion)delete withInventory.stockCount;
+      const rotated=await applyMaterialDisplayRotation(db,record,withInventory);
+      if(conversion){
+        const operations=[{store:'assets',action:'put',item:rotated.asset},
+          {store:'meta',action:'put',item:conversion.backup},
+          ...conversion.removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
+          ...conversion.revisedRecords.map(item=>({store:'meta',action:'put',item})),
+          ...conversion.records.map(item=>({store:'meta',action:'put',item}))];
+        await db.stageImport({names:['assets','meta'],operations});
+        const removed=new Set(conversion.removedRecords.map(item=>item.id));
+        const revisedRecords=new Map(conversion.revisedRecords.map(item=>[item.id,item]));
+        state.inventoryRecords=[...state.inventoryRecords.filter(item=>!removed.has(item.id))
+          .map(item=>revisedRecords.get(item.id)||item),...conversion.records];
+        delete record.stockCount;
+      }else if(!rotated.blob)await db.put('assets',next);
       else{
         refreshRotatedMaterial(record.blobId,rotated.blob);
         const indexAccount=state.accountId;

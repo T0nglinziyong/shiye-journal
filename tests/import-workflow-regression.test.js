@@ -78,7 +78,8 @@ test('material import retains the corrected sheet and its initial quantity for l
  state.importRecords[0].selectedCandidates[0].importQuantity=4;
  await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
  const saved=batches[0],asset=saved.assets[0];
- assert.equal(asset.stockCount,4);
+ assert.equal(asset.stockCount,undefined);
+ assert.equal(asset.inventoryRecordTracking,true);
  assert.equal(asset.initialImportQuantity,4);
  assert.equal(saved.meta.length,1);
  assert.deepEqual(saved.meta[0].lines,[{assetId:asset.id,quantity:4}]);

@@ -63,6 +63,7 @@ export function candidateMetadata(c,record,batchSeriesID) {
     palette:[],physicalWidthMM:c.width??null,physicalHeightMM:c.height??null,
     dimensionSource:c.width&&c.height?(c.dimensionSource||'paper'):'unmeasured',processingRecord:c.processingRecord?structuredClone(c.processingRecord):null,reviewStatus:'pendingReview',
     reviewStatusSource:'import',usageStatus:'unused',stockCount,
+    inventoryRecordTracking:true,nonConsumable:false,
     seriesID:choice==='__none__'||choice==='__no_library__'?null:choice||null};
 }
 export function reviewedImportCandidates(candidates,selection){
@@ -232,6 +233,9 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
       }
       intakeChanges.push({before,after});
     }
+    // The record is authoritative; the temporary import quantity has already
+    // been copied into its line and must not become a second stock balance.
+    for(const asset of assets)delete asset.stockCount;
   }
   // Keep unfinished automatic organization with the imported records, so a
   // closed tab can reconcile cloud results or resume requests on next login.

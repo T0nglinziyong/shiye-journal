@@ -45,6 +45,7 @@ export function formatPurchaseAmount(cents){
 }
 
 export function previousPurchaseDetails(asset){
+  if(asset?.inventoryRecordTracking===true)return null;
   const intake=(asset?.inventoryLedger||[]).filter(item=>item.kind==='intake'&&
     (item.purchaseMerchant||item.purchaseMethod));
   const last=intake.at(-1);

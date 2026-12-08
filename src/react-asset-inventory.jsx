@@ -29,7 +29,7 @@ export function inventoryHistory(asset){
     (Date.parse(b.at)||0)-(Date.parse(a.at)||0));
 }
 
-export function AssetInventoryDialog({asset,series,projects=[],source,loadPhoto,start='entry',onClose,onSave}){
+export function AssetInventoryDialog({asset,series,projects=[],records=[],source,loadPhoto,start='entry',onClose,onSave}){
   const [screen,setScreen]=useState(start),[kind,setKind]=useState('intake');
   const [target,setTarget]=useState('stock'),[filter,setFilter]=useState('all');
   const [selected,setSelected]=useState(null),[quantity,setQuantity]=useState('1');
@@ -39,7 +39,7 @@ export function AssetInventoryDialog({asset,series,projects=[],source,loadPhoto,
   const [totalAmount,setTotalAmount]=useState('');
   const [photo,setPhoto]=useState(null),[photoURL,setPhotoURL]=useState('');
   const [saving,setSaving]=useState(false),[error,setError]=useState('');
-  const stock=stockCount(asset),usage=materialUsageCount(asset,projects);
+  const stock=stockCount(asset,records),usage=materialUsageCount(asset,projects,records);
   const history=useMemo(()=>inventoryHistory(asset),[asset]);
   const previousPurchase=useMemo(()=>previousPurchaseDetails(asset),[asset]);
   const [recordPhotos,setRecordPhotos]=useState({});

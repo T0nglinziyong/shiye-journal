@@ -31,6 +31,18 @@ test('public used filter follows actual usage count instead of a manual flag',()
   assert.deepEqual(queryAssets(assets,{status:'unused',usageByCount:true}).map(row=>row.id),['old']);
 });
 
+test('耗材筛选与余量都随素材类型切换，记录数量不变',()=>{
+  const intake={direction:'intake',lines:[{assetId:'a',quantity:2}]};
+  const outflow={direction:'outflow',lines:[{assetId:'a',quantity:3}]};
+  const asset={id:'a',inventoryRecordTracking:true,nonConsumable:false};
+  const options={inventoryRecords:[intake,outflow]};
+  assert.deepEqual(queryAssets([asset],{...options,status:'consumable'}),[asset]);
+  assert.deepEqual(queryAssets([asset],{...options,status:'outOfStock'}),[asset]);
+  asset.nonConsumable=true;
+  assert.deepEqual(queryAssets([asset],{...options,status:'nonConsumable'}),[asset]);
+  assert.deepEqual(queryAssets([asset],{...options,status:'inStock'}),[asset]);
+});
+
 test('remaining stock filters use the displayed balance and combine with other facets',()=>{
   const assets=[
     {id:'available',seriesID:'s',stockCount:2,isFavorite:true,usageStatus:'used'},
