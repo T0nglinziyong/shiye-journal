@@ -2209,7 +2209,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const records=state.inventoryRecords||[];
   const available=useMemo(()=>state.assets.filter(asset=>!asset.hidden&&
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
-  const insights=useMemo(()=>inventoryInsights(available,records,new Date(),activityRange),[available,records,activityRange]);
+  const insightRange=activityView==='calendar'?'all':activityRange;
+  const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
   const keywords=useMemo(()=>keywordMetric==='discover'&&!includeColorMaterial?insights.keywords:
     inventoryKeywordInsights(available,{metric:keywordMetric,includeColorMaterial}),
     [available,insights,keywordMetric,includeColorMaterial]);
@@ -2272,11 +2273,12 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
           <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
           <button type="button" aria-pressed={activityView==='calendar'} onClick={()=>setActivityMode('calendar')}>日历</button>
         </div></div>
-      <div className="inventory-activity-ranges" role="group" aria-label="统计时间范围">
+      <div className="inventory-activity-ranges" role="group" aria-label="统计时间范围"
+        hidden={activityView==='calendar'}>
         {[['month','近1月'],['halfYear','近半年'],['year','近1年'],['all','全部']].map(([value,label])=><button
           key={value} type="button" aria-pressed={activityRange===value} onClick={()=>setRange(value)}>{label}</button>)}
       </div>
-      <p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>
+      {activityView==='bars'?<p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>:null}
       {activityView==='calendar'?<InventoryActivityCalendar activity={insights.activity}
         selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}/>:
         <div className="inventory-activity-scroll"><div className="inventory-activity-chart"
