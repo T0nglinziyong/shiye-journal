@@ -964,7 +964,7 @@ function render(){
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='data'
-    ?createElement(InventoryDataPage,{state,source:image,onInventoryRecordCommit:commitInventoryRecordChanges,
+    ?createElement(InventoryDataPage,{state,source:image,onAction:handle,onInventoryRecordCommit:commitInventoryRecordChanges,
       loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,

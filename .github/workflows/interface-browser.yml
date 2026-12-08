@@ -1,20 +1,8 @@
 name: Interface browser regression
 
 on:
-  push:
-    branches: [main, dev]
-    paths:
-      - 'creative-agent/library/**'
-      - 'src/**'
-      - 'tests/*browser*.mjs'
-      - 'tests/fixtures/**'
-      - 'tests/browser-harness.mjs'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'index.html'
-      - '.github/workflows/interface-browser.yml'
   pull_request:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - 'creative-agent/library/**'
       - 'src/**'

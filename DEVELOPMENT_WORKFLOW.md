@@ -20,7 +20,13 @@
 - 测试环境已启用 `pgvector` 数据库扩展和受账号隔离的向量表；尚未配置 Embedding 模型，用户 UI 仍显示预留入口。
 
 ## 验收
-每次完整迁移必须执行 `npm test`、`npm run build`、`npm run test:ui` 和 `node scripts/audit-cloudbase-platform.mjs`。测试失败或 CI 没有执行步骤都不是成功。图片和编辑器回归须检查实际设备，尤其 iOS Safari。结果分别注明“代码已提交、函数已部署、SQL 已执行、真机已验收”，不可混为一谈。
+开发分支的 PR 和 push 按改动范围检查：纯文档跳过运行时测试；`src/`、`public/`、`tests/` 和 `index.html` 的局部修改运行对应单元测试，网页改动同时运行一次构建及 UI / 路由冒烟；构建依赖、工作流、部署脚本、数据库迁移和无法归类的文件触发全量检查。`scripts/plan-checks.mjs` 是 CI 的选择器。若修改共享底层逻辑，开发者应主动增加相关测试或运行手动浏览器验收，不把选择器当作功能正确性的证明。不要为无关的修改重复运行整套测试。
+
+提交后可用 `git diff --name-only origin/dev HEAD | node scripts/plan-checks.mjs dev` 预览本次会走的检查路径；开发中的未提交改动也可将 `git diff --name-only origin/dev` 送入同一选择器。
+
+一次小改动的默认路径是：完成一个可 review 的改动，运行相关测试，提交并开一个到 `dev` 的 PR，等该 PR 的必需检查通过后合入；用户需要看效果时，再手动发布准确的 `dev` SHA。不要为连续的微调反复做全量构建或预先发布。只改文档、测试或 CI 配置时，`main` push 不重复部署静态站；涉及网页或服务代码时仍按准确 SHA 发布。任务结束后清理不再使用的短期分支和 worktree，不碰其他任务尚未提交的改动。
+
+合入 `main` 的代码 PR 及 `main` push 保留完整验证门禁：全套单元测试、构建、UI / 路由冒烟及公开版构建；相关浏览器工作流按路径运行。每次完整迁移还须执行 `npm test`、`npm run build`、`npm run test:ui` 和 `node scripts/audit-cloudbase-platform.mjs`。测试失败或 CI 没有执行步骤都不是成功。图片和编辑器回归须检查实际设备，尤其 iOS Safari。结果分别注明“代码已提交、函数已部署、SQL 已执行、真机已验收”，不可混为一谈。
 
 `npm run test:ui` 会产生含模拟 CloudBase 会话的 `dist`，不能用于发布。`dev` 的 push 只运行检查，手动选择模式后才发布 dev 站；手动发布会核对该准确 SHA 已有成功的 dev push CI，不重复运行整套测试。`main` 的 push 在检查通过后发布现有主域名应用。发布脚本使用 GitHub 环境 `cloudbase-test`（用于 `dev`）和 `cloudbase-production`（仅允许 `main`）的限权 CAM 凭证，触发生产模式构建并核对准确 SHA 的 `/version.json`；缺凭证或部署分支规则不允许时失败，不绕过验证。不能只凭 GitHub 合并判断上线。
 
