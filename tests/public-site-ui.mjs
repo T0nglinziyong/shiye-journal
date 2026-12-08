@@ -164,9 +164,8 @@ assetChoice.click();
 await waitFor(()=>!!$('.inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
 await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('4')&&
-  $('.inventory-data-summary')?.textContent.includes('1'));
+  $('.inventory-data-summary')?.textContent.includes('1')&&!$('.inventory-record-dialog'));
 assert.ok($('.inventory-data-recent').textContent.includes('入库'));
-$('.inventory-record-dialog .asset-inventory-head button:first-child').click();
 $('[data-route="library"]').click();
 await waitFor(()=>!!$('.asset-grid [data-id="public-asset"]'));
 $('.library-select-toggle').click();
@@ -174,15 +173,32 @@ $('.asset-grid [data-id="public-asset"]').click();
 await waitFor(()=>!!$('[data-selection-more]'));
 $('[data-selection-more]').click();
 await waitFor(()=>!!$('.selection-more-menu'));
-[...win.document.querySelectorAll('.selection-more-menu button')]
-  .find(button=>button.textContent.includes('录入变动')).click();
+const recordAction=[...win.document.querySelectorAll('.selection-more-menu button')]
+  .find(button=>button.textContent.includes('录入变动'));
+await waitFor(()=>!!recordAction.querySelector('svg[data-shiye-icon="history"]'));
+recordAction.click();
 await waitFor(()=>!!$('.inventory-record-dialog .inventory-record-line'));
 assert.equal($('.inventory-record-choice.selected')?.getAttribute('aria-pressed'),'true');
 assert.match($('.inventory-record-line').textContent,/测试纸张/);
+$('.inventory-record-quantity button:last-child').click();
+await waitFor(()=>$('.inventory-record-quantity input')?.value==='2');
+$('.inventory-record-quantity button:first-child').click();
+await waitFor(()=>$('.inventory-record-quantity input')?.value==='1');
+$('.inventory-record-dialog .asset-inventory-head button:first-child').click();
+await waitFor(()=>!$('.inventory-record-dialog'));
+$('[data-selection-more]').click();
+await waitFor(()=>!!$('.selection-more-menu'));
+[...win.document.querySelectorAll('.selection-more-menu button')]
+  .find(button=>button.textContent.includes('录入变动')).click();
+await waitFor(()=>!!$('.inventory-record-dialog .inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
-await waitFor(()=>$('.inventory-record-row')?.textContent.includes('入库'));
+await waitFor(()=>!$('.inventory-record-dialog'));
 $('[data-route="data"]').click();
 await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('5')&&
   $('.inventory-data-summary')?.textContent.includes('2'));
+$('.inventory-data-title button').click();
+await waitFor(()=>!!$('.inventory-record-dialog'));
+assert.equal($('.inventory-record-dialog .inventory-record-actions'),null);
+assert.equal($('.inventory-legacy'),null);
 await win.happyDOM.abort();
 console.log('Public materials site UI passed');
