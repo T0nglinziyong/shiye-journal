@@ -24,6 +24,7 @@ test('asset detail returns to its series detail while other main tabs retain pos
   assert.equal(mainSection('import','work'),'works');
   assert.equal(mainSection('import','material'),'library');
   assert.equal(mainSection('import','match'),'library');
+  assert.equal(mainSection('data'),'data');
 });
 
 test('temporary work import never becomes the works tab location or Back target',()=>{

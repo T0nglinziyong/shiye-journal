@@ -1,0 +1,51 @@
+name: Convert CloudBase material inventory
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Write verified per-material summary records to CloudBase'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudbase-inventory-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: cloudbase-test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Verify conversion planner
+        run: node tests/legacy-inventory-conversion.test.js && node tests/cloudbase-inventory-migration.test.js
+      - name: Scan CloudBase inventory without writes
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_INVENTORY_MIGRATION_ENV: shiye-pg-test-d1gg723f7fb356ccc
+        run: node scripts/cloudbase-migrate-inventory.mjs --dry-run
+      - name: Ensure both sites run the record-based inventory format
+        if: inputs.apply
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          node scripts/check-inventory-migration-readiness.mjs
+      - name: Convert and verify CloudBase inventory
+        if: inputs.apply
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_INVENTORY_MIGRATION_ENV: shiye-pg-test-d1gg723f7fb356ccc
+        run: node scripts/cloudbase-migrate-inventory.mjs --apply

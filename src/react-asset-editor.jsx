@@ -17,6 +17,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const sourceImage=useRef(null),[sourceSize,setSourceSize]=useState(null);
   const [sourceLoaded,setSourceLoaded]=useState(0);
   const [form,setForm]=useState({title:asset.title,description:asset.description||'',
+    nonConsumable:asset.nonConsumable===true,
     templateUseNotes:asset.templateUseNotes||'',kind:asset.kind,kindDetail:asset.kindDetail||'',
     role:asset.role,secondaryRoles:asset.secondaryRoles||[],contentCategories:asset.contentCategories||[],
     layoutFits:asset.layoutFits||[],width:asset.physicalWidthMM??'',height:asset.physicalHeightMM??'',
@@ -165,6 +166,10 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
       </div><div className="material-editor-controls">
         <div className="stack material-info-panel" hidden={tab!==0}>
           {field('名称','title')}
+          <label className="material-consumable-field"><span>非耗材</span>
+            <input id="asset-non-consumable" type="checkbox" checked={form.nonConsumable}
+              onChange={event=>set('nonConsumable',event.target.checked)}/>
+            <small>确认后，消耗记录仍计入使用数量，余量保持等于入库数量。</small></label>
           <label>详细描述<textarea id="asset-description" rows="3" maxLength="500"
             value={form.description} onChange={event=>set('description',event.target.value)}/></label>
           {!publicSite?<label>替换与裁切说明<textarea id="asset-template-use-notes" rows="3" maxLength="300"

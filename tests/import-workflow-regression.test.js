@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {saveImportBatch} from '../src/import-save.js';
+import {createInventoryRecord} from '../src/inventory-records.js';
 
 const photo=()=>new Blob(['jpeg-fixture-bytes'],{type:'image/jpeg'});
 const piece=()=>new Blob(['opaque-png-fixture'],{type:'image/png'});
@@ -25,7 +26,11 @@ function fixture(copyToLibrary){
   }],
   importBatchSeriesID:'series-B',importBatchWorkSaveAssets:false,assets:[],projects:[]
  };
- const batches=[],db={stageImport:async batch=>{batches.push(batch);return {pending:true};}};
+ const batches=[],db={stageImport:async batch=>{
+   const saved={...batch};
+   for(const store of ['assets','blobs','projects','meta'])
+     saved[store]=(batch.operations||[]).filter(op=>op.store===store&&op.action==='put').map(op=>op.item);
+   batches.push(saved);return {pending:true};}};
  return {state,batches,db};
 }
 
@@ -73,12 +78,41 @@ test('material import retains the corrected sheet and its initial quantity for l
  state.importRecords[0].selectedCandidates[0].importQuantity=4;
  await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
  const saved=batches[0],asset=saved.assets[0];
- assert.equal(asset.stockCount,4);
+ assert.equal(asset.stockCount,undefined);
+ assert.equal(asset.inventoryRecordTracking,true);
  assert.equal(asset.initialImportQuantity,4);
+ assert.equal(saved.meta.length,1);
+ assert.deepEqual(saved.meta[0].lines,[{assetId:asset.id,quantity:4}]);
  assert.ok(asset.photoBlobId);
  assert.equal(saved.blobs.find(row=>row.id===asset.photoBlobId)?.data.type,'image/jpeg');
  assert.equal(asset.importBatchID.length,36);
  assert.ok(asset.createdAt);
+});
+test('two import photos can share one editable intake record',async()=>{
+ const {state,batches,db}=fixture(true);
+ state.importMode='material';
+ state.importRecords.push({...state.importRecords[0],file:{name:'second.jpg'},
+   originalFile:photo(),selectedCandidates:[{...state.importRecords[0].selectedCandidates[0]}]});
+ state.importIntake={batch:{mode:'new',fields:{purchaseMerchant:'纸品店',totalAmount:'25.50'}}};
+ await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+ const saved=batches[0];
+ assert.equal(saved.assets.length,2);
+ assert.equal(saved.meta.length,1);
+ assert.equal(saved.meta[0].lines.length,2);
+ assert.equal(saved.meta[0].purchaseMerchant,'纸品店');
+ assert.equal(saved.meta[0].purchaseAmountCents,2550);
+});
+test('import can attach new materials to an existing intake record',async()=>{
+ const {state,batches,db}=fixture(true);
+ state.importMode='material';
+ const prior=createInventoryRecord({lines:[{assetId:'existing',quantity:2}],note:'上次购买'});
+ state.inventoryRecords=[prior];
+ state.importIntake={batch:{mode:'existing',recordId:prior.id}};
+ await withCutoutPixels(()=>saveImportBatch({state,db,urls:new Map(),render:()=>{}}));
+ const saved=batches[0];
+ assert.equal(saved.meta.length,1);
+ assert.equal(saved.meta[0].id,prior.id);
+ assert.deepEqual(saved.meta[0].lines.map(line=>line.quantity),[2,1]);
 });
 test('imported work material assigned to library is used, and internal elements remain editable',async()=>{
   const {state,db,batches}=fixture(true);

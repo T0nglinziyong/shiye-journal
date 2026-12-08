@@ -82,9 +82,12 @@ import {matchingPageSize} from './matching-stage.js';
 import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
-import {stockCount,materialUsageCount} from './material-inventory.js';
-import {AssetInventoryDialog,inventoryHistory} from './react-asset-inventory.jsx';
-import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
+import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inventory.js';
+import {recordedIntakeCount} from './inventory-records.js';
+import {inventoryHistory} from './react-asset-inventory.jsx';
+import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
+import {formatPurchaseAmount} from './purchase-details.js';
+import {selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false,flattenTape=false}){
   const src=asset&&(source(asset.blobId)||asset.staticPath);
@@ -629,6 +632,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
   selection,onSelectionToggle,onFilter,onBatchAction,onBatchError,onEditAsset}){
   const [,setRevision]=useState(0);
   const [query,setQuery]=useState(state.query||'');
+  const inventoryIndex=inventoryCountIndex(state.inventoryRecords);
   useEffect(()=>{
     const refresh=()=>setRevision(revision=>revision+1);
     window.addEventListener('shiye-library-refresh',refresh);
@@ -650,7 +654,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
   const choosing=!!addingSeries;
   const kinds=materialKinds.map(([id])=>id);
   const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
-    ['used','已使用'],['unused','未使用'],['inStock','有余量'],['outOfStock','无余量'],
+    ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
     ['inside','系列中'],['outside','系列外']];
   const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
     state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
@@ -700,7 +704,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
             {selecting?<span className="batch-check">{selection.selected.has(asset.id)?'☑':'□'}</span>:null}</div>
           <div className="card-body"><h3 className={!publicSite&&state.basket.includes(asset.id)?'in-matching-basket':''}>{asset.title}
             {!publicSite&&state.basket.includes(asset.id)?<span className="basket-card-check" aria-label="已加入搭配素材篮">✓</span>:null}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
-            <p className="asset-card-meta"><span>{kindName(asset.kind)} · {asset.physicalWidthMM?`${Math.round(asset.physicalWidthMM)} × ${Math.round(asset.physicalHeightMM)} mm`:'尺寸待确认'}</span><span className="asset-card-stock">余量 {stockCount(asset)}</span></p>
+            <p className="asset-card-meta"><span>{kindName(asset.kind)} · {asset.physicalWidthMM?`${Math.round(asset.physicalWidthMM)} × ${Math.round(asset.physicalHeightMM)} mm`:'尺寸待确认'}</span><span className="asset-card-stock">余量 {stockCount(asset,inventoryIndex)}</span></p>
             <span className={`chip ${asset.reviewStatus==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':asset.reviewStatus==='ready'?'已整理':'待检查'}</span>
           </div>
         </PressCard>;
@@ -848,7 +852,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   </div>;
 }
 
-export function SeriesPage({series,assets,projects=[],display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
+export function SeriesPage({series,assets,projects=[],inventoryRecords=[],display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
@@ -862,7 +866,8 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
     return ()=>window.removeEventListener('shiye-selection-refresh',refresh);
   },[]);
   const active=selectionActive(selection,'series');
-  const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects),[assets,projects]);
+  const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects,inventoryRecords),
+    [assets,projects,inventoryRecords]);
   const terms=assetSearchTerms(query);
   const filtered=series.filter(entry=>{
     if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
@@ -973,7 +978,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
     setRevision(revision=>revision+1);};
   const kinds=materialKinds;
   const statuses=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['unready','未整理'],
-    ['used','已使用'],['unused','未使用'],['inStock','有余量'],['outOfStock','无余量'],
+    ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
     ['inside','系列中'],['outside','系列外']];
   return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar material-catalog-toolbar">
     <MaterialTopbar back title={series.title} onBack={()=>onAction('series-return')}
@@ -1854,7 +1859,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,onInventorySave,loadInventoryPhoto,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
@@ -1901,26 +1906,28 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
   const act=name=>()=>onAction(name);
   return <div className="detail-page" data-react-page="assetDetail">
     <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
-    <span className="detail-category">{asset.isCreativePreset?'预设素材':seriesTitle||'系列外'}</span></div>
+    <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div>
     <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
       <RouteImage asset={asset} source={source} priority flattenTape/>
-    </div><div className="detail-copy"><div className="eyebrow">A LITTLE PIECE OF EVERYDAY</div>
+    </div><div className="detail-copy"><div className="detail-title-row">
+      <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
-      <h1>{asset.title}</h1>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
+      </div>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
         <div><small>素材类型</small><span>{kindName(asset.kind)} · {materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}</span></div>
-        <div><small>主要作用</small><span>{materialRoleName(asset.role)||'待记录'}</span></div>
+        <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
       <div className="detail-dots">● ● ● ●</div><hr/>
       {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
         <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
-          <button type="button" onClick={()=>setInventoryOpen('entry')}>＋ 记一笔</button>
+          <button type="button" onClick={()=>setInventoryOpen('new')}>＋ 记一笔</button>
           <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
-        <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset)}</b> 件</span>
-          <span>累计使用 {materialUsageCount(asset,projects)} 件</span>
-          <span>使用记录 {inventoryHistory(asset).filter(item=>['use','match'].includes(item.kind)).length} 次</span></div>
+        <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset,inventoryRecords)}</b> 件</span>
+          <span>累计入库 {asset.inventoryRecordTracking===true?recordedIntakeCount(asset.id,inventoryRecords):'—'} 件</span>
+          <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span>
+          <span>变动记录 {(asset.inventoryRecordTracking===true?0:inventoryHistory(asset).length)+inventoryRecords.filter(row=>row.lines.some(line=>line.assetId===asset.id)).length} 次</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
@@ -1937,8 +1944,9 @@ export function AssetDetailPage({asset,seriesTitle,source,kindName,format,onActi
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
-    {inventoryOpen?<AssetInventoryDialog asset={asset} projects={projects} source={source} loadPhoto={loadInventoryPhoto} start={inventoryOpen}
-      onClose={()=>setInventoryOpen(null)} onSave={onInventorySave}/>:null}
+    {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
+      initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
+      loadPhoto={loadInventoryPhoto} legacyHistory={asset.inventoryRecordTracking===true?[]:inventoryHistory(asset)}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2183,8 +2191,43 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-export function SettingsDataPage({state,cloudEnabled,storage,onAction}){
+export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto}){
+  const [dialog,setDialog]=useState(null);
+  const records=state.inventoryRecords||[];
+  const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
+  const inventoryIndex=inventoryCountIndex(records);
+  const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
+  const recent=[...records].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,8);
+  return <main className="inventory-data-page" data-react-page="inventoryData">
+    <header className="inventory-data-heading"><p>拾页 · 素材管理</p><h1>数据</h1></header>
+    <section className="inventory-data-summary" aria-label="库存概览">
+      <div><small>素材种类</small><strong>{available.length}</strong></div>
+      <div><small>当前余量</small><strong>{totalStock}</strong></div>
+      <div><small>变动记录</small><strong>{records.length}</strong></div>
+    </section>
+    <section className="inventory-data-records"><div className="inventory-data-title">
+      <div><h2>库存变动记录</h2><p>入库与消耗按每一次变动记录，可关联多种素材。</p></div>
+      <button type="button" onClick={()=>setDialog('list')}>查看全部 ›</button></div>
+      <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
+        <button type="button" onClick={()=>setDialog('list')}>修改、拆分或合并</button></div>
+      {recent.length?<div className="inventory-data-recent">{recent.map(record=><button type="button"
+        key={record.id} onClick={()=>setDialog('list')}>
+        <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
+        <span><strong>{record.note||record.purchaseMerchant||record.reason||'未填写备注'}</strong>
+          <small>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.lines.length} 种素材</small></span>
+        <b>{record.direction==='intake'&&record.purchaseAmountCents!==null?
+          formatPurchaseAmount(record.purchaseAmountCents):''}</b>
+      </button>)}</div>:<p className="inventory-data-empty">还没有库存变动记录。导入素材时会自动生成入库记录。</p>}
+    </section>
+    {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
+      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto}
+      onClose={()=>setDialog(null)}/>:null}
+  </main>;
+}
+
+export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventoryRecordCommit,loadInventoryPhoto}){
   const [diagnostics,setDiagnostics]=useState(null);
+  const [inventoryOpen,setInventoryOpen]=useState(false);
   const counts=`素材 ${state.assets.length} 件 · 作品 ${state.projects.length} 件 · 最近删除 ${state.trash.length} 项`;
   const button=(name,label,kind='btn')=><button className={kind} data-act={name} data-react-action="true"
     onClick={()=>onAction(name)}>{label}</button>;
@@ -2200,13 +2243,20 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction}){
     <button className="btn danger mini" data-act="purge-trash-item" data-react-action="true"
       onClick={()=>onAction('purge-trash-item',item.id)}>移除恢复记录</button>
   </div>):<p>没有最近删除的项目。</p>}</SettingsGroup>;
+  const inventory=<SettingsGroup title="库存变动记录"><p>一笔记录可关联多种素材；入库与消耗都可编辑、拆分或合并。</p>
+    <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看与录入库存变动</button>
+    {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
+      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto}
+      onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
   if(publicSite)return <SettingsDetailShell title="数据与备份" kind="settingsData" onAction={onAction}>
     <SettingsGroup title="我的资料"><p>当前素材 {state.assets.length} 件。修改会自动保存在当前账号，并在联网时同步。</p></SettingsGroup>
+    {inventory}
     {backup}
     <SettingsGroup title="遇到问题"><p>同步异常或页面无法正常打开时，可以导出错误诊断供排查。</p>
       {button('export-app-diagnostics','导出错误诊断')}</SettingsGroup>
   </SettingsDetailShell>;
   return <SettingsDetailShell title="数据与诊断" kind="settingsData" onAction={onAction}>
+    {inventory}
     <SettingsGroup title="应用错误诊断" description="导出最近 7 天本机记录的运行错误、网络与同步故障安全摘要，包含发生页面、阶段、错误类别和可判断的原因。不会导出作品、图片、账号、密钥或原始报错文本。">
       {button('export-app-diagnostics','导出完整错误诊断')}
     </SettingsGroup>
@@ -2331,8 +2381,8 @@ export function ImportSimplePage({state,onAction}){
     <div className="import-done-icon" aria-hidden="true">✓</div><h1 id="import-done-title">{matching?'使用完成':'导入完成'}</h1>
     <p className="import-done-count">{matching?'已核对':'已导入'} <strong>{state.importSavedCount||0}</strong> 个{kind}</p>
     <p className="import-done-message">{matching?materialsOnlySite?
-      `已记录素材使用；${state.importMatchedStockCount||0} 次库存扣减。`:
-      `已保存可编辑作品；${state.importMatchedStockCount||0} 次库存扣减。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
+      `已记录 ${state.importMatchedStockCount||0} 次素材使用。`:
+      `已保存可编辑作品，并记录 ${state.importMatchedStockCount||0} 次素材使用。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
       {matching&&!materialsOnlySite?button('import-open-works','查看作品',null,'btn primary'):null}
@@ -2438,11 +2488,11 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
     return ()=>window.removeEventListener('shiye-import-refresh',refresh);
   },[]);
   const records=state.importRecords||[];
+  const inventoryIndex=inventoryCountIndex(state.inventoryRecords);
   const waiting=records.some(record=>!['ready','empty','skipped'].includes(record.matchStatus));
   const byId=new Map(state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
     .map(asset=>[asset.id,asset]));
   const total=records.reduce((sum,record)=>sum+selectedMatchUses(record).reduce((count,item)=>count+item.uses,0),0);
-  const defaultDeduct=state.importBatchDeductStock!==false;
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className="import-review import-match-page" data-react-page="importMatch" aria-busy={!!state.importSaving}>
       <h1>确认要处理的素材</h1>
@@ -2450,10 +2500,6 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
         <button className="btn primary" data-act="import-confirm-match" disabled={waiting||!total||!!state.importSaving}
           onClick={()=>onAction('import-confirm-match')}>{state.importSaving?'正在保存…':`确认 ${total} 次使用`}</button></div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      <div className="review-default"><strong>本批默认处理</strong>
-        <select aria-label="本批默认处理" disabled={!!state.importSaving} value={defaultDeduct?'deduct':'count'} onChange={event=>{
-          state.importBatchDeductStock=event.target.value==='deduct';onMatchToggle(0,null,'batch');
-        }}><option value="deduct">扣除库存</option><option value="count">只增加使用次数</option></select></div>
       {records.map((record,ri)=>{
         const chosen=selectedMatchUses(record).filter(item=>byId.has(item.assetId));
         const result=journalMatchResultWithOverrides(record.matchResult,record.matchOverrides);
@@ -2462,22 +2508,14 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
           .filter(id=>byId.has(id));
         const selectedUses=new Map(chosen.map(item=>[item.assetId,item.uses]));
-        const deduct=matchRecordDeductsStock(record,state.importBatchDeductStock);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
             <span>✓ 已确认</span></div>
-          <label className="record-series-label">素材处理
-            <select aria-label={`照片 ${ri+1} 素材处理`} disabled={!!state.importSaving} value={record.matchDeductStock===undefined?'default':record.matchDeductStock?'deduct':'count'}
-              onChange={event=>{record.matchDeductStock=event.target.value==='default'?undefined:event.target.value==='deduct';onMatchToggle(ri,null,'record');}}>
-              <option value="default">沿用本批默认</option><option value="deduct">扣除库存</option>
-              <option value="count">只增加使用次数</option>
-            </select>
-          </label>
           <div className="review-candidates">{presented.map(assetId=>{
-            const asset=byId.get(assetId),stock=stockCount(asset),selected=selectedUses.has(assetId);
+            const asset=byId.get(assetId),stock=stockCount(asset,inventoryIndex),selected=selectedUses.has(assetId);
             const uses=selectedUses.get(assetId)||record.matchUseOverrides?.[assetId]||1;
-            const shortage=selected&&deduct&&stock<uses;
+            const shortage=selected&&asset.nonConsumable!==true&&stock<uses;
             return <div className={`review-candidate${selected?' selected':''}`} key={assetId}>
               <button type="button" className="review-choice" aria-pressed={selected} disabled={!!state.importSaving}
                 aria-label={`${asset.title}，${selected?'已选择':'未选择'}，点击${selected?'取消':'选择'}`}
@@ -2486,8 +2524,8 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
                 <span className="match-review-title"><strong title={asset.title}>{asset.title}</strong>
                   <span className="match-review-check" aria-hidden="true">{selected?'✓':'○'}</span></span>
                 <small className={`match-stock-line${shortage?' match-stock-shortage':''}`}
-                  aria-label={`库存 ${stock}，本次使用 ${selected?uses:0}${shortage?'，库存不足':''}`}>
-                  库存{stock}<span aria-hidden="true"> · </span>本次{selected?uses:0}{shortage?<><span aria-hidden="true"> · </span>库存不足</>:null}
+                  aria-label={`余量 ${stock}，本次使用 ${selected?uses:0}${shortage?'，使用后余量为负':''}`}>
+                  余量{stock}<span aria-hidden="true"> · </span>本次{selected?uses:0}{shortage?<><span aria-hidden="true"> · </span>使用后余量为负</>:null}
                 </small>
               </button>
               {selected?<ImportQuantityStepper label="使用" value={uses} disabled={!!state.importSaving}
@@ -2790,6 +2828,18 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       event.clientY-press.current.y)>8)clearPress();
   };
   const mode=state.importMode,work=mode==='work',snapshot=mode==='snapshot',records=state.importRecords||[];
+  const intake=state.importIntake||{batch:{mode:'per-photo'},photos:{}};
+  const intakeBatch=intake.batch||{mode:'per-photo'};
+  const setIntakeBatch=patch=>{
+    state.importIntake={...intake,batch:{...intakeBatch,...patch}};setRevision(value=>value+1);
+  };
+  const setIntakePhoto=(index,patch)=>{
+    state.importIntake={...intake,photos:{...intake.photos,
+      [index]:{mode:'new',...(intake.photos?.[index]||{}),...patch}}};setRevision(value=>value+1);
+  };
+  const intakeOptions=<>{(state.inventoryRecords||[]).filter(row=>row.direction==='intake').map(row=><option key={row.id} value={row.id}>
+    {new Date(row.at).toLocaleDateString('zh-CN')} · {row.note||row.purchaseMerchant||`${row.lines.length} 种素材`}
+  </option>)}</>;
   const count=records.reduce((total,record)=>total+(record.selectedCandidates||[])
     .filter(c=>c.selected).reduce((sum,c)=>sum+(c.importQuantity||1),0),0);
   const seriesOptions=(record=false)=><>
@@ -2817,6 +2867,17 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
+      {!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
+        <p>同一张照片内的素材共用一笔；也可以让整批照片共用一笔，或关联已有记录。</p>
+        <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
+          <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
+          <option value="existing">整批关联已有记录</option></select></label>
+        {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}}
+          onChange={fields=>setIntakeBatch({fields})} compact/>:null}
+        {intakeBatch.mode==='existing'?<label>已有入库记录<select value={intakeBatch.recordId||''}
+          onChange={event=>setIntakeBatch({recordId:event.target.value})}>
+          <option value="">请选择</option>{intakeOptions}</select></label>:null}
+      </section>:null}
       {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
         <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
           onSeriesChange={onSeriesChange}/></div>:null}
@@ -2846,6 +2907,16 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             </div>
           </div>
           {!collapsed?<>
+          {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
+            <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
+              onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
+              <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
+            {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}
+              onChange={event=>setIntakePhoto(ri,{recordId:event.target.value})}>
+              <option value="">请选择</option>{intakeOptions}</select></label>:
+              <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact
+                onChange={fields=>setIntakePhoto(ri,{fields})}/>}
+          </div>:null}
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
             defaultValue={record.workTitle||importDefaultTitle(record.file.name,'work',{sourceIndex:ri})}
             onInput={event=>onWorkTitleChange(ri,event.currentTarget.value)}/></label>:null}

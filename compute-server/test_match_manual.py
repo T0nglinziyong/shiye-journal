@@ -19,6 +19,23 @@ spec.loader.exec_module(matcher)
 
 
 class ManualMatchTest(unittest.TestCase):
+    def test_full_ranking_stays_internal_while_review_result_has_five(self):
+        regions = [{'bbox': [0, 0, 100, 100], 'labMedian': [120, 130, 140],
+                    'ratio': 1, 'maskContours': [[[0, 0], [100, 0], [100, 100]]]}]
+        candidates = [{'assetId': f'asset-{index}', 'feature': {
+            'width': 100, 'height': 100,
+            'summary': {'labMedian': [120 + index, 130, 140]}}}
+                      for index in range(12)]
+        ranked = matcher.rank_segment_candidates(regions, candidates)
+        self.assertEqual(len(ranked[0]['candidates']), 12)
+        self.assertEqual(len(ranked[0]['_candidateScores']), 12)
+        published = matcher.public_match_regions(ranked)
+        self.assertEqual(len(published[0]['candidates']), 5)
+        self.assertEqual(published[0]['candidates'], ranked[0]['candidates'][:5])
+        self.assertNotIn('_candidateScores', published[0])
+        self.assertNotIn('maskContours', published[0])
+        self.assertEqual(len(ranked[0]['candidates']), 12)
+
     def test_manual_only_prepares_box_without_full_page_sift(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

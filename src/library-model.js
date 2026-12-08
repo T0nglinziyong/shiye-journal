@@ -1,12 +1,14 @@
 import {searchableAssetText} from './asset-query.js';
-import {materialUsageCount,stockCount} from './material-inventory.js';
-export function seriesInventoryTotals(assets,projects=[]){
+import {materialUsageCount,stockCount,inventoryCountIndex} from './material-inventory.js';
+import {purchaseMethodLabel} from './purchase-details.js';
+export function seriesInventoryTotals(assets,projects=[],records=[]){
   const totals=new Map();
+  const inventoryIndex=inventoryCountIndex(records);
   for(const asset of assets){
     if(!asset.seriesID||asset.isProjectInternal)continue;
     const total=totals.get(asset.seriesID)||{usage:0,stock:0};
-    total.usage+=materialUsageCount(asset,projects);
-    total.stock+=stockCount(asset);
+    total.usage+=materialUsageCount(asset,projects,records,inventoryIndex);
+    total.stock+=stockCount(asset,inventoryIndex);
     totals.set(asset.seriesID,total);
   }
   return totals;
@@ -23,7 +25,9 @@ export function parseTags(text) {
   return [...new Set(String(text || '').split(/[,，、]/).map(s => s.trim()).filter(Boolean))];
 }
 export function searchableSeries(series, assets) {
-  return [series.title, series.introduction, ...(series.styleTags || []), ...(series.semanticTags || []),
+  return [series.title, series.introduction,series.purchaseMerchant,
+    series.purchaseMethod?purchaseMethodLabel(series.purchaseMethod):'',
+    ...(series.styleTags || []), ...(series.semanticTags || []),
     ...assets.filter(a => a.seriesID === series.id && !a.isProjectInternal).flatMap(a =>
       [searchableAssetText(a)])]
     .join(' ').normalize('NFKC').toLocaleLowerCase();
@@ -45,7 +49,7 @@ export function markProjectAssetsUsed(project, assets, at = new Date().toISOStri
   return assets.filter(asset => ids.has(asset.id) && asset.kind!=='tape' && !asset.isCreativePreset &&
     asset.usageStatus !== 'used').map(asset => withUsageStatus(asset, true, at));
 }
-export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
+export function seriesMembers(seriesID, assets, filters = {},projects=[],records=[]) {
   const sort=filters.sort==='name'?(filters.ascending?'name':'name-desc'):
     filters.sort==='updated'?(filters.ascending?'updated-oldest':'updated'):
     filters.sort==='relevance'?(filters.ascending?'relevance-asc':'relevance'):
@@ -53,6 +57,7 @@ export function seriesMembers(seriesID, assets, filters = {},projects=[]) {
       filters.ascending?`${filters.sort}-asc`:filters.sort:
     filters.ascending?'oldest':'newest';
   return queryAssets(assets,{query:filters.query,kind:filters.kind,statusFilter:filters.status,
-    seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects});
+    seriesID,sort,usageByCount:import.meta.env?.VITE_SHIYE_SITE_MODE==='public',projects,
+    inventoryRecords:records});
 }
 import {queryAssets} from './asset-query.js';
