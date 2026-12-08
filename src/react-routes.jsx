@@ -84,7 +84,6 @@ import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inventory.js';
 import {recordedIntakeCount} from './inventory-records.js';
-import {inventoryHistory} from './react-asset-inventory.jsx';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
 import {formatPurchaseAmount} from './purchase-details.js';
 import {selectedMatchUses} from './journal-match-uses.js';
@@ -1945,8 +1944,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     </div></section>
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
-      loadPhoto={loadInventoryPhoto} source={source}
-      legacyHistory={asset.inventoryRecordTracking===true?[]:inventoryHistory(asset)}/>:null}
+      loadPhoto={loadInventoryPhoto} source={source}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2243,7 +2241,7 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventor
       onClick={()=>onAction('purge-trash-item',item.id)}>移除恢复记录</button>
   </div>):<p>没有最近删除的项目。</p>}</SettingsGroup>;
   const inventory=<SettingsGroup title="库存变动记录">
-    <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看与录入库存变动</button>
+    <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看库存变动</button>
     {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
       onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
       onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;

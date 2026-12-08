@@ -54,7 +54,7 @@ const draftFrom=record=>record?{
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
 export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,initialAssetIds=[],
-  start='list',onClose,onCommit,legacyHistory=[],loadPhoto,source=()=>''}){
+  start='list',onClose,onCommit,loadPhoto,source=()=>''}){
   const [screen,setScreen]=useState(start==='new'?'edit':'list');
   const [selectedId,setSelectedId]=useState(null);
   const initialLines=()=>[...new Set([initialAssetId,...initialAssetIds].filter(Boolean))]
@@ -82,7 +82,12 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
       lines:initialLines()});
     setPhotoFiles([]);setError('');setScreen('edit');
   };
-  const closeOrBack=()=>{if(screen==='list')onClose();else {setScreen('list');setError('');}};
+  const closeOrBack=()=>{
+    if(screen==='split'||screen==='merge')setScreen('edit');
+    else if(screen==='list'||start==='new')onClose();
+    else setScreen('list');
+    setError('');
+  };
   const toggleAsset=id=>{if(!id)return;setDraft(old=>({...old,lines:old.lines.some(row=>row.assetId===id)?
     old.lines.filter(row=>row.assetId!==id):[...old.lines,{assetId:id,quantity:1}]}));};
   const addSeries=id=>{const members=assets.filter(asset=>asset.seriesID===id&&
@@ -91,7 +96,8 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
       !old.lines.some(line=>line.assetId===asset.id)).map(asset=>({assetId:asset.id,quantity:1}))]}));
     setSeriesChoice('');};
   const commit=async changes=>{if(busy)return;setBusy(true);setError('');try{
-    await onCommit(changes,{photoFiles});setPhotoFiles([]);setScreen('list');
+    await onCommit(changes,{photoFiles});setPhotoFiles([]);
+    if(start==='new')onClose();else setScreen('list');
   }catch(cause){setError(cause?.message||'保存失败');}finally{setBusy(false);}};
   const save=()=>{
     try{
@@ -107,6 +113,12 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
       void commit([{before:selected,after:next}]);
     }catch(cause){setError(cause.message||'记录内容无效');}
   };
+  const adjustQuantity=(assetId,delta)=>setDraft(old=>({...old,lines:old.lines.map(line=>{
+    if(line.assetId!==assetId)return line;
+    const current=Number(line.quantity);
+    const next=Math.max(1,Math.min(999999999,(Number.isSafeInteger(current)&&current>0?current:1)+delta));
+    return {...line,quantity:next};
+  })}));
   const startSplit=()=>{setSplitQty({});setSplitAmounts({left:moneyInput(selected.purchaseAmountCents),right:''});
     setScreen('split');setError('');};
   const confirmSplit=()=>{
@@ -158,15 +170,10 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
           screen==='split'?<button type="button" disabled={busy} onClick={confirmSplit}>完成</button>:
           screen==='merge'?<button type="button" disabled={busy} onClick={confirmMerge}>完成</button>:<span/>}</header>
       <div className="asset-inventory-scroll">
-        {screen==='list'?<><div className="inventory-record-actions"><button onClick={()=>begin(null,'intake')}>＋ 新建入库</button>
-          <button onClick={()=>begin(null,'outflow')}>－ 新建消耗</button></div>
-          {shown.map(record=><button className="inventory-record-row" type="button" key={record.id} onClick={()=>begin(record)}>
+        {screen==='list'?<>{shown.map(record=><button className="inventory-record-row" type="button" key={record.id} onClick={()=>begin(record)}>
             <strong>{record.direction==='intake'?'入库':'消耗'} · {record.lines.length} 种素材</strong>
             <span>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.note||record.purchaseMerchant||record.reason||'未填写备注'}</span>
-          </button>)}{!shown.length?<p>暂无相关记录</p>:null}
-          {legacyHistory.length?<details className="inventory-legacy"><summary>早期记录（{legacyHistory.length}）</summary>
-            {legacyHistory.map((entry,index)=><p key={entry.id||index}>{entry.kind==='intake'?'入库':entry.kind==='use'?'消耗':'记录'} · {entry.quantity||''} · {entry.at||entry.createdAt||''}</p>)}
-          </details>:null}</>:null}
+          </button>)}{!shown.length?<p>暂无相关记录</p>:null}</>:null}
         {screen==='edit'?<>
           {!selected?<div className="asset-inventory-tabs"><button type="button" className={draft.direction==='intake'?'active':''}
             onClick={()=>setField({direction:'intake'})}>入库</button><button type="button" className={draft.direction==='outflow'?'active':''}
@@ -189,10 +196,17 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             {draft.lines.map(line=><div className="inventory-record-line" key={line.assetId}>
               {thumb(byId.get(line.assetId))}
               <span>{byId.get(line.assetId)?.title||'已移除素材'}</span>
-              <input type="number" min="1" max="999999999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
-                onChange={event=>setField({lines:draft.lines.map(row=>row.assetId===line.assetId?
-                  {...row,quantity:event.target.value}:row)})}/>
-              <button type="button" onClick={()=>setField({lines:draft.lines.filter(row=>row.assetId!==line.assetId)})}>移除</button>
+              <span className="inventory-record-quantity">
+                <button type="button" aria-label={`减少${byId.get(line.assetId)?.title||'素材'}数量`}
+                  disabled={Number(line.quantity)<=1} onClick={()=>adjustQuantity(line.assetId,-1)}>−</button>
+                <input type="number" min="1" max="999999999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
+                  onChange={event=>setField({lines:draft.lines.map(row=>row.assetId===line.assetId?
+                    {...row,quantity:event.target.value}:row)})}/>
+                <button type="button" aria-label={`增加${byId.get(line.assetId)?.title||'素材'}数量`}
+                  disabled={Number(line.quantity)>=999999999} onClick={()=>adjustQuantity(line.assetId,1)}>＋</button>
+              </span>
+              <button type="button" className="inventory-record-remove" aria-label={`移除${byId.get(line.assetId)?.title||'素材'}`}
+                onClick={()=>setField({lines:draft.lines.filter(row=>row.assetId!==line.assetId)})}>×</button>
             </div>)}</div>
           <label className="inventory-record-attachment">照片附件<input type="file" accept="image/*" multiple
             onChange={event=>setPhotoFiles([...event.target.files])}/></label>
