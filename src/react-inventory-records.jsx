@@ -53,12 +53,14 @@ const draftFrom=record=>record?{
 }:{direction:'intake',reason:'使用',deductStock:true,lines:[],purchaseMerchant:'',purchaseMethod:'',
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
-export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,
+export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,initialAssetIds=[],
   start='list',onClose,onCommit,legacyHistory=[],loadPhoto,source=()=>''}){
   const [screen,setScreen]=useState(start==='new'?'edit':'list');
   const [selectedId,setSelectedId]=useState(null);
+  const initialLines=()=>[...new Set([initialAssetId,...initialAssetIds].filter(Boolean))]
+    .map(assetId=>({assetId,quantity:1}));
   const [draft,setDraft]=useState(()=>({...draftFrom(null),
-    lines:initialAssetId?[{assetId:initialAssetId,quantity:1}]:[]}));
+    lines:initialLines()}));
   const [search,setSearch]=useState('');
   const [seriesChoice,setSeriesChoice]=useState('');
   const [splitQty,setSplitQty]=useState({}),[splitAmounts,setSplitAmounts]=useState({left:'',right:''});
@@ -77,7 +79,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const setField=value=>setDraft(old=>({...old,...value}));
   const begin=(record=null,direction='intake')=>{
     setSelectedId(record?.id||null);setDraft(record?draftFrom(record):{...draftFrom(null),direction,
-      lines:initialAssetId?[{assetId:initialAssetId,quantity:1}]:[]});
+      lines:initialLines()});
     setPhotoFiles([]);setError('');setScreen('edit');
   };
   const closeOrBack=()=>{if(screen==='list')onClose();else {setScreen('list');setError('');}};

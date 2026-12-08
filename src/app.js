@@ -905,6 +905,9 @@ function render(){
       render();
       toast(recover?`已恢复 ${count} 项`:`已移除 ${count} 项恢复记录`);
     },onError:error=>toast('操作未完成，资料仍在最近删除：'+(error.message||error.name))});
+  const inventoryDialogProps={assets:state.assets,series:state.series,records:state.inventoryRecords,
+    onCommit:commitInventoryRecordChanges,source:image,
+    loadPhoto:id=>privateImages.load(id,false,{background:true})};
   const reactPage=state.route==='library'&&parity.libraryTab==='trash'&&state.seriesID==='all'
     ?trashPage('asset')
     :state.route==='works'&&parity.workTab==='trash'
@@ -915,7 +918,7 @@ function render(){
     :state.route==='library'&&state.series.some(s=>s.id===state.seriesID)
     ?createElement(SeriesContentsPage,{state,source:image,kindName,format:fmt,onAction:handle,
       selection:parity,onSelectionToggle:selectionToggle,
-      onBatchAction,onBatchError,onEditAsset:openDetail,
+      onBatchAction,onBatchError,onEditAsset:openDetail,inventoryDialogProps,
       onEditSeries:()=>openSeriesEditor(state.seriesID),
       onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
         state.kind='all';state.status='all';state.libraryRecent=false;
@@ -923,7 +926,7 @@ function render(){
     :state.route==='library'
       ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
         tab:parity.libraryTab,onTabChange:materialTab,
-        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
+        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
         onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
     :state.route==='works'
       ?createElement(WorksPage,{state,projects:state.projects,isUntouchedLegacyExample,assets:state.assets,

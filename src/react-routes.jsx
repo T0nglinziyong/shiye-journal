@@ -629,7 +629,7 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
 }
 
 export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChange,
-  selection,onSelectionToggle,onFilter,onBatchAction,onBatchError,onEditAsset}){
+  selection,onSelectionToggle,onFilter,onBatchAction,onBatchError,onEditAsset,inventoryDialogProps}){
   const [,setRevision]=useState(0);
   const [query,setQuery]=useState(state.query||'');
   const inventoryIndex=inventoryCountIndex(state.inventoryRecords);
@@ -713,7 +713,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
     {!addingSeries?<ReactSelectionTray selection={selection} mode="asset"
       visibleIDs={allItems.map(asset=>asset.id)} series={state.series}
-      onAction={onBatchAction} onError={onBatchError}/>:null}
+      onAction={onBatchAction} onError={onBatchError} inventoryDialogProps={inventoryDialogProps}/>:null}
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={items.map(asset=>asset.id)} onAction={onAction}/>:null}
   </>;
 }
@@ -955,7 +955,7 @@ export function SeriesPage({series,assets,projects=[],inventoryRecords=[],displa
 }
 
 export function SeriesContentsPage({state,source,kindName,format,onAction,selection,onSelectionToggle,
-  onEditSeries,onAddSeries,onBatchAction,onBatchError,onEditAsset}){
+  onEditSeries,onAddSeries,onBatchAction,onBatchError,onEditAsset,inventoryDialogProps}){
   const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(revision=>revision+1);
@@ -1019,7 +1019,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={visible.map(asset=>asset.id)} onAction={onAction}/>:
     <ReactSelectionTray selection={selection} mode="asset" visibleIDs={sourceItems.map(asset=>asset.id)}
-      series={state.series} onAction={onBatchAction} onError={onBatchError}/>}
+      series={state.series} onAction={onBatchAction} onError={onBatchError} inventoryDialogProps={inventoryDialogProps}/>}
   </section>;
 }
 
