@@ -177,6 +177,7 @@ async function matchFinishedJournal(job,input,output,temp){
   await runJournalPython(['--page',input,...segmentArgs,...(manualOnly?['--manual-only']:[]),'--page-cache',pageCachePath,
     '--page-words','--output',pageWordsPath]);
   const pageWords=JSON.parse(await readFile(pageWordsPath,'utf8'));
+  if(pageWords.timingMs)timing.prepareDetailMs=pageWords.timingMs;
   if(manualBoxes.length&&pageWords.manualRegions?.length!==manualBoxes.length)
     throw Error('手动画框无效，请贴近素材重新框选');
   timing.preparedMs=Math.round(performance.now()-matchStarted);
@@ -223,6 +224,7 @@ async function matchFinishedJournal(job,input,output,temp){
   }
   timing.verifiedMs=Math.round(performance.now()-matchStarted)-
     timing.preparedMs-timing.databaseMs;
+  if(verified.timingMs)timing.verifyDetailMs=verified.timingMs;
   const selectedCandidates=[...unique.values()],geometry=verified.matches||[],segments=verified.regions||[];
   const located=new Map();
   for(const item of geometry){
