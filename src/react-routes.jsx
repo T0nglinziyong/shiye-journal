@@ -75,7 +75,7 @@ import {ManualBoxEditor} from './react-manual-box-editor.jsx';
 import {SamRegionOverlay} from './react-sam-region-overlay.jsx';
 import {PaperCorrection} from './react-paper-correction.jsx';
 import {OrganizationBadge} from './react-organization.jsx';
-import {materialKinds,materialRoleName,materialKindDetails,tagGroups} from './material-taxonomy.js';
+import {materialKinds,materialKindName,materialRoleName,materialKindDetails,tagGroups} from './material-taxonomy.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {matchingPageSize} from './matching-stage.js';
@@ -86,6 +86,7 @@ import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inve
 import {recordedIntakeCount} from './inventory-records.js';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
 import {formatPurchaseAmount} from './purchase-details.js';
+import {assetInsightKeywords,inventoryInsights} from './inventory-insights.js';
 import {selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false,flattenTape=false}){
@@ -2192,27 +2193,101 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source}){
+export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source,onAction}){
   const [dialog,setDialog]=useState(null);
+  const [focus,setFocus]=useState(null);
+  const [shown,setShown]=useState(8);
+  const resultsRef=useRef(null);
   const records=state.inventoryRecords||[];
   const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
+  const insights=inventoryInsights(available,records);
   const inventoryIndex=inventoryCountIndex(records);
   const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
   const totalAmountCents=records.filter(record=>record.direction==='intake'&&
     Number.isSafeInteger(record.purchaseAmountCents)).reduce((sum,record)=>sum+record.purchaseAmountCents,0);
   const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>sum+
     record.lines.reduce((count,line)=>count+line.quantity,0),0);
+  const month=focus?.type==='month'?insights.months.find(item=>item.key===focus.value):null;
+  const monthIDs=month?new Set(month.assetIDs):null;
+  const focused=available.filter(asset=>focus?.type==='kind'?asset.kind===focus.value:
+    focus?.type==='keyword'?assetInsightKeywords(asset).includes(focus.value):
+      monthIDs?monthIDs.has(asset.id):true)
+    .sort((a,b)=>(insights.usageByAsset.get(b.id)||0)-(insights.usageByAsset.get(a.id)||0)||
+      (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
+  const focusLabel=focus?.type==='kind'?materialKindName(focus.value):
+    focus?.type==='keyword'?focus.value:month?`${month.label}有变动的素材`:'素材一览';
+  const selectFocus=(type,value)=>{
+    setFocus(current=>current?.type===type&&current.value===value?null:{type,value});
+    setShown(8);
+    if(typeof requestAnimationFrame==='function')
+      requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
+  };
+  const maxKind=Math.max(1,insights.kinds[0]?.count||0);
+  const maxKeyword=insights.keywords[0]?.count||0;
+  const maxMonth=Math.max(1,...insights.months.map(item=>Math.max(item.intake,item.outflow)));
+  const recentIntake=insights.months.reduce((sum,item)=>sum+item.intake,0);
+  const recentOutflow=insights.months.reduce((sum,item)=>sum+item.outflow,0);
   return <main className="inventory-data-page" data-react-page="inventoryData">
     <section className="inventory-data-summary" aria-label="库存概览">
       <div><small>素材种类</small><strong>{available.length}</strong></div>
       <div><small>当前余量</small><strong>{totalStock}</strong></div>
       <div><small>总使用数量</small><strong>{totalUsage}</strong></div>
-      <div><small>总金额</small><strong>{formatPurchaseAmount(totalAmountCents)}</strong></div>
+      <div><small>已记录金额</small><strong>{formatPurchaseAmount(totalAmountCents)}</strong></div>
     </section>
     <section className="inventory-data-records"><div className="inventory-data-title">
       <h2>库存变动</h2></div>
       <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
         <button type="button" onClick={()=>setDialog('list')}>查看记录</button></div>
+    </section>
+    <section className="inventory-insight-section" aria-label="入库与使用趋势">
+      <div className="inventory-insight-heading"><h2>入库与使用</h2><span>近 6 个月</span></div>
+      <p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>
+      {recentIntake||recentOutflow?<><div className="inventory-activity-chart" role="group" aria-label="按月份查看有变动的素材">
+        {insights.months.map(item=><button key={item.key} type="button"
+          className="inventory-activity-month" aria-pressed={focus?.type==='month'&&focus.value===item.key}
+          aria-label={`${item.key}：入库 ${item.intake} 件，使用 ${item.outflow} 件`}
+          onClick={()=>selectFocus('month',item.key)}>
+          <span className="inventory-activity-bars" aria-hidden="true"><i style={{height:`${item.intake/maxMonth*100}%`}}/>
+            <i style={{height:`${item.outflow/maxMonth*100}%`}}/></span>
+          <span>{item.label}</span>
+        </button>)}
+      </div>
+      <div className="inventory-activity-key"><span><i/>入库</span><span><i/>使用</span></div></>:
+        <p className="inventory-insight-empty">暂无近期变动记录。</p>}
+    </section>
+    <section className="inventory-insight-section" aria-label="素材类型分布">
+      <div className="inventory-insight-heading"><h2>素材类型</h2><span>{available.length} 种素材</span></div>
+      {insights.kinds.length?<div className="inventory-kind-list">{insights.kinds.map(item=><button
+        key={item.id} type="button" className="inventory-kind-row"
+        aria-pressed={focus?.type==='kind'&&focus.value===item.id}
+        onClick={()=>selectFocus('kind',item.id)}>
+        <span>{item.name}</span><span className="inventory-kind-track"><i style={{width:`${item.count/maxKind*100}%`}}/></span>
+        <strong>{item.count}</strong>
+      </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
+    </section>
+    <section className="inventory-insight-section" aria-label="素材关键词">
+      <div className="inventory-insight-heading"><h2>常见关键词</h2><span>按素材数量排列</span></div>
+      {insights.keywords.length?<div className="inventory-keyword-cloud">
+        {insights.keywords.map(item=><button key={item.name} type="button"
+          className={`inventory-keyword-word level-${maxKeyword===1?0:
+            item.count/maxKeyword>=.7?3:item.count/maxKeyword>=.45?2:item.count/maxKeyword>=.25?1:0}`}
+          aria-pressed={focus?.type==='keyword'&&focus.value===item.name}
+          aria-label={`${item.name}，${item.count} 种素材`} onClick={()=>selectFocus('keyword',item.name)}>
+          {item.name}</button>)}
+      </div>:<p className="inventory-insight-empty">给素材添加标签后，这里会显示常见关键词。</p>}
+    </section>
+    <section className="inventory-insight-section inventory-insight-results" ref={resultsRef}
+      aria-label="相关素材">
+      <div className="inventory-insight-heading"><h2>{focusLabel}</h2><span>{focused.length} 种</span></div>
+      {focus?<button type="button" className="inventory-insight-clear" onClick={()=>{setFocus(null);setShown(8);}}>清除筛选</button>:null}
+      {focused.length?<div className="inventory-insight-assets">{focused.slice(0,shown).map(asset=><button
+        key={asset.id} type="button" className="inventory-insight-asset"
+        onClick={()=>onAction?.('detail',asset.id)}>
+        <span className="inventory-insight-cover"><RouteImage asset={asset} source={source}/></span>
+        <span className="inventory-insight-asset-name">{asset.title}</span>
+      </button>)}</div>:<p className="inventory-insight-empty">没有符合条件的素材。</p>}
+      {focused.length>shown?<button type="button" className="inventory-insight-more"
+        onClick={()=>setShown(count=>count+8)}>再看 8 件</button>:null}
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
       start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
