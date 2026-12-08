@@ -208,6 +208,7 @@
 .inventory-activity-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:18px}
 .inventory-activity-scroll{overflow-x:auto;scrollbar-width:thin}.inventory-activity-chart{grid-template-columns:repeat(auto-fit,minmax(42px,1fr))}
 .inventory-activity-ranges{display:flex;flex-wrap:wrap;gap:5px;margin-top:14px}.inventory-activity-ranges button{min-height:30px;padding:5px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#718072;font:inherit;font-size:12px;cursor:pointer}.inventory-activity-ranges button[aria-pressed="true"]{border-color:#dce5d8;background:#eef3e9;color:#294d36}
+.inventory-activity-ranges[hidden]{display:none}
 .inventory-activity-month{display:grid;gap:7px;min-width:0;padding:0 2px 5px;border:0;border-bottom:2px solid transparent;background:transparent;color:#758376;font-size:12px;text-align:center}
 .inventory-activity-month[aria-pressed="true"]{border-bottom-color:#526b4b;color:#263b2d}
 .inventory-activity-bars{display:flex;align-items:end;justify-content:center;gap:3px;height:108px;border-bottom:1px solid #dfe6dc}

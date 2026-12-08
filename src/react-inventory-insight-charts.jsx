@@ -46,12 +46,14 @@ export function InventoryActivityCalendar({activity,selected,onSelect}){
   const index=months.indexOf(month);
   if(!month)return null;
   const [year,number]=month.split('-').map(Number);
+  const monthTotals=activity.buckets.find(bucket=>bucket.key===`m-${month}`);
   const first=new Date(year,number-1,1);
   const offset=(first.getDay()+6)%7;
   const count=new Date(year,number,0).getDate();
   const cells=[...Array(offset).fill(null),...Array.from({length:count},(_,i)=>new Date(year,number-1,i+1))];
   const max=Math.max(1,...[...activity.days.values()].map(day=>Math.max(day.intake,day.outflow)));
   return <div className="inventory-activity-calendar">
+    <p className="inventory-insight-caption">入库 {monthTotals?.intake||0} 件 · 使用 {monthTotals?.outflow||0} 件</p>
     <div className="inventory-calendar-nav">
       <button type="button" disabled={index<=0} onClick={()=>setRequestedMonth(months[index-1])} aria-label="上个月">‹</button>
       <strong>{year} 年 {number} 月</strong>
