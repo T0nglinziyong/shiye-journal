@@ -7,11 +7,13 @@ import {inventoryRecords} from '../src/inventory-records.js';
 import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 
 const literal=value=>`'${String(value).replaceAll("'","''")}'`;
-const selectRows=response=>{
+export const selectRows=response=>{
+  // ExecutePGSql may return both fields as null for an empty SELECT page.
+  if(response?.Columns==null&&response?.Rows==null)return [];
   if(!Array.isArray(response?.Columns)||!Array.isArray(response?.Rows))
     throw Error('CloudBase SQL returned an invalid row set');
-  return response.Rows.map(row=>Object.fromEntries(response.Columns.map((column,index)=>
-    [column,JSON.parse(row)[index]])));
+  return response.Rows.map(row=>{const values=JSON.parse(row);
+    return Object.fromEntries(response.Columns.map((column,index)=>[column,values[index]]));});
 };
 const accountWhere=cursor=>`r.user_id > ${literal(cursor)} and exists (
   select 1 from public.shiye_records a where a.user_id=r.user_id and a.store='assets'
