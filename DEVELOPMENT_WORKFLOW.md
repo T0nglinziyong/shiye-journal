@@ -22,7 +22,7 @@
 ## 验收
 每次完整迁移必须执行 `npm test`、`npm run build`、`npm run test:ui` 和 `node scripts/audit-cloudbase-platform.mjs`。测试失败或 CI 没有执行步骤都不是成功。图片和编辑器回归须检查实际设备，尤其 iOS Safari。结果分别注明“代码已提交、函数已部署、SQL 已执行、真机已验收”，不可混为一谈。
 
-`npm run test:ui` 会产生含模拟 CloudBase 会话的 `dist`，不能用于发布。`dev` 的 push 只运行检查，手动选择模式后才发布 dev 站；`main` 的 push 在检查通过后发布现有主域名应用。发布脚本使用 GitHub 环境 `cloudbase-test`（用于 `dev`）和 `cloudbase-production`（仅允许 `main`）的限权 CAM 凭证，触发生产模式构建并核对准确 SHA 的 `/version.json`；缺凭证或部署分支规则不允许时失败，不绕过验证。不能只凭 GitHub 合并判断上线。
+`npm run test:ui` 会产生含模拟 CloudBase 会话的 `dist`，不能用于发布。`dev` 的 push 只运行检查，手动选择模式后才发布 dev 站；手动发布会核对该准确 SHA 已有成功的 dev push CI，不重复运行整套测试。`main` 的 push 在检查通过后发布现有主域名应用。发布脚本使用 GitHub 环境 `cloudbase-test`（用于 `dev`）和 `cloudbase-production`（仅允许 `main`）的限权 CAM 凭证，触发生产模式构建并核对准确 SHA 的 `/version.json`；缺凭证或部署分支规则不允许时失败，不绕过验证。不能只凭 GitHub 合并判断上线。
 
 `shiyejournal.vip` 的 CloudBase HTTP 网关根路由指向现有正式应用；`dev` 默认网址映射到静态文件目录 `/dev`。默认网址有平台访问限制，仅供内部验收。每次发布须核对对应网址的 `/version.json`，确认 `commit` 与目标分支准确 SHA 一致，`branch` 与目标分支一致；未通过不得进入下一阶段。
 
