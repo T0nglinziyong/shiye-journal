@@ -9,6 +9,7 @@ import {boundedMap} from '../src/bounded-map.js';
 import {SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
 import {Siglip2DaemonClient} from './siglip2-daemon-client.mjs';
+import {JournalMatchDaemonClient} from './journal-match-daemon-client.mjs';
 import {createJobLanePool} from './job-lane-pool.mjs';
 import {createResourcePool} from './resource-pool.mjs';
 import {createCreativeWorker} from '../creative-agent/runtime/worker.mjs';
@@ -36,6 +37,9 @@ const orientationDaemon=env.SHIYE_ORIENTATION_PYTHON
 if(orientationDaemon)void orientationDaemon.start().catch(error=>console.warn('Direction warmup unavailable:',error.message));
 const siglip2Daemon=env.SHIYE_SIGLIP2_MODEL_DIR
   ?new Siglip2DaemonClient(env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python')):null;
+const journalMatchDaemon=new JournalMatchDaemonClient(
+  env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python'));
+void journalMatchDaemon.start().catch(error=>console.warn('Journal matcher warmup unavailable:',error.message));
 const uuid=/^[a-f0-9-]{36}$/i;
 const auth={'Authorization':'Bearer '+env.SHIYE_CLOUDBASE_SERVICE_KEY};
 
@@ -213,7 +217,7 @@ async function matchFinishedJournal(job,input,output,temp){
         row.region_index<pageWords.segmentRegionCount
         ?pageWords.regions[row.region_index]?.bbox:null}))));
     await runJournalPython(['--page',input,'--page-cache',pageCachePath,
-      '--candidates',manifest,'--output',geometryPath]);
+      '--candidates',manifest,'--output',geometryPath],!manualOnly);
     return JSON.parse(await readFile(geometryPath,'utf8'));
   };
   let verified={matches:[],regions:[],manualMasks:[]};
@@ -276,15 +280,11 @@ async function matchFinishedJournal(job,input,output,temp){
     'matches',selectedCandidates.length,'located',geometry.length,'regions',segments.length,
     'timingMs',{...timing,totalMs:Math.round(performance.now()-matchStarted)});
 }
-function runJournalPython(args){
-  const python=env.SHIYE_MATCH_PYTHON||path.join(samRoot,'.venv/bin/python');
-  return new Promise((resolve,reject)=>{
-    const child=spawn(python,[path.join(root,'match-journal-materials.py'),...args],{stdio:['ignore','pipe','pipe']});
-    let stderr='';child.stdout.resume();child.stderr.on('data',chunk=>{stderr=(stderr+chunk.toString()).slice(-1000);});
-    const timer=setTimeout(()=>child.kill('SIGKILL'),10*60_000);
-    child.on('error',error=>{clearTimeout(timer);reject(error);});
-    child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Journal matcher failed: '+stderr.slice(-300)));});
-  });
+function runJournalPython(args,gpuBatch=true){
+  // One manually selected window has too little work to amortize CUDA
+  // transfers; use the same resident process but its faster CPU matcher.
+  return journalMatchDaemon.run(gpuBatch&&env.SHIYE_MATCH_GPU_BATCH==='1'&&args.includes('--candidates')
+    ?[...args,'--gpu-batch']:args);
 }
 async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmbedding=true){
   let after='',indexed=0,embedded=0;
@@ -540,6 +540,7 @@ async function shutdown(){
   await new Promise(resolve=>client.end(false,{},resolve));
   await creative?.close();
   await siglip2Daemon?.stop();
+  await journalMatchDaemon.stop();
   for(const daemon of samDaemons)daemon.stop();orientationDaemon?.stop();
   process.exit(0);
 }
