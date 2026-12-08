@@ -805,7 +805,7 @@ actionStore.subscribe(event=>{
   }
 });
 let renderInProgress=false,renderQueued=false;
-async function commitInventoryRecordChanges(changes,{photoFiles=[]}={}){
+async function commitInventoryRecordChanges(changes,{photoFiles=[],afterPersist}={}){
   const nextChanges=changes.map(change=>({...change,after:change.after?{...change.after}:null}));
   const blobs=[];
   for(const file of photoFiles){
@@ -827,6 +827,9 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[]}={}){
   const added=new Map(nextChanges.filter(change=>change.after).map(change=>[change.after.id,change.after]));
   state.inventoryRecords=[...state.inventoryRecords.filter(row=>!removed.has(row.id)&&!added.has(row.id)),...added.values()];
   for(const row of blobs)urls.set(row.id,URL.createObjectURL(row.data));
+  // A merge can delete the record currently open in the dialog. Let the
+  // dialog leave that screen before the route receives the new record list.
+  afterPersist?.();
   render();toast('库存变动记录已保存');
 }
 function render(){

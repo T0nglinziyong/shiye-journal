@@ -43,13 +43,24 @@ export function planLegacyInventoryConversion(asset,records=[],projects=[],nonCo
   return {asset:converted,records:added,...detachLegacyLines(records,new Set([asset.id])),backup};
 }
 
-export function planLegacyInventoryBatchConversion(assets,records=[],projects=[]){
+export function planLegacyInventoryBatchConversion(assets,records=[],projects=[],trash=[]){
   const plans=(assets||[]).filter(asset=>asset.inventoryRecordTracking!==true&&
-    !asset.isProjectInternal&&!asset.isCreativePreset)
+    (!asset.isProjectInternal||asset.hiddenFromLibraryAt)&&!asset.isCreativePreset)
     .map(asset=>planLegacyInventoryConversion(asset,records,projects));
+  const converted=new Map(plans.map(plan=>[plan.asset.id,plan]));
+  const revisedTrash=(trash||[]).filter(entry=>entry.kind==='asset'&&
+    converted.has(entry.item?.id)).map(entry=>{
+      const plan=converted.get(entry.item.id);
+      plan.backup.trashEntries=[...(plan.backup.trashEntries||[]),structuredClone(entry)];
+      const item={...entry.item,inventoryRecordTracking:true,
+        nonConsumable:plan.asset.nonConsumable,updatedAt:plan.asset.updatedAt};
+      delete item.stockCount;
+      return {...entry,item};
+    });
   const changes=detachLegacyLines(records,new Set(plans.map(plan=>plan.asset.id)));
   return {assets:plans.map(plan=>plan.asset),
     records:plans.flatMap(plan=>plan.records),
+    revisedTrash,
     ...changes,
     backups:plans.map(plan=>plan.backup)};
 }

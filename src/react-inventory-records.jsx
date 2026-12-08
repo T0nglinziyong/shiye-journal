@@ -1,5 +1,5 @@
 import React,{useMemo,useState} from 'react';
-import {createPortal} from 'react-dom';
+import {createPortal,flushSync} from 'react-dom';
 import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
   mergeInventoryRecordForAsset} from './inventory-records.js';
 import {purchaseAmountCents,purchaseMethods} from './purchase-details.js';
@@ -110,8 +110,10 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
       !old.lines.some(line=>line.assetId===asset.id)).map(asset=>({assetId:asset.id,quantity:1}))]}));
     setSeriesChoice('');};
   const commit=async changes=>{if(busy)return;setBusy(true);setError('');try{
-    await onCommit(changes,{photoFiles});setPhotoFiles([]);
-    if(start==='new')onClose();else setScreen('list');
+    await onCommit(changes,{photoFiles,afterPersist:()=>flushSync(()=>{
+      setPhotoFiles([]);setSelectedId(null);setMergeId('');setResolutions({});
+      if(start==='new')onClose();else setScreen('list');
+    })});
   }catch(cause){setError(cause?.message||'保存失败');}finally{setBusy(false);}};
   const save=()=>{
     try{

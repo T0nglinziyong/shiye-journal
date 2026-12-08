@@ -187,7 +187,6 @@
 .review-photo-intake .inventory-record-fields label,.review-inventory-records .inventory-record-fields label{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0}
 .review-photo-intake .inventory-record-fields label>input,.review-photo-intake .inventory-record-fields label>select,.review-inventory-records .inventory-record-fields label>input,.review-inventory-records .inventory-record-fields label>select{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%}
 .inventory-data-page{box-sizing:border-box;max-width:920px;margin:0 auto;padding:28px 20px 110px;color:#263b2d}
-.inventory-data-heading p{margin:0;color:#809082;font-size:12px;letter-spacing:.16em}.inventory-data-heading h1{margin:5px 0 20px;font-size:29px}
 .inventory-data-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:24px}
 .inventory-data-summary>div{display:grid;gap:8px;padding:17px;border:1px solid #e0e7db;border-radius:15px;background:#fffefa}
 .inventory-data-summary small{color:#697b6b}.inventory-data-summary strong{font-size:28px;font-weight:650}
