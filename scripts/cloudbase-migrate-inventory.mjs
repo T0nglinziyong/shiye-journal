@@ -2,8 +2,9 @@
 // required. Each small account batch is backed up and committed atomically.
 import {pathToFileURL} from 'node:url';
 import {signCloudbaseRequest,TEST_ENV} from './cloudbase-test-release.mjs';
-import {isLegacyMaterialCandidate,planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
-import {inventoryRecords} from '../src/inventory-records.js';
+import {isLegacyMaterialCandidate,planLegacyInventoryBatchConversion,
+  planLegacyPhotoIntakeConsolidation} from '../src/legacy-inventory-conversion.js';
+import {inventoryRecords,isInventoryRecord} from '../src/inventory-records.js';
 import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 
 const literal=value=>`'${String(value).replaceAll("'","''")}'`;
@@ -16,12 +17,9 @@ export const selectRows=response=>{
   return response.Rows.map(row=>{const values=JSON.parse(row);
     return Object.fromEntries(response.Columns.map((column,index)=>[column,values[index]]));});
 };
-const accountWhere=cursor=>`r.user_id > ${literal(cursor)} and exists (
-  select 1 from public.shiye_records a where a.user_id=r.user_id and a.store='assets'
-    and a.record->'inventoryRecordTracking' IS DISTINCT FROM 'true'::jsonb
-    and (coalesce(a.record->>'isProjectInternal','false') <> 'true'
-      or nullif(a.record->>'hiddenFromLibraryAt','') is not null)
-    and coalesce(a.record->>'isCreativePreset','false') <> 'true')`;
+// Include accounts partly converted by an interrupted earlier run: they may
+// have no old assets left, but still have one-row-per-asset migration records.
+const accountWhere=cursor=>`r.user_id > ${literal(cursor)}`;
 
 export function migrationOperations(plan){
   return [...plan.backups.map(item=>({store:'meta',action:'put',item})),
@@ -30,6 +28,27 @@ export function migrationOperations(plan){
     ...plan.removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
     ...plan.revisedRecords.map(item=>({store:'meta',action:'put',item})),
     ...plan.records.map(item=>({store:'meta',action:'put',item}))];
+}
+
+export function applyMigrationOperations(snapshot,operations){
+  const stores={assets:new Map(snapshot.assets.map(row=>[row.id,row])),
+    trash:new Map(snapshot.trash.map(row=>[row.id,row])),
+    meta:new Map(snapshot.records.map(row=>[row.id,row]))};
+  for(const op of operations){
+    if(op.store==='meta'&&op.action==='put'&&!isInventoryRecord(op.item))continue;
+    const rows=stores[op.store];
+    if(!rows)continue;
+    if(op.action==='put')rows.set(op.item.id,op.item);
+    else rows.delete(op.id);
+  }
+  return {...snapshot,revision:(BigInt(snapshot.revision)+1n).toString(),
+    assets:[...stores.assets.values()],trash:[...stores.trash.values()],
+    records:inventoryRecords([...stores.meta.values()])};
+}
+
+export function consolidationOperations(change){
+  return [{store:'meta',action:'put',item:change.revisedRecord},
+    ...change.removedRecords.map(row=>({store:'meta',action:'delete',id:row.id}))];
 }
 
 export function migrationSQL(userID,revision,epoch,operations){
@@ -107,19 +126,18 @@ async function main(){
       trash:rows.filter(row=>row.store==='trash').map(row=>row.record),
       records:inventoryRecords(rows.filter(row=>row.store==='meta').map(row=>row.record))};
   };
-  let accounts=0,materials=0,intakes=0,outflows=0,cursor='';
+  let accounts=0,materials=0,intakes=0,outflows=0,consolidated=0,cursor='';
   for(;;){
     const page=selectRows(await execute(`SELECT r.user_id FROM public.shiye_revisions r
       WHERE ${accountWhere(cursor)} ORDER BY r.user_id LIMIT 10`));
     if(!page.length)break;
     for(const {user_id:userID} of page){
       cursor=userID;accounts++;
-      let conflicts=0;
+      let data=await readAccount(userID),conflicts=0,changed=false;
       for(;;){
-        const data=await readAccount(userID);
         const remaining=data.assets.filter(isLegacyMaterialCandidate);
         if(!remaining.length)break;
-        const batch=apply?remaining.slice(0,3):remaining;
+        const batch=apply?remaining.slice(0,12):remaining;
         const plan=planLegacyInventoryBatchConversion(batch,data.records,data.projects,data.trash);
         for(const before of batch){
           const after=plan.assets.find(asset=>asset.id===before.id);
@@ -130,21 +148,43 @@ async function main(){
             throw Error('Inventory migration count check failed');
         }
         if(apply){
-          try{await execute(migrationSQL(userID,data.revision,data.epoch,migrationOperations(plan)));}
-          catch(error){if(++conflicts<5)continue;throw error;}
+          const operations=migrationOperations(plan);
+          try{await execute(migrationSQL(userID,data.revision,data.epoch,operations));}
+          catch(error){if(++conflicts>=5)throw error;
+            data=await readAccount(userID);continue;}
           conflicts=0;
-          const verified=await readAccount(userID);
-          if(plan.assets.some(asset=>!verified.assets.some(row=>row.id===asset.id&&
-            row.inventoryRecordTracking===true))||
-            plan.revisedTrash.some(entry=>!verified.trash.some(row=>row.id===entry.id&&
-              row.item?.inventoryRecordTracking===true))||
-            plan.records.some(record=>!verified.records.some(row=>row.id===record.id)))
-            throw Error('Inventory migration cloud verification failed');
+          data=applyMigrationOperations(data,operations);changed=true;
         }
         materials+=plan.assets.length;
         intakes+=plan.records.filter(row=>row.direction==='intake').length;
         outflows+=plan.records.filter(row=>row.direction==='outflow').length;
+        if(apply)console.log(JSON.stringify({phase:'convert',account:accounts,
+          converted:materials,remainingInAccount:data.assets.filter(isLegacyMaterialCandidate).length}));
         if(!apply)break;
+      }
+      for(;;){
+        const plan=planLegacyPhotoIntakeConsolidation(data.assets,data.records);
+        if(!plan.changes.length)break;
+        if(!apply){consolidated+=plan.removedRecords.length;break;}
+        const operations=[];
+        for(const change of plan.changes){
+          const group=consolidationOperations(change);
+          if(operations.length&&operations.length+group.length>80)break;
+          operations.push(...group);
+        }
+        try{await execute(migrationSQL(userID,data.revision,data.epoch,operations));}
+        catch(error){if(++conflicts>=5)throw error;
+          data=await readAccount(userID);continue;}
+        conflicts=0;data=applyMigrationOperations(data,operations);changed=true;
+        consolidated+=operations.filter(op=>op.action==='delete').length;
+        console.log(JSON.stringify({phase:'group-by-photo',account:accounts,
+          mergedRecords:consolidated}));
+      }
+      if(apply&&changed){
+        const verified=await readAccount(userID);
+        if(verified.assets.some(isLegacyMaterialCandidate)||
+          planLegacyPhotoIntakeConsolidation(verified.assets,verified.records).changes.length)
+          throw Error('Inventory migration cloud verification failed');
       }
     }
   }
@@ -167,6 +207,7 @@ async function main(){
     throw Error(`Inventory scan mismatch: planned ${materials}, active ${accountRemaining}`);
   if(apply&&remaining!==0)throw Error(`Inventory migration incomplete: ${remaining} old materials remain`);
   console.log(JSON.stringify({mode:apply?'applied':'dry-run',accounts,materials,intakes,outflows,
+    consolidated,
     remaining,accountRemaining,unscopedRemaining:remaining-accountRemaining}));
 }
 

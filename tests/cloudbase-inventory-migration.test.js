@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {migrationOperations,migrationSQL,selectRows} from '../scripts/cloudbase-migrate-inventory.mjs';
-import {planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
+import {applyMigrationOperations,consolidationOperations,migrationOperations,migrationSQL,selectRows}
+  from '../scripts/cloudbase-migrate-inventory.mjs';
+import {planLegacyInventoryBatchConversion,planLegacyPhotoIntakeConsolidation}
+  from '../src/legacy-inventory-conversion.js';
 import {createInventoryRecord} from '../src/inventory-records.js';
 
 test('cloud migration backs up before replacing shared inventory rows',()=>{
@@ -38,4 +40,36 @@ test('cloud migration updates a deleted material restore card in the same transa
     ['meta','put'],['assets','put'],['trash','put'],['meta','put']]);
   assert.equal(operations[2].item.item.inventoryRecordTracking,true);
   assert.equal(operations[0].item.trashEntries[0].item.stockCount,2);
+});
+
+test('account snapshot advances after each atomic batch without a full reread',()=>{
+  const original={revision:'42',epoch:'01234567-89ab-cdef-0123-456789abcdef',
+    assets:[{id:'one',stockCount:2,sourcePageID:'photo'}],projects:[],trash:[],records:[]};
+  const plan=planLegacyInventoryBatchConversion(original.assets);
+  const operations=migrationOperations(plan);
+  const next=applyMigrationOperations(original,operations);
+  assert.equal(next.revision,'43');
+  assert.equal(next.assets[0].inventoryRecordTracking,true);
+  assert.equal(next.records.length,1);
+  const grouped=consolidationOperations({revisedRecord:next.records[0],removedRecords:[]});
+  assert.deepEqual(grouped.map(op=>op.action),['put']);
+  assert.match(migrationSQL('user','43',original.epoch,grouped),/current_revision IS DISTINCT FROM 43/);
+});
+
+test('photo grouping repairs records even when one import spans multiple migration batches',()=>{
+  let snapshot={revision:'1',epoch:'01234567-89ab-cdef-0123-456789abcdef',
+    assets:Array.from({length:25},(_,i)=>({id:`asset-${i}`,stockCount:i+1,
+      importBatchID:'batch',sourcePageIndex:0})),projects:[],trash:[],records:[]};
+  while(snapshot.assets.some(asset=>asset.inventoryRecordTracking!==true)){
+    const batch=snapshot.assets.filter(asset=>asset.inventoryRecordTracking!==true).slice(0,12);
+    const plan=planLegacyInventoryBatchConversion(batch,snapshot.records);
+    snapshot=applyMigrationOperations(snapshot,migrationOperations(plan));
+  }
+  assert.equal(snapshot.records.filter(row=>row.direction==='intake').length,3);
+  const consolidation=planLegacyPhotoIntakeConsolidation(snapshot.assets,snapshot.records);
+  assert.equal(consolidation.changes.length,1);
+  snapshot=applyMigrationOperations(snapshot,consolidationOperations(consolidation.changes[0]));
+  assert.equal(snapshot.records.length,1);
+  assert.equal(snapshot.records[0].lines.length,25);
+  assert.equal(snapshot.records[0].lines.reduce((sum,line)=>sum+line.quantity,0),325);
 });
