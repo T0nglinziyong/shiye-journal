@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: '24'
       - name: Verify conversion planner
-        run: node tests/legacy-inventory-conversion.test.js && node tests/cloudbase-inventory-migration.test.js
+        run: node --check scripts/check-inventory-migration-readiness.mjs && node tests/legacy-inventory-conversion.test.js && node tests/cloudbase-inventory-migration.test.js
       - name: Scan CloudBase inventory without writes
         env:
           TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
