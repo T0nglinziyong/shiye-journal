@@ -2232,7 +2232,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div><small>素材种类</small><strong>{available.length}</strong></div>
       <div><small>当前余量</small><strong>{totalStock}</strong></div>
       <div><small>总使用数量</small><strong>{totalUsage}</strong></div>
-      <div><small>总金额</small><strong>{formatPurchaseAmount(totalAmountCents)}</strong></div>
+      <div><small>已记录金额</small><strong>{formatPurchaseAmount(totalAmountCents)}</strong></div>
     </section>
     <section className="inventory-data-records"><div className="inventory-data-title">
       <h2>库存变动</h2></div>
@@ -2257,7 +2257,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     </section>
     <section className="inventory-insight-section" aria-label="素材类型分布">
       <div className="inventory-insight-heading"><h2>素材类型</h2><span>{available.length} 种素材</span></div>
-      {insights.kinds.length?<div className="inventory-kind-list">{insights.kinds.slice(0,6).map(item=><button
+      {insights.kinds.length?<div className="inventory-kind-list">{insights.kinds.map(item=><button
         key={item.id} type="button" className="inventory-kind-row"
         aria-pressed={focus?.type==='kind'&&focus.value===item.id}
         onClick={()=>selectFocus('kind',item.id)}>

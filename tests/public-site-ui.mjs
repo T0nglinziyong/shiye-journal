@@ -176,7 +176,7 @@ await waitFor(()=>!!$('.inventory-record-line'));
 $('.inventory-record-dialog .asset-inventory-head button:last-child').click();
 await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('4')&&
   $('.inventory-data-summary')?.textContent.includes('1')&&!$('.inventory-record-dialog'));
-assert.ok($('.inventory-data-summary').textContent.includes('总金额'));
+assert.ok($('.inventory-data-summary').textContent.includes('已记录金额'));
 $('[data-route="library"]').click();
 await waitFor(()=>!!$('.asset-grid [data-id="public-asset"]'));
 $('.library-select-toggle').click();
