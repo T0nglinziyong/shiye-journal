@@ -91,7 +91,6 @@ import {setMatchingVectors} from './matching-view.js';
 import {selectedMatchUses} from './journal-match-uses.js';
 import {planLegacyInventoryConversion} from './legacy-inventory-conversion.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,reconcileJournalMatch} from './journal-match-policy.js';
-import {buildMatchedJournalWork} from './journal-match-work.js';
 import {planRegionMerge,planRegionSplit} from './region-edit-plan.js';
 import {createSyncResumer} from './sync-resumer.js';
 import {describeSyncError} from './sync-browser-compat.js';
@@ -1815,14 +1814,12 @@ async function runAppAction(action,id,value){try{
     state.importSaving=true;state.importSaveProgress='正在保存使用记录…';render();
     await new Promise(resolve=>setTimeout(resolve,0));
     try{
-    const updates=new Map(),source=state.assets.map(asset=>({...asset})),projects=[],photoBlobs=[],matchRecords=[];
+    const updates=new Map(),source=state.assets.map(asset=>({...asset})),photoBlobs=[],matchRecords=[];
     let confirmedCount=0;
-    for(const [index,record] of state.importRecords.entries()){
+    for(const record of state.importRecords){
       if(!record.matchResult)continue;
       const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
       const deductStock=true;
-      if(!materialsOnlySite)projects.push(buildMatchedJournalWork(record,source,record.workTitle?.trim()||
-        importDefaultTitle(record.file.name,'work',{sourceIndex:index})));
       if(!ids.length)continue;
       let correctedPhoto;
       try{correctedPhoto=await record.correctedPhotoBlobPromise;}
@@ -1847,17 +1844,14 @@ async function runAppAction(action,id,value){try{
       matchRecords.push(outflow);
       if(deductStock)confirmedCount+=outflow.lines.reduce((sum,line)=>sum+line.quantity,0);
     }
-    if(!materialsOnlySite&&!projects.length){toast('请先完成匹配，再保存作品');break;}
-    await db.transaction(materialsOnlySite?['assets','blobs','meta']:['assets','projects','blobs','meta'],tx=>{
+    await db.transaction(['assets','blobs','meta'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
-        for(const project of projects)tx.objectStore('projects').put(project);
         for(const photo of photoBlobs)tx.objectStore('blobs').put(photo);
         for(const record of matchRecords)tx.objectStore('meta').put(record);
     });
     for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
-    state.projects.push(...projects);
     state.inventoryRecords.push(...matchRecords);
-    state.importSavedCount=materialsOnlySite?updates.size:projects.length;state.importMatchedStockCount=confirmedCount;
+    state.importSavedCount=updates.size;state.importMatchedStockCount=confirmedCount;
     state.importStep='done';state.importSaveProgress='';render();
     }finally{state.importSaving=false;if(state.importSaveProgress){state.importSaveProgress='';render();}}
     break;
@@ -1867,10 +1861,9 @@ async function runAppAction(action,id,value){try{
   case 'import-switch':await switchImportRecord(Number(id));break;case 'import-back':if(state.importStep==='review'||state.importStep==='match'){state.importStep='inspect';await switchImportRecord(state.importIndex,true);}else route(state.importReturnRoute||'library',{back:true,replaceHistory:true});break;
   case 'import-exit':if(state.importStep!=='done'&&state.importRecords.length){state.importExitPending=true;render();break;}
     // Empty and completed batches have nothing to discard.
-    {const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
+    {const destination=state.importMode==='match'?'library':state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
   case 'import-exit-cancel':state.importExitPending=false;render();break;
   case 'import-exit-confirm':{const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});break;}
-  case 'import-open-works':if(state.importStep==='done')route('works',{replaceHistory:true});break;
   case 'import-continue':if(state.importStep==='done'){resetImportBatch();render();}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
   case 'rotate-photo':await rotateImportPhoto();break;
