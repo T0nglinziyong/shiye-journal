@@ -2203,7 +2203,6 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>sum+
     record.lines.reduce((count,line)=>count+line.quantity,0),0);
   return <main className="inventory-data-page" data-react-page="inventoryData">
-    <header className="inventory-data-heading"><h1>数据</h1></header>
     <section className="inventory-data-summary" aria-label="库存概览">
       <div><small>素材种类</small><strong>{available.length}</strong></div>
       <div><small>当前余量</small><strong>{totalStock}</strong></div>
