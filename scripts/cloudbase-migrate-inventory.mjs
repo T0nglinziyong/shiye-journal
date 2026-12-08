@@ -155,9 +155,18 @@ async function main(){
       AND (coalesce(a.record->>'isProjectInternal','false') <> 'true'
         OR nullif(a.record->>'hiddenFromLibraryAt','') IS NOT NULL)
       AND coalesce(a.record->>'isCreativePreset','false') <> 'true'`))[0]?.count);
+  const accountRemaining=Number(selectRows(await execute(`SELECT count(*)::text AS count
+    FROM public.shiye_records a JOIN public.shiye_revisions r ON r.user_id=a.user_id
+    WHERE a.store='assets'
+      AND a.record->'inventoryRecordTracking' IS DISTINCT FROM 'true'::jsonb
+      AND (coalesce(a.record->>'isProjectInternal','false') <> 'true'
+        OR nullif(a.record->>'hiddenFromLibraryAt','') IS NOT NULL)
+      AND coalesce(a.record->>'isCreativePreset','false') <> 'true'`))[0]?.count);
   if(!Number.isSafeInteger(remaining))throw Error('Could not verify remaining legacy materials');
+  if(!Number.isSafeInteger(accountRemaining))throw Error('Could not verify account legacy materials');
   if(apply&&remaining!==0)throw Error(`Inventory migration incomplete: ${remaining} old materials remain`);
-  console.log(JSON.stringify({mode:apply?'applied':'dry-run',accounts,materials,intakes,outflows,remaining}));
+  console.log(JSON.stringify({mode:apply?'applied':'dry-run',accounts,materials,intakes,outflows,
+    remaining,accountRemaining,unscopedRemaining:remaining-accountRemaining}));
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)
