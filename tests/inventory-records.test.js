@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInventoryRecord,editInventoryRecord,applyInventoryRecordMutation,
-  mergeInventoryRecordValues,recordedOutflowCount} from '../src/inventory-records.js';
+  mergeInventoryRecordValues,mergeInventoryRecordForAsset,recordedOutflowCount} from '../src/inventory-records.js';
 
 const assets=[{id:'a',title:'贴纸',stockCount:5},{id:'b',title:'底纸',stockCount:3}];
 const record=(direction,lines,extras={})=>createInventoryRecord({direction,lines,...extras});
@@ -50,4 +50,19 @@ test('拆分记录的两笔变动相互抵消',()=>{
   const moved=record('intake',[{assetId:'a',quantity:3}],{purchaseAmountCents:900});
   assert.deepEqual(applyInventoryRecordMutation([
     {before:original,after:kept},{before:null,after:moved}],assets),[]);
+});
+
+test('从素材详情合并只移动该素材，保留其他素材和金额',()=>{
+  const target=record('intake',[{assetId:'a',quantity:1}],
+    {purchaseAmountCents:200,fieldSources:{at:'default'}});
+  const source=record('intake',[{assetId:'a',quantity:2},{assetId:'b',quantity:3}],
+    {purchaseAmountCents:1000,fieldSources:{at:'default'}});
+  const result=mergeInventoryRecordForAsset(target,source,'a',{allocatedAmountCents:400});
+  assert.deepEqual(result.conflicts,[]);
+  assert.deepEqual(result.changes[0].after.lines,[{assetId:'a',quantity:3}]);
+  assert.equal(result.changes[0].after.purchaseAmountCents,600);
+  assert.deepEqual(result.changes[1].after.lines,[{assetId:'b',quantity:3}]);
+  assert.equal(result.changes[1].after.purchaseAmountCents,600);
+  assert.deepEqual(applyInventoryRecordMutation(result.changes,assets),[]);
+  assert.throws(()=>mergeInventoryRecordForAsset(target,source,'a'),/分配金额/);
 });

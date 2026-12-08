@@ -26,11 +26,16 @@ await waitFor(()=>!!win.document.querySelector('.series-grid'));
 const $=selector=>win.document.querySelector(selector);
 assert.equal($('.catalog-toolbar .unified-page-heading'),null);
 assert.ok($('.main-nav'));
-for(const route of ['works','matching','data']){
+for(const route of ['works','matching']){
   $(`[data-route="${route}"]`).click();
   assert.equal($('#toast').textContent,'功能开发中，敬请期待');
   assert.ok($('.series-grid'));
 }
+$('[data-route="data"]').click();
+await waitFor(()=>!!$('.inventory-data-page'));
+assert.ok($('.inventory-data-records').textContent.includes('库存变动记录'));
+$('[data-route="library"]').click();
+await waitFor(()=>!!$('.series-grid'));
 assert.ok($('.main-nav-add'));
 assert.ok($('#top-settings'));
 assert.ok($('#sync-indicator'));
@@ -148,5 +153,16 @@ await waitFor(()=>!!$('#view [data-react-page="settingsData"]'));
 assert.match($('#view').textContent,/完整备份/);
 assert.doesNotMatch($('#view').textContent,/最近删除/);
 assert.doesNotMatch($('#view').textContent,/pgvector|生成诊断|账号安全清空/);
+$('[data-route="data"]').click();
+await waitFor(()=>!!$('.inventory-data-page'));
+$('.inventory-data-actions button:first-child').click();
+await waitFor(()=>!!$('.inventory-record-dialog'));
+const assetSelect=$('.inventory-record-picker select');
+assetSelect.value='public-asset';assetSelect.dispatchEvent(new win.Event('change',{bubbles:true}));
+await waitFor(()=>!!$('.inventory-record-line'));
+$('.inventory-record-dialog .asset-inventory-head button:last-child').click();
+await waitFor(()=>$('.inventory-data-summary')?.textContent.includes('4')&&
+  $('.inventory-data-summary')?.textContent.includes('1'));
+assert.ok($('.inventory-data-recent').textContent.includes('入库'));
 await win.happyDOM.abort();
 console.log('Public materials site UI passed');

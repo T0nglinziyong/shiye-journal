@@ -151,11 +151,29 @@
 .inventory-record-line{display:grid;grid-template-columns:minmax(0,1fr) 86px auto;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #e9ece6}
 .inventory-record-line button{border:0;background:transparent;color:#a4423b}
 .inventory-record-attachment{display:grid;gap:6px;margin:12px 0}.inventory-record-attachments{display:flex;flex-wrap:wrap;gap:6px}
+.inventory-record-attachment-item{display:grid;gap:4px;padding:5px;border:1px solid #d9e2d6;border-radius:9px}
+.inventory-record-attachment-item img{width:76px;height:64px;object-fit:cover;border-radius:5px}
+.inventory-record-attachment-item span{display:grid;place-items:center;width:76px;height:64px;color:#758476;background:#f2f5ef;font-size:12px}
 .inventory-record-split-money{display:grid;gap:8px}.inventory-record-conflict{display:grid;gap:6px;margin:12px 0}
 .inventory-legacy{margin-top:16px;color:#69786c;font-size:12px}
 .review-inventory-records,.review-photo-intake{display:grid;gap:10px;margin:12px 0;padding:14px;border:1px solid #dfe6dc;border-radius:13px;background:#fffefa}
 .review-inventory-records h2{margin:0;font-size:17px}.review-inventory-records p{margin:0;color:#6b796d;font-size:12px}
 .review-photo-intake{background:#f7f9f4}.review-photo-intake .inventory-record-fields{margin:0}
+.inventory-data-page{box-sizing:border-box;max-width:920px;margin:0 auto;padding:28px 20px 110px;color:#263b2d}
+.inventory-data-heading p{margin:0;color:#809082;font-size:12px;letter-spacing:.16em}.inventory-data-heading h1{margin:5px 0 20px;font-size:29px}
+.inventory-data-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:24px}
+.inventory-data-summary>div{display:grid;gap:8px;padding:17px;border:1px solid #e0e7db;border-radius:15px;background:#fffefa}
+.inventory-data-summary small{color:#697b6b}.inventory-data-summary strong{font-size:28px;font-weight:650}
+.inventory-data-records{padding:20px;border:1px solid #e0e7db;border-radius:17px;background:#fffefa}
+.inventory-data-title{display:flex;justify-content:space-between;align-items:start;gap:15px}.inventory-data-title h2{margin:0;font-size:20px}.inventory-data-title p{margin:6px 0 0;color:#718072;font-size:13px}
+.inventory-data-title button{border:0;background:transparent;color:#315b34;font:inherit;white-space:nowrap;cursor:pointer}
+.inventory-data-actions{display:flex;flex-wrap:wrap;gap:8px;margin:17px 0}.inventory-data-actions button{min-height:40px;padding:8px 14px;border:1px solid #d7e1d3;border-radius:10px;background:#eef3e9;color:#315b34;font:inherit;cursor:pointer}
+.inventory-data-actions button:first-child{background:#526b4b;color:#fff;border-color:#526b4b}
+.inventory-data-recent>button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:12px 0;border:0;border-top:1px solid #e6ebe3;background:transparent;text-align:left;color:inherit;cursor:pointer}
+.inventory-data-recent>button>span:nth-child(2){display:grid;gap:4px}.inventory-data-recent small{color:#768477;font-size:12px}.inventory-data-recent b{font-size:13px}
+.inventory-data-recent .intake,.inventory-data-recent .outflow{padding:5px 8px;border-radius:8px;background:#edf5e8;color:#2f5d2d;font-size:12px}.inventory-data-recent .outflow{background:#f7efe8;color:#825b3c}
+.inventory-data-empty{margin:20px 0 4px;color:#748475;font-size:13px}
+@media(max-width:560px){.inventory-data-page{padding:18px 16px 100px}.inventory-data-summary>div{padding:12px}.inventory-data-summary strong{font-size:23px}.inventory-data-records{padding:16px}}
 @media(max-width:560px){.inventory-record-fields{grid-template-columns:1fr}.inventory-record-line{grid-template-columns:minmax(0,1fr) 70px auto}}
 .asset-inventory-detail-photo img{display:block;width:100%;max-height:44dvh;object-fit:contain;border-radius:12px;background:#f0f4ec}
 @media(max-width:699px){.cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.asset-inventory-field,.asset-inventory-target{grid-template-columns:92px minmax(0,1fr);font-size:13px}.asset-inventory-material strong{font-size:16px}}

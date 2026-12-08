@@ -121,3 +121,30 @@ export function mergeInventoryRecordValues(target,source,resolutions={}){
     photoBlobIds:[...target.photoBlobIds,...source.photoBlobIds]});
   return {conflicts:[],record};
 }
+
+// Asset-detail operations may move only that material. Other lines and their
+// portion of a known purchase amount remain in the source record.
+export function mergeInventoryRecordForAsset(target,source,assetId,
+  {resolutions={},allocatedAmountCents=null}={}){
+  if(!target.lines.every(line=>line.assetId===assetId))
+    throw Error('素材详情中只能合并仅含当前素材的目标记录');
+  const line=source.lines.find(item=>item.assetId===assetId);
+  if(!line)throw Error('当前素材不在这笔记录中');
+  const preview=mergeInventoryRecordValues(target,source,resolutions);
+  if(preview.conflicts.length)return {conflicts:preview.conflicts,changes:[]};
+  const remainder=source.lines.filter(item=>item.assetId!==assetId);
+  if(!remainder.length)return {conflicts:[],changes:[
+    {before:target,after:preview.record},{before:source,after:null}]};
+  if(source.purchaseAmountCents!==null&&
+    (!Number.isSafeInteger(allocatedAmountCents)||allocatedAmountCents<0||
+      allocatedAmountCents>source.purchaseAmountCents))
+    throw Error('请确认当前素材分配金额，不能超过原记录金额');
+  const allocated=source.purchaseAmountCents===null?null:allocatedAmountCents;
+  const targetAfter=editInventoryRecord(preview.record,{
+    lines:[...target.lines,line],purchaseAmountCents:
+      target.purchaseAmountCents!==null&&allocated!==null?target.purchaseAmountCents+allocated:null});
+  const sourceAfter=editInventoryRecord(source,{lines:remainder,
+    purchaseAmountCents:allocated===null?null:source.purchaseAmountCents-allocated});
+  return {conflicts:[],changes:[
+    {before:target,after:targetAfter},{before:source,after:sourceAfter}]};
+}

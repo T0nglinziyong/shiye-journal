@@ -215,9 +215,20 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
       }else{
         const fields=group.selected.fields||{};
         const automatic=!Object.values(fields).some(value=>String(value??'').trim());
-        after=createInventoryRecord({...fields,lines,photoBlobIds,createdAt:now,
+        const groupSeries=group.assets.map(asset=>state.series?.find(series=>series.id===asset.seriesID));
+        const commonSeriesValue=key=>{
+          const values=groupSeries.map(series=>series?.[key]||'');
+          return values.length&&values[0]&&values.every(value=>value===values[0])?values[0]:'';
+        };
+        const purchaseMerchant=fields.purchaseMerchant||commonSeriesValue('purchaseMerchant');
+        const purchaseMethod=fields.purchaseMethod||commonSeriesValue('purchaseMethod');
+        after=createInventoryRecord({...fields,purchaseMerchant,purchaseMethod,
+          lines,photoBlobIds,createdAt:now,
           note:automatic?'导入时自动建立':fields.note||'',
-          fieldSources:automatic?{at:'default',note:'default'}:{at:fields.at?'user':'default'}});
+          fieldSources:{at:fields.at?'user':'default',note:automatic?'default':fields.note?'user':'default',
+            purchaseMerchant:fields.purchaseMerchant?'user':'default',
+            purchaseMethod:fields.purchaseMethod?'user':'default',
+            purchaseAmountCents:fields.totalAmount!==undefined&&String(fields.totalAmount).trim()?'user':'default'}});
       }
       intakeChanges.push({before,after});
     }

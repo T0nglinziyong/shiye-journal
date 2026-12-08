@@ -86,7 +86,7 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets,materialUsageCount,recordMaterialInventory} from './material-inventory.js';
+import {consumeMatchedAssets} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
@@ -209,7 +209,7 @@ import {MatchingTargetDialog} from './react-matching-target.jsx';
 import {matchingCanvasPage,copyMatchingPageToNotebook} from './matching-canvas.js';
 import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
 import {prepareWorkCoverImage} from './work-cover-upload.js';
-import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
+import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,InventoryDataPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
 
 import {installRuntimeDiagnostics,recordRuntimeIssue,runtimeIssueSnapshot} from './runtime-diagnostics.js';
 import {pendingUnsavedInputs} from './unsaved-inputs.js';
@@ -520,7 +520,7 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW!=='1';
 const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
-  if(materialsOnlySite&&target!=='library')return;
+  if(materialsOnlySite&&!['library','data'].includes(target))return;
   if(target==='library'&&['series','library'].includes(state.route))return;
   if(target===state.route)return;
   if(mainRoute(state.route)===target){
@@ -563,7 +563,7 @@ document.addEventListener('click',scheduleBackgroundReconcile);
 document.addEventListener('focusout',scheduleBackgroundReconcile);
 modal.addEventListener('close',scheduleBackgroundReconcile);
 let navigationScope=null;
-const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates']);
+const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates','data']);
 function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
@@ -956,6 +956,9 @@ function render(){
     :state.route==='matching'
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
+    :state.route==='data'
+    ?createElement(InventoryDataPage,{state,onInventoryRecordCommit:commitInventoryRecordChanges,
+      loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
       // A Date string can repeat for two edits in one millisecond. The local
@@ -1016,6 +1019,7 @@ function render(){
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
         seriesList:state.series,inventoryRecords:state.inventoryRecords,
         onInventoryRecordCommit:commitInventoryRecordChanges,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
         onSelectSimilar:id=>{
           state.similarReturnStack.push({id:state.detailAssetID,scrollY:window.scrollY});
           state.detailAssetID=id;privateImages.focus(asset(id)?.blobId||null);
@@ -1037,7 +1041,8 @@ function render(){
       ?createElement(SettingsRecognitionPage,{preferences:state.preferences,onAction:handle})
     :state.route==='settings'&&state.settingsSection==='数据与诊断'
       ?createElement(SettingsDataPage,{state,cloudEnabled,onAction:handle,
-        onInventoryRecordCommit:commitInventoryRecordChanges})
+        onInventoryRecordCommit:commitInventoryRecordChanges,
+        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='settings'&&state.settingsSection==='AI 与创作'
       ?createElement(SettingsAIPage,{settings:state.aiSettings,preferences:state.preferences,onAction:handle})
     :state.route==='import'&&(state.importStep==='done'||!state.importRecords[state.importIndex])

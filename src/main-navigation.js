@@ -2,7 +2,7 @@ export function mainSection(route,importMode='material'){
   if(['series','library','assetDetail'].includes(route))return 'library';
   if(['works','projectPreview','editor','templates','trash'].includes(route))return 'works';
   if(route==='import')return importMode==='work'?'works':'library';
-  return route==='matching'?'matching':null;
+  return route==='matching'||route==='data'?route:null;
 }
 
 // A tab remembers its own nested pages. Browser history remains available for

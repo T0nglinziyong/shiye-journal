@@ -86,6 +86,7 @@ import {stockCount,materialUsageCount} from './material-inventory.js';
 import {inventoryHistory} from './react-asset-inventory.jsx';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
 import {recordedOutflowCount} from './inventory-records.js';
+import {formatPurchaseAmount} from './purchase-details.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false,flattenTape=false}){
@@ -1856,7 +1857,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
@@ -1942,7 +1943,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     </div></section>
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
-      legacyHistory={inventoryHistory(asset)}/>:null}
+      loadPhoto={loadInventoryPhoto} legacyHistory={inventoryHistory(asset)}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2187,7 +2188,40 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventoryRecordCommit}){
+export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto}){
+  const [dialog,setDialog]=useState(null);
+  const records=state.inventoryRecords||[];
+  const available=state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
+  const totalStock=available.reduce((count,asset)=>count+stockCount(asset),0);
+  const recent=[...records].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)).slice(0,8);
+  return <main className="inventory-data-page" data-react-page="inventoryData">
+    <header className="inventory-data-heading"><p>拾页 · 素材管理</p><h1>数据</h1></header>
+    <section className="inventory-data-summary" aria-label="库存概览">
+      <div><small>素材种类</small><strong>{available.length}</strong></div>
+      <div><small>当前余量</small><strong>{totalStock}</strong></div>
+      <div><small>变动记录</small><strong>{records.length}</strong></div>
+    </section>
+    <section className="inventory-data-records"><div className="inventory-data-title">
+      <div><h2>库存变动记录</h2><p>入库与消耗按每一次变动记录，可关联多种素材。</p></div>
+      <button type="button" onClick={()=>setDialog('list')}>查看全部 ›</button></div>
+      <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
+        <button type="button" onClick={()=>setDialog('list')}>修改、拆分或合并</button></div>
+      {recent.length?<div className="inventory-data-recent">{recent.map(record=><button type="button"
+        key={record.id} onClick={()=>setDialog('list')}>
+        <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
+        <span><strong>{record.note||record.purchaseMerchant||record.reason||'未填写备注'}</strong>
+          <small>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.lines.length} 种素材</small></span>
+        <b>{record.direction==='intake'&&record.purchaseAmountCents!==null?
+          formatPurchaseAmount(record.purchaseAmountCents):''}</b>
+      </button>)}</div>:<p className="inventory-data-empty">还没有库存变动记录。导入素材时会自动生成入库记录。</p>}
+    </section>
+    {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
+      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto}
+      onClose={()=>setDialog(null)}/>:null}
+  </main>;
+}
+
+export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventoryRecordCommit,loadInventoryPhoto}){
   const [diagnostics,setDiagnostics]=useState(null);
   const [inventoryOpen,setInventoryOpen]=useState(false);
   const counts=`素材 ${state.assets.length} 件 · 作品 ${state.projects.length} 件 · 最近删除 ${state.trash.length} 项`;
@@ -2208,7 +2242,8 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventor
   const inventory=<SettingsGroup title="库存变动记录"><p>一笔记录可关联多种素材；入库与消耗都可编辑、拆分或合并。</p>
     <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看与录入库存变动</button>
     {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
-      onCommit={onInventoryRecordCommit} onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
+      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto}
+      onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
   if(publicSite)return <SettingsDetailShell title="数据与备份" kind="settingsData" onAction={onAction}>
     <SettingsGroup title="我的资料"><p>当前素材 {state.assets.length} 件。修改会自动保存在当前账号，并在联网时同步。</p></SettingsGroup>
     {inventory}

@@ -1,12 +1,27 @@
 import React,{useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues} from './inventory-records.js';
+import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
+  mergeInventoryRecordForAsset} from './inventory-records.js';
 import {purchaseAmountCents,purchaseMethods} from './purchase-details.js';
 
 const formatInput=at=>at?new Date(new Date(at).getTime()-new Date(at).getTimezoneOffset()*60000)
   .toISOString().slice(0,16):'';
 const moneyInput=cents=>Number.isSafeInteger(cents)?String(cents/100):'';
 const outflowReasons=['使用','损耗','赠送','交换','其他'];
+
+function RecordAttachment({id,index,loadPhoto,onRemove}){
+  const [url,setUrl]=useState('');
+  React.useEffect(()=>{
+    let active=true;
+    Promise.resolve(loadPhoto?.(id)).then(result=>{if(active)setUrl(result||'');}).catch(()=>{});
+    return ()=>{active=false;};
+  },[id,loadPhoto]);
+  return <div className="inventory-record-attachment-item">
+    {url?<a href={url} target="_blank" rel="noreferrer" aria-label={`查看附件 ${index+1}`}>
+      <img src={url} alt={`附件 ${index+1}`}/></a>:<span>附件 {index+1}</span>}
+    <button type="button" onClick={onRemove}>移除</button>
+  </div>;
+}
 
 export function InventoryRecordFields({direction='intake',value,onChange,compact=false}){
   const set=(key,next)=>onChange({...value,[key]:next});
@@ -38,7 +53,7 @@ const draftFrom=record=>record?{
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
 export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,
-  start='list',onClose,onCommit,legacyHistory=[]}){
+  start='list',onClose,onCommit,legacyHistory=[],loadPhoto}){
   const [screen,setScreen]=useState(start==='new'?'edit':'list');
   const [selectedId,setSelectedId]=useState(null);
   const [draft,setDraft]=useState(()=>({...draftFrom(null),
@@ -47,6 +62,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const [seriesChoice,setSeriesChoice]=useState('');
   const [splitQty,setSplitQty]=useState({}),[splitAmounts,setSplitAmounts]=useState({left:'',right:''});
   const [mergeId,setMergeId]=useState(''),[resolutions,setResolutions]=useState({});
+  const [mergeAllocatedAmount,setMergeAllocatedAmount]=useState('');
   const [photoFiles,setPhotoFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const selected=records.find(row=>row.id===selectedId)||null;
@@ -114,12 +130,18 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
       void commit([{before:selected,after:source},{before:null,after:target}]);
     }catch(cause){setError(cause.message||'拆分失败');}
   };
-  const mergeTarget=records.find(row=>row.id===mergeId&&row.direction===selected?.direction)||null;
+  const mergeTarget=records.find(row=>row.id===mergeId&&row.direction===selected?.direction&&
+    (!initialAssetId||row.lines.every(line=>line.assetId===initialAssetId)))||null;
   const mergePreview=mergeTarget&&selected?mergeInventoryRecordValues(mergeTarget,selected,resolutions):null;
   const confirmMerge=()=>{try{
     if(!mergeTarget)throw Error('请选择要合并到的记录');
     if(mergePreview.conflicts.length)throw Error('请核对并处理所有不一致的信息');
-    void commit([{before:mergeTarget,after:mergePreview.record},{before:selected,after:null}]);
+    if(initialAssetId){
+      const allocated=mergeAllocatedAmount===''?null:purchaseAmountCents(mergeAllocatedAmount);
+      const scoped=mergeInventoryRecordForAsset(mergeTarget,selected,initialAssetId,
+        {resolutions,allocatedAmountCents:allocated});
+      void commit(scoped.changes);
+    }else void commit([{before:mergeTarget,after:mergePreview.record},{before:selected,after:null}]);
   }catch(cause){setError(cause.message||'合并失败');}};
   const heading=screen==='list'?'库存变动记录':screen==='split'?'拆分记录':
     screen==='merge'?'合并记录':selected?'编辑整笔记录':'新建库存记录';
@@ -164,16 +186,16 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
           <label className="inventory-record-attachment">照片附件<input type="file" accept="image/*" multiple
             onChange={event=>setPhotoFiles([...event.target.files])}/></label>
           {draft.photoBlobIds?.length?<div className="inventory-record-attachments">
-            {draft.photoBlobIds.map((id,index)=><button key={id} type="button" onClick={()=>setField({photoBlobIds:draft.photoBlobIds.filter(value=>value!==id)})}>
-              附件 {index+1} · 移除</button>)}</div>:null}
+            {draft.photoBlobIds.map((id,index)=><RecordAttachment key={id} id={id} index={index} loadPhoto={loadPhoto}
+              onRemove={()=>setField({photoBlobIds:draft.photoBlobIds.filter(value=>value!==id)})}/>)}</div>:null}
           {selected?<div className="inventory-record-actions"><button type="button" onClick={startSplit}>拆分记录</button>
-            <button type="button" onClick={()=>{setMergeId('');setResolutions({});setScreen('merge');}}>合并到其他记录</button>
+            <button type="button" onClick={()=>{setMergeId('');setResolutions({});setMergeAllocatedAmount('');setScreen('merge');}}>合并到其他记录</button>
             <button type="button" className="danger" onClick={()=>{
               if(window.confirm('删除整笔记录会同时撤销对应的库存变动，确定删除吗？'))void commit([{before:selected,after:null}]);
             }}>删除记录</button></div>:null}
         </>:null}
-        {screen==='split'&&selected?<><p>选择要移入新记录的数量；两笔记录的数量之和保持不变。</p>
-          {selected.lines.map(line=><label className="inventory-record-line" key={line.assetId}>
+        {screen==='split'&&selected?<><p>{initialAssetId?'只拆分当前素材；其他素材仍留在原记录。':'选择要移入新记录的数量；两笔记录的数量之和保持不变。'}</p>
+          {selected.lines.filter(line=>!initialAssetId||line.assetId===initialAssetId).map(line=><label className="inventory-record-line" key={line.assetId}>
             <span>{byId.get(line.assetId)?.title||'素材'}，原有 {line.quantity}</span>
             <input type="number" min="0" max={line.quantity} value={splitQty[line.assetId]||0}
               onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value}))}/></label>)}
@@ -184,11 +206,17 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             <label>新记录金额<input type="number" min="0" step="0.01" value={splitAmounts.right}
               onChange={event=>setSplitAmounts(old=>({...old,right:event.target.value}))}/></label>
           </div>:null}</>:null}
-        {screen==='merge'&&selected?<><p>只能合并同为入库或同为消耗的记录。默认信息会让位于手动填写的信息。</p>
+        {screen==='merge'&&selected?<><p>{initialAssetId?'只合并当前素材的数量；原记录里的其他素材保持原样。':'只能合并同为入库或同为消耗的记录。默认信息会让位于手动填写的信息。'}</p>
           <select value={mergeId} onChange={event=>{setMergeId(event.target.value);setResolutions({});}}>
             <option value="">选择目标记录</option>{records.filter(row=>row.id!==selected.id&&row.direction===selected.direction)
+              .filter(row=>!initialAssetId||row.lines.every(line=>line.assetId===initialAssetId))
               .map(row=><option key={row.id} value={row.id}>{new Date(row.at).toLocaleDateString('zh-CN')} · {row.note||row.purchaseMerchant||row.reason||'无备注'}</option>)}
           </select>
+          {initialAssetId&&selected.lines.length>1&&selected.direction==='intake'&&
+            selected.purchaseAmountCents!==null?<label className="inventory-record-conflict">当前素材分配金额
+              <input type="number" min="0" max={selected.purchaseAmountCents/100} step="0.01"
+                value={mergeAllocatedAmount} placeholder="必填，原记录剩余金额会保留"
+                onChange={event=>setMergeAllocatedAmount(event.target.value)}/></label>:null}
           {mergePreview?.conflicts.map(conflict=><label className="inventory-record-conflict" key={conflict.field}>
             <strong>{({purchaseMerchant:'购买商家',purchaseMethod:'购买方式',purchaseAmountCents:'整笔金额',at:'日期',note:'备注',reason:'消耗原因'})[conflict.field]}</strong>
             <select value={!Object.hasOwn(resolutions,conflict.field)?'':
