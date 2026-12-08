@@ -1,0 +1,123 @@
+import {stockCount,setStockCount} from './material-inventory.js';
+import {normalizePurchaseDetails,purchaseAmountCents} from './purchase-details.js';
+
+export const INVENTORY_RECORD_PREFIX='inventory:';
+export const isInventoryRecord=row=>row?.kind==='inventoryRecord'&&
+  typeof row.id==='string'&&row.id.startsWith(INVENTORY_RECORD_PREFIX)&&
+  ['intake','outflow'].includes(row.direction);
+export const inventoryRecords=rows=>(rows||[]).filter(isInventoryRecord)
+  .sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+
+function validQuantity(value){
+  const number=Number(value);
+  if(value===''||value===null||typeof value==='boolean'||
+    !Number.isSafeInteger(number)||number<1||number>99999)
+    throw Error('每种素材的数量须为 1 到 99999 的整数');
+  return number;
+}
+
+export function normalizeInventoryLines(lines){
+  if(!Array.isArray(lines)||!lines.length)throw Error('记录至少需要关联一种素材');
+  const totals=new Map();
+  for(const line of lines){
+    if(typeof line?.assetId!=='string'||!line.assetId)throw Error('关联素材无效');
+    const total=(totals.get(line.assetId)||0)+validQuantity(line.quantity);
+    if(total>99999)throw Error('单种素材的数量不能超过 99999');
+    totals.set(line.assetId,total);
+  }
+  return [...totals].map(([assetId,quantity])=>({assetId,quantity}));
+}
+
+const fields=['purchaseMerchant','purchaseMethod','purchaseAmountCents','at','note'];
+const hasValue=value=>value!==null&&value!==undefined&&value!=='';
+export function createInventoryRecord({id=crypto.randomUUID(),direction='intake',reason='',lines,photoBlobIds=[],
+  purchaseMerchant='',purchaseMethod='',totalAmount='',purchaseAmountCents:storedAmount,
+  at='',note='',fieldSources={},createdAt=new Date().toISOString(),updatedAt=createdAt}={}){
+  if(!['intake','outflow'].includes(direction))throw Error('记录方向无效');
+  const details=direction==='intake'?normalizePurchaseDetails({purchaseMerchant,purchaseMethod}):
+    {purchaseMerchant:'',purchaseMethod:''};
+  const cents=storedAmount===undefined?purchaseAmountCents(totalAmount):storedAmount;
+  if(cents!==null&&(!Number.isSafeInteger(cents)||cents<0||cents>999999999))
+    throw Error('入库总金额无效');
+  const timestamp=at?new Date(at).toISOString():createdAt;
+  if(!Number.isFinite(Date.parse(timestamp)))throw Error('入库日期无效');
+  const cleanNote=String(note||'').trim();
+  if(cleanNote.length>500)throw Error('备注不能超过 500 个字');
+  const sources={};
+  const values={...details,purchaseAmountCents:direction==='intake'?cents:null,at:timestamp,note:cleanNote};
+  for(const key of fields)sources[key]=fieldSources[key]==='default'?'default':
+    fieldSources[key]==='user'||hasValue(values[key])?'user':'default';
+  return {id:id.startsWith(INVENTORY_RECORD_PREFIX)?id:INVENTORY_RECORD_PREFIX+id,
+    kind:'inventoryRecord',direction,reason:direction==='outflow'?String(reason||'使用').trim():'',
+    ...values,fieldSources:sources,
+    lines:normalizeInventoryLines(lines),photoBlobIds:[...new Set(photoBlobIds.filter(Boolean))],
+    createdAt,updatedAt};
+}
+
+export function editInventoryRecord(before,changes){
+  if(!isInventoryRecord(before))throw Error('库存记录无效');
+  const next=createInventoryRecord({...before,...changes,
+    id:before.id,createdAt:before.createdAt,updatedAt:new Date().toISOString(),
+    fieldSources:{...before.fieldSources,...changes.fieldSources}});
+  return next;
+}
+
+export function applyInventoryRecordMutation(changes,assets,{at=new Date().toISOString()}={}){
+  const deltas=new Map();
+  for(const {before,after} of changes){
+    for(const line of before?.lines||[])
+      deltas.set(line.assetId,(deltas.get(line.assetId)||0)-line.quantity*(before.direction==='intake'?1:-1));
+    for(const line of after?.lines||[])
+      deltas.set(line.assetId,(deltas.get(line.assetId)||0)+line.quantity*(after.direction==='intake'?1:-1));
+  }
+  const byId=new Map((assets||[]).map(asset=>[asset.id,asset]));
+  return [...deltas].filter(([,delta])=>delta!==0).map(([id,delta])=>{
+    const asset=byId.get(id);
+    if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)
+      throw Error('记录关联了不存在或不可用的素材');
+    return setStockCount(asset,stockCount(asset)+delta,at);
+  });
+}
+
+export function recordedOutflowCount(assetId,records){
+  return (records||[]).filter(row=>row.direction==='outflow').reduce((count,row)=>count+
+    (row.lines||[]).filter(line=>line.assetId===assetId).reduce((sum,line)=>sum+line.quantity,0),0);
+}
+
+// A default never overrides information explicitly entered by the user.
+// Conflicting explicit values are returned for the UI to resolve, not guessed.
+export function mergeInventoryRecordValues(target,source,resolutions={}){
+  if(!isInventoryRecord(target)||!isInventoryRecord(source)||target.id===source.id||
+    target.direction!==source.direction)
+    throw Error('只能合并两笔不同且同方向的库存记录');
+  if(target.direction==='outflow'&&target.reason!==source.reason&&
+    !Object.hasOwn(resolutions,'reason'))return {conflicts:[{field:'reason',left:target.reason,right:source.reason}],record:null};
+  const conflicts=[],values={},fieldSources={};
+  for(const key of fields){
+    const left=target[key],right=source[key];
+    if(key==='purchaseAmountCents'){
+      // Amounts belong to transactions, not to individual materials. Merging
+      // two complete amounts adds them; a missing amount keeps the total unknown.
+      values[key]=left===null||right===null?null:left+right;
+      fieldSources[key]=values[key]===null?'default':'user';
+      continue;
+    }
+    const leftUser=target.fieldSources?.[key]==='user'&&hasValue(left);
+    const rightUser=source.fieldSources?.[key]==='user'&&hasValue(right);
+    if(leftUser&&rightUser&&left!==right&&!Object.hasOwn(resolutions,key)){
+      conflicts.push({field:key,left,right});continue;
+    }
+    values[key]=Object.hasOwn(resolutions,key)?resolutions[key]:
+      rightUser&&!leftUser?right:left;
+    fieldSources[key]=leftUser||rightUser||Object.hasOwn(resolutions,key)?'user':'default';
+  }
+  if(conflicts.length)return {conflicts,record:null};
+  const quantities=new Map();
+  for(const line of [...target.lines,...source.lines])
+    quantities.set(line.assetId,(quantities.get(line.assetId)||0)+line.quantity);
+  const record=editInventoryRecord(target,{...values,fieldSources,
+    reason:resolutions.reason??target.reason,
+    lines:[...quantities].map(([assetId,quantity])=>({assetId,quantity})),
+    photoBlobIds:[...target.photoBlobIds,...source.photoBlobIds]});
+  return {conflicts:[],record};
+}

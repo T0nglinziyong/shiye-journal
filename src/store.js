@@ -6,7 +6,16 @@ import {cloudRunExclusiveReset,cloudResetBaseline,cloudAbortExclusiveReset,cloud
 import {createPendingRecovery,parsePendingRecovery} from './emergency-backup.js';
 // Exceptional destructive imports require an acknowledged atomic cloud commit.
 export async function confirmedTransaction(names,fn){if(cloudEnabled){await cloudFlushProjects();return cloudTransaction(names,fn);}return transaction(names,fn);}
-export async function stageImport(batch){if(cloudEnabled)return cloudStageImport(batch);await transaction(['assets','blobs','projects'],tx=>{for(const store of ['assets','blobs','projects'])for(const record of batch[store]||[])tx.objectStore(store).put(record);});return {pending:false};}
+export async function stageImport(batch){if(cloudEnabled)return cloudStageImport(batch);
+  if(batch.operations)await transaction(batch.names,tx=>{for(const op of batch.operations){
+    const store=tx.objectStore(op.store);
+    if(op.action==='put')store.put(op.item);
+    else if(op.action==='delete')store.delete(op.id);
+    else store.clear();
+  }});
+  else await transaction(['assets','blobs','projects'],tx=>{for(const store of ['assets','blobs','projects'])
+    for(const record of batch[store]||[])tx.objectStore(store).put(record);});
+  return {pending:false};}
 export const scanLegacyAccountData=()=>{if(!cloudEnabled)throw Error('此功能需要已登录的云端账号');return cloudMigrationInventory();};
 export const readOriginalLegacyProject=record=>cloudMigrationOriginalProject(record);
 export const commitLegacyAccountMigration=plan=>cloudMigrationCommit(plan);

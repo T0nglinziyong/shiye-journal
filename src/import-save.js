@@ -10,6 +10,7 @@ import {importDefaultTitle} from './import-default-names.js';
 import {initialMaterialClassification,defaultKindDetail} from './material-classification.js';
 import {materialImageAttributes} from './material-image-attributes.js';
 import {boundedMap} from './bounded-map.js';
+import {createInventoryRecord,editInventoryRecord} from './inventory-records.js';
 
 const preparedStorage=new WeakMap();
 export function primeImportCandidateStorage(candidate,recognitionPixels=900){
@@ -188,6 +189,39 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
     }
   }
   if(!savedCount)throw Error('请选择至少一件素材或一个页面');
+  const intakeChanges=[];
+  if(state.importMode==='material'){
+    const config=state.importIntake||{},batch=config.batch||{mode:'per-photo'};
+    const groups=new Map();
+    for(const row of assets){
+      const photo=config.photos?.[row.sourcePageIndex];
+      const selected=batch.mode==='per-photo'?photo||{mode:'new'}:batch;
+      const existing=selected.mode==='existing';
+      const key=existing?`existing:${selected.recordId}`:
+        batch.mode==='per-photo'?`photo:${row.sourcePageIndex}`:'batch';
+      if(existing&&!selected.recordId)throw Error('请选择要关联的入库记录');
+      if(!groups.has(key))groups.set(key,{selected,assets:[]});
+      groups.get(key).assets.push(row);
+    }
+    for(const group of groups.values()){
+      const lines=group.assets.map(asset=>({assetId:asset.id,quantity:asset.stockCount}));
+      const photoBlobIds=[...new Set(group.assets.map(asset=>asset.photoBlobId).filter(Boolean))];
+      let before=null,after;
+      if(group.selected.mode==='existing'){
+        before=state.inventoryRecords?.find(row=>row.id===group.selected.recordId&&row.direction==='intake');
+        if(!before)throw Error('关联的入库记录已经不存在');
+        after=editInventoryRecord(before,{lines:[...before.lines,...lines],
+          photoBlobIds:[...(before.photoBlobIds||[]),...photoBlobIds]});
+      }else{
+        const fields=group.selected.fields||{};
+        const automatic=!Object.values(fields).some(value=>String(value??'').trim());
+        after=createInventoryRecord({...fields,lines,photoBlobIds,createdAt:now,
+          note:automatic?'导入时自动建立':fields.note||'',
+          fieldSources:automatic?{at:'default',note:'default'}:{at:fields.at?'user':'default'}});
+      }
+      intakeChanges.push({before,after});
+    }
+  }
   // Keep unfinished automatic organization with the imported records, so a
   // closed tab can reconcile cloud results or resume requests on next login.
   if(state.preferences?.autoOrganize&&onSaved)for(const asset of assets){
@@ -201,8 +235,19 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
   const invalid=blobs.find(row=>!(row.data instanceof Blob)||row.data.size<8);
   if(invalid)throw Error('素材原图或抠图字节尚未准备完整，未保存当前批次；请重新识别后再试');
   state.importSaveProgress='正在保存到本机…';render();
-  const result=db.stageImport?await db.stageImport({assets,blobs,projects}):await db.transaction(['assets','blobs','projects'],tx=>{for(const a of assets)tx.objectStore('assets').put(a);for(const b of blobs)tx.objectStore('blobs').put(b);for(const p of projects)tx.objectStore('projects').put(p);});
+  const operations=[...assets.map(item=>({store:'assets',action:'put',item})),
+    ...blobs.map(item=>({store:'blobs',action:'put',item})),
+    ...projects.map(item=>({store:'projects',action:'put',item})),
+    ...intakeChanges.map(({after})=>({store:'meta',action:'put',item:after}))];
+  const names=[...new Set(operations.map(op=>op.store))];
+  const result=db.stageImport?await db.stageImport({names,operations}):await db.transaction(names,tx=>{
+    for(const op of operations)tx.objectStore(op.store).put(op.item);
+  });
   state.assets.push(...assets);state.projects.push(...projects);for(const b of blobs)urls.set(b.id,URL.createObjectURL(b.data));
+  for(const {after} of intakeChanges){
+    const index=state.inventoryRecords?.findIndex(row=>row.id===after.id)??-1;
+    if(index>=0)state.inventoryRecords[index]=after;else (state.inventoryRecords||=[]).push(after);
+  }
   state.importSavedCount=savedCount;state.importPending=!!result?.pending;state.importStep='done';state.importSaveProgress='';render();
   // The import is already durable on this device. Let the completed screen
   // paint before starting its larger cloud batch, bypassing the edit delay.

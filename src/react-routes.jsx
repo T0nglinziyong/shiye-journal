@@ -83,7 +83,9 @@ import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} fr
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount} from './material-inventory.js';
-import {AssetInventoryDialog,inventoryHistory} from './react-asset-inventory.jsx';
+import {inventoryHistory} from './react-asset-inventory.jsx';
+import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
+import {recordedOutflowCount} from './inventory-records.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
 function RouteImage({asset,source,priority=false,flattenTape=false}){
@@ -1854,7 +1856,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],onSelectSimilar,onFindSimilar,onExportPrint,onInventorySave,loadInventoryPhoto,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
@@ -1917,11 +1919,11 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
       <div className="detail-dots">● ● ● ●</div><hr/>
       {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
         <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
-          <button type="button" onClick={()=>setInventoryOpen('entry')}>＋ 记一笔</button>
+          <button type="button" onClick={()=>setInventoryOpen('new')}>＋ 记一笔</button>
           <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
         <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset)}</b> 件</span>
-          <span>累计使用 {materialUsageCount(asset,projects)} 件</span>
-          <span>使用记录 {inventoryHistory(asset).filter(item=>['use','match'].includes(item.kind)).length} 次</span></div>
+          <span>累计消耗 {materialUsageCount(asset,projects)+recordedOutflowCount(asset.id,inventoryRecords)} 件</span>
+          <span>变动记录 {inventoryHistory(asset).length+inventoryRecords.filter(row=>row.lines.some(line=>line.assetId===asset.id)).length} 次</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
@@ -1938,8 +1940,9 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
-    {inventoryOpen?<AssetInventoryDialog asset={asset} series={series} projects={projects} source={source} loadPhoto={loadInventoryPhoto} start={inventoryOpen}
-      onClose={()=>setInventoryOpen(null)} onSave={onInventorySave}/>:null}
+    {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
+      initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
+      legacyHistory={inventoryHistory(asset)}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2184,8 +2187,9 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-export function SettingsDataPage({state,cloudEnabled,storage,onAction}){
+export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventoryRecordCommit}){
   const [diagnostics,setDiagnostics]=useState(null);
+  const [inventoryOpen,setInventoryOpen]=useState(false);
   const counts=`素材 ${state.assets.length} 件 · 作品 ${state.projects.length} 件 · 最近删除 ${state.trash.length} 项`;
   const button=(name,label,kind='btn')=><button className={kind} data-act={name} data-react-action="true"
     onClick={()=>onAction(name)}>{label}</button>;
@@ -2201,13 +2205,19 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction}){
     <button className="btn danger mini" data-act="purge-trash-item" data-react-action="true"
       onClick={()=>onAction('purge-trash-item',item.id)}>移除恢复记录</button>
   </div>):<p>没有最近删除的项目。</p>}</SettingsGroup>;
+  const inventory=<SettingsGroup title="库存变动记录"><p>一笔记录可关联多种素材；入库与消耗都可编辑、拆分或合并。</p>
+    <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看与录入库存变动</button>
+    {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
+      onCommit={onInventoryRecordCommit} onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
   if(publicSite)return <SettingsDetailShell title="数据与备份" kind="settingsData" onAction={onAction}>
     <SettingsGroup title="我的资料"><p>当前素材 {state.assets.length} 件。修改会自动保存在当前账号，并在联网时同步。</p></SettingsGroup>
+    {inventory}
     {backup}
     <SettingsGroup title="遇到问题"><p>同步异常或页面无法正常打开时，可以导出错误诊断供排查。</p>
       {button('export-app-diagnostics','导出错误诊断')}</SettingsGroup>
   </SettingsDetailShell>;
   return <SettingsDetailShell title="数据与诊断" kind="settingsData" onAction={onAction}>
+    {inventory}
     <SettingsGroup title="应用错误诊断" description="导出最近 7 天本机记录的运行错误、网络与同步故障安全摘要，包含发生页面、阶段、错误类别和可判断的原因。不会导出作品、图片、账号、密钥或原始报错文本。">
       {button('export-app-diagnostics','导出完整错误诊断')}
     </SettingsGroup>
@@ -2791,6 +2801,18 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       event.clientY-press.current.y)>8)clearPress();
   };
   const mode=state.importMode,work=mode==='work',snapshot=mode==='snapshot',records=state.importRecords||[];
+  const intake=state.importIntake||{batch:{mode:'per-photo'},photos:{}};
+  const intakeBatch=intake.batch||{mode:'per-photo'};
+  const setIntakeBatch=patch=>{
+    state.importIntake={...intake,batch:{...intakeBatch,...patch}};setRevision(value=>value+1);
+  };
+  const setIntakePhoto=(index,patch)=>{
+    state.importIntake={...intake,photos:{...intake.photos,
+      [index]:{mode:'new',...(intake.photos?.[index]||{}),...patch}}};setRevision(value=>value+1);
+  };
+  const intakeOptions=<>{(state.inventoryRecords||[]).filter(row=>row.direction==='intake').map(row=><option key={row.id} value={row.id}>
+    {new Date(row.at).toLocaleDateString('zh-CN')} · {row.note||row.purchaseMerchant||`${row.lines.length} 种素材`}
+  </option>)}</>;
   const count=records.reduce((total,record)=>total+(record.selectedCandidates||[])
     .filter(c=>c.selected).reduce((sum,c)=>sum+(c.importQuantity||1),0),0);
   const seriesOptions=(record=false)=><>
@@ -2818,6 +2840,17 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
+      {!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
+        <p>同一张照片内的素材共用一笔；也可以让整批照片共用一笔，或关联已有记录。</p>
+        <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
+          <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
+          <option value="existing">整批关联已有记录</option></select></label>
+        {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}}
+          onChange={fields=>setIntakeBatch({fields})} compact/>:null}
+        {intakeBatch.mode==='existing'?<label>已有入库记录<select value={intakeBatch.recordId||''}
+          onChange={event=>setIntakeBatch({recordId:event.target.value})}>
+          <option value="">请选择</option>{intakeOptions}</select></label>:null}
+      </section>:null}
       {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
         <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
           onSeriesChange={onSeriesChange}/></div>:null}
@@ -2847,6 +2880,16 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             </div>
           </div>
           {!collapsed?<>
+          {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
+            <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
+              onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
+              <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
+            {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}
+              onChange={event=>setIntakePhoto(ri,{recordId:event.target.value})}>
+              <option value="">请选择</option>{intakeOptions}</select></label>:
+              <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact
+                onChange={fields=>setIntakePhoto(ri,{fields})}/>}
+          </div>:null}
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
             defaultValue={record.workTitle||importDefaultTitle(record.file.name,'work',{sourceIndex:ri})}
             onInput={event=>onWorkTitleChange(ri,event.currentTarget.value)}/></label>:null}

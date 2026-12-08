@@ -1077,6 +1077,7 @@ function auxiliaryBlobIDs(operations){
       for(const key of ['snapshotBlobId','previewBlobId'])add(display,item[key]);
     }else if(op.store==='meta'){
       for(const key of ['templateBlobId','exampleBlobId'])add(display,item[key]);
+      if(item.kind==='inventoryRecord')for(const id of item.photoBlobIds||[])add(auxiliary,id);
     }
   }
   for(const id of display)auxiliary.delete(id);

@@ -118,6 +118,7 @@ import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
+import {inventoryRecords,applyInventoryRecordMutation} from './inventory-records.js';
 import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
@@ -219,7 +220,7 @@ modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
-const state={route:'series',assets:[],series:[],projects:[],books:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+const state={route:'series',assets:[],series:[],projects:[],books:[],inventoryRecords:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
 state.similarReturnStack=[];
 state.similarReturnToken=0;
 let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
@@ -804,6 +805,30 @@ actionStore.subscribe(event=>{
   }
 });
 let renderInProgress=false,renderQueued=false;
+async function commitInventoryRecordChanges(changes,{photoFiles=[]}={}){
+  const nextChanges=changes.map(change=>({...change,after:change.after?{...change.after}:null}));
+  const blobs=[];
+  for(const file of photoFiles){
+    if(!(file instanceof Blob)||!file.type.startsWith('image/'))throw Error('附件只支持图片');
+    const id=crypto.randomUUID();blobs.push({id,data:file});
+    const target=nextChanges.find(change=>change.after)?.after;
+    if(!target)throw Error('没有可保存附件的记录');
+    target.photoBlobIds=[...(target.photoBlobIds||[]),id];
+  }
+  const updatedAssets=applyInventoryRecordMutation(nextChanges,state.assets);
+  const operations=[...updatedAssets.map(item=>({store:'assets',action:'put',item})),
+    ...nextChanges.map(({before,after})=>after?{store:'meta',action:'put',item:after}:
+      {store:'meta',action:'delete',id:before.id}),
+    ...blobs.map(item=>({store:'blobs',action:'put',item}))];
+  await db.stageImport({names:[...new Set(operations.map(op=>op.store))],operations});
+  const updatedById=new Map(updatedAssets.map(item=>[item.id,item]));
+  state.assets=state.assets.map(item=>updatedById.get(item.id)||item);
+  const removed=new Set(nextChanges.filter(change=>!change.after).map(change=>change.before.id));
+  const added=new Map(nextChanges.filter(change=>change.after).map(change=>[change.after.id,change.after]));
+  state.inventoryRecords=[...state.inventoryRecords.filter(row=>!removed.has(row.id)&&!added.has(row.id)),...added.values()];
+  for(const row of blobs)urls.set(row.id,URL.createObjectURL(row.data));
+  render();toast('库存变动记录已保存');
+}
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -989,6 +1014,8 @@ function render(){
       ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),
         series:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID),
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
+        seriesList:state.series,inventoryRecords:state.inventoryRecords,
+        onInventoryRecordCommit:commitInventoryRecordChanges,
         onSelectSimilar:id=>{
           state.similarReturnStack.push({id:state.detailAssetID,scrollY:window.scrollY});
           state.detailAssetID=id;privateImages.focus(asset(id)?.blobId||null);
@@ -996,18 +1023,6 @@ function render(){
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
         },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
-        loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
-        onInventorySave:async entry=>{
-          const record=asset(state.detailAssetID);if(!record)throw Error('素材已不存在');
-          const photoBlobId=entry.photo?uid():null;
-          const next=recordMaterialInventory(record,{...entry,photoBlobId},
-            materialUsageCount(record,state.projects));
-          await db.transaction(entry.photo?['assets','blobs']:['assets'],tx=>{
-            tx.objectStore('assets').put(next);
-            if(entry.photo)tx.objectStore('blobs').put({id:photoBlobId,data:entry.photo});
-          });
-          Object.assign(record,next);render();toast('库存记录已保存');
-        },
         reopenSimilarToken:state.similarReturnToken,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
@@ -1021,7 +1036,8 @@ function render(){
     :state.route==='settings'&&state.settingsSection==='导入与识别'
       ?createElement(SettingsRecognitionPage,{preferences:state.preferences,onAction:handle})
     :state.route==='settings'&&state.settingsSection==='数据与诊断'
-      ?createElement(SettingsDataPage,{state,cloudEnabled,onAction:handle})
+      ?createElement(SettingsDataPage,{state,cloudEnabled,onAction:handle,
+        onInventoryRecordCommit:commitInventoryRecordChanges})
     :state.route==='settings'&&state.settingsSection==='AI 与创作'
       ?createElement(SettingsAIPage,{settings:state.aiSettings,preferences:state.preferences,onAction:handle})
     :state.route==='import'&&(state.importStep==='done'||!state.importRecords[state.importIndex])
@@ -3316,6 +3332,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   for(const store of stores){if(store==='meta'){
       state.userTemplates=journalTemplateRecords(rows.meta);
       state.books=journalBookRecords(rows.meta);
+      state.inventoryRecords=inventoryRecords(rows.meta);
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
     else state[store]=rows[store];}
@@ -3998,7 +4015,7 @@ function resetImportBatch(){
   const bitmaps=new Set(),objectURLs=new Set();
   for(const r of state.importRecords){for(const b of [r.bitmap,r.correctedBitmap])if(b)bitmaps.add(b);for(const u of [r.url,r.correctedURL,...(r.candidateURLs||[])])if(u)objectURLs.add(u);}
   for(const b of bitmaps)b.close?.();for(const u of objectURLs)URL.revokeObjectURL(u);
-  Object.assign(state,{importStep:'inspect',importExitPending:false,importRecords:[],importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
+  Object.assign(state,{importStep:'inspect',importExitPending:false,importRecords:[],importIntake:{batch:{mode:'per-photo'},photos:{}},importIndex:0,importFile:null,importBitmap:null,importURL:null,correctedBitmap:null,correctedURL:null,paperCorners:null,paperAdjustmentOriginalCorners:null,importCandidates:[],importCandidateURLs:[],importCandidateData:[],importCandidateSelection:new Set(),importSamDisplayMode:'boxes',importSamMerging:false,importSamMergeSelection:new Set(),importRegionDraft:null,importProcessing:'',importOrganizing:false,importSavedCount:0,showManualBox:false,showCorrectionPreview:false,editingPaperCorners:false,importBatchSeriesID:null,importBatchDeductStock:state.preferences.matchDeductStockDefault!==false,importBatchWorkSaveAssets:false,importBatchWorkPaperPattern:'plain',importBatchWorkPaperColor:'#fcfaf0'});
 }
 function openImportGallery(mode){
   const returnRoute=state.route;
@@ -5294,7 +5311,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.similarReturnStack=[];state.similarReturnToken=0;
     similarIndexSignature=null;similarIndexPromise=null;similarFirstSyncPromise=null;similarResultCache.clear();
     state.activeProject=null;state.activeDraft=null;
-    state.assets=[];state.series=[];state.projects=[];state.books=[];state.openBookID=null;state.trash=[];state.basket=[];
+    state.assets=[];state.series=[];state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();
     deferredSyncedPreferences=null;deferredSyncedAISettings=null;
     clearTimeout(matchingDefaultsTimer);matchingDefaultsTimer=null;
@@ -5314,6 +5331,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
+      state.inventoryRecords=inventoryRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);
       const aiSettings=cloudAISettingsFromMeta(cachedMeta);
       const matching=cloudMatchingSettingsFromMeta(cachedMeta);
