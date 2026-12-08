@@ -91,12 +91,14 @@ try{
     await named('.selection-more-menu','导出素材 ›');await wait('.selection-submenu button');
     await named('.selection-submenu','白底 JPEG');
     for(let attempt=0;attempt<400&&await evaluate('!!document.querySelector(".selection-more-menu")');attempt++)await sleep(25);
-    await named('.library-management-tray:not([hidden])','更多操作');
+    await wait('.library-management-tray [data-selection-more]:not(:disabled)');
+    await named('.library-management-tray:not([hidden])','更多操作');await wait('.selection-more-menu button');
     await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
     assert.deepEqual(await labels('.selection-side-panel'),['是耗材','非耗材']);
     await named('.selection-side-panel','非耗材');await sleep(120);
     assert.equal((await records('assets')).find(a=>a.id==='selection-a').nonConsumable,true);
-    await named('.library-management-tray:not([hidden])','更多操作');
+    await wait('.library-management-tray [data-selection-more]:not(:disabled)');
+    await named('.library-management-tray:not([hidden])','更多操作');await wait('.selection-more-menu button');
     await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
     await named('.selection-side-panel','是耗材');await sleep(120);
     assert.equal((await records('assets')).find(a=>a.id==='selection-a').nonConsumable,false);
