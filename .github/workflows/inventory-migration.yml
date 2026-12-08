@@ -1,6 +1,10 @@
 name: Convert CloudBase material inventory
 
 on:
+  push:
+    branches: [dev]
+    paths:
+      - .github/workflows/inventory-migration.yml
   workflow_dispatch:
     inputs:
       apply:
