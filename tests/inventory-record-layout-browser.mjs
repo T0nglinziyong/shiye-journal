@@ -4,7 +4,7 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const asset={id:'inventory-layout-asset',title:'测试纸张',kind:'paper',reviewStatus:'ready',
   physicalWidthMM:50,physicalHeightMM:70,stockCount:1,
-  staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/%3E'};
+  staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="60"%3E%3Crect width="300" height="60" fill="green"/%3E%3C/svg%3E'};
 const browser=await browserHarness('shiye-inventory-record-layout',
   process.env.SHIYE_TEST_URL||'http://127.0.0.1:5185',async({command})=>{
     await command('Page.addScriptToEvaluateOnNewDocument',{
@@ -18,6 +18,10 @@ try{
     await browser.click('[data-route="data"]','.inventory-data-page');
     await browser.click('.inventory-data-actions button','.inventory-record-dialog');
     await browser.click('.inventory-record-choice','.inventory-record-line');
+    await browser.evaluate(`document.querySelector('.inventory-record-choice img').decode().then(()=>true)`);
+    await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-fields input[type="datetime-local"]');
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      setter.call(input,'2026-12-08T15:30');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     const layout=await browser.evaluate(`(()=>{
       const selectors=['.inventory-record-backdrop','.inventory-record-dialog',
         '.inventory-record-dialog .asset-inventory-head','.inventory-record-dialog .asset-inventory-scroll',
@@ -30,15 +34,48 @@ try{
           right:element.getBoundingClientRect().right})).filter(row=>row.right>edge+1).slice(0,15),
         parts:selectors.map(selector=>{const element=document.querySelector(selector),box=element.getBoundingClientRect();
           return {selector,left:box.left,right:box.right,clientWidth:element.clientWidth,
-            scrollWidth:element.scrollWidth};})};
+            scrollWidth:element.scrollWidth};}),
+        fields:[...scroll.querySelectorAll('.inventory-record-fields label>input,.inventory-record-fields label>select')].map(input=>({
+          type:input.type,left:input.getBoundingClientRect().left,right:input.getBoundingClientRect().right})),
+        thumbnail:(()=>{const img=scroll.querySelector('.inventory-record-choice img');
+          return {fit:getComputedStyle(img).objectFit,naturalWidth:img.naturalWidth,
+            naturalHeight:img.naturalHeight};})()};
     })()`);
     assert.ok(layout.document<=layout.viewport+1,JSON.stringify({width,layout}));
     for(const part of layout.parts){
       assert.ok(part.left>=-1&&part.right<=layout.viewport+1,JSON.stringify({width,part}));
       assert.ok(part.scrollWidth<=part.clientWidth+1,JSON.stringify({width,part,overflowing:layout.overflowing}));
     }
+    assert.equal(layout.thumbnail.fit,'contain');
+    assert.ok(layout.thumbnail.naturalWidth>layout.thumbnail.naturalHeight,JSON.stringify(layout.thumbnail));
+    assert.ok(layout.fields.every(field=>field.right<=layout.viewport+1),JSON.stringify({width,fields:layout.fields}));
+    const date=layout.fields.find(field=>field.type==='datetime-local');
+    assert.ok(date,JSON.stringify(layout.fields));
+    assert.ok(layout.fields.some(field=>field!==date&&field.type!=='datetime-local'&&
+      Math.abs(date.left-field.left)<=1&&Math.abs(date.right-field.right)<=1),
+    JSON.stringify({width,date,fields:layout.fields}));
+    await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-attachment input'),
+      transfer=new DataTransfer();transfer.items.add(new File([new Blob(['photo'],{type:'image/png'})],
+      'attachment.png',{type:'image/png'}));input.files=transfer.files;
+      input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await browser.wait('.inventory-record-attachments img');
     await browser.click('.inventory-record-dialog .asset-inventory-head button:first-child');
     assert.equal(await browser.evaluate('!!document.querySelector(".inventory-record-dialog")'),false);
+    const importFields=await browser.evaluate(`(()=>{
+      const host=document.createElement('div');host.style.width='min(100% - 32px, 720px)';
+      host.className='review-photo-intake';host.innerHTML='<div class="inventory-record-fields compact">'+
+        '<label>购买商家<input value="测试商家"></label><label>入库日期<input type="datetime-local" value="2026-12-08T15:30"></label></div>';
+      document.body.append(host);
+      const inputs=[...host.querySelectorAll('input')].map(input=>{
+        const box=input.getBoundingClientRect();return {left:box.left,right:box.right};});
+      const overflow=document.documentElement.scrollWidth>innerWidth+1;host.remove();
+      return {inputs,overflow};
+    })()`);
+    assert.ok(!importFields.overflow&&importFields.inputs.every(field=>field.right<=width+1),
+      JSON.stringify({width,importFields}));
+    assert.ok(Math.abs((importFields.inputs[0].right-importFields.inputs[0].left)-
+      (importFields.inputs[1].right-importFields.inputs[1].left))<=1,
+    JSON.stringify({width,importFields}));
   }
   assert.deepEqual(browser.errors,[]);
   console.log('Inventory record layout and direct return passed');
