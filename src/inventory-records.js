@@ -32,7 +32,8 @@ const fields=['purchaseMerchant','purchaseMethod','purchaseAmountCents','at','no
 const hasValue=value=>value!==null&&value!==undefined&&value!=='';
 export function createInventoryRecord({id=crypto.randomUUID(),direction='intake',reason='',lines,photoBlobIds=[],
   purchaseMerchant='',purchaseMethod='',totalAmount='',purchaseAmountCents:storedAmount,
-  at='',note='',fieldSources={},createdAt=new Date().toISOString(),updatedAt=createdAt}={}){
+  at='',note='',fieldSources={},deductStock=true,sourceMatchJobIds=[],
+  createdAt=new Date().toISOString(),updatedAt=createdAt}={}){
   if(!['intake','outflow'].includes(direction))throw Error('记录方向无效');
   const details=direction==='intake'?normalizePurchaseDetails({purchaseMerchant,purchaseMethod}):
     {purchaseMerchant:'',purchaseMethod:''};
@@ -49,6 +50,8 @@ export function createInventoryRecord({id=crypto.randomUUID(),direction='intake'
     fieldSources[key]==='user'||hasValue(values[key])?'user':'default';
   return {id:id.startsWith(INVENTORY_RECORD_PREFIX)?id:INVENTORY_RECORD_PREFIX+id,
     kind:'inventoryRecord',direction,reason:direction==='outflow'?String(reason||'使用').trim():'',
+    deductStock:direction==='outflow'?deductStock!==false:true,
+    sourceMatchJobIds:[...new Set(sourceMatchJobIds.filter(Boolean))],
     ...values,fieldSources:sources,
     lines:normalizeInventoryLines(lines),photoBlobIds:[...new Set(photoBlobIds.filter(Boolean))],
     createdAt,updatedAt};
@@ -66,17 +69,35 @@ export function applyInventoryRecordMutation(changes,assets,{at=new Date().toISO
   const deltas=new Map();
   for(const {before,after} of changes){
     for(const line of before?.lines||[])
-      deltas.set(line.assetId,(deltas.get(line.assetId)||0)-line.quantity*(before.direction==='intake'?1:-1));
+      deltas.set(line.assetId,(deltas.get(line.assetId)||0)-line.quantity*
+        (before.direction==='intake'?1:before.deductStock===false?0:-1));
     for(const line of after?.lines||[])
-      deltas.set(line.assetId,(deltas.get(line.assetId)||0)+line.quantity*(after.direction==='intake'?1:-1));
+      deltas.set(line.assetId,(deltas.get(line.assetId)||0)+line.quantity*
+        (after.direction==='intake'?1:after.deductStock===false?0:-1));
   }
   const byId=new Map((assets||[]).map(asset=>[asset.id,asset]));
+  for(const {before,after} of changes)for(const line of [...(before?.lines||[]),...(after?.lines||[])]){
+    const asset=byId.get(line.assetId);
+    if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)
+      throw Error('记录关联了不存在或不可用的素材');
+  }
   return [...deltas].filter(([,delta])=>delta!==0).map(([id,delta])=>{
     const asset=byId.get(id);
     if(!asset||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)
       throw Error('记录关联了不存在或不可用的素材');
     return setStockCount(asset,stockCount(asset)+delta,at);
   });
+}
+
+export function createMatchedInventoryRecord(ids,matchJobId,{deductStock=true,correctedPhotoBlobId=null,
+  at=new Date().toISOString()}={}){
+  if(!/^[a-f0-9-]{36}$/i.test(matchJobId||''))throw Error('匹配任务编号无效');
+  const quantities=new Map();
+  for(const id of ids)quantities.set(id,(quantities.get(id)||0)+1);
+  return createInventoryRecord({direction:'outflow',reason:'使用',
+    lines:[...quantities].map(([assetId,quantity])=>({assetId,quantity})),
+    at,deductStock,sourceMatchJobIds:[matchJobId],
+    photoBlobIds:correctedPhotoBlobId?[correctedPhotoBlobId]:[]});
 }
 
 export function recordedOutflowCount(assetId,records){
@@ -92,6 +113,8 @@ export function mergeInventoryRecordValues(target,source,resolutions={}){
     throw Error('只能合并两笔不同且同方向的库存记录');
   if(target.direction==='outflow'&&target.reason!==source.reason&&
     !Object.hasOwn(resolutions,'reason'))return {conflicts:[{field:'reason',left:target.reason,right:source.reason}],record:null};
+  if(target.direction==='outflow'&&target.deductStock!==source.deductStock)
+    throw Error('扣库存与只计使用次数的记录不能合并');
   const conflicts=[],values={},fieldSources={};
   for(const key of fields){
     const left=target[key],right=source[key];
@@ -117,6 +140,7 @@ export function mergeInventoryRecordValues(target,source,resolutions={}){
     quantities.set(line.assetId,(quantities.get(line.assetId)||0)+line.quantity);
   const record=editInventoryRecord(target,{...values,fieldSources,
     reason:resolutions.reason??target.reason,
+    sourceMatchJobIds:[...new Set([...(target.sourceMatchJobIds||[]),...(source.sourceMatchJobIds||[])])],
     lines:[...quantities].map(([assetId,quantity])=>({assetId,quantity})),
     photoBlobIds:[...target.photoBlobIds,...source.photoBlobIds]});
   return {conflicts:[],record};

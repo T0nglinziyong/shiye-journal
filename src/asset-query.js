@@ -27,15 +27,15 @@ export function assetRelevanceScore(asset,terms){
 }
 export function queryAssets(assets,{query='',kind='all',status='all',seriesID='all',
   kindFilter='all',statusFilter='all',seriesFilter='all',
-  sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[]}={}){
+  sort='newest',recent=false,now=Date.now(),usageByCount=false,projects=[],inventoryRecords=[]}={}){
   const terms=assetSearchTerms(query);
   const choices=value=>String(value||'all').split('|').filter(Boolean);
   const statusMatch=(asset,value)=>{
     switch(value){
       case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
       case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
-      case 'used':return usageByCount?materialUsageCount(asset,projects)>0:asset.usageStatus==='used';
-      case 'unused':return (usageByCount?materialUsageCount(asset,projects)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
+      case 'used':return usageByCount?materialUsageCount(asset,projects,inventoryRecords)>0:asset.usageStatus==='used';
+      case 'unused':return (usageByCount?materialUsageCount(asset,projects,inventoryRecords)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
       case 'inStock':return stockCount(asset)>0;
       case 'outOfStock':return stockCount(asset)===0;
       case 'preset':return !!asset.isCreativePreset;
@@ -68,7 +68,7 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   const relevanceScores=relevance&&terms.length?
     new Map(matches.map(asset=>[asset,assetRelevanceScore(asset,terms)])):null;
   const usageScores=byUsage?
-    new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects)])):null;
+    new Map(matches.map(asset=>[asset,materialUsageCount(asset,projects,inventoryRecords)])):null;
   matches.sort((a,b)=>{
     const first=relevanceScores?relevanceScores.get(a)-relevanceScores.get(b):
       usageScores?usageScores.get(a)-usageScores.get(b):

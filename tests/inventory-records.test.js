@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInventoryRecord,editInventoryRecord,applyInventoryRecordMutation,
-  mergeInventoryRecordValues,mergeInventoryRecordForAsset,recordedOutflowCount} from '../src/inventory-records.js';
+  mergeInventoryRecordValues,mergeInventoryRecordForAsset,recordedOutflowCount,
+  createMatchedInventoryRecord} from '../src/inventory-records.js';
+import {materialUsageCount} from '../src/material-inventory.js';
 
 const assets=[{id:'a',title:'贴纸',stockCount:5},{id:'b',title:'底纸',stockCount:3}];
 const record=(direction,lines,extras={})=>createInventoryRecord({direction,lines,...extras});
@@ -65,4 +67,31 @@ test('从素材详情合并只移动该素材，保留其他素材和金额',()=
   assert.equal(result.changes[1].after.purchaseAmountCents,600);
   assert.deepEqual(applyInventoryRecordMutation(result.changes,assets),[]);
   assert.throws(()=>mergeInventoryRecordForAsset(target,source,'a'),/分配金额/);
+});
+
+test('自动识别生成一笔多素材消耗记录，编辑数量同步调整库存和使用次数',()=>{
+  const matchId='16c82090-08f3-4765-8ea8-7ee6576df07d';
+  const matched=createMatchedInventoryRecord(['a','a','b'],matchId,
+    {correctedPhotoBlobId:'corrected-photo'});
+  assert.deepEqual(matched.lines,[{assetId:'a',quantity:2},{assetId:'b',quantity:1}]);
+  assert.deepEqual(matched.sourceMatchJobIds,[matchId]);
+  assert.deepEqual(matched.photoBlobIds,['corrected-photo']);
+  assert.deepEqual(applyInventoryRecordMutation([{before:null,after:matched}],assets)
+    .map(asset=>[asset.id,asset.stockCount]),[['a',3],['b',2]]);
+  const work={sourceMatchJobId:matchId,usedAssetIDs:['a'],drafts:[]};
+  assert.equal(materialUsageCount(assets[0],[work],[matched]),2);
+  const revised=editInventoryRecord(matched,{lines:[{assetId:'a',quantity:1},{assetId:'b',quantity:1}]});
+  assert.deepEqual(applyInventoryRecordMutation([{before:matched,after:revised}],
+    [{...assets[0],stockCount:3},{...assets[1],stockCount:2}])
+    .map(asset=>[asset.id,asset.stockCount]),[['a',4]]);
+  assert.equal(materialUsageCount(assets[0],[work],[revised]),1);
+});
+
+test('只计使用次数的识别记录可编辑且不改变库存',()=>{
+  const record=createMatchedInventoryRecord(['a','a'],
+    '16c82090-08f3-4765-8ea8-7ee6576df07d',{deductStock:false});
+  assert.deepEqual(applyInventoryRecordMutation([{before:null,after:record}],assets),[]);
+  assert.equal(materialUsageCount(assets[0],[],[record]),2);
+  const revised=editInventoryRecord(record,{deductStock:true});
+  assert.equal(applyInventoryRecordMutation([{before:record,after:revised}],assets)[0].stockCount,3);
 });

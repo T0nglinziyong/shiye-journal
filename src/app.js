@@ -86,7 +86,6 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {consumeMatchedAssets} from './material-inventory.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
@@ -118,7 +117,7 @@ import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
-import {inventoryRecords,applyInventoryRecordMutation} from './inventory-records.js';
+import {inventoryRecords,applyInventoryRecordMutation,createMatchedInventoryRecord} from './inventory-records.js';
 import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
@@ -940,7 +939,8 @@ function render(){
           view.localWorkCoverDispose=localWorkCovers.observe(view);
         }})
     :state.route==='series'
-    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,display:state.preferences.display,
+    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,
+      inventoryRecords:state.inventoryRecords,display:state.preferences.display,
       defaultCoverLayout:state.preferences.seriesCoverLayout,
       account:state.accountId||'browser',
       seriesCovers,source:image,onAction:handle,selection:parity,
@@ -1813,7 +1813,7 @@ async function runAppAction(action,id,value){try{
     state.importSaving=true;state.importSaveProgress='正在保存使用记录…';render();
     await new Promise(resolve=>setTimeout(resolve,0));
     try{
-    const updates=new Map(),source=state.assets.map(asset=>({...asset})),projects=[],photoBlobs=[];
+    const updates=new Map(),source=state.assets.map(asset=>({...asset})),projects=[],photoBlobs=[],matchRecords=[];
     let confirmedCount=0;
     for(const [index,record] of state.importRecords.entries()){
       if(!record.matchResult)continue;
@@ -1834,21 +1834,27 @@ async function runAppAction(action,id,value){try{
         throw Error('矫正后的手账照片尚未准备完整，请重试');
       const correctedPhotoBlobId=uid();
       photoBlobs.push({id:correctedPhotoBlobId,data:correctedPhoto});
-      for(const change of consumeMatchedAssets(source,ids,record.matchJobId,undefined,
-        {deductStock,correctedPhotoBlobId})){
+      if([...state.inventoryRecords,...matchRecords].some(row=>
+        row.sourceMatchJobIds?.includes(record.matchJobId)))continue;
+      const outflow=createMatchedInventoryRecord(ids,record.matchJobId,
+        {deductStock,correctedPhotoBlobId});
+      for(const change of applyInventoryRecordMutation([{before:null,after:outflow}],source)){
         updates.set(change.id,change);
         Object.assign(source.find(asset=>asset.id===change.id),change);
-        if(deductStock)confirmedCount+=change.inventoryMatchUses.at(-1).quantity;
       }
+      matchRecords.push(outflow);
+      if(deductStock)confirmedCount+=outflow.lines.reduce((sum,line)=>sum+line.quantity,0);
     }
     if(!materialsOnlySite&&!projects.length){toast('请先完成匹配，再保存作品');break;}
-    await db.transaction(materialsOnlySite?['assets','blobs']:['assets','projects','blobs'],tx=>{
+    await db.transaction(materialsOnlySite?['assets','blobs','meta']:['assets','projects','blobs','meta'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
         for(const project of projects)tx.objectStore('projects').put(project);
         for(const photo of photoBlobs)tx.objectStore('blobs').put(photo);
+        for(const record of matchRecords)tx.objectStore('meta').put(record);
     });
     for(const change of updates.values())Object.assign(state.assets.find(asset=>asset.id===change.id),change);
     state.projects.push(...projects);
+    state.inventoryRecords.push(...matchRecords);
     state.importSavedCount=materialsOnlySite?updates.size:projects.length;state.importMatchedStockCount=confirmedCount;
     state.importStep='done';state.importSaveProgress='';render();
     }finally{state.importSaving=false;if(state.importSaveProgress){state.importSaveProgress='';render();}}

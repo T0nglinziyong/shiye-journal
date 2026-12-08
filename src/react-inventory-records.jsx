@@ -37,6 +37,10 @@ export function InventoryRecordFields({direction='intake',value,onChange,compact
       <label>整笔金额<input type="number" min="0" step="0.01" inputMode="decimal" value={value.totalAmount??''}
         placeholder="选填，元" onChange={event=>set('totalAmount',event.target.value)}/></label>
     </>}
+    {direction==='outflow'?<label>库存处理<select value={value.deductStock===false?'count':'deduct'}
+      onChange={event=>set('deductStock',event.target.value==='deduct')}>
+      <option value="deduct">扣除库存</option><option value="count">只计使用次数</option>
+    </select></label>:null}
     <label>{direction==='intake'?'入库日期':'消耗日期'}<input type="datetime-local" value={value.at||''}
       onChange={event=>set('at',event.target.value)}/><small>留空则使用录入时间</small></label>
     <label>备注<input value={value.note||''} maxLength="500" placeholder="选填"
@@ -45,11 +49,12 @@ export function InventoryRecordFields({direction='intake',value,onChange,compact
 }
 
 const draftFrom=record=>record?{
-  direction:record.direction,reason:record.reason,lines:record.lines.map(line=>({...line})),
+  direction:record.direction,reason:record.reason,deductStock:record.deductStock,
+  lines:record.lines.map(line=>({...line})),
   purchaseMerchant:record.purchaseMerchant,purchaseMethod:record.purchaseMethod,
   totalAmount:moneyInput(record.purchaseAmountCents),at:formatInput(record.at),note:record.note,
   photoBlobIds:[...(record.photoBlobIds||[])]
-}:{direction:'intake',reason:'使用',lines:[],purchaseMerchant:'',purchaseMethod:'',
+}:{direction:'intake',reason:'使用',deductStock:true,lines:[],purchaseMerchant:'',purchaseMethod:'',
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
 export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,

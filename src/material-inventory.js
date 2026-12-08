@@ -19,9 +19,14 @@ export function setStockCount(asset,value,at=new Date().toISOString()){
 // Directly edited works count once per work. A confirmed photo match records
 // each distinct physical use, even when the work is later removed; match job
 // IDs prevent retries and generated works from double-counting those uses.
-export function materialUsageCount(asset,projects=[]){
+export function materialUsageCount(asset,projects=[],records=[]){
   const unmatched=new Set(asset?.inventoryMatchIds||[]);
   const quantities=new Map((asset?.inventoryMatchUses||[]).map(item=>[item.matchId,item.quantity]));
+  const recordedOutflows=(records||[]).filter(row=>row.direction==='outflow')
+    .filter(row=>row.lines?.some(line=>line.assetId===asset?.id));
+  const matchedRecordIds=new Set(recordedOutflows.flatMap(row=>row.sourceMatchJobIds||[]));
+  const newUses=recordedOutflows.reduce((sum,row)=>sum+(row.lines||[])
+    .filter(line=>line.assetId===asset?.id).reduce((count,line)=>count+line.quantity,0),0);
   let works=0,legacyImports=0;
   for(const work of projects){
     if(work?.isDraft||work?.isTemplate)continue;
@@ -34,12 +39,13 @@ export function materialUsageCount(asset,projects=[]){
       for(const node of draft.layers?.length?draft.layers:(draft.items||[]))visit(node);
     }
     if(!used.has(asset?.id))continue;
-    if(work.sourceMatchJobId&&quantities.has(work.sourceMatchJobId))continue;
+    if(work.sourceMatchJobId&&(quantities.has(work.sourceMatchJobId)||
+      matchedRecordIds.has(work.sourceMatchJobId)))continue;
     works++;
     if(work.sourceMatchJobId)unmatched.delete(work.sourceMatchJobId);
     else if(work.source==='imported')legacyImports++;
   }
-  const recorded=works+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
+  const recorded=works+newUses+[...quantities.values()].reduce((sum,count)=>sum+count,0)+
     Math.max(0,[...unmatched].filter(id=>!quantities.has(id)).length-legacyImports);
   return Math.max(0,recorded+(Number.isSafeInteger(asset?.usageCountAdjustment)?asset.usageCountAdjustment:0));
 }

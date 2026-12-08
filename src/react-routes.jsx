@@ -85,7 +85,6 @@ import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} fro
 import {stockCount,materialUsageCount} from './material-inventory.js';
 import {inventoryHistory} from './react-asset-inventory.jsx';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
-import {recordedOutflowCount} from './inventory-records.js';
 import {formatPurchaseAmount} from './purchase-details.js';
 import {matchRecordDeductsStock,selectedMatchUses} from './journal-match-uses.js';
 
@@ -851,7 +850,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   </div>;
 }
 
-export function SeriesPage({series,assets,projects=[],display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
+export function SeriesPage({series,assets,projects=[],inventoryRecords=[],display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
   selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
   const [query,setQuery]=useState(selection.seriesQuery||'');
   const [seriesMenuID,setSeriesMenuID]=useState(null);
@@ -865,7 +864,8 @@ export function SeriesPage({series,assets,projects=[],display,seriesCovers,sourc
     return ()=>window.removeEventListener('shiye-selection-refresh',refresh);
   },[]);
   const active=selectionActive(selection,'series');
-  const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects),[assets,projects]);
+  const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects,inventoryRecords),
+    [assets,projects,inventoryRecords]);
   const terms=assetSearchTerms(query);
   const filtered=series.filter(entry=>{
     if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
@@ -1923,7 +1923,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <button type="button" onClick={()=>setInventoryOpen('new')}>＋ 记一笔</button>
           <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
         <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset)}</b> 件</span>
-          <span>累计消耗 {materialUsageCount(asset,projects)+recordedOutflowCount(asset.id,inventoryRecords)} 件</span>
+          <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span>
           <span>变动记录 {inventoryHistory(asset).length+inventoryRecords.filter(row=>row.lines.some(line=>line.assetId===asset.id)).length} 次</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
