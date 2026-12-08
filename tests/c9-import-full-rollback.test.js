@@ -38,7 +38,7 @@ const expected={
   // the import transaction and stored mask bytes remain unchanged.
   // Reviewed change: material imports now atomically store the selected
   // pieces and their shared intake records. Recognition and masks are unchanged.
-  'import-save.js':'1d407bf7f5efbf110cad7c80a60b3f18f5ad6650',
+  'import-save.js':'2e8a0ed35243b4f404633c32eccf755c9ac06470',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){
