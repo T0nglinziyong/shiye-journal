@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       apply:
-        description: 'Write verified per-material summary records to CloudBase'
+        description: 'Convert old inventory and group intake records by original photo'
         required: true
         type: boolean
         default: false
