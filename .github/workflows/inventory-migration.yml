@@ -5,6 +5,7 @@ on:
     branches: [dev]
     paths:
       - .github/workflows/inventory-migration.yml
+      - scripts/cloudbase-migrate-inventory.mjs
   workflow_dispatch:
     inputs:
       apply:

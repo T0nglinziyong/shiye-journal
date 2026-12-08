@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {migrationOperations,migrationSQL} from '../scripts/cloudbase-migrate-inventory.mjs';
+import {migrationOperations,migrationSQL,selectRows} from '../scripts/cloudbase-migrate-inventory.mjs';
 import {planLegacyInventoryBatchConversion} from '../src/legacy-inventory-conversion.js';
 import {createInventoryRecord} from '../src/inventory-records.js';
 
@@ -19,4 +19,10 @@ test('cloud migration backs up before replacing shared inventory rows',()=>{
   assert.match(sql,/FOR UPDATE/);
   assert.match(sql,/INSERT INTO public\.shiye_changes/);
   assert.match(sql,/DELETE FROM public\.shiye_changes/);
+});
+
+test('CloudBase empty SELECT pages end pagination without hiding malformed results',()=>{
+  assert.deepEqual(selectRows({Columns:null,Rows:null}),[]);
+  assert.deepEqual(selectRows({Columns:['id'],Rows:['["one"]']}),[{id:'one'}]);
+  assert.throws(()=>selectRows({Columns:null,Rows:['["one"]']}),/invalid row set/);
 });
