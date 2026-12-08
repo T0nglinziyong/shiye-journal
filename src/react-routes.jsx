@@ -80,6 +80,7 @@ import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {matchingPageSize} from './matching-stage.js';
 import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
+import {coverPrefetchMargin} from './image-load-policy.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount} from './material-inventory.js';
@@ -110,7 +111,7 @@ function SeriesCover({series,assets,seriesCovers,source,priority,account,default
     else{
       const observer=new IntersectionObserver(entries=>{
         if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}
-      },{rootMargin:'260px'});
+      },{rootMargin:`${coverPrefetchMargin()}px`});
       observer.observe(cover);
       return ()=>{cancelled=true;observer.disconnect();};
     }
@@ -120,7 +121,7 @@ function SeriesCover({series,assets,seriesCovers,source,priority,account,default
   return <div className="series-cover" ref={coverRef}>
     <SeriesArtwork members={members} mode={effectiveSeries.coverLayout} source={source} priority={priority}/>
     {visibleSnapshot?<img className="series-cover-snapshot" alt="" src={visibleSnapshot}
-      loading={priority?'eager':'lazy'} decoding="async"/>:null}
+      loading="eager" decoding="async"/>:null}
   </div>;
 }
 
