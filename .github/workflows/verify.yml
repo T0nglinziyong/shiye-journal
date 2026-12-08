@@ -28,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
@@ -35,6 +36,7 @@ concurrency:
 
 jobs:
   scope:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       creative_only: ${{ steps.changed.outputs.creative_only }}
@@ -177,6 +179,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require the selected verification path
+        if: github.event_name != 'workflow_dispatch'
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           CREATIVE_ONLY: ${{ needs.scope.outputs.creative_only }}
@@ -193,6 +196,16 @@ jobs:
           else
             test "$FULL_RESULT" = success
           fi
+      - name: Reuse the successful push CI for this exact dev commit
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.sha }}
+          VERIFIED_REPOSITORY: ${{ github.repository }}
+        run: node scripts/verify-dev-release-ci.mjs
+      - name: Reject manual deployment from another branch
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/dev'
+        run: exit 1
 
   migrate-cloudbase-siglip2:
     name: Migrate CloudBase SigLIP 2 schema
