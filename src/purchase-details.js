@@ -1,5 +1,6 @@
 // A series suggests values for a new intake. Each saved intake keeps its own
 // snapshot so later edits to the series do not rewrite purchase history.
+export const NETWORK_RESOURCE_PURCHASE_METHOD='network-resource';
 export const purchaseMethods=[
   ['', '未填写'],
   ['taobao', '淘宝／天猫'],
@@ -14,6 +15,7 @@ export const purchaseMethods=[
   ['overseas', '海外／代购'],
   ['gift', '赠送／交换'],
   ['selfmade', '自制'],
+  [NETWORK_RESOURCE_PURCHASE_METHOD, '网络资源'],
   ['other', '其他']
 ];
 const methodIDs=new Set(purchaseMethods.map(([id])=>id));
