@@ -27,3 +27,15 @@ test('CloudBase empty SELECT pages end pagination without hiding malformed resul
   assert.deepEqual(selectRows({Columns:['id'],Rows:['["one"]']}),[{id:'one'}]);
   assert.throws(()=>selectRows({Columns:null,Rows:['["one"]']}),/invalid row set/);
 });
+
+test('cloud migration updates a deleted material restore card in the same transaction',()=>{
+  const asset={id:'deleted',stockCount:2,isProjectInternal:true,
+    hiddenFromLibraryAt:'2026-12-01T00:00:00.000Z'};
+  const trash={id:'trash-1',kind:'asset',item:{id:'deleted',stockCount:2}};
+  const plan=planLegacyInventoryBatchConversion([asset],[],[],[trash]);
+  const operations=migrationOperations(plan);
+  assert.deepEqual(operations.map(op=>[op.store,op.action]),[
+    ['meta','put'],['assets','put'],['trash','put'],['meta','put']]);
+  assert.equal(operations[2].item.item.inventoryRecordTracking,true);
+  assert.equal(operations[0].item.trashEntries[0].item.stockCount,2);
+});

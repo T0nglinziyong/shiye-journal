@@ -19,12 +19,14 @@ export const selectRows=response=>{
 const accountWhere=cursor=>`r.user_id > ${literal(cursor)} and exists (
   select 1 from public.shiye_records a where a.user_id=r.user_id and a.store='assets'
     and a.record->'inventoryRecordTracking' IS DISTINCT FROM 'true'::jsonb
-    and coalesce(a.record->>'isProjectInternal','false') <> 'true'
+    and (coalesce(a.record->>'isProjectInternal','false') <> 'true'
+      or nullif(a.record->>'hiddenFromLibraryAt','') is not null)
     and coalesce(a.record->>'isCreativePreset','false') <> 'true')`;
 
 export function migrationOperations(plan){
   return [...plan.backups.map(item=>({store:'meta',action:'put',item})),
     ...plan.assets.map(item=>({store:'assets',action:'put',item})),
+    ...(plan.revisedTrash||[]).map(item=>({store:'trash',action:'put',item})),
     ...plan.removedRecords.map(item=>({store:'meta',action:'delete',id:item.id})),
     ...plan.revisedRecords.map(item=>({store:'meta',action:'put',item})),
     ...plan.records.map(item=>({store:'meta',action:'put',item}))];
@@ -32,7 +34,7 @@ export function migrationOperations(plan){
 
 export function migrationSQL(userID,revision,epoch,operations){
   if(!Array.isArray(operations)||!operations.length||operations.some(op=>
-    !['assets','meta'].includes(op.store)||!['put','delete'].includes(op.action)))
+    !['assets','meta','trash'].includes(op.store)||!['put','delete'].includes(op.action)))
     throw Error('Invalid inventory migration operations');
   if(!/^\d+$/.test(String(revision))||!/^[-a-f0-9]{36}$/i.test(epoch))
     throw Error('Invalid account revision');
@@ -92,7 +94,7 @@ async function main(){
     for(let offset=0;;offset+=20){
       const page=selectRows(await execute(`SELECT store,id,record::text
         FROM public.shiye_records WHERE user_id=${literal(userID)}
-          AND (store IN ('assets','projects') OR
+          AND (store IN ('assets','projects','trash') OR
             (store='meta' AND id LIKE 'inventory:%'))
         ORDER BY store,id LIMIT 20 OFFSET ${offset}`));
       rows.push(...page.map(row=>({store:row.store,id:row.id,
@@ -102,6 +104,7 @@ async function main(){
     return {revision:header.revision,epoch:header.account_epoch,
       assets:rows.filter(row=>row.store==='assets').map(row=>row.record),
       projects:rows.filter(row=>row.store==='projects').map(row=>row.record),
+      trash:rows.filter(row=>row.store==='trash').map(row=>row.record),
       records:inventoryRecords(rows.filter(row=>row.store==='meta').map(row=>row.record))};
   };
   let accounts=0,materials=0,intakes=0,outflows=0,cursor='';
@@ -115,10 +118,10 @@ async function main(){
       for(;;){
         const data=await readAccount(userID);
         const remaining=data.assets.filter(asset=>asset.inventoryRecordTracking!==true&&
-          !asset.isProjectInternal&&!asset.isCreativePreset);
+          (!asset.isProjectInternal||asset.hiddenFromLibraryAt)&&!asset.isCreativePreset);
         if(!remaining.length)break;
         const batch=apply?remaining.slice(0,3):remaining;
-        const plan=planLegacyInventoryBatchConversion(batch,data.records,data.projects);
+        const plan=planLegacyInventoryBatchConversion(batch,data.records,data.projects,data.trash);
         for(const before of batch){
           const after=plan.assets.find(asset=>asset.id===before.id);
           const newRows=plan.records.filter(row=>row.lines.some(line=>line.assetId===before.id));
@@ -134,6 +137,8 @@ async function main(){
           const verified=await readAccount(userID);
           if(plan.assets.some(asset=>!verified.assets.some(row=>row.id===asset.id&&
             row.inventoryRecordTracking===true))||
+            plan.revisedTrash.some(entry=>!verified.trash.some(row=>row.id===entry.id&&
+              row.item?.inventoryRecordTracking===true))||
             plan.records.some(record=>!verified.records.some(row=>row.id===record.id)))
             throw Error('Inventory migration cloud verification failed');
         }
@@ -147,7 +152,8 @@ async function main(){
   const remaining=Number(selectRows(await execute(`SELECT count(*)::text AS count
     FROM public.shiye_records a WHERE a.store='assets'
       AND a.record->'inventoryRecordTracking' IS DISTINCT FROM 'true'::jsonb
-      AND coalesce(a.record->>'isProjectInternal','false') <> 'true'
+      AND (coalesce(a.record->>'isProjectInternal','false') <> 'true'
+        OR nullif(a.record->>'hiddenFromLibraryAt','') IS NOT NULL)
       AND coalesce(a.record->>'isCreativePreset','false') <> 'true'`))[0]?.count);
   if(!Number.isSafeInteger(remaining))throw Error('Could not verify remaining legacy materials');
   if(apply&&remaining!==0)throw Error(`Inventory migration incomplete: ${remaining} old materials remain`);

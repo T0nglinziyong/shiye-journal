@@ -65,3 +65,16 @@ test('already nonconsumable old material keeps its visible balance',()=>{
   assert.equal(materialUsageCount(plan.asset,[],plan.records),3);
   assert.deepEqual(plan.records.map(row=>row.lines[0].quantity),[2,3]);
 });
+
+test('deleted material and its restore card convert together',()=>{
+  const deleted={id:'deleted',title:'旧素材',stockCount:2,isProjectInternal:true,
+    hiddenFromLibraryAt:'2026-12-01T00:00:00.000Z'};
+  const internal={id:'internal',isProjectInternal:true,stockCount:1};
+  const trash=[{id:'trash-1',kind:'asset',item:{id:'deleted',title:'旧素材',stockCount:2}}];
+  const plan=planLegacyInventoryBatchConversion([deleted,internal],[],[],trash);
+  assert.deepEqual(plan.assets.map(asset=>asset.id),['deleted']);
+  assert.equal(plan.revisedTrash[0].item.inventoryRecordTracking,true);
+  assert.equal(plan.revisedTrash[0].item.stockCount,undefined);
+  assert.equal(plan.backups[0].trashEntries[0].item.stockCount,2);
+  assert.equal(stockCount(plan.assets[0],plan.records),2);
+});
