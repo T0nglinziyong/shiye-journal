@@ -41,11 +41,22 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
       else setCodeSent(await onSendOtp(mode,form.elements.identifier.value));
     }finally{setBusy(false);}
   };
+  if(!visible)return <main className="cloud-opening" role="status" aria-live="polite">
+    <div className="cloud-opening-content">
+      <img className="cloud-opening-mark" src="/icon-512.png" alt=""/>
+      <h1>拾页</h1>
+      <p className="cloud-opening-tagline">把喜欢的素材，慢慢拾起来</p>
+      <span className="cloud-opening-rule" aria-hidden="true"/>
+      <p className="cloud-opening-status">{status||'正在打开你的素材库…'}</p>
+      {retryReady?<button className="cloud-opening-retry" type="button" disabled={busy}
+        onClick={async()=>{setBusy(true);try{await onRetry();}finally{setBusy(false);}}}>立即重试</button>:null}
+      {retryReady&&onSwitchAccount?<button className="cloud-opening-switch" type="button"
+        disabled={busy} onClick={onSwitchAccount}>切换账号</button>:null}
+    </div>
+  </main>;
   return <main className="cloud-login">
     <section className="panel"><h1>{mode==='signup'?'注册拾页':testSite?'登录拾页测试站':'登录拾页'}</h1>
       <p>{testSite?'测试站仅供已授权用户使用。':'注册后即可使用自己的素材库与服务器分割功能。'}</p>
-      {retryReady&&<button className="btn primary" type="button" disabled={busy}
-        onClick={async()=>{setBusy(true);try{await onRetry();}finally{setBusy(false);}}}>重试连接</button>}
       <form data-login hidden={!visible} onSubmit={submit}>
         {mode!=='signup'&&<div className="cloud-login-modes" role="tablist" aria-label="登录方式">
           {[['password','密码'],['email','邮箱验证码'],['phone','短信验证码']].map(([id,label])=><button
@@ -94,7 +105,7 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
 export function renderLoginGate(props){
   const host=document.querySelector('#auth-root');host.hidden=false;
   loginRoot??=createRoot(host);
-  loginRoot.render(<LoginGate {...props}/>);
+  loginRoot.render(<LoginGate key={props.visible?'login':'opening'} {...props}/>);
 }
 export function clearLoginGate(){if(loginRoot)flushSync(()=>loginRoot.render(null));}
 
