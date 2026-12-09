@@ -5421,6 +5421,6 @@ const matchingSession=createMatchingSession({state,db,uid,asset,modelImage,raste
   createProject:()=>createMatchingProject(),saveSnapshotFromDraft:saveProjectSnapshot,
   saveGeneratedImageSnapshot,generatePageImage,runCreativeAgent,createAIRecorder,
   supportsVision,flushSave,route,toast});
-startCloudSession(init).catch(error=>{recordRuntimeIssue('handled',error,state.route,{phase:'auth'});document.querySelector('#app').hidden=true;renderLoginGate({visible:false,status:'无法连接认证服务，请稍后刷新。未打开私人资料。',onLogin:async()=>{}});console.warn(error.name);});
+startCloudSession(init).catch(error=>{recordRuntimeIssue('handled',error,state.route,{phase:'auth'});document.querySelector('#app').hidden=true;renderLoginGate({visible:false,status:'暂时无法打开，请重试',retryReady:true,onRetry:()=>location.reload(),onLogin:async()=>{}});console.warn(error.name);});
 import {createMatchingSession} from './matching-session.js';
 import {createBackgroundCreationSession} from './background-creation-session.js';

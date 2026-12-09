@@ -10,6 +10,7 @@ import {updateShell} from './react-shell.jsx';
 import {passwordIdentifier,requestLoginOtp,verifyLoginOtp,requestEmailSignup,
   confirmEmailSignup,configuredOAuthProviders,validateNewPassword} from './cloud-auth-methods.js';
 import {foregroundIsIdle,foregroundRecentlyActive} from './foreground-idle.js';
+import {authStartupScreen,authRetryDelay} from './auth-startup-state.js';
 
 const oauthProviders=configuredOAuthProviders(import.meta.env?.VITE_SHIYE_OAUTH_PROVIDERS);
 const testSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='test';
@@ -17,43 +18,87 @@ const testSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='test';
 export async function startCloudSession(onReady){
   if(!cloudEnabled){
     document.querySelector('#app').hidden=true;
-    renderLoginGate({visible:false,status:'CloudBase 网站配置缺失；未打开或改写本机私人资料。',onLogin:async()=>{}});
+    renderLoginGate({visible:false,screen:'connection',retryReady:false,
+      status:'网站配置暂不可用',onLogin:async()=>{}});
     return;
   }
   const app=document.querySelector('#app');app.hidden=true;
-  try{await prepareCloudClient();}
-  catch(error){
-    renderLoginGate({visible:false,status:error.message||'CloudBase 初始化失败；未打开本机私人资料。',onLogin:async()=>{}});
-    return;
-  }
-  const client=cloudClient();
-  const gate={visible:false,status:'正在恢复登录…',retryReady:false};
+  let client;
+  const gate={visible:false,screen:'connection',status:'正在打开你的素材库…',retryReady:false};
   let otpChallenge=null,resetChallenge=null,signupChallenge=null;
   let stopResetWatch=()=>{};
+  let retryTimer=null,retryAttempt=0,connecting=null,connected=false;
   const showGate=patch=>{Object.assign(gate,patch);renderLoginGate({...gate,
     onLogin:login,onSendOtp:sendOtp,onVerifyOtp:verifyOtp,onResetPassword:resetPassword,
     onConfirmReset:confirmReset,onSignup:signup,onConfirmSignup:confirmSignup,testSite,
-    onOAuth:oauthLogin,onSwitchAccount:switchAccount,oauthProviders,onRetry:retry});};
-  const hasSession=async()=>{
-    let timer;
-    try{return !!(await Promise.race([client.auth.getSession(),new Promise(resolve=>{
-      timer=setTimeout(()=>resolve(null),2500);
-    })]))?.data?.session;}
-    catch{return false;}
-    finally{clearTimeout(timer);}
-  };
-  async function retry(){
-    showGate({visible:false,status:'正在重新核对账号…'});
-    try{await enter();}
-    catch(error){showGate({visible:true,retryReady:true,status:error.message||'连接暂时不可用，请重试'});}
+    onOAuth:oauthLogin,onSwitchAccount:client?switchAccount:null,oauthProviders,onRetry:retry});};
+  const clearRetry=()=>{clearTimeout(retryTimer);retryTimer=null;};
+  const stopRetry=()=>{clearRetry();window.removeEventListener('online',retryOnResume);
+    window.removeEventListener('focus',retryOnResume);
+    document.removeEventListener('visibilitychange',retryOnResume);};
+  function scheduleRetry(){
+    if(connected||retryTimer)return;
+    retryTimer=setTimeout(()=>{
+      retryTimer=null;
+      if(document.hidden||navigator.onLine===false){scheduleRetry();return;}
+      void connect();
+    },authRetryDelay(++retryAttempt));
   }
+  function retryOnResume(){
+    if(connected||gate.screen!=='connection'||document.hidden||navigator.onLine===false)return;
+    clearRetry();void connect();
+  }
+  window.addEventListener('online',retryOnResume);
+  window.addEventListener('focus',retryOnResume);
+  document.addEventListener('visibilitychange',retryOnResume);
+  async function sessionState(){
+    if(!client)return 'unknown';
+    let timer;
+    try{
+      const result=await Promise.race([client.auth.getSession(),new Promise(resolve=>{
+        timer=setTimeout(()=>resolve(null),5000);
+      })]);
+      if(!result)return 'unknown';
+      if(result.error)return 'unknown';
+      return result.data?.session?'present':'absent';
+    }catch{return 'unknown';}
+    finally{clearTimeout(timer);}
+  }
+  function connect(){
+    if(connecting)return connecting;
+    clearRetry();
+    showGate({screen:'connection',visible:false,status:'正在连接你的素材库…',retryReady:false});
+    connecting=(async()=>{
+      try{
+        await prepareCloudClient();
+        client=cloudClient();
+        await enter();
+        connected=true;stopRetry();
+        return true;
+      }catch(error){
+        const session=error.status===401?await sessionState():'absent';
+        const screen=error.status===401&&session!=='absent'?'connection':authStartupScreen(error);
+        if(screen==='login'){
+          showGate({screen,visible:true,retryReady:false,status:error.status===401?
+            '请登录以继续使用拾页。':error.message||'账号暂不可用'});
+        }else{
+          showGate({screen,visible:false,retryReady:true,status:navigator.onLine===false?
+            '等待网络恢复…':'连接暂时中断，正在自动重试…'});
+          scheduleRetry();
+        }
+        return false;
+      }finally{connecting=null;}
+    })();
+    return connecting;
+  }
+  async function retry(){await connect();}
   async function switchAccount(){
     try{
       const result=await client.auth.signOut();
       if(result?.error)throw result.error;
       otpChallenge=null;
-      showGate({visible:true,retryReady:false,status:'已退出当前身份，请使用 CloudBase 账号登录。'});
-    }catch(error){showGate({visible:true,status:error.message||'切换账号失败，请重试'});}
+      showGate({screen:'login',visible:true,retryReady:false,status:'已退出当前账号，请重新登录。'});
+    }catch(error){showGate({status:error.message||'切换账号失败，请重试'});}
   }
   async function login(username,password){
     showGate({status:'正在验证账号…'});
@@ -65,9 +110,9 @@ export async function startCloudSession(onReady){
         throw Error(error.message||'登录服务暂时不可用，请稍后重试');
       }
       signedIn=true;
-      await enter();
+      await connect();
     }catch(error){
-      showGate({visible:true,retryReady:signedIn||await hasSession(),
+      showGate({screen:signedIn?'connection':'login',visible:!signedIn,retryReady:signedIn,
         status:error.message||'登录失败，请检查网络'});
     }
   }
@@ -89,8 +134,8 @@ export async function startCloudSession(onReady){
         throw Error('登录信息已变化，请重新发送验证码');
       await verifyLoginOtp(otpChallenge.verify,code);
       otpChallenge=null;signedIn=true;
-      await enter();
-    }catch(error){showGate({visible:true,retryReady:signedIn,
+      await connect();
+    }catch(error){showGate({screen:signedIn?'connection':'login',visible:!signedIn,retryReady:signedIn,
       status:error.message||'验证码登录失败'});}
   }
   async function signup(email,password,username){
@@ -111,9 +156,9 @@ export async function startCloudSession(onReady){
         signupChallenge.username!==username.trim())throw Error('请重新获取注册验证码');
       await confirmEmailSignup(signupChallenge.verify,code);
       signupChallenge=null;
-      await enter();
+      await connect();
       return true;
-    }catch(error){showGate({visible:true,retryReady:await hasSession(),
+    }catch(error){showGate({screen:'login',visible:true,retryReady:false,
       status:error.message||'注册验证失败'});
       if(error.message?.startsWith('用户名需为')){
         signupChallenge=null;
@@ -142,7 +187,7 @@ export async function startCloudSession(onReady){
       if(error)throw error;
       resetChallenge=null;
       showGate({status:'密码已更新，正在打开资料…'});
-      await enter();
+      await connect();
     }catch(error){showGate({visible:true,status:error.message||'密码重置失败'});}
   }
   async function oauthLogin(provider){
@@ -297,12 +342,5 @@ export async function startCloudSession(onReady){
       }
     });
   }
-  try{await enter();}
-  catch(error){
-    const persisted=await hasSession();
-    showGate({visible:true,retryReady:persisted||error.status!==401,
-      status:error.status===401?(persisted?
-        '登录验证暂时未通过，会话仍在本机；请先重试连接。':
-        '登录会话不存在或已经过期，请重新登录。'):(error.message||'连接暂时不可用，请重试')});
-  }
+  await connect();
 }

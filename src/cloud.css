@@ -1,3 +1,14 @@
+.cloud-opening{min-height:100dvh;display:grid;place-items:center;padding:calc(32px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));background:#f7f7f2;color:#263d34;text-align:center}
+.cloud-opening-content{width:min(100%,360px);display:flex;flex-direction:column;align-items:center}
+.cloud-opening-mark{width:80px;height:80px;border-radius:20px;display:block}
+.cloud-opening h1{font-size:34px;letter-spacing:.16em;margin:24px 0 8px;padding-left:.16em;font-weight:650}
+.cloud-opening-tagline{font-size:15px;letter-spacing:.08em;color:#637569;margin:0}
+.cloud-opening-rule{width:44px;height:1px;background:#b5c6b5;margin:42px 0 24px}
+.cloud-opening-status{font-size:14px;min-height:22px;color:#637569;margin:0}
+.cloud-opening-retry{margin-top:22px;border:1px solid #9aaf9b;border-radius:999px;padding:10px 26px;background:transparent;color:#315a43;font-size:14px}
+.cloud-opening-retry:focus-visible{outline:2px solid #315a43;outline-offset:3px}
+.cloud-opening-switch{margin-top:12px;border:0;padding:8px 12px;background:transparent;color:#637569;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+.cloud-opening-switch:focus-visible{outline:2px solid #315a43;outline-offset:2px}
 .cloud-login{box-sizing:border-box;width:min(440px,100%);margin:clamp(24px,8vh,88px) auto;padding:16px}
 .cloud-login .panel{padding:clamp(20px,5vw,28px)}
 .cloud-login form{display:grid;gap:18px;margin-top:24px}
