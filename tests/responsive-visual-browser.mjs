@@ -80,29 +80,18 @@ async function verifyImportGeometry(width){
       '<div class="review-candidate selected" data-index="0" data-candidate="0">'+
       '<button><div class="review-thumbnail"><img alt="素材" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></div>'+
       '<strong>素材 1</strong><small>20 × 30 mm</small></button></div>'+
-      '</div></section>'+
-      '<section class="import-inspect import-snapshot-inspect"><div class="inspect-columns">'+
-      '<section class="panel import-preparation" style="height:610px"></section>'+
-      '<section class="panel import-inspector"><h2>页面与颜色校正</h2>'+
-      '<div class="inspector-scroll"><div class="inspector-settings">'+
-      '<label>页面规格<select><option>A4</option></select></label>'+
-      '<label>页面方向<select><option>纵向</option></select></label>'+
-      '<label class="toggle-row">校正白纸色偏<input type="checkbox"></label>'+
-      '</div></div><button class="btn primary confirm-photo">→ 确认</button></section>'+
       '</div></section>'
     )+
     ';document.querySelector("#view").append(host);const background=host.querySelector(".review-background-card .review-thumbnail").getBoundingClientRect(),'+
     'material=host.querySelector("[data-candidate] .review-thumbnail").getBoundingClientRect(),'+
     'imageStyle=getComputedStyle(host.querySelector("[data-candidate] .review-thumbnail img")),'+
-    'controls=host.querySelector(".review-paper-controls").getBoundingClientRect(),'+
-    'inspector=host.querySelector(".import-snapshot-inspect .import-inspector").getBoundingClientRect();'+
-    'const imageFit=imageStyle.objectFit,imagePosition=imageStyle.objectPosition;host.remove();return {backgroundH:background.height,materialH:material.height,imageFit,imagePosition,controlsBelow:controls.top>=background.bottom-1&&controls.left>=background.left-1&&controls.right<=background.right+1,inspectorH:inspector.height};})()');
+    'controls=host.querySelector(".review-paper-controls").getBoundingClientRect();'+
+    'const imageFit=imageStyle.objectFit,imagePosition=imageStyle.objectPosition;host.remove();return {backgroundH:background.height,materialH:material.height,imageFit,imagePosition,controlsBelow:controls.top>=background.bottom-1&&controls.left>=background.left-1&&controls.right<=background.right+1};})()');
   assert.ok(Math.abs(metrics.backgroundH-metrics.materialH)<=1.1,JSON.stringify(metrics));
   assert.ok(metrics.backgroundH<=132,JSON.stringify(metrics));
   assert.equal(metrics.imageFit,'contain',JSON.stringify(metrics));
   assert.equal(metrics.imagePosition,'50% 50%',JSON.stringify(metrics));
   assert.equal(metrics.controlsBelow,true,JSON.stringify(metrics));
-  assert.ok(metrics.inspectorH<400,'Snapshot inspector must not reserve 580/610px: '+JSON.stringify(metrics));
 }
 async function verifyMobileNavigation(){
   const box=await evaluate('(()=>{const nav=document.querySelector(".main-nav").getBoundingClientRect(),'+

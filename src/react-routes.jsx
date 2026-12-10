@@ -5,7 +5,7 @@ import {commonShapes,advancedShapes} from './editor-tools-model.js';
 import {EditorLayoutPanel} from './react-editor-layout.jsx';
 import {editorActionPosition} from './editor-action-position.js';
 import {inspectorSelection,inspectorPenStyles} from './editor-inspector-model.js';
-import {SeriesArtwork} from './react-series-artwork.jsx';
+import {SeriesCover} from './react-series-cover.jsx';
 import {seriesCoverModes} from './series-cover-layout.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {journalFontChoices} from './journal-font-catalog.js';
@@ -80,8 +80,6 @@ import {materialKinds,materialKindName,materialRoleName,materialKindDetails,tagG
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {matchingPageSize} from './matching-stage.js';
-import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
-import {coverPrefetchMargin} from './image-load-policy.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inventory.js';
@@ -96,38 +94,6 @@ function RouteImage({asset,source,priority=false,flattenTape=false}){
   const src=asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
     priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
-}
-
-function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){
-  const coverRef=useRef(null);
-  const [snapshot,setSnapshot]=useState(null);
-  const effectiveSeries={...series,coverLayout:series.coverLayout??defaultCoverLayout};
-  const members=seriesCovers(effectiveSeries,assets);
-  const key=JSON.stringify([account,series.id,seriesCoverSignature(effectiveSeries,assets),
-    members.map(asset=>source(asset.blobId)||asset.staticPath||'')]);
-  useEffect(()=>{
-    const cover=coverRef.current;
-    if(!cover)return;
-    let cancelled=false;
-    const start=()=>void loadSeriesCoverSnapshot({cover,series:effectiveSeries,assets,account})
-      .then(url=>{if(!cancelled&&url)setSnapshot({key,url});})
-      .catch(()=>{});
-    if(priority||typeof IntersectionObserver!=='function')start();
-    else{
-      const observer=new IntersectionObserver(entries=>{
-        if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}
-      },{rootMargin:`${coverPrefetchMargin()}px`});
-      observer.observe(cover);
-      return ()=>{cancelled=true;observer.disconnect();};
-    }
-    return ()=>{cancelled=true;};
-  },[key]);
-  const visibleSnapshot=snapshot?.key===key?snapshot.url:peekSeriesCoverSnapshot({series:effectiveSeries,assets,account});
-  return <div className="series-cover" ref={coverRef}>
-    <SeriesArtwork members={members} mode={effectiveSeries.coverLayout} source={source} priority={priority}/>
-    {visibleSnapshot?<img className="series-cover-snapshot" alt="" src={visibleSnapshot}
-      loading="eager" decoding="async"/>:null}
-  </div>;
 }
 
 function DetailLinkIcon({kind}){
@@ -1874,7 +1840,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
@@ -1960,7 +1926,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     </div></section>
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
-      loadPhoto={loadInventoryPhoto} source={source}/>:null}
+      loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2425,7 +2391,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </div>
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
-      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
+      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source} account={state.accountId}
       onClose={()=>setDialog(null)}/>:null}
   </main>;
 }
@@ -2451,7 +2417,7 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventor
   const inventory=<SettingsGroup title="库存变动记录">
     <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看库存变动</button>
     {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
-      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
+      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source} account={state.accountId}
       onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
   if(publicSite)return <SettingsDetailShell title="数据与备份" kind="settingsData" onAction={onAction}>
     <SettingsGroup title="我的资料"><p>当前素材 {state.assets.length} 件。修改会自动保存在当前账号，并在联网时同步。</p></SettingsGroup>
@@ -2662,11 +2628,12 @@ function ImportQuantityStepper({label,value,onChange,disabled=false}){
   };
   return <div className="import-quantity-stepper" aria-label={label}
     onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
-    <span>{label}</span><button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
+    <button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
       onClick={()=>onChange(value-1)}>−</button>
-    <input type="number" inputMode="numeric" min="1" max="99999" step="1"
+    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="5"
       aria-label={`${label}数量`} value={draft} disabled={disabled}
-      onChange={event=>setDraft(event.target.value)} onFocus={event=>event.target.select()}
+      onChange={event=>{if(/^\d{0,5}$/.test(event.target.value))setDraft(event.target.value);}}
+      onFocus={event=>event.target.select()}
       onBlur={commit} onKeyDown={event=>{
         if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}
       }}/>
@@ -3054,19 +3021,23 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      <div className="review-batch-settings">{!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
-        <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
-          <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
-          <option value="existing">整批关联已有记录</option></select></label>
+      <div className="review-batch-settings">{!work&&!snapshot?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
+        <select aria-label="本批记录方式" value={intakeBatch.mode==='per-photo'?'per-photo':'batch'}
+          onChange={event=>setIntakeBatch({mode:event.target.value==='per-photo'?'per-photo':intakeBatch.lastBatchMode||'new'})}>
+          <option value="per-photo">每张照片各一笔</option><option value="batch">整批照片共一笔</option></select>
+      </div>:null}
+      {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
+        <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
+          onSeriesChange={onSeriesChange}/></div>:null}</div>
+      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>整批入库记录</h2>
+        <label>入库记录<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value,lastBatchMode:event.target.value})}>
+          <option value="new">新建记录</option><option value="existing">关联已有记录</option></select></label>
         {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}}
           onChange={fields=>setIntakeBatch({fields})} compact/>:null}
         {intakeBatch.mode==='existing'?<label>已有入库记录<select value={intakeBatch.recordId||''}
           onChange={event=>setIntakeBatch({recordId:event.target.value})}>
           <option value="">请选择</option>{intakeOptions}</select></label>:null}
       </section>:null}
-      {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
-        <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
-          onSeriesChange={onSeriesChange}/></div>:null}</div>
       {records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
@@ -3074,6 +3045,10 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const candidates=record.selectedCandidates||[];
         const collapsed=collapsedRecords.has(ri);
         const allSelected=candidates.length>0&&candidates.every(candidate=>candidate.selected);
+        const seriesField=!snapshot?<label className="record-series-label">所属系列
+          <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
+            seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
+        </label>:null;
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt=""/>
             <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 种已选素材`}</small>}</div>
@@ -3094,8 +3069,10 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
           </div>
           {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
           {!snapshot?<div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>:null}
-          {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
-            <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
+          {!work&&!snapshot?<div className="review-photo-intake">
+            {seriesField}
+            {intakeBatch.mode==='per-photo'?<>
+            <label>入库记录<select value={intake.photos?.[ri]?.mode||'new'}
               onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
               <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
             {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}
@@ -3103,14 +3080,12 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
               <option value="">请选择</option>{intakeOptions}</select></label>:
               <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact
                 onChange={fields=>setIntakePhoto(ri,{fields})}/>}
+            </>:null}
           </div>:null}
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
             defaultValue={record.workTitle||importDefaultTitle(record.file.name,'work',{sourceIndex:ri})}
             onInput={event=>onWorkTitleChange(ri,event.currentTarget.value)}/></label>:null}
-          {!snapshot?<label className="record-series-label">所属系列
-            <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
-              seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
-          </label>:null}
+          {work?seriesField:null}
           </div>
           <div className="review-candidates">
             {snapshot?<div className="review-candidate selected review-snapshot"><div className="review-thumbnail">

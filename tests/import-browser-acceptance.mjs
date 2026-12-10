@@ -73,11 +73,42 @@ try {
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('cutout',w,h);const scrolling=await evaluate('(()=>{const m=document.querySelector("#modal");m.scrollTop=m.scrollHeight;return {top:m.scrollTop,height:m.clientHeight,total:m.scrollHeight};})()');assert.ok(scrolling.total<=scrolling.height+1||scrolling.top>0,'Material editor must be scrollable');}
   await click('#cutout-cancel');await click('[data-act="import-confirm-photo"]','.review-candidates');
   const reviewControls=await evaluate(`(()=>({candidates:document.querySelectorAll('.review-candidate').length,
-    inputs:[...document.querySelectorAll('.review-candidate input')].map(input=>({type:input.type,min:input.min,max:input.max,value:input.value})),
+    inputs:[...document.querySelectorAll('.review-candidate input')].map(input=>({type:input.type,inputMode:input.inputMode,value:input.value})),
+    labels:document.querySelectorAll('.review-candidate .import-quantity-stepper>span').length,
     selects:document.querySelectorAll('.review-candidate select').length}))()`);
   assert.equal(reviewControls.selects,0);
   assert.equal(reviewControls.inputs.length,reviewControls.candidates);
-  assert.ok(reviewControls.inputs.every(input=>input.type==='number'&&input.min==='1'&&input.max==='99999'&&input.value==='1'));
+  assert.equal(reviewControls.labels,0);
+  assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='numeric'&&input.value==='1'));
+  const reviewIntakeLayout=await evaluate(`(()=>{const card=document.querySelector('.review-photo-intake');
+    const series=card?.querySelector(':scope > .record-series-label');
+    const record=card?.querySelector(':scope > label:not(.record-series-label)');
+    return {seriesFirst:card?.firstElementChild===series,recordInside:!!record,
+      recordLabel:record?.firstChild?.textContent?.trim(),
+      background:card&&getComputedStyle(card).backgroundColor,
+      seriesWidth:series?.getBoundingClientRect().width,recordWidth:record?.getBoundingClientRect().width};})()`);
+  assert.ok(reviewIntakeLayout.seriesFirst&&reviewIntakeLayout.recordInside&&
+    reviewIntakeLayout.recordLabel==='入库记录'&&
+    reviewIntakeLayout.seriesWidth===reviewIntakeLayout.recordWidth&&
+    reviewIntakeLayout.background==='rgb(247, 249, 244)',JSON.stringify(reviewIntakeLayout));
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.review-batch-settings>.review-default strong')]
+    .map(element=>element.textContent.trim())`),['本批记录方式','本批默认归类']);
+  await evaluate(`(()=>{const select=document.querySelector('.review-batch-mode select');
+    select.value='batch';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('.review-batch-record');
+  assert.equal(await evaluate(`document.querySelector('.review-batch-record select').value`),'new');
+  assert.equal(await evaluate(`!!document.querySelector('.review-photo-intake>label:not(.record-series-label)')`),false);
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await screenshot('review-batch-record',390,844);
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await screenshot('review-batch-record',1440,900);
+  await evaluate(`(()=>{const select=document.querySelector('.review-batch-record select');
+    select.value='existing';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('.review-batch-record label:nth-of-type(2) select');
+  await evaluate(`(()=>{const select=document.querySelector('.review-batch-mode select');
+    select.value='per-photo';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.equal(await evaluate(`!!document.querySelector('.review-batch-record')`),false);
+  assert.equal(await evaluate(`document.querySelector('.review-photo-intake>label:not(.record-series-label)')?.firstChild?.textContent.trim()`),'入库记录');
   await click('.review-record-collapse');
   assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),0);
   assert.equal(await evaluate('document.querySelectorAll(".review-record .record-series-label").length'),0);
@@ -102,11 +133,34 @@ try {
         JSON.stringify({w,bounds,edge}));
     }
   }
+  const wheelPoint=await evaluate(`(()=>{const page=document.querySelector('.import-review');
+    const spacer=document.createElement('div');spacer.style.height='900px';page.append(spacer);
+    const grid=document.querySelector('.review-candidates');grid.scrollIntoView({block:'start'});
+    document.scrollingElement.scrollTop=0;
+    const rect=grid.getBoundingClientRect();return {x:rect.left+Math.min(40,rect.width/2),y:rect.top+Math.min(40,rect.height/2)};})()`);
+  await command('Input.dispatchMouseEvent',{type:'mouseWheel',x:wheelPoint.x,y:wheelPoint.y,deltaX:0,deltaY:300});
+  await sleep(100);
+  const pageScroll=await evaluate(`({page:document.scrollingElement.scrollTop,
+    candidates:document.querySelector('.review-candidates').scrollTop})`);
+  assert.ok(pageScroll.page>0&&pageScroll.candidates===0,JSON.stringify(pageScroll));
   const scroll=await evaluate(`(()=>{const grid=document.querySelector('.review-candidates');
     const card=grid.querySelector('.review-candidate');const before=grid.getBoundingClientRect().height;
+    const beforeOverflow=grid.scrollHeight>grid.clientHeight+2;
     for(let index=0;index<28;index++)grid.append(card.cloneNode(true));
-    return {before,after:grid.getBoundingClientRect().height,content:grid.scrollHeight};})()`);
-  assert.ok(Math.abs(scroll.before-scroll.after)<=1&&scroll.content>scroll.after,
+    const layout=grid.parentElement;
+    return {before,beforeOverflow,after:grid.getBoundingClientRect().height,content:grid.scrollHeight,
+      layoutHeight:layout.getBoundingClientRect().height,maxHeight:getComputedStyle(layout).maxHeight,
+      minHeight:getComputedStyle(layout).minHeight};})()`);
+  assert.ok(!scroll.beforeOverflow&&scroll.after>=scroll.before&&scroll.content>scroll.after,
     JSON.stringify(scroll));
+  const innerPoint=await evaluate(`(()=>{const grid=document.querySelector('.review-candidates');
+    grid.scrollIntoView({block:'center'});grid.scrollTop=0;const rect=grid.getBoundingClientRect();
+    return {x:rect.left+Math.min(40,rect.width/2),y:rect.top+Math.min(40,rect.height/2)};})()`);
+  await command('Input.dispatchMouseEvent',{type:'mouseWheel',x:innerPoint.x,y:innerPoint.y,deltaX:0,deltaY:300});
+  await sleep(100);
+  const innerScroll=await evaluate(`({top:document.querySelector('.review-candidates').scrollTop,
+    rect:document.querySelector('.review-candidates').getBoundingClientRect().toJSON(),
+    page:document.scrollingElement.scrollTop})`);
+  assert.ok(innerScroll.top>0,JSON.stringify({innerPoint,innerScroll,scroll}));
   assert.deepEqual(b.errors,[]);await writeFile(directory+'/report.json',JSON.stringify({privateFixture:!!photo,analysis,report,errors:b.errors},null,2));console.log('Import browser verification passed:',report.length,'screens',directory);
 }catch(e){console.error('Import diagnostic',await evaluate('({url:location.href,phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent,inspection:!!document.querySelector(".import-inspect"),preview:document.querySelector("#crop-preview")?.innerHTML?.slice(0,500),body:document.body.textContent?.slice(0,700)})'),b.errors);throw e;}finally{await b.close();}

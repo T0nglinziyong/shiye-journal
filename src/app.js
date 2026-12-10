@@ -1029,7 +1029,7 @@ function render(){
     :state.route==='assetDetail'&&asset(state.detailAssetID)
       ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),
         series:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID),
-        source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,
+        source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,account:state.accountId,
         seriesList:state.series,inventoryRecords:state.inventoryRecords,
         onInventoryRecordCommit:commitInventoryRecordChanges,
         loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
