@@ -9,14 +9,14 @@ test('CloudBase COS authorization checks the live user, account and reset genera
     if(String(url).endsWith('/auth/v1/user/me'))return Response.json({
       sub:'1234567890123456789',username:'lzy',status:'ACTIVE'});
     if(String(url).includes('/shiye_accounts'))return Response.json([{
-      user_id:'1234567890123456789',is_admin:true}]);
+      user_id:'1234567890123456789',username:'lzy',is_admin:true}]);
     if(String(url).includes('/shiye_records'))return Response.json([{
       record:{id:'shiye-reset-barrier',resetId:'new-generation'}}]);
     throw Error('Unexpected request');
   };
   const identity=await verifyCloudBaseUser('test-token',{
     envId:'shiye-pg-test-d1gg723f7fb356ccc',fetcher});
-  assert.deepEqual(identity,{userID:'1234567890123456789',isAdmin:true,
+  assert.deepEqual(identity,{userID:'1234567890123456789',username:'lzy',isAdmin:true,
     resetId:'new-generation'});
   assert.equal(calls.length,3);
   assert.ok(calls.every(call=>call.authorization==='Bearer test-token'));
@@ -62,5 +62,5 @@ test('CloudBase account and reset checks start together after identity verificat
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(started,['account','marker']);
   releaseAccount();releaseMarker();
-  assert.deepEqual(await result,{userID:'123',isAdmin:false,resetId:null});
+  assert.deepEqual(await result,{userID:'123',username:undefined,isAdmin:false,resetId:null});
 });

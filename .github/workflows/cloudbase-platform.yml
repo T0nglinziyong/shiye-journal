@@ -127,3 +127,5 @@ jobs:
         run: node scripts/test-creative-jobs-db.mjs
       - name: Journal material feature migration and retrieval in an isolated database
         run: node scripts/test-material-features-db.mjs
+      - name: Administrator statistics migration and permission in an isolated database
+        run: node scripts/test-admin-statistics-db.mjs

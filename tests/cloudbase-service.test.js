@@ -59,7 +59,7 @@ test('health distinguishes a missing optional SQL migration from functioning ima
  assert.equal(response.body.capabilities.keyword,false);assert.equal(response.body.capabilities.vector,false);
  assert.equal(response.body.accountReset,false);
 });
-test('administrator statistics require verified admin identity and return only aggregate account data',async()=>{
+test('administrator statistics require the verified app username and return only aggregate account data',async()=>{
  let calls=0;
  const report={accountCount:1,materialCount:12,intakeQuantity:20,outflowQuantity:3,
   accounts:[{username:'lzy',materialCount:12,seriesCount:2,projectCount:1,
@@ -68,7 +68,7 @@ test('administrator statistics require verified admin identity and return only a
  const ordinary=setup({rpc});
  const denied=await ordinary.handle(envelope(null,'/api/admin-statistics','GET'));
  assert.equal(denied.status,403);assert.equal(calls,0);
- const admin=setup({verifyUser:async()=>({userID:owner,isAdmin:true}),rpc});
+ const admin=setup({verifyUser:async()=>({userID:owner,username:'administrator',isAdmin:false}),rpc});
  const allowed=await admin.handle(envelope(null,'/api/admin-statistics','GET'));
  assert.equal(allowed.status,200);assert.equal(allowed.body.scope,'all-accounts');
  assert.deepEqual(allowed.body.accounts,report.accounts);assert.equal(calls,1);
