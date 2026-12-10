@@ -25,6 +25,12 @@ try {
   if(photo){const thumbnails=await evaluate('Promise.all([...document.querySelectorAll(".candidate-thumb img")].map(async im=>{await im.decode();const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext("2d").drawImage(im,0,0);return c.toDataURL("image/png").split(",")[1];}))');for(let i=0;i<thumbnails.length;i++)await writeFile(directory+'/candidate-'+i+'.png',Buffer.from(thumbnails[i],'base64'));}
   for(const [w,h] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768],[1440,900],[2560,1440]]) {
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('inspect',w,h);
+    if(w>=900){
+      const bounds=await evaluate('(()=>{const page=document.querySelector(".import-inspect").getBoundingClientRect();return {left:page.left,right:page.right};})()');
+      const edge=(w-Math.min(w-48,1392))/2;
+      assert.ok(Math.abs(bounds.left-edge)<=1&&Math.abs(w-bounds.right-edge)<=1,
+        JSON.stringify({w,bounds,edge}));
+    }
     assert.equal(await evaluate('document.querySelectorAll(".paper-correction").length'),0);
     assert.ok(await evaluate('!!document.querySelector(".sam-region-overlay")||document.querySelectorAll(".paper-handle").length===4'));
     if(w>=820){const rect=await evaluate('(()=>{const p=document.querySelector(".import-preparation").getBoundingClientRect(),i=document.querySelector(".import-inspector").getBoundingClientRect(),buttons=[document.querySelector(".import-photo-tools .btn"),document.querySelector(".confirm-photo")].map(e=>e.getBoundingClientRect().height);return {bottom:p.bottom-i.bottom,buttons};})()');assert.ok(Math.abs(rect.bottom)<1);assert.ok(Math.abs(rect.buttons[0]-rect.buttons[1])<1);}
@@ -86,6 +92,14 @@ try {
   assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate.selected").length'),0);
   await click('.review-record-select-all');
   assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate.selected").length'),reviewControls.candidates);
-  for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);}
+  for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){
+    await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);
+    if(w>=900){
+      const bounds=await evaluate('(()=>{const page=document.querySelector(".import-review").getBoundingClientRect();const settings=document.querySelector(".review-record-settings").getBoundingClientRect();const candidates=document.querySelector(".review-candidates").getBoundingClientRect();return {left:page.left,right:page.right,settingsRight:settings.right,candidatesLeft:candidates.left};})()');
+      const edge=(w-Math.min(w-48,1392))/2;
+      assert.ok(Math.abs(bounds.left-edge)<=1&&Math.abs(w-bounds.right-edge)<=1&&bounds.candidatesLeft>bounds.settingsRight,
+        JSON.stringify({w,bounds,edge}));
+    }
+  }
   assert.deepEqual(b.errors,[]);await writeFile(directory+'/report.json',JSON.stringify({privateFixture:!!photo,analysis,report,errors:b.errors},null,2));console.log('Import browser verification passed:',report.length,'screens',directory);
 }catch(e){console.error('Import diagnostic',await evaluate('({url:location.href,phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent,inspection:!!document.querySelector(".import-inspect"),preview:document.querySelector("#crop-preview")?.innerHTML?.slice(0,500),body:document.body.textContent?.slice(0,700)})'),b.errors);throw e;}finally{await b.close();}

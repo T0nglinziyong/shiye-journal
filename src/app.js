@@ -78,6 +78,7 @@ import './material-match.css';
 import './work-pages.css';
 import './work-cover-design.css';
 import './catalog-navigation.css';
+import './wide-workflows.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
