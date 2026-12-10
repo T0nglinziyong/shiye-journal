@@ -72,6 +72,8 @@ try{
         selectionBottom:selection?.getBoundingClientRect().bottom,
         scrollBottom:scroll.getBoundingClientRect().bottom,
         cardBottom:card.getBoundingClientRect().bottom,
+        resultsHeight:document.querySelector('.inventory-insight-results').getBoundingClientRect().height,
+        keywordsHeight:card.getBoundingClientRect().height,
         overscroll:getComputedStyle(scroll).overscrollBehaviorY};})()`);
     const expectedRatio=cloudSpace.cloudWidth>=400?2:1;
     assert.ok(Math.abs(cloudSpace.cloudWidth/cloudSpace.cloudHeight-expectedRatio)<.03,
@@ -79,6 +81,8 @@ try{
     assert.ok(cloudSpace.scrollHeight<=cloudSpace.clientHeight+2,JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.selectionBottom<=cloudSpace.scrollBottom+2,JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.cardBottom-cloudSpace.scrollBottom<30,JSON.stringify({width,cloudSpace}));
+    if(width>=700)assert.ok(Math.abs(cloudSpace.resultsHeight-cloudSpace.keywordsHeight)<=2,
+      JSON.stringify({width,cloudSpace}));
     assert.equal(cloudSpace.overscroll,'auto');
     await browser.evaluate(`document.querySelector('.inventory-keyword-svg .inventory-keyword-word:first-child')
       .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);

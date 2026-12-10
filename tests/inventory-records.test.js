@@ -2,11 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInventoryRecord,editInventoryRecord,applyInventoryRecordMutation,
   mergeInventoryRecordValues,mergeInventoryRecordForAsset,recordedOutflowCount,
-  createMatchedInventoryRecord,recordedIntakeCount,applyMaterialConsumptionMode} from '../src/inventory-records.js';
+  createMatchedInventoryRecord,recordedIntakeCount,applyMaterialConsumptionMode,
+  inventoryRecordSummary} from '../src/inventory-records.js';
 import {materialUsageCount,stockCount} from '../src/material-inventory.js';
 
 const assets=[{id:'a',title:'贴纸',stockCount:5},{id:'b',title:'底纸',stockCount:3}];
 const record=(direction,lines,extras={})=>createInventoryRecord({direction,lines,...extras});
+
+test('入库记录摘要组合已填写的购买信息，均未填写时显示备注',()=>{
+  const lines=[{assetId:'a',quantity:1}];
+  assert.equal(inventoryRecordSummary(record('intake',lines,{purchaseMerchant:'纸铺',purchaseMethod:'taobao',purchaseAmountCents:1200,note:'旧备注'})),
+    '纸铺 · 淘宝／天猫 · ¥12.00');
+  assert.equal(inventoryRecordSummary(record('intake',lines,{purchaseMethod:'network-resource'})),'网络资源');
+  assert.equal(inventoryRecordSummary(record('intake',lines,{purchaseAmountCents:0})),'¥0.00');
+  assert.equal(inventoryRecordSummary(record('intake',lines,{note:'导入时自动建立'})),'导入时自动建立');
+  assert.equal(inventoryRecordSummary(record('outflow',lines,{reason:'损耗'})),'损耗');
+});
 
 test('一笔入库或消耗可关联多素材，编辑只应用差额',()=>{
   const intake=record('intake',[{assetId:'a',quantity:2},{assetId:'b',quantity:1}]);

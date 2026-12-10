@@ -2188,7 +2188,22 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const pageRef=useRef(null);
   const restored=useRef(!!initial);
   const resultsRef=useRef(null);
+  const keywordsRef=useRef(null);
   const resultsScrollRef=useRef(null);
+  useLayoutEffect(()=>{
+    const keywordsCard=keywordsRef.current,resultsCard=resultsRef.current;
+    if(!keywordsCard||!resultsCard)return;
+    if(keywordView!=='cloud'){
+      resultsCard.style.removeProperty('--keyword-card-height');
+      return;
+    }
+    const measure=()=>resultsCard.style.setProperty('--keyword-card-height',
+      `${Math.ceil(keywordsCard.getBoundingClientRect().height)}px`);
+    const observer=new ResizeObserver(measure);
+    observer.observe(keywordsCard);
+    measure();
+    return()=>{observer.disconnect();resultsCard.style.removeProperty('--keyword-card-height');};
+  },[keywordView]);
   useLayoutEffect(()=>{
     const sections=pageRef.current?.querySelectorAll('.inventory-insight-scroll')||[];
     sections.forEach((section,index)=>{section.scrollTop=initial?.scrollPositions?.[index]||0;});
@@ -2342,7 +2357,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
       </div>
     </section>
-    <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
+    <section ref={keywordsRef} className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
       aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
         <div className="inventory-keyword-view" role="group" aria-label="关键词显示方式">
