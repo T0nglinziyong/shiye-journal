@@ -11,6 +11,16 @@ function seededRandom(words){
     return ((value^(value>>>14))>>>0)/4294967296;};
 }
 
+function wordAnchor(index,width){
+  const primary=[[.28,.28],[.72,.28],[.28,.72],[.72,.72],[.5,.5],
+    [.5,.18],[.18,.5],[.82,.5],[.5,.82]];
+  const [x,y]=primary[index]||[
+    .12+.76*((index*.61803398875)%1),
+    .12+.76*((index*.75487766625)%1),
+  ];
+  return {x:Math.round(width*x),y:Math.round(width*y)};
+}
+
 function layoutWords(words,width){
   if(width<120||typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
@@ -18,7 +28,7 @@ function layoutWords(words,width){
   const height=width;
   try{
     const cloud=new CloudLayout().size([width,height]).overflow(false)
-      .strategy('archimedean').random(seededRandom(words));
+      .strategy('rectangular').random(seededRandom(words));
     const selected=words.slice(0,64);
     const high=selected[0]?.score||1;
     const low=Math.min(...selected.map(word=>word.score));
@@ -30,7 +40,7 @@ function layoutWords(words,width){
       const rotate=selected.length>8&&index%5===3?90:0;
       const sprite=cloud.getSprite(word.name,{datum:word,size,font:'system-ui, sans-serif',
         weight:proportion>.7?650:proportion>.35?550:450,padding:width<430?2:3,rotate});
-      const item=sprite&&cloud.place(sprite);
+      const item=sprite&&cloud.place(sprite,wordAnchor(index,width));
       if(item)placed.push(item);
     }
     return {width,height,placed};
