@@ -89,10 +89,14 @@ try{
   const cloud=await browser.evaluate(`(()=>{const svg=document.querySelector('.inventory-keyword-svg');
     const bounds=svg?.querySelector('g')?.getBBox();
     return {viewBox:svg?.getAttribute('viewBox'),vertical:!!svg?.querySelector('text[transform*="rotate(90"]'),
-      aspect:bounds?.width/bounds?.height};})()`);
+      aspect:bounds?.width/bounds?.height,centerX:bounds?.x+bounds?.width/2,
+      centerY:bounds?.y+bounds?.height/2};})()`);
   assert.ok(cloud.viewBox&&cloud.viewBox.split(' ')[2]===cloud.viewBox.split(' ')[3],JSON.stringify(cloud));
   assert.ok(cloud.vertical,'The square word cloud should include some vertical keywords');
   assert.ok(cloud.aspect>.75&&cloud.aspect<1.33,JSON.stringify(cloud));
+  const cloudWidth=Number(cloud.viewBox.split(' ')[2]);
+  assert.ok(Math.abs(cloud.centerX)<cloudWidth*.12&&Math.abs(cloud.centerY)<cloudWidth*.12,
+    `The word cloud should stay centered in its square: ${JSON.stringify(cloud)}`);
   await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(2)','.inventory-activity-calendar');
   const calendarSpacing=await browser.evaluate(`(()=>{const card=document.querySelector('.inventory-activity-calendar');
     const caption=card.querySelector('.inventory-insight-caption').getBoundingClientRect();

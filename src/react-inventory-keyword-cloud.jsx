@@ -18,7 +18,7 @@ function wordAnchor(index,width){
     .12+.76*((index*.61803398875)%1),
     .12+.76*((index*.75487766625)%1),
   ];
-  return {x:Math.round(width*x),y:Math.round(width*y)};
+  return {x:Math.round(width*(x-.5)),y:Math.round(width*(y-.5))};
 }
 
 function layoutWords(words,width){
