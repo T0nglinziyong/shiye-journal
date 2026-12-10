@@ -2713,7 +2713,9 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
             <span>✓ 已确认</span></div>
-          <div className="review-candidates">{presented.map(assetId=>{
+          <div className="review-record-layout"><div className="review-record-settings">
+            <div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>
+          </div><div className="review-candidates">{presented.map(assetId=>{
             const asset=byId.get(assetId),stock=stockCount(asset,inventoryIndex),selected=selectedUses.has(assetId);
             const uses=selectedUses.get(assetId)||record.matchUseOverrides?.[assetId]||1;
             const shortage=selected&&asset.nonConsumable!==true&&stock<uses;
@@ -2732,7 +2734,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
               {selected?<ImportQuantityStepper label="使用" value={uses} disabled={!!state.importSaving}
                 onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
-          })}</div>
+          })}</div></div>
         </div>;
       })}
     </section></>;
@@ -3052,7 +3054,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      {!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
+      <div className="review-batch-settings">{!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
         <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
           <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
           <option value="existing">整批关联已有记录</option></select></label>
@@ -3064,7 +3066,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       </section>:null}
       {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
         <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
-          onSeriesChange={onSeriesChange}/></div>:null}
+          onSeriesChange={onSeriesChange}/></div>:null}</div>
       {records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
@@ -3090,7 +3092,8 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 </svg></button>
             </div>
           </div>
-          {!collapsed?<>
+          {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
+          {!snapshot?<div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>:null}
           {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
             <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
               onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
@@ -3108,6 +3111,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
               seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
           </label>:null}
+          </div>
           <div className="review-candidates">
             {snapshot?<div className="review-candidate selected review-snapshot"><div className="review-thumbnail">
               <img src={record.correctedURL||record.url} alt="校正后完整页面"/>
@@ -3145,8 +3149,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
               </div>)}
             </>}
-          </div>
-          </>:null}
+          </div></div>:null}
         </div>;
       })}
     </section>

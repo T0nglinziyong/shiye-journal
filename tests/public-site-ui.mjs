@@ -225,6 +225,8 @@ assert.equal($('.inventory-record-dialog .inventory-record-actions'),null);
 assert.equal($('.inventory-legacy'),null);
 assert.ok($('.inventory-record-row .intake'));
 $('.inventory-record-row').click();
+await waitFor(()=>!!$('.inventory-record-detail')||!!$('.inventory-record-dialog .inventory-record-actions'));
+if($('.inventory-record-detail'))$('.inventory-record-detail-heading button').click();
 await waitFor(()=>!!$('.inventory-record-dialog .inventory-record-actions'));
 $('.inventory-record-dialog .inventory-record-actions button:first-child').click();
 await waitFor(()=>$('.inventory-record-dialog h2')?.textContent==='拆分记录');

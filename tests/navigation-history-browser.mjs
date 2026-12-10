@@ -89,12 +89,24 @@ try{
     'Returning from series detail restores the previous series list position');
   await browser.click('[data-id="navigation-series-0"][data-act="series-detail"]','.series-contents');
   await browser.click('[data-route="matching"]','.matching-page');
-  await browser.click('[data-route="library"]','.series-contents');
-  assert.equal(await browser.evaluate('document.querySelector(".series-contents h1")?.textContent.includes("返回位置系列 0")'),true,
-    'The Library tab restores its last series detail after visiting Matching');
-  await browser.click('#series-return','.series-grid');
+  await browser.click('[data-route="library"]','.series-grid');
+  assert.equal(await browser.evaluate('!!document.querySelector(".series-grid")'),true,
+    'Switching a top-level tab clears the old series detail');
   assert.equal(await browser.evaluate('document.querySelector(".matching-page")'),null,
-    'In-app Back from a series detail does not jump to Matching');
+    'The library tab shows its own root page');
+  await browser.click('[data-route="data"]','.inventory-data-page');
+  await browser.click('.inventory-insight-asset','.detail-columns');
+  await browser.click('[data-act="detail-back"]','.inventory-data-page');
+  await browser.click('[data-route="library"]','.series-grid');
+  assert.equal(await browser.evaluate('!!document.querySelector(".detail-columns")'),false,
+    'A former Data detail must not reappear after switching to Library');
+  await browser.click('[data-route="data"]','.inventory-data-page');
+  await browser.click('.inventory-insight-asset','.detail-columns');
+  await browser.click('.main-nav-add','.shell-add-sheet');
+  await browser.click('.shell-add-heading button','.detail-columns');
+  await browser.click('[data-act="detail-back"]','.series-grid');
+  assert.equal(await browser.evaluate('!!document.querySelector(".inventory-data-page")'),false,
+    'Opening Add clears the previous detail return chain');
   await browser.click('[data-route="works"]','.works-grid');
   await browser.evaluate('window.__retainedWorkCard=document.querySelector("[data-id=navigation-work-0][data-act=open-project]")');
   await browser.click('[data-route="library"]','.series-grid');

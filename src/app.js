@@ -78,6 +78,7 @@ import './material-match.css';
 import './work-pages.css';
 import './work-cover-design.css';
 import './catalog-navigation.css';
+import './wide-workflows.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -522,16 +523,17 @@ const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_
 const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
   if(materialsOnlySite&&!['library','data'].includes(target))return;
-  if(target==='library'&&['series','library'].includes(state.route))return;
-  if(target===state.route)return;
-  if(mainRoute(state.route)===target){
-    if(target==='library')navigateBack('library');
-    else route(target);
-    return;
-  }
-  const snapshot=mainNavigation.last(target,validNavigation);
-  if(snapshot)route(snapshot.route,{restoreSnapshot:snapshot});
-  else route(target==='library'?'series':target);
+  const destination=target==='library'?(parity.libraryTab==='all'?'library':'series'):target;
+  if(destination!==state.route)route(destination);
+  // A top-level destination starts a new navigation chain. Returning from a
+  // detail still restores its source until the user deliberately changes tabs.
+  if(state.route===destination)clearReturnNavigation();
+}
+function clearReturnNavigation(){
+  mainNavigation.reset();
+  state.similarReturnStack.length=0;
+  state.similarReturnToken=0;
+  state.detailOrigin=null;
 }
 let cancelRouteScroll=()=>{};
 const routeScrollKey=name=>[name,state.seriesID,
@@ -5296,6 +5298,7 @@ window.visualViewport?.addEventListener('resize',refitEditor);
 // target overlays the editing canvas or iPad/Pencil UI.
 setShellActions({
   navigate:target=>navigateMain(target),
+  clearNavigation:clearReturnNavigation,
   unavailable:()=>toast('功能开发中，敬请期待'),
   startImport:mode=>openImportGallery(mode),
   basket:()=>route('matching'),settings:()=>route('settings'),
