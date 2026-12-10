@@ -871,6 +871,15 @@ export function SeriesPage({series,assets,projects=[],inventoryRecords=[],displa
   const active=selectionActive(selection,'series');
   const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects,inventoryRecords),
     [assets,projects,inventoryRecords]);
+  const coverMembers=useMemo(()=>{
+    const bySeries=new Map();
+    for(const asset of assets){
+      if(!asset.seriesID||asset.isProjectInternal)continue;
+      if(!bySeries.has(asset.seriesID))bySeries.set(asset.seriesID,[]);
+      bySeries.get(asset.seriesID).push(asset);
+    }
+    return bySeries;
+  },[assets]);
   const terms=assetSearchTerms(query);
   const filtered=series.filter(entry=>{
     if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
@@ -925,13 +934,13 @@ export function SeriesPage({series,assets,projects=[],inventoryRecords=[],displa
         <small>把喜欢的素材放在一起</small>
       </button>
       {visible.map((entry,index)=>{
-        const members=assets.filter(asset=>asset.seriesID===entry.id&&!asset.isProjectInternal);
+        const members=coverMembers.get(entry.id)||[];
         return <PressCard key={entry.id} className={`card ${active&&selection.selected.has(entry.id)?'batch-selected':''}`}
           data-act="series-detail" data-id={entry.id} data-react-action="true"
           aria-pressed={active?selection.selected.has(entry.id):undefined}
           holdDisabled={active} onHold={()=>setSeriesMenuID(entry.id)}
           onActivate={event=>selectEntry(event,entry)}>
-          <SeriesCover series={entry} assets={assets} seriesCovers={seriesCovers} defaultCoverLayout={defaultCoverLayout}
+          <SeriesCover series={entry} assets={members} seriesCovers={seriesCovers} defaultCoverLayout={defaultCoverLayout}
             source={source} priority={index<2} account={account}/>
           <div className="card-body"><h3><span className="series-card-name">{entry.title}</span><span aria-hidden="true">→</span></h3><p>{members.length} 件素材</p></div>
         </PressCard>;
@@ -2197,17 +2206,38 @@ function OfflineStorageStatus({state,cloudEnabled}){
 }
 
 export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source,onAction}){
+  const savedView=useRef(state.inventoryDataView?.account===state.accountId?
+    state.inventoryDataView:null);
+  const initial=savedView.current;
   const [dialog,setDialog]=useState(null);
-  const [focus,setFocus]=useState(null);
-  const [shown,setShown]=useState(24);
-  const [keywordView,setKeywordView]=useState('cloud');
-  const [keywordMetric,setKeywordMetric]=useState('discover');
-  const [includeColorMaterial,setIncludeColorMaterial]=useState(false);
-  const [kindView,setKindView]=useState('pie');
-  const [activityView,setActivityView]=useState('bars');
-  const [activityRange,setActivityRange]=useState('halfYear');
+  const [focus,setFocus]=useState(initial?.focus||null);
+  const [shown,setShown]=useState(initial?.shown||24);
+  const [keywordView,setKeywordView]=useState(initial?.keywordView||'cloud');
+  const [keywordMetric,setKeywordMetric]=useState(initial?.keywordMetric||'discover');
+  const [includeColorMaterial,setIncludeColorMaterial]=useState(!!initial?.includeColorMaterial);
+  const [kindView,setKindView]=useState(initial?.kindView||'pie');
+  const [activityView,setActivityView]=useState(initial?.activityView||'bars');
+  const [activityRange,setActivityRange]=useState(initial?.activityRange||'halfYear');
+  const [calendarMonth,setCalendarMonth]=useState(initial?.calendarMonth||'');
+  const pageRef=useRef(null);
+  const restored=useRef(!!initial);
   const resultsRef=useRef(null);
   const resultsScrollRef=useRef(null);
+  useLayoutEffect(()=>{
+    const sections=pageRef.current?.querySelectorAll('.inventory-insight-scroll')||[];
+    sections.forEach((section,index)=>{section.scrollTop=initial?.scrollPositions?.[index]||0;});
+  },[]);
+  useLayoutEffect(()=>{
+    const prior=state.inventoryDataView;
+    state.inventoryDataView={account:state.accountId,focus,shown,keywordView,keywordMetric,
+      includeColorMaterial,kindView,activityView,activityRange,calendarMonth,
+      scrollPositions:prior?.account===state.accountId?prior.scrollPositions||[]:[]};
+  },[focus,shown,keywordView,keywordMetric,includeColorMaterial,kindView,activityView,activityRange,calendarMonth]);
+  const rememberSectionScroll=()=>{
+    if(!state.inventoryDataView)return;
+    state.inventoryDataView.scrollPositions=[...pageRef.current.querySelectorAll('.inventory-insight-scroll')]
+      .map(section=>section.scrollTop);
+  };
   const records=state.inventoryRecords||[];
   const available=useMemo(()=>state.assets.filter(asset=>!asset.hidden&&
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
@@ -2225,7 +2255,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     record.lines.reduce((count,line)=>count+line.quantity,0),0);
   const activityItem=focus?.type==='activity'?insights.activity.buckets.find(item=>item.key===focus.value):
     focus?.type==='day'?insights.activity.days.get(focus.value):null;
-  const activityIDs=activityItem?new Set(activityItem.assetIDs):null;
+  const activityIDs=activityItem?new Set(activityItem[focus.direction?focus.direction+'IDs':'assetIDs']):null;
   const focused=available.filter(asset=>focus?.type==='kind'?asset.kind===focus.value:
     focus?.type==='keywords'?focus.values.every(value=>assetInsightKeywords(asset).includes(value)):
       activityIDs?activityIDs.has(asset.id):true)
@@ -2233,9 +2263,10 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
   const focusLabel=focus?.type==='kind'?materialKindName(focus.value):
     focus?.type==='keywords'?focus.values.join(' + '):
-      activityItem?`${focus.type==='day'?focus.value.replace(/^\d{4}-/, '').replace('-', '月')+'日':activityItem.label}有变动的素材`:'素材一览';
-  const selectFocus=(type,value)=>{
-    setFocus(current=>current?.type===type&&current.value===value?null:{type,value});
+      activityItem?`${focus.type==='day'?focus.value.replace(/^\d{4}-/, '').replace('-', '月')+'日':activityItem.label}${focus.direction==='intake'?'入库':focus.direction==='outflow'?'使用':'有变动'}的素材`:'素材一览';
+  const selectFocus=(type,value,direction=null)=>{
+    setFocus(current=>current?.type===type&&current.value===value&&current.direction===direction?
+      null:{type,value,direction});
     setShown(24);
     if(typeof requestAnimationFrame==='function')
       requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
@@ -2258,6 +2289,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const setActivityMode=value=>{setActivityView(value);setFocus(current=>
     current?.type==='activity'||current?.type==='day'?null:current);};
   useEffect(()=>{
+    if(restored.current){restored.current=false;return;}
     if(resultsScrollRef.current)resultsScrollRef.current.scrollTop=0;
   },[focus]);
   useEffect(()=>{
@@ -2271,7 +2303,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     if(list.scrollHeight-list.scrollTop-list.clientHeight<160)
       setShown(count=>Math.min(count+24,focused.length));
   };
-  return <main className="inventory-data-page" data-react-page="inventoryData">
+  return <main className="inventory-data-page" data-react-page="inventoryData"
+    ref={pageRef} onScrollCapture={rememberSectionScroll}>
     <section className="inventory-data-summary" aria-label="库存概览">
       <div><small>素材种类</small><strong>{available.length}</strong></div>
       <div><small>当前余量</small><strong>{totalStock}</strong></div>
@@ -2297,18 +2330,29 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div className="inventory-insight-scroll" tabIndex="0" aria-label="入库与使用内容">
       {activityView==='bars'?<p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>:null}
       {activityView==='calendar'?<InventoryActivityCalendar activity={insights.activity}
-        selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}/>:
+        selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}
+        requestedMonth={calendarMonth} onMonthChange={setCalendarMonth}/>:
         <div className="inventory-activity-scroll"><div className="inventory-activity-chart"
           style={{minWidth:`${Math.max(0,insights.activity.buckets.length*47)}px`}}
           role="group" aria-label="按时间查看有变动的素材">
-        {insights.activity.buckets.map(item=><button key={item.key} type="button"
-          className="inventory-activity-month" aria-pressed={focus?.type==='activity'&&focus.value===item.key}
-          aria-label={`${item.key}：入库 ${item.intake} 件，使用 ${item.outflow} 件`}
-          onClick={()=>selectFocus('activity',item.key)}>
-          <span className="inventory-activity-bars" aria-hidden="true"><i style={{height:`${item.intake/maxMonth*100}%`}}/>
-            <i style={{height:`${item.outflow/maxMonth*100}%`}}/></span>
-          <span>{item.label}</span>
-        </button>)}
+        {insights.activity.buckets.map(item=><div key={item.key} className="inventory-activity-month">
+          <span className="inventory-activity-bars">
+            {item.intake?<button type="button" className="intake"
+              style={{height:`${item.intake/maxMonth*100}%`}}
+              aria-pressed={focus?.type==='activity'&&focus.value===item.key&&focus.direction==='intake'}
+              aria-label={`${item.label}入库 ${item.intake} 件，查看入库素材`}
+              onClick={()=>selectFocus('activity',item.key,'intake')}/>:null}
+            {item.outflow?<button type="button" className="outflow"
+              style={{height:`${item.outflow/maxMonth*100}%`}}
+              aria-pressed={focus?.type==='activity'&&focus.value===item.key&&focus.direction==='outflow'}
+              aria-label={`${item.label}使用 ${item.outflow} 件，查看使用素材`}
+              onClick={()=>selectFocus('activity',item.key,'outflow')}/>:null}
+          </span>
+          <button type="button" className="inventory-activity-date"
+            aria-pressed={focus?.type==='activity'&&focus.value===item.key&&!focus.direction}
+            aria-label={`${item.label}有变动的素材`} onClick={()=>selectFocus('activity',item.key)}>
+            {item.label}</button>
+        </div>)}
         </div></div>}
       <div className="inventory-activity-key"><span><i/>入库</span><span><i/>使用</span></div>
       </div>

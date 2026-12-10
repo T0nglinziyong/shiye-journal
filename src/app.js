@@ -268,6 +268,7 @@ function refreshRotatedMaterial(id,blob){
   void privateImages.primeLocal(id,blob).catch(console.warn);
 }
 function openLibraryAsset(id){state.similarReturnStack.length=0;state.similarReturnToken=0;
+  state.detailOrigin=state.route;
   state.detailAssetID=id;const selected=asset(id);if(selected?.blobId)privateImages.focus(selected.blobId);route('assetDetail');}
 function materialImageSignature(){
   return JSON.stringify([state.accountId,state.assets.filter(item=>!item.hidden&&!item.isProjectInternal&&!item.isCreativePreset)
@@ -566,6 +567,7 @@ let navigationScope=null;
 const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates','data']);
 function captureNavigation(scrollY=window.scrollY){return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
+  detailOrigin:state.detailOrigin,inventoryDataView:state.inventoryDataView,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
   activeDraftID:state.activeDraft,query:state.query,kind:state.kind,status:state.status,
   catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter,
@@ -608,6 +610,8 @@ function validNavigation(snapshot){
 function applyNavigation(snapshot){
   state.seriesID=snapshot.route==='series'?'all':snapshot.seriesID||'all';
   state.detailAssetID=snapshot.detailAssetID||null;
+  state.detailOrigin=snapshot.detailOrigin||null;
+  state.inventoryDataView=snapshot.inventoryDataView||null;
   state.previewProjectID=snapshot.previewProjectID||null;
   state.query=snapshot.query||'';state.kind=snapshot.kind||'all';
   state.status=snapshot.status||'all';state.sort=snapshot.sort||'newest';
@@ -1889,7 +1893,7 @@ async function runAppAction(action,id,value){try{
     privateImages.focus(asset(state.detailAssetID)?.blobId||null);
     cancelRouteScroll();render();
     cancelRouteScroll=restoreRouteScroll(view,{top:previous.scrollY});
-  }else libraryBack();break;case 'detail-add':
+  }else navigateBack(state.detailOrigin==='data'?'data':'library');break;case 'detail-add':
     addMatchingFromLibrary(state,[state.detailAssetID]);
     void matchingSession.persist().catch(console.warn);
     updateShell({basketCount:state.basket.length});

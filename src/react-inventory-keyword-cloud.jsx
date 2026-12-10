@@ -15,20 +15,21 @@ function layoutWords(words,width){
   if(width<120||typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
   if(typeof canvas.getContext('2d')?.getImageData!=='function')return null;
-  const height=Math.max(250,Math.min(350,Math.round(width*.62)));
+  const height=width;
   try{
     const cloud=new CloudLayout().size([width,height]).overflow(false)
       .strategy('archimedean').random(seededRandom(words));
-    const selected=words.slice(0,32);
+    const selected=words.slice(0,64);
     const high=selected[0]?.score||1;
     const low=Math.min(...selected.map(word=>word.score));
     const range=Math.max(.001,high-low);
     const placed=[];
-    for(const word of selected){
+    for(const [index,word] of selected.entries()){
       const proportion=Math.sqrt(Math.max(0,(word.score-low)/range));
-      const size=Math.round((width<430?13:15)+(width<430?19:27)*proportion);
+      const size=Math.round((width<430?11:13)+(width<430?21:29)*proportion);
+      const rotate=selected.length>8&&index%5===3?90:0;
       const sprite=cloud.getSprite(word.name,{datum:word,size,font:'system-ui, sans-serif',
-        weight:proportion>.7?650:proportion>.35?550:450,padding:width<430?2:3,rotate:0});
+        weight:proportion>.7?650:proportion>.35?550:450,padding:width<430?2:3,rotate});
       const item=sprite&&cloud.place(sprite);
       if(item)placed.push(item);
     }
@@ -60,6 +61,7 @@ export function InventoryKeywordCloud({words,selected,onSelect}){
         {layout.placed.map((word,index)=><text key={word.datum.name}
           className={`inventory-keyword-word inventory-keyword-tone-${index%4}`}
           x={word.x} y={word.y} fontSize={word.size} fontWeight={word.weight}
+          transform={word.rotate?`rotate(${word.rotate} ${word.x} ${word.y})`:undefined}
           textAnchor="middle" role="button" tabIndex={0}
           aria-pressed={selected.includes(word.datum.name)}
           aria-label={`${word.datum.name}，${word.datum.count} 种素材`}

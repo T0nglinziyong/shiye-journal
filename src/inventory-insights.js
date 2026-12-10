@@ -42,7 +42,7 @@ export function inventoryKeywordInsights(assets=[],{metric='discover',includeCol
     score:metric==='count'?entry.count:
       entry.weight*Math.log((total+1)/(entry.count+.5))}))
     .sort((a,b)=>b.score-a.score||b.count-a.count||a.name.localeCompare(b.name,'zh-CN'))
-    .slice(0,40);
+    .slice(0,80);
 }
 
 export function inventoryInsights(assets=[],records=[],now=new Date(),range='halfYear'){
@@ -70,14 +70,15 @@ export function inventoryInsights(assets=[],records=[],now=new Date(),range='hal
     for(let date=new Date(start);date<end;date=new Date(date.getFullYear(),date.getMonth(),date.getDate()+7)){
       const bucketEnd=new Date(Math.min(end.getTime(),new Date(date.getFullYear(),date.getMonth(),date.getDate()+7).getTime()));
       buckets.push({key:`w-${dayKey(date)}`,label:`${date.getMonth()+1}/${date.getDate()}`,
-        start:new Date(date),end:bucketEnd,intake:0,outflow:0,assetIDs:new Set()});
+        start:new Date(date),end:bucketEnd,intake:0,outflow:0,assetIDs:new Set(),
+        intakeIDs:new Set(),outflowIDs:new Set()});
     }
   }else{
     for(let date=new Date(start.getFullYear(),start.getMonth(),1);date<end;
       date=new Date(date.getFullYear(),date.getMonth()+1,1)){
       buckets.push({key:`m-${monthKey(date)}`,label:range==='all'?`${String(date.getFullYear()).slice(2)}/${date.getMonth()+1}`:`${date.getMonth()+1}月`,
         start:new Date(date),end:new Date(date.getFullYear(),date.getMonth()+1,1),
-        intake:0,outflow:0,assetIDs:new Set()});
+        intake:0,outflow:0,assetIDs:new Set(),intakeIDs:new Set(),outflowIDs:new Set()});
     }
   }
   const monthlyBuckets=range==='month'?null:new Map(buckets.map(bucket=>[bucket.key,bucket]));
@@ -96,9 +97,12 @@ export function inventoryInsights(assets=[],records=[],now=new Date(),range='hal
       const quantity=safeQuantity(line.quantity);
       if(!quantity||!line.assetId)continue;
       if(inRange){
-        if(!day){day={key,intake:0,outflow:0,assetIDs:new Set()};days.set(key,day);}
+        if(!day){day={key,intake:0,outflow:0,assetIDs:new Set(),
+          intakeIDs:new Set(),outflowIDs:new Set()};days.set(key,day);}
         day[record.direction]+=quantity;day.assetIDs.add(line.assetId);
-        if(bucket){bucket[record.direction]+=quantity;bucket.assetIDs.add(line.assetId);}
+        day[record.direction+'IDs'].add(line.assetId);
+        if(bucket){bucket[record.direction]+=quantity;bucket.assetIDs.add(line.assetId);
+          bucket[record.direction+'IDs'].add(line.assetId);}
         if(record.direction==='intake')totalIntake+=quantity;
         else totalOutflow+=quantity;
       }
@@ -110,9 +114,12 @@ export function inventoryInsights(assets=[],records=[],now=new Date(),range='hal
     kinds:[...byKind].map(([id,count])=>({id,name:materialKindName(id),count}))
       .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'zh-CN')),
     keywords:inventoryKeywordInsights(visible),
-    months:buckets.map(bucket=>({...bucket,assetIDs:[...bucket.assetIDs]})),
-    activity:{buckets:buckets.map(bucket=>({...bucket,assetIDs:[...bucket.assetIDs]})),
-      days:new Map([...days].map(([key,day])=>[key,{...day,assetIDs:[...day.assetIDs]}])),
+    months:buckets.map(bucket=>({...bucket,assetIDs:[...bucket.assetIDs],
+      intakeIDs:[...bucket.intakeIDs],outflowIDs:[...bucket.outflowIDs]})),
+    activity:{buckets:buckets.map(bucket=>({...bucket,assetIDs:[...bucket.assetIDs],
+      intakeIDs:[...bucket.intakeIDs],outflowIDs:[...bucket.outflowIDs]})),
+      days:new Map([...days].map(([key,day])=>[key,{...day,assetIDs:[...day.assetIDs],
+        intakeIDs:[...day.intakeIDs],outflowIDs:[...day.outflowIDs]}])),
       months,totalIntake,totalOutflow},
     usageByAsset
   };
