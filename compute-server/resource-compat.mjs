@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 // rendering, segmentation weights, or the job package sent by the published app.
 const compatiblePaths=new Set([
   'compute-server/resource-pool.mjs',
+  'compute-server/sam-daemon-client.mjs',
   'compute-server/siglip2-daemon-client.mjs',
   'compute-server/test-siglip2-daemon-client.mjs',
   'compute-server/resource-compat.mjs',
@@ -13,6 +14,7 @@ const compatiblePaths=new Set([
   'creative-agent/runtime/resources.mjs'
 ]);
 export const computeHotfixPaths=new Set([...compatiblePaths,
+  'compute-server/README.md',
   'compute-server/test_match_manual.py',
   'tests/compute-resource-pool.test.js',
   'scripts/sync-compute-release.mjs']);

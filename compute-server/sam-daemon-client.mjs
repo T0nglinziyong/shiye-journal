@@ -60,5 +60,43 @@ export class SamDaemonClient{
   }
   stop(){this.stopping=true;this.isReady=false;
     if(this.restartTimer){clearTimeout(this.restartTimer);this.restartTimer=null;}
-    this.child?.kill('SIGTERM');}
+    const child=this.child;
+    if(!child)return Promise.resolve();
+    return new Promise(resolve=>{
+      const force=setTimeout(()=>child.kill('SIGKILL'),10_000);
+      force.unref();
+      child.once('close',()=>{clearTimeout(force);resolve();});
+      child.kill('SIGTERM');
+    });}
+}
+
+// The second GPU lane is a burst worker. It loads its model only when the
+// primary lane is already occupied, then frees its VRAM after a quiet period.
+export class ElasticSamDaemonClient{
+  constructor(createDaemon,{idleMs=120_000}={}){
+    this.createDaemon=createDaemon;this.idleMs=idleMs;
+    this.daemon=null;this.idleTimer=null;this.stopping=null;this.closed=false;
+  }
+  get isReady(){return this.daemon?.isReady===true;}
+  async run(job){
+    if(this.closed)throw Error('SAM burst lane is closed');
+    if(this.idleTimer){clearTimeout(this.idleTimer);this.idleTimer=null;}
+    if(this.stopping)await this.stopping;
+    if(this.closed)throw Error('SAM burst lane is closed');
+    if(!this.daemon)this.daemon=this.createDaemon();
+    try{return await this.daemon.run(job);}
+    finally{if(!this.closed){
+      this.idleTimer=setTimeout(()=>{this.idleTimer=null;void this.retire();},this.idleMs);
+      this.idleTimer.unref();
+    }}
+  }
+  retire(){
+    if(this.idleTimer){clearTimeout(this.idleTimer);this.idleTimer=null;}
+    if(this.stopping)return this.stopping;
+    const daemon=this.daemon;this.daemon=null;
+    if(!daemon)return Promise.resolve();
+    this.stopping=Promise.resolve(daemon.stop()).finally(()=>{this.stopping=null;});
+    return this.stopping;
+  }
+  stop(){this.closed=true;return this.retire();}
 }

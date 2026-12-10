@@ -62,7 +62,7 @@ try{
   const link=join(base,'current'),temp=link+'.next';previous=await readlink(link);await rm(temp,{force:true});await symlink(release,temp);await rename(temp,link);switched=true;
   await run('systemctl',['--user','restart','shiye-compute.service']);
   const healthDeadline=Date.now()+90000;
-  for(;;){await delay(1000);const s=await status();if(s.root===release&&!s.draining&&s.pid!==current.pid&&s.readySamLanes===2)break;if(Date.now()>healthDeadline)throw Error('新版本常驻分割模型未就绪');}
+  for(;;){await delay(1000);const s=await status();if(s.root===release&&!s.draining&&s.pid!==current.pid&&s.readySamLanes>=1)break;if(Date.now()>healthDeadline)throw Error('新版本常驻分割模型未就绪');}
   drained=false;switched=false;
   await writeFile(join(base,'release.json'),JSON.stringify({channel,commit,resourceVersion:local.version,updatedAt:new Date().toISOString()}));
   console.log(`已同步 ${channel} App 发布版本：${commit}`);
