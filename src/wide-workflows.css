@@ -33,7 +33,7 @@
   #view .inventory-data-page{width:100%;max-width:none;padding:16px 0 110px}
   #view .journal-template-detail-card.detail-page{max-width:none;padding-inline:0}
   #view .journal-template-detail-card .detail-columns{grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:clamp(32px,5vw,88px)}
-  #view .inventory-insight-keywords,#view .inventory-insight-results{height:clamp(510px,calc(100dvh - 260px),690px)}
+  #view .inventory-insight-keywords:not(.cloud-mode),#view .inventory-insight-results{height:clamp(510px,calc(100dvh - 260px),690px)}
   .cloud-admin-panel.inventory-record-dialog{box-sizing:border-box;padding-inline:max(24px,calc((100vw - 1392px)/2))}
   .inventory-record-dialog .asset-inventory-head,.inventory-record-dialog .asset-inventory-scroll{width:100%;max-width:none}
   .inventory-record-master-detail{display:grid;grid-template-columns:minmax(300px,.38fr) minmax(0,.62fr);gap:20px;min-width:0;height:max(500px,calc(100dvh - 135px))}
@@ -60,7 +60,7 @@
   .inventory-record-editor-layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:20px;align-items:stretch;min-width:0;height:max(500px,calc(100dvh - 135px))}
   .inventory-record-editor-form,.inventory-record-editor-picker{min-width:0;min-height:0;padding:18px;border:1px solid #e1e7df;border-radius:15px;background:#fffefa;overflow-y:auto;overscroll-behavior:contain}
   .inventory-record-editor-picker{display:flex;flex-direction:column;overflow:hidden}
-  .inventory-record-editor-picker .inventory-record-choices{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .inventory-record-editor-picker .inventory-record-choices{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:auto}
   .inventory-record-editor-picker h3,.inventory-record-editor-picker h4{margin:0 0 11px;font-size:16px}
   .inventory-record-editor-picker h4{margin-top:17px}
   .inventory-record-choices{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));max-height:none}

@@ -59,6 +59,20 @@ test('health distinguishes a missing optional SQL migration from functioning ima
  assert.equal(response.body.capabilities.keyword,false);assert.equal(response.body.capabilities.vector,false);
  assert.equal(response.body.accountReset,false);
 });
+test('administrator statistics require verified admin identity and return only aggregate account data',async()=>{
+ let calls=0;
+ const report={accountCount:1,materialCount:12,intakeQuantity:20,outflowQuantity:3,
+  accounts:[{username:'lzy',materialCount:12,seriesCount:2,projectCount:1,
+    intakeQuantity:20,outflowQuantity:3}]};
+ const rpc=async name=>{calls++;assert.equal(name,'shiye_admin_statistics_v1');return report;};
+ const ordinary=setup({rpc});
+ const denied=await ordinary.handle(envelope(null,'/api/admin-statistics','GET'));
+ assert.equal(denied.status,403);assert.equal(calls,0);
+ const admin=setup({verifyUser:async()=>({userID:owner,isAdmin:true}),rpc});
+ const allowed=await admin.handle(envelope(null,'/api/admin-statistics','GET'));
+ assert.equal(allowed.status,200);assert.equal(allowed.body.scope,'all-accounts');
+ assert.deepEqual(allowed.body.accounts,report.accounts);assert.equal(calls,1);
+});
 test('service and client metrics log only whitelisted non-content fields',async()=>{
  const {handle,logs}=setup();
  await handle(envelope({objects:[{path:owner+'/'+hash,method:'GET'}]}));

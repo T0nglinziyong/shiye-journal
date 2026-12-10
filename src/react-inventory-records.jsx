@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from 'react';
+import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
   mergeInventoryRecordForAsset} from './inventory-records.js';
@@ -77,6 +77,8 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const [draft,setDraft]=useState(()=>({...draftFrom(null),
     lines:initialLines()}));
   const [search,setSearch]=useState('');
+  const [assetLimit,setAssetLimit]=useState(60);
+  const scrollPanelRef=useRef(null),screenScroll=useRef({});
   const [splitQty,setSplitQty]=useState({}),[splitAmounts,setSplitAmounts]=useState({left:'',right:''});
   const [mergeId,setMergeId]=useState(''),[resolutions,setResolutions]=useState({});
   const [mergeAllocatedAmount,setMergeAllocatedAmount]=useState('');
@@ -96,21 +98,43 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const shown=records.filter(record=>!initialAssetId||record.lines.some(line=>line.assetId===initialAssetId))
     .sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)||String(b.id).localeCompare(String(a.id)));
   const previewRecord=shown.find(record=>record.id===selectedId)||shown[0]||null;
-  const available=searchAssets(assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&
-    !asset.isCreativePreset),search,{series,limit:60});
+  const available=useMemo(()=>searchAssets(assets.filter(asset=>!asset.hidden&&
+    !asset.isProjectInternal&&!asset.isCreativePreset),search,{series}),[assets,search,series]);
+  const visibleAssets=available.slice(0,assetLimit);
+  const rememberScroll=()=>{
+    const panel=scrollPanelRef.current;
+    if(!panel)return;
+    screenScroll.current[screen]={panel:panel.scrollTop,
+      list:panel.querySelector('.inventory-record-list')?.scrollTop||0,
+      detail:panel.querySelector('.inventory-record-detail')?.scrollTop||0,
+      form:panel.querySelector('.inventory-record-editor-form')?.scrollTop||0,
+      picker:panel.querySelector('.inventory-record-choices')?.scrollTop||0};
+  };
+  const showScreen=next=>{rememberScroll();setScreen(next);};
+  useLayoutEffect(()=>{
+    const panel=scrollPanelRef.current,position=screenScroll.current[screen]||{};
+    if(!panel)return;
+    panel.scrollTop=position.panel||0;
+    for(const [selector,key] of [['.inventory-record-list','list'],['.inventory-record-detail','detail'],
+      ['.inventory-record-editor-form','form'],['.inventory-record-choices','picker']]){
+      const element=panel.querySelector(selector);
+      if(element)element.scrollTop=position[key]||0;
+    }
+  },[screen]);
   const assetImage=asset=>asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath)||'';
   const thumb=asset=><span className="inventory-record-thumb">{assetImage(asset)?
     <TapeAssetImage asset={asset} src={assetImage(asset)} alt=""/>:null}</span>;
   const setField=value=>setDraft(old=>({...old,...value}));
   const begin=(record=null,direction='intake')=>{
+    screenScroll.current.edit={};
     setSelectedId(record?.id||null);setDraft(record?draftFrom(record):{...draftFrom(null),direction,
       lines:initialLines()});
-    setPhotoFiles([]);setError('');setScreen('edit');
+    setPhotoFiles([]);setError('');showScreen('edit');
   };
   const closeOrBack=()=>{
-    if(screen==='split'||screen==='merge')setScreen('edit');
+    if(screen==='split'||screen==='merge')showScreen('edit');
     else if(screen==='list'||start==='new')onClose();
-    else setScreen('list');
+    else showScreen('list');
     setError('');
   };
   const toggleAsset=id=>{if(!id)return;setDraft(old=>({...old,lines:old.lines.some(row=>row.assetId===id)?
@@ -122,7 +146,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const commit=async changes=>{if(busy)return;setBusy(true);setError('');try{
     await onCommit(changes,{photoFiles,afterPersist:()=>flushSync(()=>{
       setPhotoFiles([]);setSelectedId(null);setMergeId('');setResolutions({});
-      if(start==='new')onClose();else setScreen('list');
+      if(start==='new')onClose();else showScreen('list');
     })});
   }catch(cause){setError(cause?.message||'保存失败');}finally{setBusy(false);}};
   const save=()=>{
@@ -148,7 +172,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const adjustSplitQuantity=(assetId,delta,max)=>setSplitQty(old=>({
     ...old,[assetId]:String(Math.max(0,Math.min(max,(Number(old[assetId])||0)+delta)))}));
   const startSplit=()=>{setSplitQty({});setSplitAmounts({left:moneyInput(selected.purchaseAmountCents),right:''});
-    setScreen('split');setError('');};
+    showScreen('split');setError('');};
   const confirmSplit=()=>{
     try{
       for(const line of selected.lines){
@@ -197,7 +221,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
         <h2>{heading}</h2>{screen==='edit'?<button type="button" disabled={busy} onClick={save}>保存</button>:
           screen==='split'?<button type="button" disabled={busy} onClick={confirmSplit}>完成</button>:
           screen==='merge'?<button type="button" disabled={busy} onClick={confirmMerge}>完成</button>:<span/>}</header>
-      <div className="asset-inventory-scroll">
+      <div className="asset-inventory-scroll" ref={scrollPanelRef}>
         {screen==='list'?<div className="inventory-record-master-detail"><div className="inventory-record-list">
           {shown.map(record=><button className={`inventory-record-row${previewRecord?.id===record.id?' active':''}`}
             type="button" key={record.id} aria-current={previewRecord?.id===record.id?'true':undefined}
@@ -255,13 +279,16 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
               file={file} index={draft.photoBlobIds.length+index}
               onRemove={()=>setPhotoFiles(old=>old.filter((_,position)=>position!==index))}/>)}</div>:null}
           {selected?<div className="inventory-record-actions"><button type="button" onClick={startSplit}>拆分记录</button>
-            <button type="button" onClick={()=>{setMergeId('');setResolutions({});setMergeAllocatedAmount('');setScreen('merge');}}>合并到其他记录</button>
+            <button type="button" onClick={()=>{setMergeId('');setResolutions({});setMergeAllocatedAmount('');showScreen('merge');}}>合并到其他记录</button>
             <button type="button" className="danger" onClick={()=>{
               if(window.confirm('删除整笔记录会同时撤销对应的库存变动，确定删除吗？'))void commit([{before:selected,after:null}]);
             }}>删除记录</button></div>:null}
         </div><aside className="inventory-record-editor-picker" aria-label="选择关联素材">
           <h3>选择关联素材</h3><div className="inventory-record-picker"><input type="search" value={search}
-            onChange={event=>setSearch(event.target.value)} placeholder="搜索素材" aria-label="搜索素材"/></div>
+            onChange={event=>{setSearch(event.target.value);setAssetLimit(60);
+              const picker=scrollPanelRef.current?.querySelector('.inventory-record-choices');
+              if(picker)picker.scrollTop=0;}}
+            placeholder="搜索素材" aria-label="搜索素材"/></div>
           {series.length?<><h4>按系列批量加入</h4><div className="inventory-record-series-choices">
             {series.map(item=>{const members=seriesMembers.get(item.id)||[];
               const complete=members.length>0&&members.every(asset=>draft.lines.some(line=>line.assetId===asset.id));
@@ -272,8 +299,12 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
                 <strong title={item.title}>{item.title}</strong><small>{members.length} 种素材</small>
               </button>;})}</div></>:null}
           <h4>素材</h4>
-          <div className="inventory-record-choices">
-            {available.map(asset=>{const chosen=draft.lines.some(line=>line.assetId===asset.id);
+          <div className="inventory-record-choices" onScroll={event=>{
+            const list=event.currentTarget;
+            if(list.scrollHeight-list.scrollTop-list.clientHeight<180)
+              setAssetLimit(limit=>Math.min(limit+60,available.length));
+          }}>
+            {visibleAssets.map(asset=>{const chosen=draft.lines.some(line=>line.assetId===asset.id);
               return <button type="button" className={`inventory-record-choice ${chosen?'selected':''}`}
                 key={asset.id} aria-pressed={chosen} onClick={()=>toggleAsset(asset.id)}>
                 {thumb(asset)}<span title={asset.title}>{asset.title}</span>{chosen?<b aria-hidden="true">✓</b>:null}

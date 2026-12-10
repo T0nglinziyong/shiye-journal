@@ -1,7 +1,7 @@
 import {ServiceError,object} from './errors.mjs';
 const functions=new Set(['shiye_platform_capabilities_v1','shiye_search_assets_v1',
   'shiye_search_candidates_v1','shiye_search_index_put_v1','shiye_search_vectors_v1',
-  'shiye_account_storage_v1','shiye_search_budget_v1',
+  'shiye_account_storage_v1','shiye_admin_statistics_v1','shiye_search_budget_v1',
   'shiye_reset_account_v1','shiye_gc_plan_v1','shiye_gc_finish_v1',
   'shiye_account_maintenance_capabilities_v1']);
 functions.add('shiye_commit_v3_guarded');

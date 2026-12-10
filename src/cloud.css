@@ -89,4 +89,14 @@
 .cloud-usage-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
 .cloud-usage-cards>div{display:grid;gap:5px;padding:18px;border:1px solid #e2e8df;border-radius:14px;background:#f7faf5}
 .cloud-usage-cards strong{font-size:26px;color:#315b44}.cloud-usage-cards span{font-size:13px;color:#718074}
+.admin-statistics-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;color:#718074}
+.admin-statistics-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.admin-statistics-search{display:grid;gap:6px;margin:20px 0 12px;color:#2b4232}
+.admin-statistics-search input{box-sizing:border-box;width:100%;max-width:320px;min-height:42px;padding:8px 12px;border:1px solid #dce5d9;border-radius:10px;background:#fff;font:inherit}
+.admin-statistics-table-wrap{max-width:100%;overflow-x:auto;border:1px solid #e2e8df;border-radius:14px}
+.admin-statistics-table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+.admin-statistics-table th,.admin-statistics-table td{padding:12px 14px;border-bottom:1px solid #e8ece5}
+.admin-statistics-table thead{background:#f5f8f3;color:#526653}
+.admin-statistics-table tbody tr:last-child th,.admin-statistics-table tbody tr:last-child td{border-bottom:0}
+@media(max-width:699px){.admin-statistics-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:699px){.cloud-account-trigger-name{display:none}.cloud-account-trigger{padding:3px}.cloud-account-avatar{width:32px;height:32px}.public-topbar .brand{min-width:0}.public-topbar .brand small{display:none}}

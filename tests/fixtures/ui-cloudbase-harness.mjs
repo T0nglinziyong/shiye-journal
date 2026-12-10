@@ -1,5 +1,6 @@
-export function installUiCloudBase(window,{assets=[],series=[],projects=[],meta=[],trash=[],blobs=[]}={}){
-  const user={id:'ui-test-user'},account={user_id:user.id,username:'ui-test',is_admin:false};
+export function installUiCloudBase(window,{assets=[],series=[],projects=[],meta=[],trash=[],blobs=[],
+  username='ui-test',isAdmin=false}={}){
+  const user={id:'ui-test-user'},account={user_id:user.id,username,is_admin:isAdmin};
   const state={revision:0,epoch:'00000000-0000-4000-8000-000000000001',
     records:new Map(),changes:[],receipts:new Map(),objects:new Map(),jobs:new Map(),creativeJobs:new Map(),jobRequests:[]};
   for(const [store,rows] of Object.entries({assets,series,projects,meta,trash,blobs}))
@@ -101,6 +102,11 @@ export function installUiCloudBase(window,{assets=[],series=[],projects=[],meta=
     }
   };
   const invoke=async({data})=>{
+    if(data.route==='/api/admin-statistics')return {code:0,result:{version:1,status:isAdmin?200:403,
+      body:isAdmin?{scope:'all-accounts',accountCount:1,materialCount:assets.length,
+        intakeQuantity:0,outflowQuantity:0,accounts:[{username,materialCount:assets.length,
+          seriesCount:series.length,projectCount:projects.length,intakeQuantity:0,outflowQuantity:0}]}:
+        {error:'仅管理员可查看账号统计'}}};
     if(data.route==='/api/cos')return {code:0,result:{version:1,status:200,body:{tickets:data.body.objects.map(row=>({
       ...row,url:'https://cos.ui-test/'+encodeURIComponent(row.path),headers:row.method==='PUT'?{'content-type':row.type}:{}
     }))}}};

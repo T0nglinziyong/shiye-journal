@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal,flushSync} from 'react-dom';
-import {StorageUsageDialog,PlatformHealthDialog} from './react-admin-dialog.jsx';
+import {StorageUsageDialog,PlatformHealthDialog,AdminStatisticsPage} from './react-admin-dialog.jsx';
 import {requestIdentityBinding,confirmIdentityBinding,newPasswordHint,validateNewPassword} from './cloud-auth-methods.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
@@ -271,7 +271,7 @@ export function CloudAccountMenu({account}){
   if(publicSite)return <div className="cloud-account cloud-account-public" ref={host}>
     <button type="button" className="cloud-account-trigger" aria-label={`账号：${account.username}`}
       onClick={()=>setDialog('overview')}><span className="cloud-account-avatar" aria-hidden="true">{account.username?.slice(0,1).toLocaleUpperCase()||'拾'}</span><span className="cloud-account-trigger-name">{account.username}</span></button>
-    {dialog?<AuthDialog title={dialog==='overview'?'我的账号':dialog==='identity'?'登录与绑定':
+    {dialog==='admin'?<AdminStatisticsPage onClose={()=>setDialog('overview')}/>:dialog?<AuthDialog title={dialog==='overview'?'我的账号':dialog==='identity'?'登录与绑定':
       dialog==='storage'?'资料概览':'修改密码'} onClose={()=>setDialog(null)}
       footer={<div className="cloud-account-footer"><button type="button" className="btn"
         onClick={()=>setDialog(dialog==='overview'?null:'overview')}>{dialog==='overview'?'关闭':'返回'}</button>
@@ -284,6 +284,7 @@ export function CloudAccountMenu({account}){
         <button type="button" onClick={()=>setDialog('identity')}><span><strong>登录与绑定</strong><small>邮箱、手机号和其他登录方式</small></span><b aria-hidden="true">›</b></button>
         <button type="button" onClick={()=>setDialog('storage')}><span><strong>资料概览</strong><small>查看素材、图片与云端文件用量</small></span><b aria-hidden="true">›</b></button>
         <button type="button" onClick={()=>setDialog('password')}><span><strong>修改密码</strong><small>更新当前账号的登录密码</small></span><b aria-hidden="true">›</b></button>
+        {account.isAdmin?<button type="button" onClick={()=>setDialog('admin')}><span><strong>管理员统计</strong><small>查看各账号素材与库存汇总</small></span><b aria-hidden="true">›</b></button>:null}
       </div></>:dialog==='password'?<PasswordDialog client={account.client} onClose={()=>setDialog('overview')} inline/>:
         dialog==='identity'?<AccountIdentityDialog account={account} onClose={()=>setDialog('overview')} inline/>:
         <StorageUsageDialog onClose={()=>setDialog('overview')} inline/>}
@@ -299,6 +300,8 @@ export function CloudAccountMenu({account}){
         onClick={()=>choose(()=>setDialog('storage'))}>我的存储用量</button>
       <button type="button" className="btn" data-platform-health
         onClick={()=>choose(()=>setDialog('health'))}>CloudBase 服务状态</button>
+      {account.isAdmin?<button type="button" className="btn" data-admin-statistics
+        onClick={()=>choose(()=>setDialog('admin'))}>管理员统计</button>:null}
       <button type="button" className="btn" data-change-password
         onClick={()=>choose(()=>setDialog('password'))}>修改密码</button>
       <button type="button" className="btn" data-old-backup
@@ -312,5 +315,6 @@ export function CloudAccountMenu({account}){
     
     {dialog==='storage'?<StorageUsageDialog onClose={()=>setDialog(null)}/>:null}
     {dialog==='health'?<PlatformHealthDialog onClose={()=>setDialog(null)}/>:null}
+    {dialog==='admin'?<AdminStatisticsPage onClose={()=>setDialog(null)}/>:null}
   </div>;
 }
