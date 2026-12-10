@@ -2628,11 +2628,12 @@ function ImportQuantityStepper({label,value,onChange,disabled=false}){
   };
   return <div className="import-quantity-stepper" aria-label={label}
     onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
-    <span>{label}</span><button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
+    <button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
       onClick={()=>onChange(value-1)}>−</button>
-    <input type="number" inputMode="numeric" min="1" max="99999" step="1"
+    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="5"
       aria-label={`${label}数量`} value={draft} disabled={disabled}
-      onChange={event=>setDraft(event.target.value)} onFocus={event=>event.target.select()}
+      onChange={event=>{if(/^\d{0,5}$/.test(event.target.value))setDraft(event.target.value);}}
+      onFocus={event=>event.target.select()}
       onBlur={commit} onKeyDown={event=>{
         if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}
       }}/>
