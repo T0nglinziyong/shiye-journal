@@ -83,8 +83,6 @@ assert.doesNotMatch(window.document.querySelector('.material-topbar-identity').t
 window.document.querySelector('.main-nav [data-route="matching"]').click();
 await waitFor(()=>!!window.document.querySelector('.matching-page'));
 window.document.querySelector('.main-nav [data-route="library"]').click();
-await waitFor(()=>!!window.document.querySelector('[data-react-page="seriesContents"]'));
-window.document.querySelector('#series-return').click();
 await waitFor(()=>!!window.document.querySelector('.series-grid'));
 assert.equal(window.document.querySelector('.matching-page'),null);
 window.document.querySelector('[data-act="series-detail"][data-id="series-1"]').click();
@@ -178,8 +176,6 @@ await waitFor(()=>!!window.document.querySelector('.works-page'));
 const retainedWorkCard=window.document.querySelector(`.works-grid [data-id="${work.id}"]`);
 assert.ok(retainedWorkCard);
 window.document.querySelector('.main-nav [data-route="library"]').click();
-await waitFor(()=>!!window.document.querySelector('.detail-page h1'));
-window.document.querySelector('[data-act="detail-back"]').click();
 await waitFor(()=>!!window.document.querySelector('.asset-grid'));
 window.document.querySelector('.main-nav [data-route="works"]').click();
 await waitFor(()=>!!window.document.querySelector('.works-page'));

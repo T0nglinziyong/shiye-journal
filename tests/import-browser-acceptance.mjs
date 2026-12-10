@@ -95,11 +95,18 @@ try {
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);
     if(w>=900){
-      const bounds=await evaluate('(()=>{const page=document.querySelector(".import-review").getBoundingClientRect();const settings=document.querySelector(".review-record-settings").getBoundingClientRect();const candidates=document.querySelector(".review-candidates").getBoundingClientRect();return {left:page.left,right:page.right,settingsRight:settings.right,candidatesLeft:candidates.left};})()');
+      const bounds=await evaluate('(()=>{const page=document.querySelector(".import-review").getBoundingClientRect();const settings=document.querySelector(".review-record-settings").getBoundingClientRect();const candidates=document.querySelector(".review-candidates").getBoundingClientRect();return {left:page.left,right:page.right,settingsRight:settings.right,candidatesLeft:candidates.left,settingsHeight:settings.height,candidatesHeight:candidates.height,tracks:getComputedStyle(document.querySelector(".review-candidates")).gridTemplateColumns.split(" ").length};})()');
       const edge=(w-Math.min(w-48,1392))/2;
-      assert.ok(Math.abs(bounds.left-edge)<=1&&Math.abs(w-bounds.right-edge)<=1&&bounds.candidatesLeft>bounds.settingsRight,
+      assert.ok(Math.abs(bounds.left-edge)<=1&&Math.abs(w-bounds.right-edge)<=1&&bounds.candidatesLeft>bounds.settingsRight&&
+        Math.abs(bounds.settingsHeight-bounds.candidatesHeight)<=1&&bounds.tracks>=4,
         JSON.stringify({w,bounds,edge}));
     }
   }
+  const scroll=await evaluate(`(()=>{const grid=document.querySelector('.review-candidates');
+    const card=grid.querySelector('.review-candidate');const before=grid.getBoundingClientRect().height;
+    for(let index=0;index<28;index++)grid.append(card.cloneNode(true));
+    return {before,after:grid.getBoundingClientRect().height,content:grid.scrollHeight};})()`);
+  assert.ok(Math.abs(scroll.before-scroll.after)<=1&&scroll.content>scroll.after,
+    JSON.stringify(scroll));
   assert.deepEqual(b.errors,[]);await writeFile(directory+'/report.json',JSON.stringify({privateFixture:!!photo,analysis,report,errors:b.errors},null,2));console.log('Import browser verification passed:',report.length,'screens',directory);
 }catch(e){console.error('Import diagnostic',await evaluate('({url:location.href,phase:document.querySelector(".import-processing")?.textContent,toast:document.querySelector("#toast")?.textContent,inspection:!!document.querySelector(".import-inspect"),preview:document.querySelector("#crop-preview")?.innerHTML?.slice(0,500),body:document.body.textContent?.slice(0,700)})'),b.errors);throw e;}finally{await b.close();}

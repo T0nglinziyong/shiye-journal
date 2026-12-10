@@ -3092,7 +3092,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 </svg></button>
             </div>
           </div>
-          {!collapsed?<div className="review-record-layout"><div className="review-record-settings">
+          {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
           {!snapshot?<div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>:null}
           {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
             <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
