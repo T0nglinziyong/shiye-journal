@@ -3,19 +3,13 @@ begin;
 set local lock_timeout='5s';
 set local statement_timeout='120s';
 
--- An existing Shiye login named administrator may use the statistics page.
--- The CloudBase console's built-in administrator is deliberately not enrolled here.
-update public.shiye_accounts a set is_admin=true
-where a.username='administrator' and exists (
-  select 1 from auth.users u where u.id::text=a.user_id and u.username='administrator'
-);
-
 create or replace function public.shiye_admin_statistics_v1() returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
-  if not exists (select 1 from public.shiye_accounts
-    where user_id=auth.uid() and is_admin=true) then
+  if not exists (select 1 from public.shiye_accounts a join auth.users u
+    on u.id::text=a.user_id and u.username=a.username
+    where a.user_id=auth.uid() and a.username='administrator') then
     raise exception 'Administrator access required' using errcode='42501';
   end if;
 

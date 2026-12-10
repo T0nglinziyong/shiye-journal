@@ -5,7 +5,7 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 const browser=await browserHarness('shiye-admin-statistics',
   process.env.SHIYE_TEST_URL||'http://127.0.0.1:5185',async({command})=>{
     await command('Page.addScriptToEvaluateOnNewDocument',{
-      source:`(${installUiCloudBase.toString()})(window,{username:'administrator',isAdmin:true,
+      source:`(${installUiCloudBase.toString()})(window,{username:'administrator',isAdmin:false,
         assets:[{id:'a1',title:'测试素材',kind:'paper'}]});`,
     });
   });

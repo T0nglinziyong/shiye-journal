@@ -20,7 +20,7 @@ export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
     ['BLOCKED','INACTIVE','DISABLED','DELETED','BANNED','SUSPENDED'].includes(identityStatus))
     throw new ServiceError(403,'ACCOUNT_INACTIVE','账号尚未激活或身份信息无效');
   const query=new URL(`${origin}/v1/rdb/rest/shiye_accounts`);
-  query.searchParams.set('select','user_id,is_admin');
+  query.searchParams.set('select','user_id,username,is_admin');
   query.searchParams.set('user_id',`eq.${userID}`);
   const markerQuery=new URL(`${origin}/v1/rdb/rest/shiye_records`);
   markerQuery.searchParams.set('select','record');
@@ -39,5 +39,6 @@ export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
   const row=Array.isArray(rows)?rows.find(item=>item.user_id===userID):null;
   if(!row)throw new ServiceError(403,'ACCOUNT_NOT_READY','账号资料尚未初始化，请稍后重试');
   const markers=await markerResponse.json();
-  return {userID,isAdmin:row.is_admin===true,resetId:markers?.[0]?.record?.resetId||null};
+  return {userID,username:row.username,isAdmin:row.is_admin===true,
+    resetId:markers?.[0]?.record?.resetId||null};
 }
