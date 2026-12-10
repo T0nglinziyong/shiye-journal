@@ -46,8 +46,8 @@ try{
   process.exitCode=0;
  }
  else{
-  await run('git',['fetch','github',historyBranch]);
-  await run('git',['merge-base','--is-ancestor',commit,`github/${historyBranch}`]);
+  await run('git',['fetch','origin',historyBranch]);
+  await run('git',['merge-base','--is-ancestor',commit,`origin/${historyBranch}`]);
   const release=join(base,commit);
   try{await access(release);}catch{await run('git',['worktree','add','--detach',release,commit]);}
   await run('npm',['ci'],release);
