@@ -25,5 +25,6 @@ test('published creative jobs accept only scheduling-file changes',()=>{
   assert.equal(compatibleCreativeResources({...compatible,version:'0'.repeat(64)},site),false);
   assert.equal(compatibleCreativeResources({...compatible,fonts:[]},site),false);
   assert.equal(computeHotfixPaths.has('compute-server/sam-fast-daemon.py'),false);
+  assert.equal(computeHotfixPaths.has('compute-server/sam-daemon-client.mjs'),true);
   assert.equal(computeHotfixPaths.has('compute-server/match-journal-materials.py'),true);
 });
