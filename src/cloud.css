@@ -16,6 +16,14 @@
 .cloud-login label{display:grid;gap:8px}
 .cloud-login input{box-sizing:border-box;width:100%;min-height:46px;font-size:16px}
 .cloud-login [role=status]{min-height:24px;margin-bottom:0}
+.cloud-login .cloud-login-error,.cloud-login .cloud-field-error{color:#aa332f}
+.cloud-login .cloud-login-error{margin-bottom:0;font-size:14px;font-weight:650;line-height:1.5;animation:cloud-auth-error-in .38s ease-out both}
+.cloud-login .cloud-field-error{font-size:12px;line-height:1.45;animation:cloud-auth-error-in .38s ease-out both}
+.cloud-login input[aria-invalid=true]{border-color:#c44941;box-shadow:0 0 0 2px #c4494124;animation:cloud-auth-field-nudge .38s ease-out both}
+.cloud-login input[aria-invalid=true]:focus-visible{outline:2px solid #b84139;outline-offset:2px}
+@keyframes cloud-auth-error-in{0%{opacity:0;transform:translateY(-5px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes cloud-auth-field-nudge{0%,100%{transform:translateX(0)}35%{transform:translateX(-3px)}70%{transform:translateX(3px)}}
+@media(prefers-reduced-motion:reduce){.cloud-login .cloud-login-error,.cloud-login .cloud-field-error,.cloud-login input[aria-invalid=true]{animation:none}}
 .cloud-login [data-switch]{margin-top:14px}
 .cloud-login-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#edf0ea;border-radius:12px}
 .cloud-login-modes button{min-width:0;border:0;border-radius:9px;padding:9px 3px;background:transparent;color:inherit;cursor:pointer;font-size:13px}

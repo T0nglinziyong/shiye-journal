@@ -6,7 +6,7 @@ import {requestIdentityBinding,confirmIdentityBinding,newPasswordHint,validateNe
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 let loginRoot;
-function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
+function LoginGate({status,statusKind='info',statusRevision=0,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
   onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onSwitchAccount,
   oauthProviders=[],onRetry,retryReady=false}){
   const [busy,setBusy]=useState(false);
@@ -14,7 +14,31 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
   const [codeSent,setCodeSent]=useState(false);
   const [resetSent,setResetSent]=useState(false);
   const [signupSent,setSignupSent]=useState(false);
-  const selectMode=next=>{setMode(next);setCodeSent(false);setResetSent(false);setSignupSent(false);};
+  const [fieldError,setFieldError]=useState(null);
+  const [dismissedError,setDismissedError]=useState(false);
+  useEffect(()=>setDismissedError(false),[statusRevision]);
+  const selectMode=next=>{setMode(next);setCodeSent(false);setResetSent(false);setSignupSent(false);
+    setFieldError(null);setDismissedError(false);};
+  const serverErrorField=statusKind==='error'&&!dismissedError?
+    /用户名或密码/.test(status)?null:/用户名/.test(status)?'username':/密码/.test(status)?'password':
+      /邮箱|手机号/.test(status)?'identifier':/验证码/.test(status)?'code':null:null;
+  const invalidField=fieldError?.name||serverErrorField;
+  const fieldInvalid=name=>invalidField===name||undefined;
+  const fieldMessage=name=>fieldError?.name===name?<span className="cloud-field-error" role="alert">{fieldError.message}</span>:null;
+  const validationMessage=input=>{
+    if(input.validity.valueMissing)return `请填写${{identifier:input.type==='email'?'邮箱':input.type==='tel'?'手机号':'账号',username:'用户名',password:'密码',code:'验证码'}[input.name]||'此项'}`;
+    if(input.name==='username')return '用户名需为 6–25 位，以小写字母开头，只含小写字母、数字、- 或 _';
+    if(input.type==='email')return '请输入有效的邮箱地址';
+    if(input.name==='password'&&input.validity.tooShort)return `密码需为 ${newPasswordHint}`;
+    return input.validationMessage||'请检查此处填写内容';
+  };
+  const showInvalid=event=>{
+    event.preventDefault();
+    const first=event.currentTarget.querySelector('input:invalid');
+    if(!first)return;
+    setFieldError({name:first.name,message:validationMessage(first)});
+    first.focus();
+  };
   const submit=async event=>{
     event.preventDefault();
     const form=event.currentTarget;
@@ -57,7 +81,8 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
   return <main className="cloud-login">
     <section className="panel"><h1>{mode==='signup'?'注册拾页':testSite?'登录拾页测试站':'登录拾页'}</h1>
       <p>{testSite?'测试站仅供已授权用户使用。':'注册后即可使用自己的素材库与服务器分割功能。'}</p>
-      <form data-login hidden={!visible} onSubmit={submit}>
+      <form data-login hidden={!visible} onSubmit={submit} onInvalid={showInvalid}
+        onInputCapture={()=>{setFieldError(null);setDismissedError(true);}}>
         {mode!=='signup'&&<div className="cloud-login-modes" role="tablist" aria-label="登录方式">
           {[['password','密码'],['email','邮箱验证码'],['phone','短信验证码']].map(([id,label])=><button
             key={id} type="button" role="tab" aria-selected={mode===id} disabled={busy}
@@ -66,21 +91,24 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         <label>{mode==='email'||mode==='reset'||mode==='signup'?'邮箱':mode==='phone'?'手机号':'用户名 / 邮箱 / 手机号'}
           <input name="identifier" type={mode==='email'||mode==='reset'||mode==='signup'?'email':mode==='phone'?'tel':'text'}
             autoComplete={mode==='phone'?'tel':mode==='email'||mode==='reset'||mode==='signup'?'email':'username'} required
-            onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/></label>
+            aria-invalid={fieldInvalid('identifier')}
+            onChange={()=>{setCodeSent(false);setResetSent(false);setSignupSent(false);}}/>{fieldMessage('identifier')}</label>
         {mode==='signup'?<label>用户名（6–25 位，以小写字母开头，注册后不可更改）<input name="username" type="text" autoComplete="username"
           minLength="6" maxLength="25" pattern="[a-z][a-z0-9_-]{5,24}" required
-          readOnly={signupSent} title="6–25 位，以小写字母开头，只含小写字母、数字、- 或 _"/></label>:null}
+          readOnly={signupSent} aria-invalid={fieldInvalid('username')}
+          title="6–25 位，以小写字母开头，只含小写字母、数字、- 或 _"/>{fieldMessage('username')}</label>:null}
         {mode==='password'?<label>密码<input name="password" type="password"
-          autoComplete="current-password" required/></label>:null}
+          autoComplete="current-password" required aria-invalid={fieldInvalid('password')}/>{fieldMessage('password')}</label>:null}
         {(mode==='email'||mode==='phone')&&codeSent?<label>验证码<input name="code"
-          inputMode="numeric" autoComplete="one-time-code" required/></label>:null}
+          inputMode="numeric" autoComplete="one-time-code" required aria-invalid={fieldInvalid('code')}/>{fieldMessage('code')}</label>:null}
         {mode==='reset'&&resetSent?<><label>邮件验证码<input name="code" inputMode="numeric"
-          autoComplete="one-time-code" required/></label><label>新密码（{newPasswordHint}）
-          <input name="password" type="password" minLength="12" maxLength="64" autoComplete="new-password" required/></label></>:null}
+          autoComplete="one-time-code" required aria-invalid={fieldInvalid('code')}/>{fieldMessage('code')}</label><label>新密码（{newPasswordHint}）
+          <input name="password" type="password" minLength="12" maxLength="64" autoComplete="new-password" required
+            aria-invalid={fieldInvalid('password')}/>{fieldMessage('password')}</label></>:null}
         {mode==='signup'&&!signupSent?<label>密码（{newPasswordHint}）<input name="password" type="password"
-          minLength="12" maxLength="64" autoComplete="new-password" required/></label>:null}
+          minLength="12" maxLength="64" autoComplete="new-password" required aria-invalid={fieldInvalid('password')}/>{fieldMessage('password')}</label>:null}
         {mode==='signup'&&signupSent?<label>邮件验证码<input name="code" inputMode="numeric"
-          autoComplete="one-time-code" required/></label>:null}
+          autoComplete="one-time-code" required aria-invalid={fieldInvalid('code')}/>{fieldMessage('code')}</label>:null}
         <button className="btn primary" type="submit" disabled={busy}>
           {busy?'请稍候…':mode==='signup'?(signupSent?'验证并注册':'发送注册验证码'):
             mode==='reset'?(resetSent?'重置密码':'发送重置验证码'):
@@ -92,7 +120,9 @@ function LoginGate({status,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword
         {mode==='signup'?<button className="cloud-login-link" type="button" onClick={()=>selectMode('password')}>返回登录</button>:null}
         {!testSite&&mode==='password'?<button className="cloud-login-link" type="button"
           onClick={()=>selectMode('signup')}>注册新账号</button>:null}
-      </form><p role="status">{status}</p>
+      </form>{!fieldError&&!(statusKind==='error'&&dismissedError)?<p key={statusKind==='error'?statusRevision:'status'}
+        className={statusKind==='error'?'cloud-login-error':undefined}
+        role={statusKind==='error'?'alert':'status'}>{status}</p>:null}
       {visible&&retryReady?<button className="cloud-login-link" type="button"
         onClick={onSwitchAccount}>切换账号</button>:null}
       {visible&&oauthProviders.length?<div className="cloud-login-oauth"><p>其他已绑定的登录方式</p>
