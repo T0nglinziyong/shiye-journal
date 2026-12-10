@@ -284,7 +284,7 @@ export function CloudAccountMenu({account}){
         <button type="button" onClick={()=>setDialog('identity')}><span><strong>登录与绑定</strong><small>邮箱、手机号和其他登录方式</small></span><b aria-hidden="true">›</b></button>
         <button type="button" onClick={()=>setDialog('storage')}><span><strong>资料概览</strong><small>查看素材、图片与云端文件用量</small></span><b aria-hidden="true">›</b></button>
         <button type="button" onClick={()=>setDialog('password')}><span><strong>修改密码</strong><small>更新当前账号的登录密码</small></span><b aria-hidden="true">›</b></button>
-        {account.username==='administrator'?<button type="button" onClick={()=>setDialog('admin')}><span><strong>管理员统计</strong><small>查看各账号素材与库存汇总</small></span><b aria-hidden="true">›</b></button>:null}
+        {account.username==='lzy'?<button type="button" onClick={()=>setDialog('admin')}><span><strong>管理员统计</strong><small>查看各账号素材与库存汇总</small></span><b aria-hidden="true">›</b></button>:null}
       </div></>:dialog==='password'?<PasswordDialog client={account.client} onClose={()=>setDialog('overview')} inline/>:
         dialog==='identity'?<AccountIdentityDialog account={account} onClose={()=>setDialog('overview')} inline/>:
         <StorageUsageDialog onClose={()=>setDialog('overview')} inline/>}
@@ -300,7 +300,7 @@ export function CloudAccountMenu({account}){
         onClick={()=>choose(()=>setDialog('storage'))}>我的存储用量</button>
       <button type="button" className="btn" data-platform-health
         onClick={()=>choose(()=>setDialog('health'))}>CloudBase 服务状态</button>
-      {account.username==='administrator'?<button type="button" className="btn" data-admin-statistics
+      {account.username==='lzy'?<button type="button" className="btn" data-admin-statistics
         onClick={()=>choose(()=>setDialog('admin'))}>管理员统计</button>:null}
       <button type="button" className="btn" data-change-password
         onClick={()=>choose(()=>setDialog('password'))}>修改密码</button>

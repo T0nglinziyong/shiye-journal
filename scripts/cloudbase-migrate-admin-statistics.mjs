@@ -31,11 +31,11 @@ async function migrate(){
   const before=firstRow(await execute(`select
     (select count(*) from public.shiye_accounts a join auth.users u
       on u.id::text=a.user_id and u.username=a.username
-      where a.username='administrator') as matched_accounts,
+      where a.username='lzy') as matched_accounts,
     to_regprocedure('${signature}') is not null as function_installed,
     coalesce(pg_get_functiondef(to_regprocedure('${signature}')),'') as previous_definition`));
   if(Number(before.matched_accounts)!==1)
-    throw Error('Expected exactly one existing Shiye login named administrator');
+    throw Error('Expected exactly one existing Shiye login named lzy');
   await writeFile(process.env.SHIYE_ADMIN_SCHEMA_BACKUP||'admin-statistics-schema-before.json',
     JSON.stringify({at:new Date().toISOString(),environment:TEST_ENV,...before},null,2));
   const source=await readFile(new URL('../deploy/cloudbase/023-admin-statistics.sql',import.meta.url),'utf8');
