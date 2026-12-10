@@ -2316,7 +2316,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
         <button type="button" onClick={()=>setDialog('list')}>查看记录</button></div>
     </section>
-    <section className="inventory-insight-section" aria-label="入库与使用趋势">
+    <section className={`inventory-insight-section${activityView==='calendar'?' inventory-insight-activity-calendar':''}`}
+      aria-label="入库与使用趋势">
       <div className="inventory-insight-heading"><h2>入库与使用</h2>
         <div className="inventory-keyword-view" role="group" aria-label="入库与使用显示方式">
           <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
@@ -2375,7 +2376,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
       </div>
     </section>
-    <section className="inventory-insight-section" aria-label="素材关键词">
+    <section className="inventory-insight-section inventory-insight-keywords" aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
         <div className="inventory-keyword-view" role="group" aria-label="关键词显示方式">
           <button type="button" aria-pressed={keywordView==='cloud'} onClick={()=>setKeywordView('cloud')}>词云</button>
