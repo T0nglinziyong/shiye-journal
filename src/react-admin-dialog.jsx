@@ -70,7 +70,7 @@ export function AdminStatisticsPage({onClose}){
      const data=await response.json();
      if(!response.ok)throw Error(data.error||'统计暂不可用');
      setReport(data);
-   }catch(cause){setError(cause.message||'统计暂不可用');}
+   }catch(cause){setReport(null);setError(cause.message||'统计暂不可用');}
    finally{setBusy(false);}
  };
  useEffect(()=>{void load();},[]);
@@ -78,7 +78,7 @@ export function AdminStatisticsPage({onClose}){
    .includes(query.trim().toLocaleLowerCase()));
  const count=value=>Number(value||0).toLocaleString();
  return <AdminFrame title="管理员统计" onClose={onClose} wide>
-   <div className="admin-statistics-toolbar"><span>共 {count(report?.accountCount)} 个账号</span>
+   <div className="admin-statistics-toolbar"><span>{report?`共 ${count(report.accountCount)} 个账号`:busy?'正在读取统计…':'统计暂不可用'}</span>
      <button type="button" className="btn" disabled={busy} onClick={()=>void load()}>{busy?'正在更新…':'刷新'}</button></div>
    {error?<p role="alert">{error}</p>:null}
    {report?<><div className="cloud-usage-cards admin-statistics-cards">

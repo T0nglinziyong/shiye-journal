@@ -33,7 +33,8 @@
   #view .inventory-data-page{width:100%;max-width:none;padding:16px 0 110px}
   #view .journal-template-detail-card.detail-page{max-width:none;padding-inline:0}
   #view .journal-template-detail-card .detail-columns{grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:clamp(32px,5vw,88px)}
-  #view .inventory-insight-keywords:not(.cloud-mode),#view .inventory-insight-results{height:clamp(510px,calc(100dvh - 260px),690px)}
+  #view .inventory-insight-keywords:not(.cloud-mode){height:clamp(510px,calc(100dvh - 260px),690px)}
+  #view .inventory-insight-results{height:var(--keyword-card-height,clamp(510px,calc(100dvh - 260px),690px))}
   .cloud-admin-panel.inventory-record-dialog{box-sizing:border-box;padding-inline:max(24px,calc((100vw - 1392px)/2))}
   .inventory-record-dialog .asset-inventory-head,.inventory-record-dialog .asset-inventory-scroll{width:100%;max-width:none}
   .inventory-record-master-detail{display:grid;grid-template-columns:minmax(300px,.38fr) minmax(0,.62fr);gap:20px;min-width:0;height:max(500px,calc(100dvh - 135px))}

@@ -1,7 +1,7 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
-  mergeInventoryRecordForAsset} from './inventory-records.js';
+  mergeInventoryRecordForAsset,inventoryRecordSummary} from './inventory-records.js';
 import {purchaseAmountCents,purchaseMethods} from './purchase-details.js';
 import {searchAssets} from './asset-query.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
@@ -227,13 +227,13 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             type="button" key={record.id} aria-current={previewRecord?.id===record.id?'true':undefined}
             onClick={()=>window.matchMedia('(max-width: 899px)').matches?begin(record):setSelectedId(record.id)}>
             <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
-            <span><strong>{record.note||record.purchaseMerchant||record.reason||'未填写备注'}</strong>
+            <span><strong>{inventoryRecordSummary(record)}</strong>
               <small>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.lines.length} 种素材</small></span>
           </button>)}{!shown.length?<p>暂无相关记录</p>:null}</div>
           {previewRecord?<section className="inventory-record-detail" aria-label="记录详情">
             <div className="inventory-record-detail-heading"><div><span className={`inventory-record-kind ${previewRecord.direction}`}>
               {previewRecord.direction==='intake'?'入库':'消耗'}</span>
-              <h3>{previewRecord.note||previewRecord.purchaseMerchant||previewRecord.reason||'未填写备注'}</h3>
+              <h3>{inventoryRecordSummary(previewRecord)}</h3>
               <p>{new Date(previewRecord.at).toLocaleString('zh-CN')} · {previewRecord.lines.length} 种素材</p></div>
               <button type="button" onClick={()=>begin(previewRecord)}>编辑记录</button></div>
             <dl className="inventory-record-detail-facts">
