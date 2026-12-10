@@ -3041,6 +3041,10 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const candidates=record.selectedCandidates||[];
         const collapsed=collapsedRecords.has(ri);
         const allSelected=candidates.length>0&&candidates.every(candidate=>candidate.selected);
+        const seriesField=!snapshot?<label className="record-series-label">所属系列
+          <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
+            seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
+        </label>:null;
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt=""/>
             <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 种已选素材`}</small>}</div>
@@ -3061,7 +3065,9 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
           </div>
           {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
           {!snapshot?<div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>:null}
-          {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
+          {!work&&!snapshot?<div className="review-photo-intake">
+            {seriesField}
+            {intakeBatch.mode==='per-photo'?<>
             <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
               onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
               <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
@@ -3070,14 +3076,12 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
               <option value="">请选择</option>{intakeOptions}</select></label>:
               <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact
                 onChange={fields=>setIntakePhoto(ri,{fields})}/>}
+            </>:null}
           </div>:null}
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
             defaultValue={record.workTitle||importDefaultTitle(record.file.name,'work',{sourceIndex:ri})}
             onInput={event=>onWorkTitleChange(ri,event.currentTarget.value)}/></label>:null}
-          {!snapshot?<label className="record-series-label">所属系列
-            <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
-              seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
-          </label>:null}
+          {work?seriesField:null}
           </div>
           <div className="review-candidates">
             {snapshot?<div className="review-candidate selected review-snapshot"><div className="review-thumbnail">

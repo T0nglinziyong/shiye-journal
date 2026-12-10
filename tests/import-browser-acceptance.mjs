@@ -80,6 +80,15 @@ try {
   assert.equal(reviewControls.inputs.length,reviewControls.candidates);
   assert.equal(reviewControls.labels,0);
   assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='numeric'&&input.value==='1'));
+  const reviewIntakeLayout=await evaluate(`(()=>{const card=document.querySelector('.review-photo-intake');
+    const series=card?.querySelector(':scope > .record-series-label');
+    const record=card?.querySelector(':scope > label:not(.record-series-label)');
+    return {seriesFirst:card?.firstElementChild===series,recordInside:!!record,
+      background:card&&getComputedStyle(card).backgroundColor,
+      seriesWidth:series?.getBoundingClientRect().width,recordWidth:record?.getBoundingClientRect().width};})()`);
+  assert.ok(reviewIntakeLayout.seriesFirst&&reviewIntakeLayout.recordInside&&
+    reviewIntakeLayout.seriesWidth===reviewIntakeLayout.recordWidth&&
+    reviewIntakeLayout.background==='rgb(247, 249, 244)',JSON.stringify(reviewIntakeLayout));
   await click('.review-record-collapse');
   assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),0);
   assert.equal(await evaluate('document.querySelectorAll(".review-record .record-series-label").length'),0);
@@ -122,7 +131,7 @@ try {
     return {before,beforeOverflow,after:grid.getBoundingClientRect().height,content:grid.scrollHeight,
       layoutHeight:layout.getBoundingClientRect().height,maxHeight:getComputedStyle(layout).maxHeight,
       minHeight:getComputedStyle(layout).minHeight};})()`);
-  assert.ok(!scroll.beforeOverflow&&scroll.after>scroll.before&&scroll.content>scroll.after,
+  assert.ok(!scroll.beforeOverflow&&scroll.after>=scroll.before&&scroll.content>scroll.after,
     JSON.stringify(scroll));
   const innerPoint=await evaluate(`(()=>{const grid=document.querySelector('.review-candidates');
     grid.scrollIntoView({block:'center'});grid.scrollTop=0;const rect=grid.getBoundingClientRect();

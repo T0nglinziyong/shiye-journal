@@ -182,6 +182,8 @@
 .review-inventory-records,.review-photo-intake{display:grid;gap:10px;margin:12px 0;padding:14px;border:1px solid #dfe6dc;border-radius:13px;background:#fffefa}
 .review-inventory-records h2{margin:0;font-size:17px}.review-inventory-records p{margin:0;color:#6b796d;font-size:12px}
 .review-photo-intake{background:#f7f9f4}.review-photo-intake .inventory-record-fields{margin:0}
+.review-record .review-photo-intake>.record-series-label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-items:stretch;margin:0}
+.review-record .review-photo-intake>.record-series-label select{box-sizing:border-box;width:100%;max-width:none;min-height:40px}
 .review-inventory-records>label,.review-photo-intake>label{width:100%}
 .review-record .review-photo-intake select,.review-inventory-records select{border:1px solid #d6ded3;background:#fffefa}
 .review-photo-intake .inventory-record-fields label,.review-inventory-records .inventory-record-fields label{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0}
