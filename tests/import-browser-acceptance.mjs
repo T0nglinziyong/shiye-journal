@@ -91,6 +91,24 @@ try {
     reviewIntakeLayout.recordLabel==='入库记录'&&
     reviewIntakeLayout.seriesWidth===reviewIntakeLayout.recordWidth&&
     reviewIntakeLayout.background==='rgb(247, 249, 244)',JSON.stringify(reviewIntakeLayout));
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.review-batch-settings>.review-default strong')]
+    .map(element=>element.textContent.trim())`),['本批记录方式','本批默认归类']);
+  await evaluate(`(()=>{const select=document.querySelector('.review-batch-mode select');
+    select.value='batch';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('.review-batch-record');
+  assert.equal(await evaluate(`document.querySelector('.review-batch-record select').value`),'new');
+  assert.equal(await evaluate(`!!document.querySelector('.review-photo-intake>label:not(.record-series-label)')`),false);
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await screenshot('review-batch-record',390,844);
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await screenshot('review-batch-record',1440,900);
+  await evaluate(`(()=>{const select=document.querySelector('.review-batch-record select');
+    select.value='existing';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('.review-batch-record label:nth-of-type(2) select');
+  await evaluate(`(()=>{const select=document.querySelector('.review-batch-mode select');
+    select.value='per-photo';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.equal(await evaluate(`!!document.querySelector('.review-batch-record')`),false);
+  assert.equal(await evaluate(`document.querySelector('.review-photo-intake>label:not(.record-series-label)')?.firstChild?.textContent.trim()`),'入库记录');
   await click('.review-record-collapse');
   assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),0);
   assert.equal(await evaluate('document.querySelectorAll(".review-record .record-series-label").length'),0);

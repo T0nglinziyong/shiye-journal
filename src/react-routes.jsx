@@ -3021,19 +3021,23 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      <div className="review-batch-settings">{!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
-        <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
-          <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
-          <option value="existing">整批关联已有记录</option></select></label>
+      <div className="review-batch-settings">{!work&&!snapshot?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
+        <select aria-label="本批记录方式" value={intakeBatch.mode==='per-photo'?'per-photo':'batch'}
+          onChange={event=>setIntakeBatch({mode:event.target.value==='per-photo'?'per-photo':intakeBatch.lastBatchMode||'new'})}>
+          <option value="per-photo">每张照片各一笔</option><option value="batch">整批照片共一笔</option></select>
+      </div>:null}
+      {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
+        <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
+          onSeriesChange={onSeriesChange}/></div>:null}</div>
+      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>整批入库记录</h2>
+        <label>入库记录<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value,lastBatchMode:event.target.value})}>
+          <option value="new">新建记录</option><option value="existing">关联已有记录</option></select></label>
         {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}}
           onChange={fields=>setIntakeBatch({fields})} compact/>:null}
         {intakeBatch.mode==='existing'?<label>已有入库记录<select value={intakeBatch.recordId||''}
           onChange={event=>setIntakeBatch({recordId:event.target.value})}>
           <option value="">请选择</option>{intakeOptions}</select></label>:null}
       </section>:null}
-      {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
-        <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
-          onSeriesChange={onSeriesChange}/></div>:null}</div>
       {records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';

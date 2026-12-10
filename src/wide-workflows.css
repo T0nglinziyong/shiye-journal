@@ -9,9 +9,8 @@
   #view .import-inspect .inspect-columns>.import-preparation,
   #view .import-inspect .inspect-columns>.import-inspector{height:max(610px,calc(100dvh - 225px))}
   #view .import-inspect .import-candidate-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
-  #view .import-review .review-batch-settings{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,.6fr);gap:16px;align-items:stretch;margin:12px 0}
+  #view .import-review .review-batch-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;margin:12px 0}
   #view .import-review .review-batch-settings:has(>.review-default:only-child){grid-template-columns:minmax(240px,360px)}
-  #view .import-review .review-batch-settings>.review-inventory-records,
   #view .import-review .review-batch-settings>.review-default{box-sizing:border-box;width:100%;min-height:100%;margin:0;padding:14px;border:1px solid #e2e5db}
   #view .import-review .review-batch-settings>.review-default{align-content:start;grid-auto-rows:min-content}
   #view .import-review .review-batch-settings>.review-default select{max-width:100%;width:100%}
@@ -75,7 +74,10 @@
   .inventory-record-series-cover .series-cover{width:100%;height:100%;border-width:3px;border-radius:8px}
 }
 @media (max-width:899px){
-  #view .import-review .review-batch-settings{display:block}
+  #view .import-review .review-batch-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #view .import-review .review-batch-settings:has(>.review-default:only-child){grid-template-columns:1fr}
+  #view .import-review .review-batch-settings>.review-default{box-sizing:border-box;width:100%;margin:0;padding:12px}
+  #view .import-review .review-batch-settings>.review-default select{box-sizing:border-box;width:100%;max-width:none}
   #view .import-review .review-record-settings{display:contents}
   #view .import-review .review-source-preview{display:none}
   #view .import-review .review-record-layout{display:block}
