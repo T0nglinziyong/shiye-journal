@@ -42,7 +42,7 @@ try{
     })()`);
     assert.equal(before.heights.length,4);
     assert.ok(before.heights.slice(0,2).every(value=>Math.abs(value-(width<700?430:420))<1),JSON.stringify({width,before}));
-    assert.ok(before.heights[2]>before.heights[0]&&Math.abs(before.heights[2]-before.heights[3])<1,
+    assert.ok(before.heights[2]>0&&before.heights[3]>before.heights[0],
       JSON.stringify({width,before}));
     assert.ok(before.bodyHeights.every(value=>value>0),JSON.stringify({width,before}));
     assert.ok(before.count>=24&&before.count<=assets.length,JSON.stringify({width,before}));
@@ -70,12 +70,16 @@ try{
       return {cloudWidth:cloud.getBoundingClientRect().width,cloudHeight:cloud.getBoundingClientRect().height,
         scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
         selectionBottom:selection?.getBoundingClientRect().bottom,
-        scrollBottom:scroll.getBoundingClientRect().bottom};})()`);
+        scrollBottom:scroll.getBoundingClientRect().bottom,
+        cardBottom:card.getBoundingClientRect().bottom,
+        overscroll:getComputedStyle(scroll).overscrollBehaviorY};})()`);
     const expectedRatio=cloudSpace.cloudWidth>=400?2:1;
     assert.ok(Math.abs(cloudSpace.cloudWidth/cloudSpace.cloudHeight-expectedRatio)<.03,
       JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.scrollHeight<=cloudSpace.clientHeight+2,JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.selectionBottom<=cloudSpace.scrollBottom+2,JSON.stringify({width,cloudSpace}));
+    assert.ok(cloudSpace.cardBottom-cloudSpace.scrollBottom<30,JSON.stringify({width,cloudSpace}));
+    assert.equal(cloudSpace.overscroll,'auto');
     await browser.evaluate(`document.querySelector('.inventory-keyword-svg .inventory-keyword-word:first-child')
       .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     await browser.click('[aria-label="关键词显示方式"] button:nth-child(2)','.inventory-keyword-ranking');

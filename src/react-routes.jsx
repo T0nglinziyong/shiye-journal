@@ -2342,7 +2342,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
       </div>
     </section>
-    <section className="inventory-insight-section inventory-insight-keywords" aria-label="素材关键词">
+    <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
+      aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
         <div className="inventory-keyword-view" role="group" aria-label="关键词显示方式">
           <button type="button" aria-pressed={keywordView==='cloud'} onClick={()=>setKeywordView('cloud')}>词云</button>

@@ -5,6 +5,7 @@ export const CLOUD_API_ROUTES=Object.freeze({
   '/api/platform-health':'GET',
   '/api/test-access':'GET',
   '/api/storage-usage':'GET',
+  '/api/admin-statistics':'GET',
   '/api/search':'POST',
   '/api/search-index':'POST',
   '/api/classify-asset':'POST',

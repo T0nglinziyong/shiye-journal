@@ -4,7 +4,7 @@ import {ServiceError,object} from './errors.mjs';
 
 const routes=new Map([['/api/cos','POST'],['/api/platform-health','GET'],
   ['/api/test-access','GET'],
-  ['/api/storage-usage','GET'],['/api/search','POST'],['/api/search-index','POST'],
+  ['/api/storage-usage','GET'],['/api/admin-statistics','GET'],['/api/search','POST'],['/api/search-index','POST'],
   ['/api/realtime-notify','POST'],['/api/realtime-session','GET'],
   ['/api/job-submit','POST'],['/api/worker-notify','POST'],
   ['/api/creative-submit','POST'],['/api/creative-cancel','POST'],['/api/creative-worker-notify','POST'],
@@ -210,6 +210,13 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
         const database=await rpc('shiye_account_storage_v1',token,{});
         const cos=inventory?await inventory(identity):{inventoryComplete:false,reason:'未配置 COS 枚举'};
         status=200;code='OK';body={scope:'current-account',database,cos};
+      }else if(route==='/api/admin-statistics'){
+        if(identity.username!=='lzy')
+          throw new ServiceError(403,'ADMIN_REQUIRED','仅管理员可查看账号统计');
+        const report=await rpc('shiye_admin_statistics_v1',token,{});
+        if(!report||typeof report!=='object'||Array.isArray(report)||!Array.isArray(report.accounts))
+          throw new ServiceError(503,'STATISTICS_UNAVAILABLE','账号统计暂不可用');
+        status=200;code='OK';body={scope:'all-accounts',...report};
       }else if(route==='/api/search'){
         body=await searchService.search(token,event.body);status=200;code='OK';
       }else if(route==='/api/search-index'){

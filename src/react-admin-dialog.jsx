@@ -4,7 +4,7 @@ import {createStorageUsageController,formatStorageBytes as bytes} from './storag
 import {cloudApiRequest} from './cloud-api-origin.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
-function AdminFrame({title,onClose,children}){
+function AdminFrame({title,onClose,children,wide=false}){
  const closeRef=useRef(onClose);closeRef.current=onClose;
  useEffect(()=>{const handler=event=>{if(event.key==='Escape')closeRef.current();};
    document.addEventListener('keydown',handler);
@@ -12,7 +12,8 @@ function AdminFrame({title,onClose,children}){
  return createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
    <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label={title}
-     style={{overflow:'auto',maxHeight:'90vh',maxWidth:750}}>
+     style={{overflow:'auto',maxHeight:'90vh',width:wide?'min(1180px,calc(100vw - 32px))':undefined,
+       maxWidth:wide?1180:750}}>
      <div className="cloud-admin-heading"><h2>{title}</h2><button type="button" className="btn mini" onClick={onClose}>关闭</button></div>
      {children}
    </section></div>,document.body);
@@ -59,11 +60,44 @@ export function StorageUsageDialog({onClose,inline=false}){
   <p>此界面仅只读；不会清理图片、删除记录或修改待同步队列。</p>
  </AdminFrame>;
 }
-// Cross-account administration is deliberately unavailable from an ordinary
-// browser JWT. CloudBase RLS keeps every account's personal records isolated.
-export function AdminViewDialog({onClose}){
- return <AdminFrame title="账号权限" onClose={onClose}>
-   <p>跨账号查看未开启。账号授权需要独立的 CloudBase 管理服务及管理员审计，不能使用普通登录会话绕过 RLS。</p>
+export function AdminStatisticsPage({onClose}){
+ const [report,setReport]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [query,setQuery]=useState('');
+ const load=async()=>{
+   setBusy(true);setError('');
+   try{
+     const response=await cloudApiRequest('/api/admin-statistics',{method:'GET',cache:'no-store'});
+     const data=await response.json();
+     if(!response.ok)throw Error(data.error||'统计暂不可用');
+     setReport(data);
+   }catch(cause){setError(cause.message||'统计暂不可用');}
+   finally{setBusy(false);}
+ };
+ useEffect(()=>{void load();},[]);
+ const rows=(report?.accounts||[]).filter(row=>String(row.username||'').toLocaleLowerCase()
+   .includes(query.trim().toLocaleLowerCase()));
+ const count=value=>Number(value||0).toLocaleString();
+ return <AdminFrame title="管理员统计" onClose={onClose} wide>
+   <div className="admin-statistics-toolbar"><span>共 {count(report?.accountCount)} 个账号</span>
+     <button type="button" className="btn" disabled={busy} onClick={()=>void load()}>{busy?'正在更新…':'刷新'}</button></div>
+   {error?<p role="alert">{error}</p>:null}
+   {report?<><div className="cloud-usage-cards admin-statistics-cards">
+     <div><strong>{count(report.accountCount)}</strong><span>账号</span></div>
+     <div><strong>{count(report.materialCount)}</strong><span>素材</span></div>
+     <div><strong>{count(report.intakeQuantity)}</strong><span>入库数量</span></div>
+     <div><strong>{count(report.outflowQuantity)}</strong><span>消耗数量</span></div>
+   </div>
+   <label className="admin-statistics-search">查找账号<input type="search" value={query}
+     onChange={event=>setQuery(event.target.value)} placeholder="用户名"/></label>
+   <div className="admin-statistics-table-wrap"><table className="admin-statistics-table">
+     <thead><tr><th>账号</th><th>注册时间</th><th>素材种类</th><th>系列</th><th>作品</th><th>入库数量</th><th>消耗数量</th><th>最近录入</th></tr></thead>
+     <tbody>{rows.map(row=><tr key={row.username}>
+       <th scope="row">{row.username}</th><td>{row.createdAt?new Date(row.createdAt).toLocaleDateString('zh-CN'):'—'}</td>
+       <td>{count(row.materialCount)}</td><td>{count(row.seriesCount)}</td><td>{count(row.projectCount)}</td>
+       <td>{count(row.intakeQuantity)}</td><td>{count(row.outflowQuantity)}</td>
+       <td>{row.lastMaterialAt?new Date(row.lastMaterialAt).toLocaleDateString('zh-CN'):'—'}</td>
+     </tr>)}</tbody></table></div>
+   </>:null}
  </AdminFrame>;
 }
 export function PlatformHealthDialog({onClose}){
