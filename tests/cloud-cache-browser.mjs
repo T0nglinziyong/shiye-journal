@@ -4,7 +4,7 @@ import {browserHarness} from './browser-harness.mjs';
 const directory='/tmp/shiye-cache-browser';await mkdir(directory,{recursive:true});
 const b=await browserHarness('shiye-cache-browser',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5180');
 try{
-  await b.wait('.series-grid');
+  await b.wait('#app');
   for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     const result=await b.evaluate(`(async()=>{
@@ -13,7 +13,11 @@ try{
       const canvas=document.createElement('canvas');canvas.width=800;canvas.height=1200;const ctx=canvas.getContext('2d');ctx.fillStyle='#557f9b';ctx.fillRect(0,0,800,1200);const original=await new Promise(r=>canvas.toBlob(r));const small=document.createElement('canvas');small.width=240;small.height=360;small.getContext('2d').drawImage(canvas,0,0,240,360);const thumbnail=await new Promise(r=>small.toBlob(r));
       const calls={preview:0,original:0},perID=new Map(),urls=new Map(),previews=new Map(),loader=mountPrivateImages({root,urls,previews,db:{previewBlob:async id=>{calls.preview++;perID.set(id,(perID.get(id)||0)+1);return thumbnail;},get:async()=>{calls.original++;return {data:original};}}});
       for(let i=0;i<60;i++){const img=document.createElement('img');img.src=imagePlaceholder('synthetic-cache-'+i);img.alt='缓存测试 '+i;img.style.cssText='width:100%;height:200px;object-fit:contain';root.append(img);}
-      for(let i=0;i<100&&!calls.preview;i++)await new Promise(r=>setTimeout(r,20));const first=calls.preview;if(first<=0||first>=60)throw Error('Visible-only loading failed: '+first);if(calls.original)throw Error('Grid loaded originals');
+      for(let i=0;i<100&&!perID.has('synthetic-cache-12');i++)await new Promise(r=>setTimeout(r,20));
+      const first=calls.preview;
+      if(!perID.has('synthetic-cache-12'))throw Error('Next-screen covers were not prefetched before scrolling');
+      if(first<=0||first>=60||perID.has('synthetic-cache-50'))throw Error('Prefetch range loaded too few or too many covers: '+first);
+      if(calls.original)throw Error('Grid loaded originals');
       const firstCard=root.querySelector('img');for(let i=0;i<100&&firstCard.naturalWidth!==240;i++)await new Promise(r=>setTimeout(r,20));if(firstCard.naturalWidth!==240)throw Error('First preview did not render');const firstID='synthetic-cache-0',beforeReopen=perID.get(firstID);
       firstCard.remove();const reopenedCard=document.createElement('img');reopenedCard.src=previews.get(firstID)||imagePlaceholder(firstID);if(!reopenedCard.src.startsWith('blob:'))throw Error('Cached cover did not render directly on route return');reopenedCard.style.cssText='width:100%;height:200px;object-fit:contain';root.prepend(reopenedCard);await reopenedCard.decode();if(reopenedCard.naturalWidth!==240||perID.get(firstID)!==beforeReopen)throw Error('Previously shown card downloaded again after navigation-like replacement');
       root.querySelectorAll('img')[20].scrollIntoView({block:'start'});await new Promise(r=>setTimeout(r,700));if(calls.preview<=first)throw Error('Scroll did not load more previews: '+JSON.stringify({first,calls,top:root.querySelectorAll('img')[20].getBoundingClientRect().top}));
@@ -45,5 +49,5 @@ try{
     const shot=await b.command('Page.captureScreenshot',{format:'png'});await writeFile(`${directory}/${width}x${height}.png`,Buffer.from(shot.data,'base64'));
     await b.evaluate('__cacheTestLoader.dispose();__cacheTestHost.remove()');
   }
-  assert.deepEqual(b.errors,[]);console.log('PASS: visible previews, scroll loading, full original, persistent Blob and account-isolated clearing; four Chromium viewports');
+  assert.deepEqual(b.errors,[]);console.log('PASS: visible and next-screen previews, scroll loading, full original, persistent Blob and account-isolated clearing; four Chromium viewports');
 }finally{await b.close();}
