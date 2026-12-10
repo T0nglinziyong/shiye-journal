@@ -3068,7 +3068,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
           {!work&&!snapshot?<div className="review-photo-intake">
             {seriesField}
             {intakeBatch.mode==='per-photo'?<>
-            <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
+            <label>入库记录<select value={intake.photos?.[ri]?.mode||'new'}
               onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
               <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
             {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}

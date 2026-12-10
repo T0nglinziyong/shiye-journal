@@ -84,9 +84,11 @@ try {
     const series=card?.querySelector(':scope > .record-series-label');
     const record=card?.querySelector(':scope > label:not(.record-series-label)');
     return {seriesFirst:card?.firstElementChild===series,recordInside:!!record,
+      recordLabel:record?.firstChild?.textContent?.trim(),
       background:card&&getComputedStyle(card).backgroundColor,
       seriesWidth:series?.getBoundingClientRect().width,recordWidth:record?.getBoundingClientRect().width};})()`);
   assert.ok(reviewIntakeLayout.seriesFirst&&reviewIntakeLayout.recordInside&&
+    reviewIntakeLayout.recordLabel==='入库记录'&&
     reviewIntakeLayout.seriesWidth===reviewIntakeLayout.recordWidth&&
     reviewIntakeLayout.background==='rgb(247, 249, 244)',JSON.stringify(reviewIntakeLayout));
   await click('.review-record-collapse');
