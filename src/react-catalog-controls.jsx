@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {catalogFilterChoices,toggleCatalogFilter} from './catalog-filter-state.js';
+import {coverPrefetchMargin} from './image-load-policy.js';
 
 const SearchIcon=()=> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/></svg>;
 const FilterIcon=()=> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>;
@@ -25,7 +26,7 @@ export function useCatalogReveal(key,total){
     });
     if(typeof IntersectionObserver==='undefined'){reveal();return;}
     const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))reveal();},
-      {rootMargin:'800px 0px'});
+      {rootMargin:`${Math.ceil(coverPrefetchMargin()*1.5)}px 0px`});
     observer.observe(node);
     return ()=>observer.disconnect();
   },[key,count,total]);

@@ -1,16 +1,17 @@
 import {bindImageResources,cachedImageSource,notifyImageInvalidation} from './presentation-resources.js';
 import {imagePixelSize,imageTier,cachedTierChoice,COVER_EDGE,MIN_DISPLAY_EDGE,MAX_DISPLAY_EDGE} from './image-variants.js';
+import {coverPrefetchMargin,createImageLoadPolicy} from './image-load-policy.js';
 const EMPTY='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
 const placeholder=id=>id?EMPTY+'#shiye-image='+encodeURIComponent(id):'';
 export const imagePlaceholder=id=>id?(cachedImageSource(id)||placeholder(id)):'';
 export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=console.warn,onEvent=()=>{}}){
-  const pending=new Map(),jobs=new Map(),previews=new Map(),variants=new Map(),sizes=new Map(),previewSizes=new Map(),variantSizes=new Map(),retained=new Map(),queue=[],versions=new Map(),retryTimers=new Map(),retryCounts=new Map(),resizeTimers=new Map(),brokenPreviews=new Set(),observed=new WeakSet(),activeIDs=new Map();
-  let active=0,focusedActive=0,scrollActive=0,generation=0,disposed=false,trimTimer=null,focusedID=null;
+  const pending=new Map(),jobs=new Map(),previews=new Map(),variants=new Map(),sizes=new Map(),previewSizes=new Map(),variantSizes=new Map(),retained=new Map(),queue=[],versions=new Map(),retryTimers=new Map(),retryCounts=new Map(),resizeTimers=new Map(),brokenPreviews=new Set(),observed=new WeakSet(),decodeStarts=new WeakMap(),activeIDs=new Map();
+  let active=0,focusedActive=0,scrollActive=0,generation=0,disposed=false,trimTimer=null,focusedID=null,scrollFrame=null;
   const emit=event=>{try{onEvent(event);}catch{/* Diagnostics never block image loading. */}};
-  // Network bound COS thumbnail reads; browser decoding remains lazy.
-  const tablet=globalThis.matchMedia?.('(pointer: coarse) and (min-width: 700px)').matches;
-  const concurrency=tablet?2:globalThis.matchMedia?.('(pointer: coarse)').matches?3:6;
-  const budget=tablet?0.5:1;
+  // All devices start alike; completed reads and decode failures tune the
+  // number of concurrent jobs while visible cards keep queue priority.
+  const loadPolicy=createImageLoadPolicy();
+  const budget=1;
   const version=id=>versions.get(id)||0;
   const touch=(map,id)=>{if(map.has(id)){const v=map.get(id);map.delete(id);map.set(id,v);}};
   // Reuse existing higher-tier decoded bytes, including on list cards. Never
@@ -179,15 +180,20 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       const visibleActive=[...activeIDs.keys()].filter(id=>distances.get(id)===0).length;
       const staleActive=[...activeIDs.keys()].some(id=>(distances.get(id)??Infinity)>0);
       // A new page may need several covers while old-page requests are still
-      // finishing. On a tablet, two visible covers can start immediately;
-      // the opened detail gets both its quick cover and sharp display image.
+      // finishing. Two visible covers may bypass stale work; an opened detail
+      // gets both its quick cover and sharp display image.
       const scrollBoost=!focused&&!focusedActive&&scrollActive<2&&staleActive&&
         visibleActive<2&&distances.get(job.id)===0;
-      if(active>=concurrency&&(!focused||focusedActive>=2)&&!scrollBoost)break;
+      if(active>=loadPolicy.limit&&(!focused||focusedActive>=2)&&!scrollBoost)break;
       queue.shift();active++;activeIDs.set(job.id,(activeIDs.get(job.id)||0)+1);
-      if(focused)focusedActive++;else if(active>concurrency)scrollActive++;
-      const boosted=!focused&&active>concurrency;
-      job.run().then(job.resolve,job.reject).finally(()=>{active--;const count=activeIDs.get(job.id)||0;if(count<=1)activeIDs.delete(job.id);else activeIDs.set(job.id,count-1);if(focused)focusedActive--;if(boosted)scrollActive--;pump();});
+      if(focused)focusedActive++;else if(active>loadPolicy.limit)scrollActive++;
+      const boosted=!focused&&active>loadPolicy.limit,started=Date.now();
+      job.run().then(value=>{
+        if(value)loadPolicy.report({durationMs:Date.now()-started,backlog:queue.length>0});
+        job.resolve(value);
+      },error=>{
+        loadPolicy.report({failed:true});job.reject(error);
+      }).finally(()=>{active--;const count=activeIDs.get(job.id)||0;if(count<=1)activeIDs.delete(job.id);else activeIDs.set(job.id,count-1);if(focused)focusedActive--;if(boosted)scrollActive--;pump();});
     }
   }
 
@@ -197,6 +203,9 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     if(!id||img.dataset.privateImageLoading||disposed)return;
     const epoch=generation,itemVersion=version(id),stamp=epoch+':'+itemVersion;
     img.dataset.privateImageId=id;img.dataset.privateImageLoading=stamp;
+    // Only observed cards enter this path. Once their Blob URL arrives, let
+    // the browser decode it ahead of scrolling instead of deferring it again.
+    img.loading='eager';
     const current=()=>!disposed&&epoch===generation&&itemVersion===version(id);
     const target=fullView(img)?displayTier(img):COVER_EDGE;
     // Never fetch the original for a grid thumbnail; original fallback is
@@ -229,7 +238,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
   }
   // Nearby cards on all catalog routes start after the visible cards. The
   // viewport-distance queue still gives a newly scrolled-to card priority.
-  const prefetchMargin=Math.min(600,Math.max(280,Math.round((globalThis.innerHeight||800)*.7)));
+  let prefetchMargin=coverPrefetchMargin();
   const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
     for(const e of entries.filter(entry=>entry.isIntersecting).sort((a,b)=>{
       const distance=rect=>Math.max(0,rect.top-innerHeight,-rect.bottom);
@@ -237,12 +246,40 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     })){observer.unobserve(e.target);resolve(e.target,e.target.dataset.privateImageId);}
   },{rootMargin:`${prefetchMargin}px`}):null;
   const sizingObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const {target:img} of entries)scheduleUpgrade(img);}):null;
-  const onViewportResize=()=>{for(const img of root.querySelectorAll('img[data-private-image-id]'))scheduleUpgrade(img);};
+  function scanNearScreen(){
+    scrollFrame=null;
+    if(disposed)return;
+    for(const img of root.querySelectorAll('img')){
+      if(!img.getAttribute('src')?.includes('#shiye-image=')||!onScreen(img))continue;
+      observer?.unobserve(img);
+      resolve(img,img.dataset.privateImageId);
+    }
+    pump();
+  }
+  const onScroll=()=>{
+    if(disposed||scrollFrame!==null)return;
+    scrollFrame=setTimeout(scanNearScreen,16);
+  };
+  const onViewportResize=()=>{
+    prefetchMargin=coverPrefetchMargin();
+    for(const img of root.querySelectorAll('img[data-private-image-id]'))scheduleUpgrade(img);
+    onScroll();
+  };
   globalThis.addEventListener?.('resize',onViewportResize);
+  globalThis.addEventListener?.('scroll',onScroll,{passive:true,capture:true});
+  root.addEventListener?.('scroll',onScroll,{passive:true,capture:true});
   function onScreen(img){const box=img.getBoundingClientRect();return box.width>0&&box.height>0&&box.bottom>=-prefetchMargin&&box.top<=innerHeight+prefetchMargin&&box.right>=-prefetchMargin&&box.left<=innerWidth+prefetchMargin;}
   function scan(node){if(disposed||node.nodeType!==1)return;const images=node.matches('img')?[node]:node.querySelectorAll('img'),ready=[];for(const img of images){
-    if(!observed.has(img)){observed.add(img);if(fullView(img))sizingObserver?.observe(img);img.addEventListener('error',()=>{
+    if(!observed.has(img)){observed.add(img);if(fullView(img))sizingObserver?.observe(img);
+      img.addEventListener('load',()=>{
+        const row=decodeStarts.get(img);
+        if(!row||row.src!==img.getAttribute('src')||img.naturalWidth<=1)return;
+        decodeStarts.delete(img);
+        loadPolicy.report({decodeMs:Date.now()-row.at});
+      });
+      img.addEventListener('error',()=>{
       const id=img.dataset.privateImageId,src=img.getAttribute('src');if(!id||!src?.startsWith('blob:'))return;
+      loadPolicy.report({decodeFailed:true});
       const derived=identity(src);
       if(derived&&!derived.full){
         brokenPreviews.add(id);emit({phase:'decoded-failed',tier:derived.tier===COVER_EDGE?'cover':'display',context:focusedID===id?'detail':'visible',reason:'decode'});
@@ -258,6 +295,8 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       img.dataset.imageError='true';img.src=placeholder(id);scheduleRetry(id);
     });}
     const src=img.getAttribute('src')||'',known=identity(src);
+    if(known&&src.startsWith('blob:')&&!img.complete&&decodeStarts.get(img)?.src!==src)
+      decodeStarts.set(img,{src,at:Date.now()});
     if(known)img.dataset.privateImageId=known.id;
     // Warm list thumbnails need no async pass. Editor entry upgrades them.
     const desired=fullView(img)?displayTier(img):COVER_EDGE;
@@ -301,7 +340,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     const tier=requested===false?COVER_EDGE:imageTier(requested);
     return cachedChoice(id,tier)||null;
   },focus(id){focusedID=id||null;if(id)void load(id,false).catch(onError);pump();},retain(ids){for(const id of ids)retained.set(id,(retained.get(id)||0)+1);let released=false;return()=>{if(released)return;released=true;for(const id of ids){const n=retained.get(id)||0;if(n>1)retained.set(id,n-1);else retained.delete(id);}trim();};},retryMissing(){retryMissing();},
-    stats:()=>({originals:sizes.size,previews:previewSizes.size,displayVariants:variantSizes.size,originalBytes:[...sizes.values()].reduce((a,b)=>a+b,0),previewBytes:[...previewSizes.values()].reduce((a,b)=>a+b,0),pending:pending.size}),
+    stats:()=>({originals:sizes.size,previews:previewSizes.size,displayVariants:variantSizes.size,originalBytes:[...sizes.values()].reduce((a,b)=>a+b,0),previewBytes:[...previewSizes.values()].reduce((a,b)=>a+b,0),pending:pending.size,concurrency:loadPolicy.limit}),
     invalidate(ids){
       if(ids&&!ids.length)return;const affected=ids?new Set(ids):null;if(!affected){generation++;pending.clear();}notifyImageInvalidation(affected);
       for(const id of affected||new Set([...urls.keys(),...previews.keys(),...[...variants.values()].map(row=>row.id),...root.querySelectorAll('img[data-private-image-id]')].map(img=>typeof img==='string'?img:img.dataset.privateImageId))){versions.set(id,version(id)+1);for(const key of pending.keys())if(key.endsWith(':'+id))pending.delete(key);const timer=retryTimers.get(id);if(timer)clearTimeout(timer);retryTimers.delete(id);retryCounts.delete(id);brokenPreviews.delete(id);}
@@ -309,6 +348,6 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       for(const [key,row] of variants){if(affected&&!affected.has(row.id))continue;variants.delete(key);variantSizes.delete(row.id+':'+row.tier);URL.revokeObjectURL(row.url);}
       for(const img of root.querySelectorAll('img[data-private-image-id]')){const id=img.dataset.privateImageId;if(affected&&!affected.has(id))continue;delete img.dataset.privateImageLoading;delete img.dataset.imageError;img.src=placeholder(id);if(onScreen(img)||!observer)resolve(img,id);else observer.observe(img);}scan(root);
     },
-    dispose(){disposed=true;generation++;unbind();changes.disconnect();observer?.disconnect();sizingObserver?.disconnect();globalThis.removeEventListener?.('resize',onViewportResize);if(trimTimer!==null)clearTimeout(trimTimer);for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const timer of resizeTimers.values())clearTimeout(timer);resizeTimers.clear();for(const job of queue.splice(0))job.resolve('');pending.clear();jobs.clear();for(const map of [urls,previews]){for(const url of map.values())URL.revokeObjectURL(url);map.clear();}for(const row of variants.values())URL.revokeObjectURL(row.url);variants.clear();sizes.clear();previewSizes.clear();variantSizes.clear();retained.clear();}
+    dispose(){disposed=true;generation++;unbind();changes.disconnect();observer?.disconnect();sizingObserver?.disconnect();globalThis.removeEventListener?.('resize',onViewportResize);globalThis.removeEventListener?.('scroll',onScroll,true);root.removeEventListener?.('scroll',onScroll,true);if(scrollFrame!==null)clearTimeout(scrollFrame);if(trimTimer!==null)clearTimeout(trimTimer);for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const timer of resizeTimers.values())clearTimeout(timer);resizeTimers.clear();for(const job of queue.splice(0))job.resolve('');pending.clear();jobs.clear();for(const map of [urls,previews]){for(const url of map.values())URL.revokeObjectURL(url);map.clear();}for(const row of variants.values())URL.revokeObjectURL(row.url);variants.clear();sizes.clear();previewSizes.clear();variantSizes.clear();retained.clear();}
   };
 }
