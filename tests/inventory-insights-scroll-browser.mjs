@@ -71,7 +71,9 @@ try{
         scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
         selectionBottom:selection?.getBoundingClientRect().bottom,
         scrollBottom:scroll.getBoundingClientRect().bottom};})()`);
-    assert.ok(Math.abs(cloudSpace.cloudWidth-cloudSpace.cloudHeight)<1,JSON.stringify({width,cloudSpace}));
+    const expectedRatio=cloudSpace.cloudWidth>=400?2:1;
+    assert.ok(Math.abs(cloudSpace.cloudWidth/cloudSpace.cloudHeight-expectedRatio)<.03,
+      JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.scrollHeight<=cloudSpace.clientHeight+2,JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.selectionBottom<=cloudSpace.scrollBottom+2,JSON.stringify({width,cloudSpace}));
     await browser.evaluate(`document.querySelector('.inventory-keyword-svg .inventory-keyword-word:first-child')
@@ -91,12 +93,12 @@ try{
     return {viewBox:svg?.getAttribute('viewBox'),vertical:!!svg?.querySelector('text[transform*="rotate(90"]'),
       aspect:bounds?.width/bounds?.height,centerX:bounds?.x+bounds?.width/2,
       centerY:bounds?.y+bounds?.height/2};})()`);
-  assert.ok(cloud.viewBox&&cloud.viewBox.split(' ')[2]===cloud.viewBox.split(' ')[3],JSON.stringify(cloud));
-  assert.ok(cloud.vertical,'The square word cloud should include some vertical keywords');
-  assert.ok(cloud.aspect>.75&&cloud.aspect<1.33,JSON.stringify(cloud));
-  const cloudWidth=Number(cloud.viewBox.split(' ')[2]);
-  assert.ok(Math.abs(cloud.centerX)<cloudWidth*.12&&Math.abs(cloud.centerY)<cloudWidth*.12,
-    `The word cloud should stay centered in its square: ${JSON.stringify(cloud)}`);
+  const [,,cloudWidth,cloudHeight]=cloud.viewBox?.split(' ').map(Number)||[];
+  assert.ok(cloudWidth/cloudHeight>1.9&&cloudWidth/cloudHeight<2.1,JSON.stringify(cloud));
+  assert.ok(cloud.vertical,'The word cloud should include some vertical keywords');
+  assert.ok(cloud.aspect>1.3&&cloud.aspect<2.7,JSON.stringify(cloud));
+  assert.ok(Math.abs(cloud.centerX)<cloudWidth*.12&&Math.abs(cloud.centerY)<cloudHeight*.12,
+    `The word cloud should stay centered: ${JSON.stringify(cloud)}`);
   await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(2)','.inventory-activity-calendar');
   const calendarSpacing=await browser.evaluate(`(()=>{const card=document.querySelector('.inventory-activity-calendar');
     const caption=card.querySelector('.inventory-insight-caption').getBoundingClientRect();
@@ -149,7 +151,7 @@ try{
   assert.ok(Math.abs(await browser.evaluate('document.querySelector(".inventory-insight-results .inventory-insight-scroll").scrollTop')-resultScroll)<12,
     'Browser Back also restores the data results position');
   assert.deepEqual(browser.errors,[]);
-  console.log('Inventory insight cards fit square clouds while their lists scroll');
+  console.log('Inventory insight cards fit responsive clouds while their lists scroll');
 }catch(error){
   console.error(await browser.evaluate('({url:location.href,text:document.body.innerText.slice(0,700)})'));
   console.error(browser.errors);

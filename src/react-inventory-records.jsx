@@ -5,6 +5,8 @@ import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
 import {purchaseAmountCents,purchaseMethods} from './purchase-details.js';
 import {searchAssets} from './asset-query.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
+import {SeriesCover} from './react-series-cover.jsx';
+import {seriesCovers} from './library-model.js';
 
 const formatInput=at=>at?new Date(new Date(at).getTime()-new Date(at).getTimezoneOffset()*60000)
   .toISOString().slice(0,16):'';
@@ -67,7 +69,7 @@ const draftFrom=record=>record?{
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
 export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,initialAssetIds=[],
-  start='list',onClose,onCommit,loadPhoto,source=()=>''}){
+  start='list',onClose,onCommit,loadPhoto,source=()=>'',account='browser'}){
   const [screen,setScreen]=useState(start==='new'?'edit':'list');
   const [selectedId,setSelectedId]=useState(null);
   const initialLines=()=>[...new Set([initialAssetId,...initialAssetIds].filter(Boolean))]
@@ -262,9 +264,11 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             onChange={event=>setSearch(event.target.value)} placeholder="搜索素材" aria-label="搜索素材"/></div>
           {series.length?<><h4>按系列批量加入</h4><div className="inventory-record-series-choices">
             {series.map(item=>{const members=seriesMembers.get(item.id)||[];
-              return <button type="button" className="inventory-record-series-choice" key={item.id}
-                onClick={()=>addSeries(item.id)}>
-                <span className="inventory-record-series-cover">{members.slice(0,4).map(asset=><span key={asset.id}>{thumb(asset)}</span>)}</span>
+              const complete=members.length>0&&members.every(asset=>draft.lines.some(line=>line.assetId===asset.id));
+              return <button type="button" className={`inventory-record-series-choice${complete?' selected':''}`}
+                key={item.id} aria-pressed={complete} onClick={()=>addSeries(item.id)}>
+                <span className="inventory-record-series-cover"><SeriesCover series={item} assets={assets}
+                  seriesCovers={seriesCovers} source={source} account={account}/></span>
                 <strong title={item.title}>{item.title}</strong><small>{members.length} 种素材</small>
               </button>;})}</div></>:null}
           <h4>素材</h4>

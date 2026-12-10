@@ -5,7 +5,7 @@ import {commonShapes,advancedShapes} from './editor-tools-model.js';
 import {EditorLayoutPanel} from './react-editor-layout.jsx';
 import {editorActionPosition} from './editor-action-position.js';
 import {inspectorSelection,inspectorPenStyles} from './editor-inspector-model.js';
-import {SeriesArtwork} from './react-series-artwork.jsx';
+import {SeriesCover} from './react-series-cover.jsx';
 import {seriesCoverModes} from './series-cover-layout.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {journalFontChoices} from './journal-font-catalog.js';
@@ -80,8 +80,6 @@ import {materialKinds,materialKindName,materialRoleName,materialKindDetails,tagG
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {matchingPageSize} from './matching-stage.js';
-import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
-import {coverPrefetchMargin} from './image-load-policy.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inventory.js';
@@ -96,38 +94,6 @@ function RouteImage({asset,source,priority=false,flattenTape=false}){
   const src=asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
     priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
-}
-
-function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){
-  const coverRef=useRef(null);
-  const [snapshot,setSnapshot]=useState(null);
-  const effectiveSeries={...series,coverLayout:series.coverLayout??defaultCoverLayout};
-  const members=seriesCovers(effectiveSeries,assets);
-  const key=JSON.stringify([account,series.id,seriesCoverSignature(effectiveSeries,assets),
-    members.map(asset=>source(asset.blobId)||asset.staticPath||'')]);
-  useEffect(()=>{
-    const cover=coverRef.current;
-    if(!cover)return;
-    let cancelled=false;
-    const start=()=>void loadSeriesCoverSnapshot({cover,series:effectiveSeries,assets,account})
-      .then(url=>{if(!cancelled&&url)setSnapshot({key,url});})
-      .catch(()=>{});
-    if(priority||typeof IntersectionObserver!=='function')start();
-    else{
-      const observer=new IntersectionObserver(entries=>{
-        if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}
-      },{rootMargin:`${coverPrefetchMargin()}px`});
-      observer.observe(cover);
-      return ()=>{cancelled=true;observer.disconnect();};
-    }
-    return ()=>{cancelled=true;};
-  },[key]);
-  const visibleSnapshot=snapshot?.key===key?snapshot.url:peekSeriesCoverSnapshot({series:effectiveSeries,assets,account});
-  return <div className="series-cover" ref={coverRef}>
-    <SeriesArtwork members={members} mode={effectiveSeries.coverLayout} source={source} priority={priority}/>
-    {visibleSnapshot?<img className="series-cover-snapshot" alt="" src={visibleSnapshot}
-      loading="eager" decoding="async"/>:null}
-  </div>;
 }
 
 function DetailLinkIcon({kind}){
@@ -1874,7 +1840,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
@@ -1960,7 +1926,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     </div></section>
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
-      loadPhoto={loadInventoryPhoto} source={source}/>:null}
+      loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2425,7 +2391,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </div>
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
-      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
+      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source} account={state.accountId}
       onClose={()=>setDialog(null)}/>:null}
   </main>;
 }
@@ -2451,7 +2417,7 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventor
   const inventory=<SettingsGroup title="库存变动记录">
     <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看库存变动</button>
     {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
-      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
+      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source} account={state.accountId}
       onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
   if(publicSite)return <SettingsDetailShell title="数据与备份" kind="settingsData" onAction={onAction}>
     <SettingsGroup title="我的资料"><p>当前素材 {state.assets.length} 件。修改会自动保存在当前账号，并在联网时同步。</p></SettingsGroup>
