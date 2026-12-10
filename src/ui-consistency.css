@@ -204,6 +204,7 @@
 .inventory-data-empty{margin:20px 0 4px;color:#748475;font-size:13px}
 .inventory-insight-section{box-sizing:border-box;display:flex;flex-direction:column;min-width:0;height:420px;overflow:hidden;padding:20px;border:1px solid #e0e7db;border-radius:17px;background:#fffefa}
 .inventory-insight-keywords,.inventory-insight-results{height:calc(min(50vw - 27px, 433px) + 190px)}
+@media(min-width:700px){.inventory-insight-results{height:var(--keyword-card-height,calc(min(50vw - 27px, 433px) + 190px))}}
 .inventory-insight-scroll{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
 .inventory-insight-keywords.cloud-mode{height:auto;align-self:start;overflow:visible}
 .inventory-insight-keywords.cloud-mode .inventory-insight-scroll{flex:none;overflow:visible}
