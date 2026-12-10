@@ -9,8 +9,8 @@ declare result jsonb;
 begin
   if not exists (select 1 from public.shiye_accounts a join auth.users u
     on u.id::text=a.user_id and u.username=a.username
-    where a.user_id=auth.uid() and a.username='administrator') then
-    raise exception 'Administrator access required' using errcode='42501';
+    where a.user_id=auth.uid() and a.username='lzy') then
+    raise exception 'Statistics access required' using errcode='42501';
   end if;
 
   with asset_totals as (

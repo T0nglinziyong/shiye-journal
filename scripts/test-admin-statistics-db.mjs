@@ -31,9 +31,10 @@ try{
     create table public.shiye_accounts(user_id text primary key,username text not null,
       is_admin boolean not null default false,created_at timestamptz default now());
     create table public.shiye_records(user_id text not null,store text not null,record jsonb not null);
-    insert into auth.users values ('admin-id','administrator'),('user-id','ordinary');
+    insert into auth.users values ('admin-id','lzy'),('user-id','ordinary'),
+      ('former-admin-id','administrator');
     insert into public.shiye_accounts(user_id,username) values
-      ('admin-id','administrator'),('user-id','ordinary');
+      ('admin-id','lzy'),('user-id','ordinary'),('former-admin-id','administrator');
     insert into public.shiye_records values
       ('user-id','assets','{"title":"Sticker"}'),
       ('user-id','assets','{"hidden":true}'),
@@ -44,7 +45,7 @@ try{
   sql(migration);
   sql(migration); // idempotent retry
   sql(`do $$ begin
-    if (select is_admin from public.shiye_accounts where username='administrator')
+    if (select is_admin from public.shiye_accounts where username='lzy')
       then raise exception 'Statistics migration must not grant broader admin permissions'; end if;
     end $$;`);
   sql(`grant usage on schema auth to authenticated;
@@ -52,7 +53,7 @@ try{
     set app.user_id='admin-id';
     do $$ declare report jsonb; begin
       report:=public.shiye_admin_statistics_v1();
-      if report->>'accountCount'<>'2' or report->>'materialCount'<>'1'
+      if report->>'accountCount'<>'3' or report->>'materialCount'<>'1'
         or report->>'intakeQuantity'<>'3' or report->>'outflowQuantity'<>'1'
         then raise exception 'Incorrect report: %',report; end if;
     end $$;
@@ -60,6 +61,12 @@ try{
     do $$ begin
       perform public.shiye_admin_statistics_v1();
       raise exception 'Unauthorized user reached statistics';
+    exception when insufficient_privilege then null; end $$;`);
+  sql(`set role authenticated;
+    set app.user_id='former-admin-id';
+    do $$ begin
+      perform public.shiye_admin_statistics_v1();
+      raise exception 'Former administrator login reached statistics';
     exception when insufficient_privilege then null; end $$;`);
   console.log('Administrator statistics migration and permission test passed');
 }finally{run(['stop',name]);}

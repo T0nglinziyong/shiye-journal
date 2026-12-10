@@ -102,8 +102,8 @@ export function installUiCloudBase(window,{assets=[],series=[],projects=[],meta=
     }
   };
   const invoke=async({data})=>{
-    if(data.route==='/api/admin-statistics')return {code:0,result:{version:1,status:username==='administrator'?200:403,
-      body:username==='administrator'?{scope:'all-accounts',accountCount:1,materialCount:assets.length,
+    if(data.route==='/api/admin-statistics')return {code:0,result:{version:1,status:username==='lzy'?200:403,
+      body:username==='lzy'?{scope:'all-accounts',accountCount:1,materialCount:assets.length,
         intakeQuantity:0,outflowQuantity:0,accounts:[{username,materialCount:assets.length,
           seriesCount:series.length,projectCount:projects.length,intakeQuantity:0,outflowQuantity:0}]}:
         {error:'仅管理员可查看账号统计'}}};

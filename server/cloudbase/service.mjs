@@ -211,7 +211,7 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
         const cos=inventory?await inventory(identity):{inventoryComplete:false,reason:'未配置 COS 枚举'};
         status=200;code='OK';body={scope:'current-account',database,cos};
       }else if(route==='/api/admin-statistics'){
-        if(identity.username!=='administrator')
+        if(identity.username!=='lzy')
           throw new ServiceError(403,'ADMIN_REQUIRED','仅管理员可查看账号统计');
         const report=await rpc('shiye_admin_statistics_v1',token,{});
         if(!report||typeof report!=='object'||Array.isArray(report)||!Array.isArray(report.accounts))
