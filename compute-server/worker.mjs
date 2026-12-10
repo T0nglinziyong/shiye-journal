@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {boundedMap} from '../src/bounded-map.js';
-import {SamDaemonClient} from './sam-daemon-client.mjs';
+import {ElasticSamDaemonClient,SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
 import {Siglip2DaemonClient} from './siglip2-daemon-client.mjs';
 import {JournalMatchDaemonClient} from './journal-match-daemon-client.mjs';
@@ -25,13 +25,14 @@ const workerID='shiye-compute-01',topic='shiye-job';
 const gateway=`https://${env.SHIYE_CLOUDBASE_ENV_ID}.api.tcloudbasegateway.com`;
 const root=path.dirname(fileURLToPath(import.meta.url));
 const samRoot=env.SHIYE_SAM_ROOT||path.resolve(root,'../../sam2.1-local');
-const samDaemons=[new SamDaemonClient(samRoot),new SamDaemonClient(samRoot)];
+const samDaemons=[new SamDaemonClient(samRoot),
+  new ElasticSamDaemonClient(()=>new SamDaemonClient(samRoot))];
 const gpuPool=createResourcePool(samDaemons);
 const embeddingPool=createResourcePool([null]);
 // Keep four claimed jobs in flight so uploads, downloads and CPU matching
 // continue while at most two jobs use the GPU. No additional model copies.
 const jobSlots=Array.from({length:4},(_,index)=>index);
-for(const daemon of samDaemons)void daemon.start().catch(error=>console.warn('SAM warmup unavailable:',error.message));
+void samDaemons[0].start().catch(error=>console.warn('SAM warmup unavailable:',error.message));
 const orientationDaemon=env.SHIYE_ORIENTATION_PYTHON
   ?new OrientationDaemonClient(env.SHIYE_ORIENTATION_PYTHON):null;
 if(orientationDaemon)void orientationDaemon.start().catch(error=>console.warn('Direction warmup unavailable:',error.message));
@@ -541,7 +542,7 @@ async function shutdown(){
   await creative?.close();
   await siglip2Daemon?.stop();
   await journalMatchDaemon.stop();
-  for(const daemon of samDaemons)daemon.stop();orientationDaemon?.stop();
+  await Promise.all(samDaemons.map(daemon=>daemon.stop()));orientationDaemon?.stop();
   process.exit(0);
 }
 process.once('SIGTERM',()=>void shutdown());process.once('SIGINT',()=>void shutdown());

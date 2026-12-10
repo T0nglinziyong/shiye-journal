@@ -5,13 +5,20 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 const assets=Array.from({length:48},(_,index)=>({
   id:`insight-asset-${index}`,title:`测试素材 ${index+1}`,kind:'paper',reviewStatus:'ready',
   physicalWidthMM:30,physicalHeightMM:40,stockCount:1,
-  contentTags:[`主题${index%16}`],
+  contentTags:[`主题${index}`,`装饰${index%12}`],
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="30" height="40"/%3E',
 }));
+const at=new Date().toISOString();
+const records=[
+  {id:'inventory:insight-intake',kind:'inventoryRecord',direction:'intake',at,
+    lines:[{assetId:'insight-asset-0',quantity:5}]},
+  {id:'inventory:insight-outflow',kind:'inventoryRecord',direction:'outflow',at,
+    lines:[{assetId:'insight-asset-1',quantity:2}]},
+];
 const browser=await browserHarness('shiye-inventory-insights-scroll',
   process.env.SHIYE_TEST_URL||'http://127.0.0.1:5185',async({command})=>{
     await command('Page.addScriptToEvaluateOnNewDocument',{
-      source:`(${installUiCloudBase.toString()})(window,{assets:${JSON.stringify(assets)}});`,
+      source:`(${installUiCloudBase.toString()})(window,{assets:${JSON.stringify(assets)},meta:${JSON.stringify(records)}});`,
     });
   });
 try{
@@ -34,20 +41,47 @@ try{
         documentWidth:document.documentElement.scrollWidth};
     })()`);
     assert.equal(before.heights.length,4);
-    assert.ok(before.heights.every(value=>Math.abs(value-(width<700?430:420))<1),JSON.stringify({width,before}));
+    assert.ok(before.heights.slice(0,2).every(value=>Math.abs(value-(width<700?430:420))<1),JSON.stringify({width,before}));
+    assert.ok(before.heights[2]>0&&before.heights[3]>before.heights[0],
+      JSON.stringify({width,before}));
     assert.ok(before.bodyHeights.every(value=>value>0),JSON.stringify({width,before}));
-    assert.equal(before.count,24,JSON.stringify({width,before}));
+    assert.ok(before.count>=24&&before.count<=assets.length,JSON.stringify({width,before}));
     assert.ok(before.overflow,JSON.stringify({width,before}));
     assert.ok(before.documentWidth<=width+1,JSON.stringify({width,before}));
-    await browser.evaluate(`(()=>{const list=document.querySelector('.inventory-insight-results .inventory-insight-scroll');
-      list.scrollTop=list.scrollHeight;list.dispatchEvent(new Event('scroll',{bubbles:true}));})()`);
-    await browser.wait(`.inventory-insight-asset:nth-child(${before.count+1})`);
+    if(before.count<assets.length){
+      await browser.evaluate(`(()=>{const list=document.querySelector('.inventory-insight-results .inventory-insight-scroll');
+        list.scrollTop=list.scrollHeight;list.dispatchEvent(new Event('scroll',{bubbles:true}));})()`);
+      await browser.wait(`.inventory-insight-asset:nth-child(${before.count+1})`);
+    }
     const after=await browser.evaluate(`(()=>({
       height:document.querySelector('.inventory-insight-results').getBoundingClientRect().height,
       count:document.querySelectorAll('.inventory-insight-asset').length,
     }))()`);
     assert.equal(after.count,assets.length,JSON.stringify({width,before,after}));
     assert.ok(Math.abs(after.height-before.heights[3])<1,JSON.stringify({width,before,after}));
+    await browser.click('[aria-label="关键词显示方式"] button:first-child','.inventory-keyword-cloud');
+    await browser.wait('.inventory-keyword-svg');
+    await browser.evaluate(`document.querySelector('.inventory-keyword-svg .inventory-keyword-word:first-child')
+      .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+    const cloudSpace=await browser.evaluate(`(()=>{const card=document.querySelector('.inventory-insight-keywords');
+      const scroll=card.querySelector('.inventory-insight-scroll');
+      const cloud=card.querySelector('.inventory-keyword-cloud');
+      const selection=card.querySelector('.inventory-keyword-selection');
+      return {cloudWidth:cloud.getBoundingClientRect().width,cloudHeight:cloud.getBoundingClientRect().height,
+        scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight,
+        selectionBottom:selection?.getBoundingClientRect().bottom,
+        scrollBottom:scroll.getBoundingClientRect().bottom,
+        cardBottom:card.getBoundingClientRect().bottom,
+        overscroll:getComputedStyle(scroll).overscrollBehaviorY};})()`);
+    const expectedRatio=cloudSpace.cloudWidth>=400?2:1;
+    assert.ok(Math.abs(cloudSpace.cloudWidth/cloudSpace.cloudHeight-expectedRatio)<.03,
+      JSON.stringify({width,cloudSpace}));
+    assert.ok(cloudSpace.scrollHeight<=cloudSpace.clientHeight+2,JSON.stringify({width,cloudSpace}));
+    assert.ok(cloudSpace.selectionBottom<=cloudSpace.scrollBottom+2,JSON.stringify({width,cloudSpace}));
+    assert.ok(cloudSpace.cardBottom-cloudSpace.scrollBottom<30,JSON.stringify({width,cloudSpace}));
+    assert.equal(cloudSpace.overscroll,'auto');
+    await browser.evaluate(`document.querySelector('.inventory-keyword-svg .inventory-keyword-word:first-child')
+      .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     await browser.click('[aria-label="关键词显示方式"] button:nth-child(2)','.inventory-keyword-ranking');
     await browser.click('[aria-label="素材类型显示方式"] button:nth-child(2)','.inventory-kind-list');
     const lists=await browser.evaluate(`(()=>({
@@ -56,8 +90,72 @@ try{
     }))()`);
     assert.ok(lists.keyword>0&&lists.kind>0,JSON.stringify({width,lists}));
   }
+  await browser.click('[aria-label="关键词显示方式"] button:first-child','.inventory-keyword-cloud');
+  await browser.wait('.inventory-keyword-svg');
+  const cloud=await browser.evaluate(`(()=>{const svg=document.querySelector('.inventory-keyword-svg');
+    const bounds=svg?.querySelector('g')?.getBBox();
+    return {viewBox:svg?.getAttribute('viewBox'),vertical:!!svg?.querySelector('text[transform*="rotate(90"]'),
+      aspect:bounds?.width/bounds?.height,centerX:bounds?.x+bounds?.width/2,
+      centerY:bounds?.y+bounds?.height/2};})()`);
+  const [,,cloudWidth,cloudHeight]=cloud.viewBox?.split(' ').map(Number)||[];
+  assert.ok(cloudWidth/cloudHeight>1.9&&cloudWidth/cloudHeight<2.1,JSON.stringify(cloud));
+  assert.ok(cloud.vertical,'The word cloud should include some vertical keywords');
+  assert.ok(cloud.aspect>1.3&&cloud.aspect<2.7,JSON.stringify(cloud));
+  assert.ok(Math.abs(cloud.centerX)<cloudWidth*.12&&Math.abs(cloud.centerY)<cloudHeight*.12,
+    `The word cloud should stay centered: ${JSON.stringify(cloud)}`);
+  await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(2)','.inventory-activity-calendar');
+  const calendarSpacing=await browser.evaluate(`(()=>{const card=document.querySelector('.inventory-activity-calendar');
+    const caption=card.querySelector('.inventory-insight-caption').getBoundingClientRect();
+    const nav=card.querySelector('.inventory-calendar-nav').getBoundingClientRect();
+    const grid=card.querySelector('.inventory-calendar-grid').getBoundingClientRect();
+    const legend=document.querySelector('.inventory-activity-key').getBoundingClientRect();
+    const viewport=card.closest('.inventory-insight-scroll').getBoundingClientRect();
+    return {captionToNav:nav.top-caption.bottom,navToGrid:grid.top-nav.bottom,
+      legendToBottom:viewport.bottom-legend.bottom};})()`);
+  assert.ok(calendarSpacing.captionToNav>=10&&calendarSpacing.navToGrid>=10,
+    JSON.stringify(calendarSpacing));
+  assert.ok(calendarSpacing.legendToBottom<20,JSON.stringify(calendarSpacing));
+  const calendarMarks=await browser.evaluate(`(()=>{const cell=[...document.querySelectorAll('.inventory-calendar-grid button')]
+    .find(button=>button.querySelector('.inventory-calendar-marks .intake'));
+    return {intake:cell?.querySelector('.intake')?.style.width,
+      outflow:cell?.querySelector('.outflow')?.style.width};})()`);
+  assert.ok(parseFloat(calendarMarks.intake)>parseFloat(calendarMarks.outflow),JSON.stringify(calendarMarks));
+  await browser.click('[aria-label="入库与使用显示方式"] button:first-child','.inventory-activity-chart');
+  await browser.click('.inventory-activity-month:last-child .intake');
+  assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent.includes("入库")'),true);
+  assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),1);
+  assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-asset-name").textContent'),'测试素材 1');
+  await browser.click('.inventory-activity-month:last-child .outflow');
+  assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-asset-name").textContent'),'测试素材 2');
+  await browser.click('.inventory-activity-month:last-child .inventory-activity-date');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),2);
+  const dataPosition=await browser.evaluate('scrollY');
+  await browser.click('.inventory-insight-asset:first-child','.detail-columns');
+  await browser.click('[data-act="detail-back"]','.inventory-data-page');
+  await browser.sleep(200);
+  assert.ok(Math.abs(await browser.evaluate('scrollY')-dataPosition)<12,
+    'Returning from an insight material restores the data page position');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),2,
+    'Returning from a material preserves the data filter');
+  assert.ok(await browser.evaluate('!!document.querySelector(".inventory-kind-list")'),
+    'Returning from a material preserves the insight display mode');
+  await browser.click('.inventory-activity-month:last-child .inventory-activity-date');
+  await browser.wait('.inventory-insight-asset:nth-child(24)');
+  const resultScroll=await browser.evaluate(`(()=>{const list=document.querySelector('.inventory-insight-results .inventory-insight-scroll');
+    list.scrollTop=120;list.dispatchEvent(new Event('scroll',{bubbles:true}));return list.scrollTop;})()`);
+  assert.ok(resultScroll>0);
+  await browser.click('.inventory-insight-asset:first-child','.detail-columns');
+  await browser.click('[data-act="detail-back"]','.inventory-data-page');
+  await browser.sleep(100);
+  assert.ok(Math.abs(await browser.evaluate('document.querySelector(".inventory-insight-results .inventory-insight-scroll").scrollTop')-resultScroll)<12,
+    'Returning from a material restores the scroll position inside the results panel');
+  await browser.click('.inventory-insight-asset:first-child','.detail-columns');
+  await browser.evaluate('history.back()');
+  await browser.wait('.inventory-data-page');
+  assert.ok(Math.abs(await browser.evaluate('document.querySelector(".inventory-insight-results .inventory-insight-scroll").scrollTop')-resultScroll)<12,
+    'Browser Back also restores the data results position');
   assert.deepEqual(browser.errors,[]);
-  console.log('Inventory insight cards keep fixed heights while their lists scroll');
+  console.log('Inventory insight cards fit responsive clouds while their lists scroll');
 }catch(error){
   console.error(await browser.evaluate('({url:location.href,text:document.body.innerText.slice(0,700)})'));
   console.error(browser.errors);

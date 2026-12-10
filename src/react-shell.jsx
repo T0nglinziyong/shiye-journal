@@ -66,13 +66,14 @@ function AppShell(){
     else shellActions.navigate?.(route);
   };
   const startImport=mode=>{setAddOpen(false);shellActions.startImport?.(mode);};
+  const toggleAdd=()=>{if(!addOpen)shellActions.clearNavigation?.();setAddOpen(!addOpen);};
   const navigation=<nav className="main-nav" aria-label="主导航">
       <button type="button" data-route="library" className={active('library')?'active':''} onClick={()=>navigate('library')}><Icon name="folder"/><span>素材</span></button>
       <button type="button" data-route="works" className={active('works')?'active':''} onClick={()=>navigate('works')}><Icon name="book"/><span>作品</span></button>
-      {mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-label="添加" aria-expanded={addOpen} onClick={()=>setAddOpen(value=>!value)}><Icon name={addOpen?'close':'plus'}/><span className="mobile-add-label">添加</span></button>:null}
+      {mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-label="添加" aria-expanded={addOpen} onClick={toggleAdd}><Icon name={addOpen?'close':'plus'}/><span className="mobile-add-label">添加</span></button>:null}
       <button type="button" data-route="matching" className={active('matching')?'active':''} onClick={()=>navigate('matching')}><Icon name="layers"/><span>搭配</span></button>
       <button type="button" data-route="data" className={active('data')?'active':''} onClick={()=>navigate('data')}><Icon name="status"/><span>数据</span></button>
-      {!mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-expanded={addOpen} onClick={()=>setAddOpen(value=>!value)}><Icon name="plus"/><span>添加</span></button>:null}
+      {!mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-expanded={addOpen} onClick={toggleAdd}><Icon name="plus"/><span>添加</span></button>:null}
     </nav>;
   return <>
     <header className={`topbar${publicSite?' public-topbar':''}`}><div className="brand"><b dangerouslySetInnerHTML={{__html:iconMarkup('leaf')}}/><div><strong>拾页</strong><small>COLLECT. COMPOSE.</small></div></div>{mobile?createPortal(navigation,document.body):navigation}<div className="top-actions">{!publicSite&&<button type="button" id="top-basket" aria-label="本次创作" onClick={()=>shellActions.basket?.()}><span dangerouslySetInnerHTML={{__html:iconMarkup('archive')}}/>本次创作 <span id="basket-count">{shell.basketCount}</span></button>}<button type="button" id="top-settings" aria-label="设置" onClick={()=>shellActions.settings?.()} dangerouslySetInnerHTML={{__html:iconMarkup('settings')}}/><button type="button" id="sync-indicator" className="sync-indicator" hidden={!shell.sync} data-status={shell.sync?.status} title={shell.sync?.title} aria-label={shell.sync?.label} onClick={()=>shellActions.sync?.()}><span className="sync-indicator-symbol" aria-hidden="true"/><span className="sync-indicator-label" aria-live="polite">{shell.sync?.label||'正在核对'}</span></button>{!publicSite&&<span id="save-state" className="save-state" onClick={()=>shellActions.save?.()}>{shell.saveStatus}</span>}{shell.account?<CloudAccountMenu account={shell.account}/>:null}</div></header>

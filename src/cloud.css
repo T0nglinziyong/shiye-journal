@@ -16,6 +16,14 @@
 .cloud-login label{display:grid;gap:8px}
 .cloud-login input{box-sizing:border-box;width:100%;min-height:46px;font-size:16px}
 .cloud-login [role=status]{min-height:24px;margin-bottom:0}
+.cloud-login .cloud-login-error,.cloud-login .cloud-field-error{color:#aa332f}
+.cloud-login .cloud-login-error{margin-bottom:0;font-size:14px;font-weight:650;line-height:1.5;animation:cloud-auth-error-in .38s ease-out both}
+.cloud-login .cloud-field-error{font-size:12px;line-height:1.45;animation:cloud-auth-error-in .38s ease-out both}
+.cloud-login input[aria-invalid=true]{border-color:#c44941;box-shadow:0 0 0 2px #c4494124;animation:cloud-auth-field-nudge .38s ease-out both}
+.cloud-login input[aria-invalid=true]:focus-visible{outline:2px solid #b84139;outline-offset:2px}
+@keyframes cloud-auth-error-in{0%{opacity:0;transform:translateY(-5px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes cloud-auth-field-nudge{0%,100%{transform:translateX(0)}35%{transform:translateX(-3px)}70%{transform:translateX(3px)}}
+@media(prefers-reduced-motion:reduce){.cloud-login .cloud-login-error,.cloud-login .cloud-field-error,.cloud-login input[aria-invalid=true]{animation:none}}
 .cloud-login [data-switch]{margin-top:14px}
 .cloud-login-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#edf0ea;border-radius:12px}
 .cloud-login-modes button{min-width:0;border:0;border-radius:9px;padding:9px 3px;background:transparent;color:inherit;cursor:pointer;font-size:13px}
@@ -81,4 +89,14 @@
 .cloud-usage-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
 .cloud-usage-cards>div{display:grid;gap:5px;padding:18px;border:1px solid #e2e8df;border-radius:14px;background:#f7faf5}
 .cloud-usage-cards strong{font-size:26px;color:#315b44}.cloud-usage-cards span{font-size:13px;color:#718074}
+.admin-statistics-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;color:#718074}
+.admin-statistics-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.admin-statistics-search{display:grid;gap:6px;margin:20px 0 12px;color:#2b4232}
+.admin-statistics-search input{box-sizing:border-box;width:100%;max-width:320px;min-height:42px;padding:8px 12px;border:1px solid #dce5d9;border-radius:10px;background:#fff;font:inherit}
+.admin-statistics-table-wrap{max-width:100%;overflow-x:auto;border:1px solid #e2e8df;border-radius:14px}
+.admin-statistics-table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+.admin-statistics-table th,.admin-statistics-table td{padding:12px 14px;border-bottom:1px solid #e8ece5}
+.admin-statistics-table thead{background:#f5f8f3;color:#526653}
+.admin-statistics-table tbody tr:last-child th,.admin-statistics-table tbody tr:last-child td{border-bottom:0}
+@media(max-width:699px){.admin-statistics-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:699px){.cloud-account-trigger-name{display:none}.cloud-account-trigger{padding:3px}.cloud-account-avatar{width:32px;height:32px}.public-topbar .brand{min-width:0}.public-topbar .brand small{display:none}}

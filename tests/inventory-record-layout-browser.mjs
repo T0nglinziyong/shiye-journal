@@ -3,20 +3,27 @@ import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const asset={id:'inventory-layout-asset',title:'测试纸张',kind:'paper',reviewStatus:'ready',
-  physicalWidthMM:50,physicalHeightMM:70,stockCount:1,
+  seriesID:'inventory-layout-series',physicalWidthMM:50,physicalHeightMM:70,stockCount:1,
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="60"%3E%3Crect width="300" height="60" fill="green"/%3E%3C/svg%3E'};
+const record={id:'inventory:layout-record',kind:'inventoryRecord',direction:'intake',
+  at:'2026-12-08T15:30:00.000Z',note:'测试入库记录',purchaseMerchant:'测试商家',
+  purchaseMethod:'taobao',purchaseAmountCents:500,photoBlobIds:[],
+  lines:[{assetId:asset.id,quantity:1}]};
 const browser=await browserHarness('shiye-inventory-record-layout',
   process.env.SHIYE_TEST_URL||'http://127.0.0.1:5185',async({command})=>{
     await command('Page.addScriptToEvaluateOnNewDocument',{
-      source:`(${installUiCloudBase.toString()})(window,{assets:${JSON.stringify([asset])}});`});
+      source:`(${installUiCloudBase.toString()})(window,{assets:${JSON.stringify([asset])},
+        series:[{id:'inventory-layout-series',title:'测试系列'}],meta:${JSON.stringify([record])}});`});
   });
 try{
   await browser.wait('.series-grid');
-  for(const [width,height] of [[320,700],[390,844],[768,1024],[1024,768]]){
+  for(const [width,height] of [[320,700],[390,844],[768,1024],[1024,768],[1440,900]]){
     await browser.command('Emulation.setDeviceMetricsOverride',{
       width,height,deviceScaleFactor:1,mobile:width<700});
     await browser.click('[data-route="data"]','.inventory-data-page');
     await browser.click('.inventory-data-actions button','.inventory-record-dialog');
+    assert.ok(await browser.evaluate('!!document.querySelector(".inventory-record-series-choice .inventory-record-series-cover img")'),
+      'Series and materials should both have visual previews');
     await browser.click('.inventory-record-choice','.inventory-record-line');
     await browser.evaluate(`document.querySelector('.inventory-record-choice img').decode().then(()=>true)`);
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-fields input[type="datetime-local"]');
@@ -61,6 +68,25 @@ try{
     await browser.wait('.inventory-record-attachments img');
     await browser.click('.inventory-record-dialog .asset-inventory-head button:first-child');
     assert.equal(await browser.evaluate('!!document.querySelector(".inventory-record-dialog")'),false);
+    if(width>=900){
+      await browser.click('.inventory-data-actions button:nth-child(2)','.inventory-record-master-detail');
+      const split=await browser.evaluate(`(()=>{const list=document.querySelector('.inventory-record-list').getBoundingClientRect();
+        const detail=document.querySelector('.inventory-record-detail').getBoundingClientRect();
+        const header=document.querySelector('.inventory-record-dialog .asset-inventory-head').getBoundingClientRect();
+        return {listRight:list.right,detailLeft:detail.left,detailWidth:detail.width,
+          headerRight:header.right,viewport:innerWidth,overflow:document.documentElement.scrollWidth-innerWidth};})()`);
+      assert.ok(split.detailLeft>split.listRight&&split.detailWidth>0&&split.overflow<=1,
+        JSON.stringify({width,split}));
+      assert.ok(split.headerRight<=split.viewport+1,JSON.stringify({width,split}));
+      assert.match(await browser.evaluate('document.querySelector(".inventory-record-detail").textContent'),/测试入库记录.*测试纸张/s);
+      await browser.click('.inventory-record-detail-heading button','.inventory-record-editor-layout');
+      const editor=await browser.evaluate(`(()=>{const form=document.querySelector('.inventory-record-editor-form').getBoundingClientRect();
+        const picker=document.querySelector('.inventory-record-editor-picker').getBoundingClientRect();
+        return {formRight:form.right,pickerLeft:picker.left,overflow:document.documentElement.scrollWidth-innerWidth};})()`);
+      assert.ok(editor.pickerLeft>editor.formRight&&editor.overflow<=1,JSON.stringify({width,editor}));
+      await browser.click('.inventory-record-dialog .asset-inventory-head button:first-child');
+      await browser.click('.inventory-record-dialog .asset-inventory-head button:first-child');
+    }
     const importFields=await browser.evaluate(`(()=>{
       const host=document.createElement('div');host.style.width='min(100% - 32px, 720px)';
       host.className='review-photo-intake';host.innerHTML='<div class="inventory-record-fields compact">'+

@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React from 'react';
 
 const pieColors=['#58765c','#a8bba2','#d0ad91','#829d8b','#c6d2ba','#a47760','#708b74','#dcc6aa'];
 
@@ -19,7 +19,8 @@ export function InventoryKindPie({items,selected,onSelect}){
         return <path key={item.id} d={items.length===1?'M 50 7 A 43 43 0 1 1 49.999 7 Z':slicePath(start,angle)}
           fill={pieColors[index%pieColors.length]} stroke="#fffefa" strokeWidth="1.3"
           className="inventory-kind-slice" data-selected={selected===item.id?'true':undefined}
-          onClick={()=>onSelect(item.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(item.id);}}}
+          onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
+          onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(item.id);}}}
           tabIndex="0" role="button" aria-label={`${item.name}，${item.count} 种素材`} aria-pressed={selected===item.id}>
           <title>{item.name} · {item.count} 种</title>
         </path>;
@@ -39,8 +40,7 @@ export function InventoryKindPie({items,selected,onSelect}){
 const monthKey=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
 const dayKey=date=>`${monthKey(date)}-${String(date.getDate()).padStart(2,'0')}`;
 
-export function InventoryActivityCalendar({activity,selected,onSelect}){
-  const [requestedMonth,setRequestedMonth]=useState('');
+export function InventoryActivityCalendar({activity,selected,onSelect,requestedMonth='',onMonthChange=()=>{}}){
   const months=activity.months;
   const month=months.includes(requestedMonth)?requestedMonth:months.at(-1);
   const index=months.indexOf(month);
@@ -51,13 +51,14 @@ export function InventoryActivityCalendar({activity,selected,onSelect}){
   const offset=(first.getDay()+6)%7;
   const count=new Date(year,number,0).getDate();
   const cells=[...Array(offset).fill(null),...Array.from({length:count},(_,i)=>new Date(year,number-1,i+1))];
-  const max=Math.max(1,...[...activity.days.values()].map(day=>Math.max(day.intake,day.outflow)));
+  const max=Math.max(1,...[...activity.days.values()]
+    .filter(day=>day.key.startsWith(month+'-')).map(day=>Math.max(day.intake,day.outflow)));
   return <div className="inventory-activity-calendar">
     <p className="inventory-insight-caption">入库 {monthTotals?.intake||0} 件 · 使用 {monthTotals?.outflow||0} 件</p>
     <div className="inventory-calendar-nav">
-      <button type="button" disabled={index<=0} onClick={()=>setRequestedMonth(months[index-1])} aria-label="上个月">‹</button>
+      <button type="button" disabled={index<=0} onClick={()=>onMonthChange(months[index-1])} aria-label="上个月">‹</button>
       <strong>{year} 年 {number} 月</strong>
-      <button type="button" disabled={index>=months.length-1} onClick={()=>setRequestedMonth(months[index+1])} aria-label="下个月">›</button>
+      <button type="button" disabled={index>=months.length-1} onClick={()=>onMonthChange(months[index+1])} aria-label="下个月">›</button>
     </div>
     <div className="inventory-calendar-grid">
       {['一','二','三','四','五','六','日'].map(day=><span key={day} className="inventory-calendar-weekday">{day}</span>)}
@@ -69,8 +70,8 @@ export function InventoryActivityCalendar({activity,selected,onSelect}){
           onClick={()=>onSelect(key)}>
           <span>{date.getDate()}</span>
           {hasData?<span className="inventory-calendar-marks" aria-hidden="true">
-            {data.intake?<i className="intake" style={{opacity:.4+.6*data.intake/max}}/>:null}
-            {data.outflow?<i className="outflow" style={{opacity:.4+.6*data.outflow/max}}/>:null}
+            {data.intake?<i className="intake" style={{width:`${Math.max(12,data.intake/max*100)}%`}}/>:null}
+            {data.outflow?<i className="outflow" style={{width:`${Math.max(12,data.outflow/max*100)}%`}}/>:null}
           </span>:null}
         </button>;
       })}

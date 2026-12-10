@@ -1,10 +1,12 @@
-import React,{useMemo,useState} from 'react';
+import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
   mergeInventoryRecordForAsset} from './inventory-records.js';
 import {purchaseAmountCents,purchaseMethods} from './purchase-details.js';
 import {searchAssets} from './asset-query.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
+import {SeriesCover} from './react-series-cover.jsx';
+import {seriesCovers} from './library-model.js';
 
 const formatInput=at=>at?new Date(new Date(at).getTime()-new Date(at).getTimezoneOffset()*60000)
   .toISOString().slice(0,16):'';
@@ -21,7 +23,7 @@ function RecordAttachment({id,index,loadPhoto,onRemove}){
   return <div className="inventory-record-attachment-item">
     {url?<a href={url} target="_blank" rel="noreferrer" aria-label={`查看附件 ${index+1}`}>
       <img src={url} alt={`附件 ${index+1}`}/></a>:<span>附件 {index+1}</span>}
-    <button type="button" onClick={onRemove}>移除</button>
+    {onRemove?<button type="button" onClick={onRemove}>移除</button>:null}
   </div>;
 }
 function PendingAttachment({file,index,onRemove}){
@@ -67,7 +69,7 @@ const draftFrom=record=>record?{
   totalAmount:'',at:'',note:'',photoBlobIds:[]};
 
 export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAssetId=null,initialAssetIds=[],
-  start='list',onClose,onCommit,loadPhoto,source=()=>''}){
+  start='list',onClose,onCommit,loadPhoto,source=()=>'',account='browser'}){
   const [screen,setScreen]=useState(start==='new'?'edit':'list');
   const [selectedId,setSelectedId]=useState(null);
   const initialLines=()=>[...new Set([initialAssetId,...initialAssetIds].filter(Boolean))]
@@ -75,7 +77,8 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const [draft,setDraft]=useState(()=>({...draftFrom(null),
     lines:initialLines()}));
   const [search,setSearch]=useState('');
-  const [seriesChoice,setSeriesChoice]=useState('');
+  const [assetLimit,setAssetLimit]=useState(60);
+  const scrollPanelRef=useRef(null),screenScroll=useRef({});
   const [splitQty,setSplitQty]=useState({}),[splitAmounts,setSplitAmounts]=useState({left:'',right:''});
   const [mergeId,setMergeId]=useState(''),[resolutions,setResolutions]=useState({});
   const [mergeAllocatedAmount,setMergeAllocatedAmount]=useState('');
@@ -83,36 +86,67 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const selected=records.find(row=>row.id===selectedId)||null;
   const byId=useMemo(()=>new Map(assets.map(asset=>[asset.id,asset])),[assets]);
+  const seriesMembers=useMemo(()=>{
+    const members=new Map();
+    for(const asset of assets){
+      if(!asset.seriesID||asset.hidden||asset.isProjectInternal||asset.isCreativePreset)continue;
+      if(!members.has(asset.seriesID))members.set(asset.seriesID,[]);
+      members.get(asset.seriesID).push(asset);
+    }
+    return members;
+  },[assets]);
   const shown=records.filter(record=>!initialAssetId||record.lines.some(line=>line.assetId===initialAssetId))
     .sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0)||String(b.id).localeCompare(String(a.id)));
-  const available=searchAssets(assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&
-    !asset.isCreativePreset),search,{series,limit:60});
+  const previewRecord=shown.find(record=>record.id===selectedId)||shown[0]||null;
+  const available=useMemo(()=>searchAssets(assets.filter(asset=>!asset.hidden&&
+    !asset.isProjectInternal&&!asset.isCreativePreset),search,{series}),[assets,search,series]);
+  const visibleAssets=available.slice(0,assetLimit);
+  const rememberScroll=()=>{
+    const panel=scrollPanelRef.current;
+    if(!panel)return;
+    screenScroll.current[screen]={panel:panel.scrollTop,
+      list:panel.querySelector('.inventory-record-list')?.scrollTop||0,
+      detail:panel.querySelector('.inventory-record-detail')?.scrollTop||0,
+      form:panel.querySelector('.inventory-record-editor-form')?.scrollTop||0,
+      picker:panel.querySelector('.inventory-record-choices')?.scrollTop||0};
+  };
+  const showScreen=next=>{rememberScroll();setScreen(next);};
+  useLayoutEffect(()=>{
+    const panel=scrollPanelRef.current,position=screenScroll.current[screen]||{};
+    if(!panel)return;
+    panel.scrollTop=position.panel||0;
+    for(const [selector,key] of [['.inventory-record-list','list'],['.inventory-record-detail','detail'],
+      ['.inventory-record-editor-form','form'],['.inventory-record-choices','picker']]){
+      const element=panel.querySelector(selector);
+      if(element)element.scrollTop=position[key]||0;
+    }
+  },[screen]);
   const assetImage=asset=>asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath)||'';
   const thumb=asset=><span className="inventory-record-thumb">{assetImage(asset)?
     <TapeAssetImage asset={asset} src={assetImage(asset)} alt=""/>:null}</span>;
   const setField=value=>setDraft(old=>({...old,...value}));
   const begin=(record=null,direction='intake')=>{
+    screenScroll.current.edit={};
     setSelectedId(record?.id||null);setDraft(record?draftFrom(record):{...draftFrom(null),direction,
       lines:initialLines()});
-    setPhotoFiles([]);setError('');setScreen('edit');
+    setPhotoFiles([]);setError('');showScreen('edit');
   };
   const closeOrBack=()=>{
-    if(screen==='split'||screen==='merge')setScreen('edit');
+    if(screen==='split'||screen==='merge')showScreen('edit');
     else if(screen==='list'||start==='new')onClose();
-    else setScreen('list');
+    else showScreen('list');
     setError('');
   };
   const toggleAsset=id=>{if(!id)return;setDraft(old=>({...old,lines:old.lines.some(row=>row.assetId===id)?
     old.lines.filter(row=>row.assetId!==id):[...old.lines,{assetId:id,quantity:1}]}));};
-  const addSeries=id=>{const members=assets.filter(asset=>asset.seriesID===id&&
-    !asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
+  const addSeries=id=>{const members=seriesMembers.get(id)||[];
     setDraft(old=>({...old,lines:[...old.lines,...members.filter(asset=>
       !old.lines.some(line=>line.assetId===asset.id)).map(asset=>({assetId:asset.id,quantity:1}))]}));
-    setSeriesChoice('');};
+  };
   const commit=async changes=>{if(busy)return;setBusy(true);setError('');try{
     await onCommit(changes,{photoFiles,afterPersist:()=>flushSync(()=>{
       setPhotoFiles([]);setSelectedId(null);setMergeId('');setResolutions({});
-      if(start==='new')onClose();else setScreen('list');
+      if(start==='new')onClose();else showScreen('list');
     })});
   }catch(cause){setError(cause?.message||'保存失败');}finally{setBusy(false);}};
   const save=()=>{
@@ -138,7 +172,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const adjustSplitQuantity=(assetId,delta,max)=>setSplitQty(old=>({
     ...old,[assetId]:String(Math.max(0,Math.min(max,(Number(old[assetId])||0)+delta)))}));
   const startSplit=()=>{setSplitQty({});setSplitAmounts({left:moneyInput(selected.purchaseAmountCents),right:''});
-    setScreen('split');setError('');};
+    showScreen('split');setError('');};
   const confirmSplit=()=>{
     try{
       for(const line of selected.lines){
@@ -187,31 +221,40 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
         <h2>{heading}</h2>{screen==='edit'?<button type="button" disabled={busy} onClick={save}>保存</button>:
           screen==='split'?<button type="button" disabled={busy} onClick={confirmSplit}>完成</button>:
           screen==='merge'?<button type="button" disabled={busy} onClick={confirmMerge}>完成</button>:<span/>}</header>
-      <div className="asset-inventory-scroll">
-        {screen==='list'?<>{shown.map(record=><button className="inventory-record-row" type="button" key={record.id} onClick={()=>begin(record)}>
+      <div className="asset-inventory-scroll" ref={scrollPanelRef}>
+        {screen==='list'?<div className="inventory-record-master-detail"><div className="inventory-record-list">
+          {shown.map(record=><button className={`inventory-record-row${previewRecord?.id===record.id?' active':''}`}
+            type="button" key={record.id} aria-current={previewRecord?.id===record.id?'true':undefined}
+            onClick={()=>window.matchMedia('(max-width: 899px)').matches?begin(record):setSelectedId(record.id)}>
             <span className={record.direction==='intake'?'intake':'outflow'}>{record.direction==='intake'?'入库':'消耗'}</span>
             <span><strong>{record.note||record.purchaseMerchant||record.reason||'未填写备注'}</strong>
               <small>{new Date(record.at).toLocaleDateString('zh-CN')} · {record.lines.length} 种素材</small></span>
-          </button>)}{!shown.length?<p>暂无相关记录</p>:null}</>:null}
-        {screen==='edit'?<>
+          </button>)}{!shown.length?<p>暂无相关记录</p>:null}</div>
+          {previewRecord?<section className="inventory-record-detail" aria-label="记录详情">
+            <div className="inventory-record-detail-heading"><div><span className={`inventory-record-kind ${previewRecord.direction}`}>
+              {previewRecord.direction==='intake'?'入库':'消耗'}</span>
+              <h3>{previewRecord.note||previewRecord.purchaseMerchant||previewRecord.reason||'未填写备注'}</h3>
+              <p>{new Date(previewRecord.at).toLocaleString('zh-CN')} · {previewRecord.lines.length} 种素材</p></div>
+              <button type="button" onClick={()=>begin(previewRecord)}>编辑记录</button></div>
+            <dl className="inventory-record-detail-facts">
+              {previewRecord.direction==='intake'?<><div><dt>购买商家</dt><dd>{previewRecord.purchaseMerchant||'未填写'}</dd></div>
+                <div><dt>购买方式</dt><dd>{purchaseMethods.find(([id])=>id===previewRecord.purchaseMethod)?.[1]||'未填写'}</dd></div>
+                <div><dt>整笔金额</dt><dd>{previewRecord.purchaseAmountCents===null?'未填写':`¥${(previewRecord.purchaseAmountCents/100).toFixed(2)}`}</dd></div></>:<div><dt>消耗原因</dt><dd>{previewRecord.reason||'使用'}</dd></div>}
+            </dl>
+            <h4>关联素材与数量</h4><div className="inventory-record-detail-assets">
+              {previewRecord.lines.map(line=><div className="inventory-record-detail-asset" key={line.assetId}>
+                {thumb(byId.get(line.assetId))}<span>{byId.get(line.assetId)?.title||'已移除素材'}</span>
+                <strong>× {line.quantity}</strong></div>)}
+            </div>
+            {previewRecord.photoBlobIds?.length?<><h4>照片附件</h4><div className="inventory-record-attachments">
+              {previewRecord.photoBlobIds.map((id,index)=><RecordAttachment key={id} id={id} index={index} loadPhoto={loadPhoto}/>)}</div></>:null}
+          </section>:null}</div>:null}
+        {screen==='edit'?<div className="inventory-record-editor-layout"><div className="inventory-record-editor-form">
           {!selected?<div className="asset-inventory-tabs"><button type="button" className={draft.direction==='intake'?'active':''}
             onClick={()=>setField({direction:'intake'})}>入库</button><button type="button" className={draft.direction==='outflow'?'active':''}
               onClick={()=>setField({direction:'outflow'})}>消耗</button></div>:null}
           <InventoryRecordFields direction={draft.direction} value={draft} onChange={setField}/>
           <div className="inventory-record-lines"><h3>关联素材与数量</h3>
-            <div className="inventory-record-picker"><input type="search" value={search}
-              onChange={event=>setSearch(event.target.value)} placeholder="搜索素材" aria-label="搜索素材"/></div>
-            <div className="inventory-record-choices" aria-label="选择关联素材">
-              {available.map(asset=>{const chosen=draft.lines.some(line=>line.assetId===asset.id);
-                return <button type="button" className={`inventory-record-choice ${chosen?'selected':''}`}
-                  key={asset.id} aria-pressed={chosen} onClick={()=>toggleAsset(asset.id)}>
-                  {thumb(asset)}<span title={asset.title}>{asset.title}</span>{chosen?<b aria-hidden="true">✓</b>:null}
-                </button>;})}
-              {!available.length?<p>没有找到素材</p>:null}
-            </div>
-            <select value={seriesChoice} onChange={event=>{setSeriesChoice(event.target.value);addSeries(event.target.value);}}>
-              <option value="">按系列批量加入素材</option>{series.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
             {draft.lines.map(line=><div className="inventory-record-line" key={line.assetId}>
               {thumb(byId.get(line.assetId))}
               <span>{byId.get(line.assetId)?.title||'已移除素材'}</span>
@@ -236,11 +279,39 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
               file={file} index={draft.photoBlobIds.length+index}
               onRemove={()=>setPhotoFiles(old=>old.filter((_,position)=>position!==index))}/>)}</div>:null}
           {selected?<div className="inventory-record-actions"><button type="button" onClick={startSplit}>拆分记录</button>
-            <button type="button" onClick={()=>{setMergeId('');setResolutions({});setMergeAllocatedAmount('');setScreen('merge');}}>合并到其他记录</button>
+            <button type="button" onClick={()=>{setMergeId('');setResolutions({});setMergeAllocatedAmount('');showScreen('merge');}}>合并到其他记录</button>
             <button type="button" className="danger" onClick={()=>{
               if(window.confirm('删除整笔记录会同时撤销对应的库存变动，确定删除吗？'))void commit([{before:selected,after:null}]);
             }}>删除记录</button></div>:null}
-        </>:null}
+        </div><aside className="inventory-record-editor-picker" aria-label="选择关联素材">
+          <h3>选择关联素材</h3><div className="inventory-record-picker"><input type="search" value={search}
+            onChange={event=>{setSearch(event.target.value);setAssetLimit(60);
+              const picker=scrollPanelRef.current?.querySelector('.inventory-record-choices');
+              if(picker)picker.scrollTop=0;}}
+            placeholder="搜索素材" aria-label="搜索素材"/></div>
+          {series.length?<><h4>按系列批量加入</h4><div className="inventory-record-series-choices">
+            {series.map(item=>{const members=seriesMembers.get(item.id)||[];
+              const complete=members.length>0&&members.every(asset=>draft.lines.some(line=>line.assetId===asset.id));
+              return <button type="button" className={`inventory-record-series-choice${complete?' selected':''}`}
+                key={item.id} aria-pressed={complete} onClick={()=>addSeries(item.id)}>
+                <span className="inventory-record-series-cover"><SeriesCover series={item} assets={assets}
+                  seriesCovers={seriesCovers} source={source} account={account}/></span>
+                <strong title={item.title}>{item.title}</strong><small>{members.length} 种素材</small>
+              </button>;})}</div></>:null}
+          <h4>素材</h4>
+          <div className="inventory-record-choices" onScroll={event=>{
+            const list=event.currentTarget;
+            if(list.scrollHeight-list.scrollTop-list.clientHeight<180)
+              setAssetLimit(limit=>Math.min(limit+60,available.length));
+          }}>
+            {visibleAssets.map(asset=>{const chosen=draft.lines.some(line=>line.assetId===asset.id);
+              return <button type="button" className={`inventory-record-choice ${chosen?'selected':''}`}
+                key={asset.id} aria-pressed={chosen} onClick={()=>toggleAsset(asset.id)}>
+                {thumb(asset)}<span title={asset.title}>{asset.title}</span>{chosen?<b aria-hidden="true">✓</b>:null}
+              </button>;})}
+            {!available.length?<p>没有找到素材</p>:null}
+          </div>
+        </aside></div>:null}
         {screen==='split'&&selected?<><p>{initialAssetId?'只拆分当前素材；其他素材仍留在原记录。':'选择要移入新记录的数量；两笔记录的数量之和保持不变。'}</p>
           {selected.lines.filter(line=>!initialAssetId||line.assetId===initialAssetId).map(line=><div className="inventory-record-line inventory-record-split-line" key={line.assetId}>
             {thumb(byId.get(line.assetId))}

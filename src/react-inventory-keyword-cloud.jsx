@@ -11,25 +11,36 @@ function seededRandom(words){
     return ((value^(value>>>14))>>>0)/4294967296;};
 }
 
+function wordAnchor(index,width,height){
+  const primary=[[.28,.28],[.72,.28],[.28,.72],[.72,.72],[.5,.5],
+    [.5,.18],[.18,.5],[.82,.5],[.5,.82]];
+  const [x,y]=primary[index]||[
+    .12+.76*((index*.61803398875)%1),
+    .12+.76*((index*.75487766625)%1),
+  ];
+  return {x:Math.round(width*(x-.5)),y:Math.round(height*(y-.5))};
+}
+
 function layoutWords(words,width){
   if(width<120||typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
   if(typeof canvas.getContext('2d')?.getImageData!=='function')return null;
-  const height=Math.max(250,Math.min(350,Math.round(width*.62)));
+  const height=width>=400?Math.round(width/2):width;
   try{
     const cloud=new CloudLayout().size([width,height]).overflow(false)
-      .strategy('archimedean').random(seededRandom(words));
-    const selected=words.slice(0,32);
+      .strategy('rectangular').random(seededRandom(words));
+    const selected=words.slice(0,64);
     const high=selected[0]?.score||1;
     const low=Math.min(...selected.map(word=>word.score));
     const range=Math.max(.001,high-low);
     const placed=[];
-    for(const word of selected){
+    for(const [index,word] of selected.entries()){
       const proportion=Math.sqrt(Math.max(0,(word.score-low)/range));
-      const size=Math.round((width<430?13:15)+(width<430?19:27)*proportion);
+      const size=Math.round((width<430?11:13)+(width<430?21:29)*proportion);
+      const rotate=selected.length>8&&index%5===3?90:0;
       const sprite=cloud.getSprite(word.name,{datum:word,size,font:'system-ui, sans-serif',
-        weight:proportion>.7?650:proportion>.35?550:450,padding:width<430?2:3,rotate:0});
-      const item=sprite&&cloud.place(sprite);
+        weight:proportion>.7?650:proportion>.35?550:450,padding:width<430?2:3,rotate});
+      const item=sprite&&cloud.place(sprite,wordAnchor(index,width,height));
       if(item)placed.push(item);
     }
     return {width,height,placed};
@@ -53,13 +64,15 @@ export function InventoryKeywordCloud({words,selected,onSelect}){
     return()=>observer.disconnect();
   },[]);
   const layout=useMemo(()=>layoutWords(words,width),[words,width]);
-  return <div className="inventory-keyword-cloud" ref={container}>
+  return <div className="inventory-keyword-cloud" ref={container}
+    style={layout?{aspectRatio:`${layout.width} / ${layout.height}`}:{}}>
     {layout?.placed.length?<svg className="inventory-keyword-svg"
       viewBox={`0 0 ${layout.width} ${layout.height}`} role="group" aria-label="可点选的素材关键词">
       <g transform={`translate(${layout.width/2} ${layout.height/2})`}>
         {layout.placed.map((word,index)=><text key={word.datum.name}
           className={`inventory-keyword-word inventory-keyword-tone-${index%4}`}
           x={word.x} y={word.y} fontSize={word.size} fontWeight={word.weight}
+          transform={word.rotate?`rotate(${word.rotate} ${word.x} ${word.y})`:undefined}
           textAnchor="middle" role="button" tabIndex={0}
           aria-pressed={selected.includes(word.datum.name)}
           aria-label={`${word.datum.name}，${word.datum.count} 种素材`}

@@ -148,41 +148,37 @@ test('a low-tier cached preview is displayed until one correctly quantized highe
  }finally{releaseHigh?.();loader.dispose();env.close();}
 });
 
-test('selected detail starts while two tablet gallery reads are still occupied',async()=>{
+test('selected detail starts while gallery reads occupy the adaptive limit',async()=>{
  const env=environment(),root=document.createElement('div'),started=[],releases=new Map();
  document.body.append(root);
- const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
- Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:query=>({matches:query.includes('min-width: 700px')})});
  const loader=mountPrivateImages({root,urls:new Map(),onError:()=>{},db:{
    previewBlob:(id,pixels)=>{started.push([id,pixels]);return new Promise(resolve=>releases.set(id+':'+pixels,()=>resolve(new Blob([id]))));},
    get:async()=>null
  }});
  try{
-   const a=loader.load('first'),b=loader.load('second');
-   await until(()=>started.length===2);
+   const busy=Array.from({length:loader.stats().concurrency},(_,i)=>loader.load('first-'+i));
+   await until(()=>started.length===busy.length);
    const stale=loader.load('old-list');
    loader.focus('selected');
    const sharp=loader.load('selected',960);
-   assert.deepEqual(started[2],['selected',480],'the detail cover starts immediately in its reserved slot');
+   assert.deepEqual(started[busy.length],['selected',480],'the detail cover starts immediately in its reserved slot');
    await until(()=>started.some(([id,pixels])=>id==='selected'&&pixels===960));
-   assert.equal(started[3][1],960,'sharp detail starts without waiting for its cover download');
+   assert.equal(started[busy.length+1][1],960,'sharp detail starts without waiting for its cover download');
    assert.ok(!started.some(([id])=>id==='old-list'));
    releases.get('selected:480')();
    assert.ok(!started.some(([id])=>id==='old-list'),'the old gallery request remains queued');
-   for(const key of ['first:480','second:480','selected:960'])releases.get(key)();
+   for(let i=0;i<busy.length;i++)releases.get('first-'+i+':480')();
+   releases.get('selected:960')();
    await until(()=>started.some(([id])=>id==='old-list'));
    releases.get('old-list:480')();
-   await Promise.all([a,b,stale,sharp]);
+   await Promise.all([...busy,stale,sharp]);
  }finally{
    for(const release of releases.values())release();loader.dispose();env.close();
-   if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else delete globalThis.matchMedia;
  }
 });
 
 test('fast scrolling starts the new visible cover ahead of offscreen reads',async()=>{
  const env=environment(),root=document.createElement('div'),started=[],releases=new Map();document.body.append(root);
- const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
- Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:query=>({matches:query.includes('min-width: 700px')})});
  const image=(id,top)=>{const img=document.createElement('img');img.dataset.privateImageId=id;
    img.getBoundingClientRect=()=>({top,bottom:top+100,left:0,right:100,width:100,height:100});root.append(img);};
  const loader=mountPrivateImages({root,urls:new Map(),onError:()=>{},db:{
@@ -190,22 +186,22 @@ test('fast scrolling starts the new visible cover ahead of offscreen reads',asyn
    get:async()=>null
  }});
  try{
-   image('old-a',-900);image('old-b',-900);image('new-a',50);image('new-b',150);
-   const a=loader.load('old-a'),b=loader.load('old-b');await until(()=>started.length===2);
+   const old=Array.from({length:loader.stats().concurrency},(_,i)=>'old-'+i);
+   for(const id of old)image(id,-900);
+   image('new-a',50);image('new-b',150);
+   const busy=old.map(id=>loader.load(id));await until(()=>started.length===busy.length);
    const near=loader.load('new-a'),next=loader.load('new-b');
    await until(()=>started.includes('new-b'));
-   assert.deepEqual(started,['old-a','old-b','new-a','new-b']);
+   assert.deepEqual(started,[...old,'new-a','new-b']);
    releases.get('new-a')();await near;
-   for(const id of ['old-a','old-b','new-b'])releases.get(id)();
-   await Promise.all([a,b,next]);
+   for(const id of [...old,'new-b'])releases.get(id)();
+   await Promise.all([...busy,next]);
  }finally{for(const release of releases.values())release();loader.dispose();env.close();
-   if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else delete globalThis.matchMedia;}
+  }
 });
 
 test('page switch drops queued covers for detached cards before starting the new page',async()=>{
  const env=environment(),root=document.createElement('div'),started=[],releases=new Map();document.body.append(root);
- const previous=Object.getOwnPropertyDescriptor(globalThis,'matchMedia');
- Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:query=>({matches:query.includes('min-width: 700px')})});
  const image=(id,top)=>{const img=document.createElement('img');img.dataset.privateImageId=id;
    img.getBoundingClientRect=()=>({top,bottom:top+100,left:0,right:100,width:100,height:100});root.append(img);return img;};
  const loader=mountPrivateImages({root,urls:new Map(),onError:()=>{},db:{
@@ -213,14 +209,15 @@ test('page switch drops queued covers for detached cards before starting the new
    get:async()=>null
  }});
  try{
-   const a=loader.load('active-a'),b=loader.load('active-b');await until(()=>started.length===2);
+   const active=Array.from({length:loader.stats().concurrency},(_,i)=>'active-'+i);
+   const busy=active.map(id=>loader.load(id));await until(()=>started.length===busy.length);
    const oldCard=image('old-page',-900),old=loader.load('old-page',false,{ephemeral:true});
    oldCard.remove();image('new-page',30);const fresh=loader.load('new-page');
    assert.equal(await old,'');
-   releases.get('active-a')();releases.get('active-b')();
+   for(const id of active)releases.get(id)();
    await until(()=>started.includes('new-page'));
    assert.ok(!started.includes('old-page'));
-   releases.get('new-page')();await Promise.all([a,b,fresh]);
+   releases.get('new-page')();await Promise.all([...busy,fresh]);
  }finally{for(const release of releases.values())release();loader.dispose();env.close();
-   if(previous)Object.defineProperty(globalThis,'matchMedia',previous);else delete globalThis.matchMedia;}
+  }
 });

@@ -23,6 +23,8 @@ test('inventory insights count visible assets, distinct keywords and six months 
   assert.equal(result.months.at(-1).intake,5);
   assert.equal(result.months.at(-1).outflow,1);
   assert.deepEqual(result.months.at(-1).assetIDs,['a','b']);
+  assert.deepEqual(result.months.at(-1).intakeIDs,['a','b']);
+  assert.deepEqual(result.months.at(-1).outflowIDs,['a']);
   assert.equal(result.usageByAsset.get('c'),2);
 });
 
@@ -43,6 +45,11 @@ test('keyword discovery suppresses generic and color tags but can rank all tags 
   assert.equal(all.some(item=>item.name==='素材'),false);
 });
 
+test('keyword insights retain enough distinct topics for a dense square cloud',()=>{
+  const assets=Array.from({length:90},(_,index)=>({id:String(index),contentTags:[`主题${index}`]}));
+  assert.equal(inventoryKeywordInsights(assets).length,80);
+});
+
 test('activity ranges share the same record totals and expose selectable days',()=>{
   const assets=[{id:'a',kind:'sticker'},{id:'b',kind:'paper'}];
   const records=[
@@ -57,6 +64,8 @@ test('activity ranges share the same record totals and expose selectable days',(
   assert.equal(month.totalIntake,3);
   assert.equal(month.totalOutflow,2);
   assert.deepEqual(month.days.get('2026-12-02').assetIDs,['a','b']);
+  assert.deepEqual(month.days.get('2026-12-02').intakeIDs,['a']);
+  assert.deepEqual(month.days.get('2026-12-02').outflowIDs,['b']);
   const year=inventoryInsights(assets,records,now,'year').activity;
   assert.equal(year.buckets.length,12);
   assert.equal(year.totalIntake,7);

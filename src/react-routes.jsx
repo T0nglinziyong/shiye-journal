@@ -5,7 +5,7 @@ import {commonShapes,advancedShapes} from './editor-tools-model.js';
 import {EditorLayoutPanel} from './react-editor-layout.jsx';
 import {editorActionPosition} from './editor-action-position.js';
 import {inspectorSelection,inspectorPenStyles} from './editor-inspector-model.js';
-import {SeriesArtwork} from './react-series-artwork.jsx';
+import {SeriesCover} from './react-series-cover.jsx';
 import {seriesCoverModes} from './series-cover-layout.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {journalFontChoices} from './journal-font-catalog.js';
@@ -80,7 +80,6 @@ import {materialKinds,materialKindName,materialRoleName,materialKindDetails,tagG
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {materialSizeLabel} from './material-size-label.js';
 import {matchingPageSize} from './matching-stage.js';
-import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {importDefaultTitle} from './import-default-names.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inventory.js';
@@ -95,38 +94,6 @@ function RouteImage({asset,source,priority=false,flattenTape=false}){
   const src=asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
     priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
-}
-
-function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){
-  const coverRef=useRef(null);
-  const [snapshot,setSnapshot]=useState(null);
-  const effectiveSeries={...series,coverLayout:series.coverLayout??defaultCoverLayout};
-  const members=seriesCovers(effectiveSeries,assets);
-  const key=JSON.stringify([account,series.id,seriesCoverSignature(effectiveSeries,assets),
-    members.map(asset=>source(asset.blobId)||asset.staticPath||'')]);
-  useEffect(()=>{
-    const cover=coverRef.current;
-    if(!cover)return;
-    let cancelled=false;
-    const start=()=>void loadSeriesCoverSnapshot({cover,series:effectiveSeries,assets,account})
-      .then(url=>{if(!cancelled&&url)setSnapshot({key,url});})
-      .catch(()=>{});
-    if(priority||typeof IntersectionObserver!=='function')start();
-    else{
-      const observer=new IntersectionObserver(entries=>{
-        if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}
-      },{rootMargin:'260px'});
-      observer.observe(cover);
-      return ()=>{cancelled=true;observer.disconnect();};
-    }
-    return ()=>{cancelled=true;};
-  },[key]);
-  const visibleSnapshot=snapshot?.key===key?snapshot.url:peekSeriesCoverSnapshot({series:effectiveSeries,assets,account});
-  return <div className="series-cover" ref={coverRef}>
-    <SeriesArtwork members={members} mode={effectiveSeries.coverLayout} source={source} priority={priority}/>
-    {visibleSnapshot?<img className="series-cover-snapshot" alt="" src={visibleSnapshot}
-      loading={priority?'eager':'lazy'} decoding="async"/>:null}
-  </div>;
 }
 
 function DetailLinkIcon({kind}){
@@ -870,6 +837,15 @@ export function SeriesPage({series,assets,projects=[],inventoryRecords=[],displa
   const active=selectionActive(selection,'series');
   const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects,inventoryRecords),
     [assets,projects,inventoryRecords]);
+  const coverMembers=useMemo(()=>{
+    const bySeries=new Map();
+    for(const asset of assets){
+      if(!asset.seriesID||asset.isProjectInternal)continue;
+      if(!bySeries.has(asset.seriesID))bySeries.set(asset.seriesID,[]);
+      bySeries.get(asset.seriesID).push(asset);
+    }
+    return bySeries;
+  },[assets]);
   const terms=assetSearchTerms(query);
   const filtered=series.filter(entry=>{
     if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
@@ -924,13 +900,13 @@ export function SeriesPage({series,assets,projects=[],inventoryRecords=[],displa
         <small>把喜欢的素材放在一起</small>
       </button>
       {visible.map((entry,index)=>{
-        const members=assets.filter(asset=>asset.seriesID===entry.id&&!asset.isProjectInternal);
+        const members=coverMembers.get(entry.id)||[];
         return <PressCard key={entry.id} className={`card ${active&&selection.selected.has(entry.id)?'batch-selected':''}`}
           data-act="series-detail" data-id={entry.id} data-react-action="true"
           aria-pressed={active?selection.selected.has(entry.id):undefined}
           holdDisabled={active} onHold={()=>setSeriesMenuID(entry.id)}
           onActivate={event=>selectEntry(event,entry)}>
-          <SeriesCover series={entry} assets={assets} seriesCovers={seriesCovers} defaultCoverLayout={defaultCoverLayout}
+          <SeriesCover series={entry} assets={members} seriesCovers={seriesCovers} defaultCoverLayout={defaultCoverLayout}
             source={source} priority={index<2} account={account}/>
           <div className="card-body"><h3><span className="series-card-name">{entry.title}</span><span aria-hidden="true">→</span></h3><p>{members.length} 件素材</p></div>
         </PressCard>;
@@ -1864,7 +1840,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [similarOpen,setSimilarOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
@@ -1950,7 +1926,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     </div></section>
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
-      loadPhoto={loadInventoryPhoto} source={source}/>:null}
+      loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
@@ -2196,17 +2172,38 @@ function OfflineStorageStatus({state,cloudEnabled}){
 }
 
 export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source,onAction}){
+  const savedView=useRef(state.inventoryDataView?.account===state.accountId?
+    state.inventoryDataView:null);
+  const initial=savedView.current;
   const [dialog,setDialog]=useState(null);
-  const [focus,setFocus]=useState(null);
-  const [shown,setShown]=useState(24);
-  const [keywordView,setKeywordView]=useState('cloud');
-  const [keywordMetric,setKeywordMetric]=useState('discover');
-  const [includeColorMaterial,setIncludeColorMaterial]=useState(false);
-  const [kindView,setKindView]=useState('pie');
-  const [activityView,setActivityView]=useState('bars');
-  const [activityRange,setActivityRange]=useState('halfYear');
+  const [focus,setFocus]=useState(initial?.focus||null);
+  const [shown,setShown]=useState(initial?.shown||24);
+  const [keywordView,setKeywordView]=useState(initial?.keywordView||'cloud');
+  const [keywordMetric,setKeywordMetric]=useState(initial?.keywordMetric||'discover');
+  const [includeColorMaterial,setIncludeColorMaterial]=useState(!!initial?.includeColorMaterial);
+  const [kindView,setKindView]=useState(initial?.kindView||'pie');
+  const [activityView,setActivityView]=useState(initial?.activityView||'bars');
+  const [activityRange,setActivityRange]=useState(initial?.activityRange||'halfYear');
+  const [calendarMonth,setCalendarMonth]=useState(initial?.calendarMonth||'');
+  const pageRef=useRef(null);
+  const restored=useRef(!!initial);
   const resultsRef=useRef(null);
   const resultsScrollRef=useRef(null);
+  useLayoutEffect(()=>{
+    const sections=pageRef.current?.querySelectorAll('.inventory-insight-scroll')||[];
+    sections.forEach((section,index)=>{section.scrollTop=initial?.scrollPositions?.[index]||0;});
+  },[]);
+  useLayoutEffect(()=>{
+    const prior=state.inventoryDataView;
+    state.inventoryDataView={account:state.accountId,focus,shown,keywordView,keywordMetric,
+      includeColorMaterial,kindView,activityView,activityRange,calendarMonth,
+      scrollPositions:prior?.account===state.accountId?prior.scrollPositions||[]:[]};
+  },[focus,shown,keywordView,keywordMetric,includeColorMaterial,kindView,activityView,activityRange,calendarMonth]);
+  const rememberSectionScroll=()=>{
+    if(!state.inventoryDataView)return;
+    state.inventoryDataView.scrollPositions=[...pageRef.current.querySelectorAll('.inventory-insight-scroll')]
+      .map(section=>section.scrollTop);
+  };
   const records=state.inventoryRecords||[];
   const available=useMemo(()=>state.assets.filter(asset=>!asset.hidden&&
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
@@ -2224,7 +2221,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     record.lines.reduce((count,line)=>count+line.quantity,0),0);
   const activityItem=focus?.type==='activity'?insights.activity.buckets.find(item=>item.key===focus.value):
     focus?.type==='day'?insights.activity.days.get(focus.value):null;
-  const activityIDs=activityItem?new Set(activityItem.assetIDs):null;
+  const activityIDs=activityItem?new Set(activityItem[focus.direction?focus.direction+'IDs':'assetIDs']):null;
   const focused=available.filter(asset=>focus?.type==='kind'?asset.kind===focus.value:
     focus?.type==='keywords'?focus.values.every(value=>assetInsightKeywords(asset).includes(value)):
       activityIDs?activityIDs.has(asset.id):true)
@@ -2232,9 +2229,10 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
   const focusLabel=focus?.type==='kind'?materialKindName(focus.value):
     focus?.type==='keywords'?focus.values.join(' + '):
-      activityItem?`${focus.type==='day'?focus.value.replace(/^\d{4}-/, '').replace('-', '月')+'日':activityItem.label}有变动的素材`:'素材一览';
-  const selectFocus=(type,value)=>{
-    setFocus(current=>current?.type===type&&current.value===value?null:{type,value});
+      activityItem?`${focus.type==='day'?focus.value.replace(/^\d{4}-/, '').replace('-', '月')+'日':activityItem.label}${focus.direction==='intake'?'入库':focus.direction==='outflow'?'使用':'有变动'}的素材`:'素材一览';
+  const selectFocus=(type,value,direction=null)=>{
+    setFocus(current=>current?.type===type&&current.value===value&&current.direction===direction?
+      null:{type,value,direction});
     setShown(24);
     if(typeof requestAnimationFrame==='function')
       requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
@@ -2257,6 +2255,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const setActivityMode=value=>{setActivityView(value);setFocus(current=>
     current?.type==='activity'||current?.type==='day'?null:current);};
   useEffect(()=>{
+    if(restored.current){restored.current=false;return;}
     if(resultsScrollRef.current)resultsScrollRef.current.scrollTop=0;
   },[focus]);
   useEffect(()=>{
@@ -2270,7 +2269,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     if(list.scrollHeight-list.scrollTop-list.clientHeight<160)
       setShown(count=>Math.min(count+24,focused.length));
   };
-  return <main className="inventory-data-page" data-react-page="inventoryData">
+  return <main className="inventory-data-page" data-react-page="inventoryData"
+    ref={pageRef} onScrollCapture={rememberSectionScroll}>
     <section className="inventory-data-summary" aria-label="库存概览">
       <div><small>素材种类</small><strong>{available.length}</strong></div>
       <div><small>当前余量</small><strong>{totalStock}</strong></div>
@@ -2282,7 +2282,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
         <button type="button" onClick={()=>setDialog('list')}>查看记录</button></div>
     </section>
-    <section className="inventory-insight-section" aria-label="入库与使用趋势">
+    <section className={`inventory-insight-section${activityView==='calendar'?' inventory-insight-activity-calendar':''}`}
+      aria-label="入库与使用趋势">
       <div className="inventory-insight-heading"><h2>入库与使用</h2>
         <div className="inventory-keyword-view" role="group" aria-label="入库与使用显示方式">
           <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
@@ -2296,18 +2297,29 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div className="inventory-insight-scroll" tabIndex="0" aria-label="入库与使用内容">
       {activityView==='bars'?<p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>:null}
       {activityView==='calendar'?<InventoryActivityCalendar activity={insights.activity}
-        selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}/>:
+        selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}
+        requestedMonth={calendarMonth} onMonthChange={setCalendarMonth}/>:
         <div className="inventory-activity-scroll"><div className="inventory-activity-chart"
           style={{minWidth:`${Math.max(0,insights.activity.buckets.length*47)}px`}}
           role="group" aria-label="按时间查看有变动的素材">
-        {insights.activity.buckets.map(item=><button key={item.key} type="button"
-          className="inventory-activity-month" aria-pressed={focus?.type==='activity'&&focus.value===item.key}
-          aria-label={`${item.key}：入库 ${item.intake} 件，使用 ${item.outflow} 件`}
-          onClick={()=>selectFocus('activity',item.key)}>
-          <span className="inventory-activity-bars" aria-hidden="true"><i style={{height:`${item.intake/maxMonth*100}%`}}/>
-            <i style={{height:`${item.outflow/maxMonth*100}%`}}/></span>
-          <span>{item.label}</span>
-        </button>)}
+        {insights.activity.buckets.map(item=><div key={item.key} className="inventory-activity-month">
+          <span className="inventory-activity-bars">
+            {item.intake?<button type="button" className="intake"
+              style={{height:`${item.intake/maxMonth*100}%`}}
+              aria-pressed={focus?.type==='activity'&&focus.value===item.key&&focus.direction==='intake'}
+              aria-label={`${item.label}入库 ${item.intake} 件，查看入库素材`}
+              onClick={()=>selectFocus('activity',item.key,'intake')}/>:null}
+            {item.outflow?<button type="button" className="outflow"
+              style={{height:`${item.outflow/maxMonth*100}%`}}
+              aria-pressed={focus?.type==='activity'&&focus.value===item.key&&focus.direction==='outflow'}
+              aria-label={`${item.label}使用 ${item.outflow} 件，查看使用素材`}
+              onClick={()=>selectFocus('activity',item.key,'outflow')}/>:null}
+          </span>
+          <button type="button" className="inventory-activity-date"
+            aria-pressed={focus?.type==='activity'&&focus.value===item.key&&!focus.direction}
+            aria-label={`${item.label}有变动的素材`} onClick={()=>selectFocus('activity',item.key)}>
+            {item.label}</button>
+        </div>)}
         </div></div>}
       <div className="inventory-activity-key"><span><i/>入库</span><span><i/>使用</span></div>
       </div>
@@ -2330,7 +2342,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
       </div>
     </section>
-    <section className="inventory-insight-section" aria-label="素材关键词">
+    <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
+      aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
         <div className="inventory-keyword-view" role="group" aria-label="关键词显示方式">
           <button type="button" aria-pressed={keywordView==='cloud'} onClick={()=>setKeywordView('cloud')}>词云</button>
@@ -2379,7 +2392,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </div>
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}
-      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
+      start={dialog} onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source} account={state.accountId}
       onClose={()=>setDialog(null)}/>:null}
   </main>;
 }
@@ -2405,7 +2418,7 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventor
   const inventory=<SettingsGroup title="库存变动记录">
     <button type="button" className="btn" onClick={()=>setInventoryOpen(true)}>查看库存变动</button>
     {inventoryOpen?<InventoryRecordsDialog assets={state.assets} series={state.series} records={state.inventoryRecords}
-      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source}
+      onCommit={onInventoryRecordCommit} loadPhoto={loadInventoryPhoto} source={source} account={state.accountId}
       onClose={()=>setInventoryOpen(false)}/>:null}</SettingsGroup>;
   if(publicSite)return <SettingsDetailShell title="数据与备份" kind="settingsData" onAction={onAction}>
     <SettingsGroup title="我的资料"><p>当前素材 {state.assets.length} 件。修改会自动保存在当前账号，并在联网时同步。</p></SettingsGroup>
@@ -2616,11 +2629,12 @@ function ImportQuantityStepper({label,value,onChange,disabled=false}){
   };
   return <div className="import-quantity-stepper" aria-label={label}
     onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
-    <span>{label}</span><button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
+    <button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
       onClick={()=>onChange(value-1)}>−</button>
-    <input type="number" inputMode="numeric" min="1" max="99999" step="1"
+    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="5"
       aria-label={`${label}数量`} value={draft} disabled={disabled}
-      onChange={event=>setDraft(event.target.value)} onFocus={event=>event.target.select()}
+      onChange={event=>{if(/^\d{0,5}$/.test(event.target.value))setDraft(event.target.value);}}
+      onFocus={event=>event.target.select()}
       onBlur={commit} onKeyDown={event=>{
         if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}
       }}/>
@@ -2667,7 +2681,9 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
             <span>✓ 已确认</span></div>
-          <div className="review-candidates">{presented.map(assetId=>{
+          <div className="review-record-layout"><div className="review-record-settings">
+            <div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>
+          </div><div className="review-candidates">{presented.map(assetId=>{
             const asset=byId.get(assetId),stock=stockCount(asset,inventoryIndex),selected=selectedUses.has(assetId);
             const uses=selectedUses.get(assetId)||record.matchUseOverrides?.[assetId]||1;
             const shortage=selected&&asset.nonConsumable!==true&&stock<uses;
@@ -2686,7 +2702,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
               {selected?<ImportQuantityStepper label="使用" value={uses} disabled={!!state.importSaving}
                 onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
-          })}</div>
+          })}</div></div>
         </div>;
       })}
     </section></>;
@@ -3006,19 +3022,23 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      {!work&&!snapshot?<section className="review-inventory-records"><h2>入库记录</h2>
-        <label>本批记录方式<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value})}>
-          <option value="per-photo">每张照片各一笔</option><option value="new">整批共用新记录</option>
-          <option value="existing">整批关联已有记录</option></select></label>
+      <div className="review-batch-settings">{!work&&!snapshot?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
+        <select aria-label="本批记录方式" value={intakeBatch.mode==='per-photo'?'per-photo':'batch'}
+          onChange={event=>setIntakeBatch({mode:event.target.value==='per-photo'?'per-photo':intakeBatch.lastBatchMode||'new'})}>
+          <option value="per-photo">每张照片各一笔</option><option value="batch">整批照片共一笔</option></select>
+      </div>:null}
+      {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
+        <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
+          onSeriesChange={onSeriesChange}/></div>:null}</div>
+      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>整批入库记录</h2>
+        <label>入库记录<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value,lastBatchMode:event.target.value})}>
+          <option value="new">新建记录</option><option value="existing">关联已有记录</option></select></label>
         {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}}
           onChange={fields=>setIntakeBatch({fields})} compact/>:null}
         {intakeBatch.mode==='existing'?<label>已有入库记录<select value={intakeBatch.recordId||''}
           onChange={event=>setIntakeBatch({recordId:event.target.value})}>
           <option value="">请选择</option>{intakeOptions}</select></label>:null}
       </section>:null}
-      {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
-        <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
-          onSeriesChange={onSeriesChange}/></div>:null}
       {records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
@@ -3026,6 +3046,10 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const candidates=record.selectedCandidates||[];
         const collapsed=collapsedRecords.has(ri);
         const allSelected=candidates.length>0&&candidates.every(candidate=>candidate.selected);
+        const seriesField=!snapshot?<label className="record-series-label">所属系列
+          <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
+            seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
+        </label>:null;
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt=""/>
             <div><h2>照片 {ri+1}</h2>{snapshot?null:<small>{`${candidates.filter(c=>c.selected).length} 种已选素材`}</small>}</div>
@@ -3044,9 +3068,12 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 </svg></button>
             </div>
           </div>
-          {!collapsed?<>
-          {!work&&!snapshot&&intakeBatch.mode==='per-photo'?<div className="review-photo-intake">
-            <label>照片 {ri+1} 的入库记录<select value={intake.photos?.[ri]?.mode||'new'}
+          {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
+          {!snapshot?<div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>:null}
+          {!work&&!snapshot?<div className="review-photo-intake">
+            {seriesField}
+            {intakeBatch.mode==='per-photo'?<>
+            <label>入库记录<select value={intake.photos?.[ri]?.mode||'new'}
               onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
               <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
             {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}
@@ -3054,14 +3081,13 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
               <option value="">请选择</option>{intakeOptions}</select></label>:
               <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact
                 onChange={fields=>setIntakePhoto(ri,{fields})}/>}
+            </>:null}
           </div>:null}
           {work?<label className="record-work-title-field"><span>作品名称</span><input className="record-work-title" data-index={ri}
             defaultValue={record.workTitle||importDefaultTitle(record.file.name,'work',{sourceIndex:ri})}
             onInput={event=>onWorkTitleChange(ri,event.currentTarget.value)}/></label>:null}
-          {!snapshot?<label className="record-series-label">所属系列
-            <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
-              seriesOptions={seriesOptions} onSeriesChange={onSeriesChange}/>
-          </label>:null}
+          {work?seriesField:null}
+          </div>
           <div className="review-candidates">
             {snapshot?<div className="review-candidate selected review-snapshot"><div className="review-thumbnail">
               <img src={record.correctedURL||record.url} alt="校正后完整页面"/>
@@ -3099,8 +3125,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
               </div>)}
             </>}
-          </div>
-          </>:null}
+          </div></div>:null}
         </div>;
       })}
     </section>
