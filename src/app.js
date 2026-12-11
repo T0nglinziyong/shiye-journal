@@ -1041,11 +1041,14 @@ function render(){
         seriesList:state.series,inventoryRecords:state.inventoryRecords,
         onInventoryRecordCommit:commitInventoryRecordChanges,
         loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
-        onSelectSimilar:id=>{
-          state.similarReturnStack.push({id:state.detailAssetID,scrollY:window.scrollY});
+        onSelectSimilar:(id,originScrollY)=>{
+          state.similarReturnStack.push({id:state.detailAssetID,scrollY:Number.isFinite(originScrollY)?originScrollY:window.scrollY});
           state.detailAssetID=id;privateImages.focus(asset(id)?.blobId||null);
           cancelRouteScroll();render();
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
+          requestAnimationFrame(()=>{
+            if(state.route==='assetDetail'&&state.detailAssetID===id)window.scrollTo(0,0);
+          });
         },
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
         reopenSimilarToken:state.similarReturnToken,

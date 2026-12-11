@@ -1843,6 +1843,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
 
 export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [similarOpen,setSimilarOpen]=useState(false);
+  const similarOriginScroll=useRef(0);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
@@ -1915,7 +1916,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
-        <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>setSimilarOpen(true)}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
+        <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>{similarOriginScroll.current=window.scrollY;setSimilarOpen(true);}}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
         {publicSite?<button className="btn" data-act="asset-print-pdf" data-react-action="true" onClick={onExportPrint}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去导出</span></button>:
           <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
       </div>{!publicSite?<div className="detail-small">
@@ -1936,7 +1937,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         {!similar.length?<p role="status">{similarStatus}</p>:null}
         <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{
-            setSimilarOpen(false);onSelectSimilar(entry.id);}}>
+            setSimilarOpen(false);onSelectSimilar(entry.id,similarOriginScroll.current);}}>
           <RouteImage asset={entry} source={source}/><span>{entry.title}</span>
         </button>)}</div>
       </section></div>,document.body):null}
