@@ -12,19 +12,12 @@ function slicePath(start,end,cx=50,cy=50,radius=43){
 
 export function InventoryKindPie({items,selected,onSelect,unit='种素材',label='素材类型'}){
   const total=items.reduce((sum,item)=>sum+item.count,0);
-  // Rotate the sectors so the labels are shared between both sides of the chart.
-  // Keeping their circular order also keeps connector lines from crossing.
-  const rotation=Array.from({length:72},(_,step)=>step*Math.PI/36).reduce((best,current)=>{
-    let angle=current,left=0,right=0,top=0;
-    for(const item of items){
-      const middle=angle+item.count/total*Math.PI;
-      if(Math.sin(middle)<0)left++;else right++;
-      if(Math.cos(middle)>.65)top++;
-      angle+=item.count/total*Math.PI*2;
-    }
-    const cost=Math.abs(left-right)*5+Math.max(0,top-2)*3;
-    return cost<best.cost?{angle:current,cost}:best;
-  },{angle:0,cost:Infinity}).angle;
+  // The smallest sectors stay together at the upper right. Preserving their
+  // circular order prevents callout connectors from crossing one another.
+  const smallStart=Math.max(1,items.length-Math.min(3,items.length-1));
+  const preceding=items.slice(0,smallStart).reduce((sum,item)=>sum+item.count,0);
+  const smallTotal=items.slice(smallStart).reduce((sum,item)=>sum+item.count,0);
+  const rotation=items.length>1?Math.PI/4-(preceding+smallTotal/2)/total*Math.PI*2:0;
   let angle=rotation;
   const sectors=items.map((item,index)=>{
     const start=angle;
@@ -83,6 +76,12 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
   </div>;
 }
 
+export function niceTrendCeiling(value,minimum=1){
+  if(!Number.isFinite(value)||value<=0)return minimum;
+  const magnitude=10**Math.floor(Math.log10(Math.max(value,minimum)));
+  return Math.max(minimum,Math.ceil(value/magnitude)*magnitude);
+}
+
 export function InventoryActivityTrends({buckets,selected,onSelect}){
   const rows=[['intake','累计入库','#688463',value=>`${value} 件`],
     ['outflow','累计使用','#c5a185',value=>`${value} 件`],
@@ -90,47 +89,63 @@ export function InventoryActivityTrends({buckets,selected,onSelect}){
   const firstTime=new Date(buckets[0]?.start||0).getTime();
   const lastTime=new Date(buckets.at(-1)?.start||0).getTime();
   const duration=Math.max(1,lastTime-firstTime);
-  const xAt=bucket=>10+88*(new Date(bucket.start).getTime()-firstTime)/duration;
+  const xAt=bucket=>100*(new Date(bucket.start).getTime()-firstTime)/duration;
   const xPositions=buckets.map(xAt);
   const tickCount=buckets.length>1?5:1;
   const ticks=Array.from({length:tickCount},(_,index)=>{
     const fraction=tickCount===1?0:index/(tickCount-1);
     const date=new Date(firstTime+(lastTime-firstTime)*fraction);
-    return {x:10+88*fraction,label:lastTime-firstTime>90*86400000?
+    return {x:100*fraction,label:lastTime-firstTime>90*86400000?
       `${String(date.getFullYear()).slice(2)}/${date.getMonth()+1}`:
       `${date.getMonth()+1}/${date.getDate()}`};
   });
   const series=rows.map(([key,label,color,format])=>{
     let running=0;
     const values=buckets.map(bucket=>(running+=bucket[key]||0));
-    const max=Math.max(1,...values);
-    return {key,label,color,format,values,running,max,
+    const ceiling=niceTrendCeiling(Math.max(0,...values),key==='spendCents'?100:1);
+    const axisFormat=key==='spendCents'?formatPurchaseAmount:
+      value=>Number.isInteger(value)?String(value):value.toFixed(1);
+    return {key,label,color,format,axisFormat,values,running,ceiling,
       points:values.map((value,index)=>[xPositions[index],
-        92-value/max*76])};
+        92-value/ceiling*76])};
   });
+  const endLabels=series.map(row=>({key:row.key,color:row.color,
+    text:row.format(row.running),targetY:row.points.at(-1)?.[1]??92}))
+    .sort((a,b)=>a.targetY-b.targetY);
+  endLabels.forEach((item,index)=>{
+    item.y=Math.max(9,Math.min(88,item.targetY),index?endLabels[index-1].y+12:9);
+  });
+  if(endLabels.at(-1)?.y>88){
+    endLabels[endLabels.length-1].y=88;
+    for(let index=endLabels.length-2;index>=0;index--)
+      endLabels[index].y=Math.min(endLabels[index].y,endLabels[index+1].y-12);
+  }
   return <div className="inventory-trend-list">
-    <div className="inventory-trend-heading">{series.map(row=><span key={row.key}>
-      <i style={{background:row.color}}/>{row.label} <strong>{row.format(row.running)}</strong>
-    </span>)}</div>
-    <p className="inventory-trend-scale">各指标按自身峰值显示趋势</p>
     <div className="inventory-trend-plot">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {[16,54].map(y=><path key={y} d={`M 10 ${y} H 98`} stroke="#e5ebe2" strokeWidth="1" vectorEffect="non-scaling-stroke"/>)}
-        <path d="M 10 12 V 92 H 98" fill="none" stroke="#9eae9c" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
+      {series.slice(0,1).map(row=><div key={row.key} className="inventory-trend-y-axis intake" aria-label="入库数量刻度">
+        <small>入库</small>{[row.ceiling,row.ceiling/2,0].map(value=><span key={value}>{row.axisFormat(value)}</span>)}</div>)}
+      <div className="inventory-trend-surface"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {[16,54].map(y=><path key={y} d={`M 0 ${y} H 100`} stroke="#e5ebe2" strokeWidth="1" vectorEffect="non-scaling-stroke"/>)}
+        <path d="M 0 12 V 92 H 100" fill="none" stroke="#9eae9c" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
         {ticks.map((tick,index)=><path key={index} d={`M ${tick.x} 92 V 95`} stroke="#9eae9c"
           strokeWidth="1" vectorEffect="non-scaling-stroke"/>)}
         {series.map(row=>row.points.length?<polyline key={row.key}
           points={row.points.map(point=>point.join(',')).join(' ')}
           fill="none" stroke={row.color} strokeWidth="2" vectorEffect="non-scaling-stroke"/>:null)}
       </svg>
-      <div className="inventory-trend-y-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+      {endLabels.map(item=><span key={item.key} className="inventory-trend-point-label"
+        style={{top:`${item.y}%`,color:item.color}}>{item.text}</span>)}
       <div className="inventory-trend-targets">{buckets.map((bucket,index)=>{
-        const left=index? (xPositions[index-1]+xPositions[index])/2:10;
-        const right=index<buckets.length-1?(xPositions[index]+xPositions[index+1])/2:98;
+        const left=index? (xPositions[index-1]+xPositions[index])/2:0;
+        const right=index<buckets.length-1?(xPositions[index]+xPositions[index+1])/2:100;
         return <button key={bucket.key} style={{left:`${left}%`,width:`${right-left}%`}}
         type="button" aria-pressed={selected===bucket.key}
         aria-label={`${bucket.label}有变动的素材，${series.map(row=>`${row.label} ${row.format(row.values[index])}`).join('，')}`}
         onClick={()=>onSelect(bucket.key)} title={`${bucket.label} · 查看该期素材`}/>;})}</div>
+      </div>
+      {series.slice(1).map(row=><div key={row.key} className={`inventory-trend-y-axis ${row.key}`}
+        aria-label={`${row.label}刻度`}><small>{row.key==='outflow'?'使用':'开销'}</small>
+        {[row.ceiling,row.ceiling/2,0].map(value=><span key={value}>{row.axisFormat(value)}</span>)}</div>)}
     </div>
     {buckets.length?<div className="inventory-trend-axis" aria-label="时间刻度">{ticks.map((tick,index)=><span
       key={index} style={{left:`${tick.x}%`}} data-edge={index===0?'start':index===ticks.length-1?'end':undefined}>{tick.label}</span>)}</div>:null}

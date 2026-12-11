@@ -3,7 +3,9 @@ import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const assets=Array.from({length:48},(_,index)=>({
-  id:`insight-asset-${index}`,title:`测试素材 ${index+1}`,kind:'paper',reviewStatus:'ready',
+  id:`insight-asset-${index}`,title:`测试素材 ${index+1}`,
+  kind:index<30?'paper':index<38?'sticker':index<43?'note':index<46?'photo':index===46?'card':'tape',
+  reviewStatus:'ready',
   physicalWidthMM:30,physicalHeightMM:40,stockCount:1,
   contentTags:[`主题${index}`,`装饰${index%12}`],contentCategories:['plants'],
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="30" height="40"/%3E',
@@ -11,9 +13,9 @@ const assets=Array.from({length:48},(_,index)=>({
 const at=new Date().toISOString();
 const records=[
   {id:'inventory:insight-intake',kind:'inventoryRecord',direction:'intake',at,
-    lines:[{assetId:'insight-asset-0',quantity:5}]},
+    lines:[{assetId:'insight-asset-0',quantity:166}]},
   {id:'inventory:insight-outflow',kind:'inventoryRecord',direction:'outflow',at,
-    lines:[{assetId:'insight-asset-1',quantity:2}]},
+    lines:[{assetId:'insight-asset-1',quantity:16}]},
 ];
 const browser=await browserHarness('shiye-inventory-insights-scroll',
   process.env.SHIYE_TEST_URL||'http://127.0.0.1:5185',async({command})=>{
@@ -29,6 +31,12 @@ try{
     });
     await browser.click('[data-route="data"]','.inventory-insight-results');
     await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
+    const smallPieLabels=await browser.evaluate(`(()=>[...document.querySelectorAll('.inventory-kind-callout')]
+      .filter(node=>/照片|卡片|胶带/.test(node.textContent)).map(node=>({
+        text:node.textContent,x:Number(node.querySelector('text').getAttribute('x')),
+        y:Number(node.querySelector('text').getAttribute('y'))})))()`);
+    assert.equal(smallPieLabels.length,3,JSON.stringify({width,smallPieLabels}));
+    assert.ok(smallPieLabels.every(item=>item.x>150&&item.y<115),JSON.stringify({width,smallPieLabels}));
     const pie=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="素材与购买分布"] .inventory-insight-scroll');
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
     assert.ok(pie.scrollHeight<=pie.clientHeight+1,JSON.stringify({width,pie}));
@@ -58,14 +66,28 @@ try{
     assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend-plot").length'),1);
     assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend-plot polyline").length'),3);
     const axes=await browser.evaluate(`(()=>({
-      vertical:[...document.querySelectorAll('.inventory-trend-y-axis span')].map(node=>node.textContent),
+      vertical:[...document.querySelectorAll('.inventory-trend-y-axis')].map(axis=>
+        [...axis.querySelectorAll('span')].map(node=>node.textContent)),
+      values:[...document.querySelectorAll('.inventory-trend-point-label')].map(node=>node.textContent),
       horizontal:[...document.querySelectorAll('.inventory-trend-axis span')].map(node=>({
         label:node.textContent,left:parseFloat(node.style.left)})),
     }))()`);
-    assert.deepEqual(axes.vertical,['100%','50%','0%']);
+    assert.deepEqual(axes.vertical[0],['200','100','0']);
+    assert.deepEqual(axes.vertical[1],['20','10','0']);
+    assert.deepEqual(axes.vertical[2],['¥1.00','¥0.50','¥0.00']);
+    assert.equal(axes.values.length,3);
     assert.equal(axes.horizontal.length,5,JSON.stringify({width,axes}));
     const intervals=axes.horizontal.slice(1).map((tick,index)=>tick.left-axes.horizontal[index].left);
     assert.ok(intervals.every(value=>Math.abs(value-intervals[0])<.01),JSON.stringify({width,axes}));
+    const trendSpace=await browser.evaluate(`(()=>{
+      const card=document.querySelector('.inventory-insight-trend');
+      const plot=card.querySelector('.inventory-trend-plot').getBoundingClientRect();
+      const key=card.querySelector('.inventory-activity-key').getBoundingClientRect();
+      return {plotHeight:plot.height,plotToKey:key.top-plot.bottom,
+        keyToBottom:card.getBoundingClientRect().bottom-key.bottom};
+    })()`);
+    assert.ok(trendSpace.plotHeight>(width>=700?250:150)&&trendSpace.plotToKey<45&&
+      trendSpace.keyToBottom<35,JSON.stringify({width,trendSpace}));
     const trend=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="库存与开销趋势"] .inventory-insight-scroll');
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
     assert.ok(trend.scrollHeight<=trend.clientHeight+1,JSON.stringify({width,trend}));
