@@ -30,6 +30,7 @@ try{
   assert.equal(await evaluate(`document.querySelectorAll('.review-direct-item').length`),2);
   assert.equal(await evaluate(`document.querySelectorAll('.review-batch-record').length`),1);
   assert.equal(await evaluate(`document.querySelectorAll('.review-record-settings').length`),0);
+  assert.equal(await evaluate(`document.querySelectorAll('.review-direct-remove').length`),0);
   assert.equal(await evaluate(`document.querySelector('.review-direct-batch').textContent.includes('默认非消耗品')`),true);
   const shot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-direct-import-review.png',Buffer.from(shot.data,'base64'));

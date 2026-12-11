@@ -7,7 +7,6 @@
 .import-direct-intro-card small{display:block;color:#7c897c}
 .review-direct-batch .review-direct-item{min-width:0}
 .review-direct-batch .review-direct-item>.review-candidate{height:auto}
-.review-direct-batch .review-direct-remove{margin:6px 0 0;padding:4px 6px;border:0;background:transparent;color:#9b5c52;cursor:pointer}
 .review-direct-batch .review-candidates{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 @media (min-width:900px){
   #view .import-review:has(.review-direct-batch):not(:has(.import-save-progress)){
@@ -97,7 +96,7 @@
   .inventory-record-series-cover .series-cover{width:100%;height:100%;border-width:3px;border-radius:8px}
 }
 @media (max-width:899px){
-  #view .import-review .review-batch-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #view .import-review .review-batch-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px}
   #view .import-review .review-batch-settings:has(>.review-default:only-child){grid-template-columns:1fr}
   #view .import-review .review-batch-settings>.review-default{box-sizing:border-box;width:100%;margin:0;padding:12px}
   #view .import-review .review-batch-settings>.review-default select{box-sizing:border-box;width:100%;max-width:none}
