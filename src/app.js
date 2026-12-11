@@ -70,6 +70,7 @@ import './mobile-material-ui.css';
 import './ui-consistency.css';
 import './material-polish.css';
 import './material-catalog.css';
+import './cutout-v2.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organization.js';
@@ -1164,6 +1165,17 @@ function render(){
         },
         onSettingChange:changeImportCalibration,onRecognitionSettingChange:changeImportRecognitionSetting,
         onRemoveRecord:removeImportRecord,onCheckCandidate:index=>openCutoutCheck(null,state.importCandidateData[index]),
+        onCandidateSizeChange:(index,changes)=>{
+          const candidate=state.importCandidateData?.[index];if(!candidate)return;
+          for(const [key,value] of Object.entries(changes)){
+            const number=Number(value);if(!Number.isFinite(number)||number<1||number>10000){toast('素材尺寸需在 1–10000 mm');return;}
+            candidate[key]=Math.round(number*10)/10;
+          }
+          candidate.dimensionSource='manual';
+          if(candidate.processingRecord){candidate.processingRecord.sourceWidthMM=candidate.width;
+            candidate.processingRecord.sourceHeightMM=candidate.height;}
+          saveActiveImportRecord();window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
         onSamViewChange:mode=>{state.importSamDisplayMode=mode;render();},
         onSamMergeToggle:()=>{
           if(state.importRegionDraft){cancelImportRegionAction();return;}

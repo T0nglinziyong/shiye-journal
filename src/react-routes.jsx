@@ -591,11 +591,12 @@ export function JournalTemplatesPage({state,db,viewState,onTabChange,onToast}){
 function PaperSizeOptions({includeNone=false,includeCustom=true}){
   const groups=[...new Set(paperPresets.map(preset=>preset.group))];
   return <>{includeNone?<option value="none">无背景板</option>:null}
+    {includeNone&&includeCustom?<option value="custom">自定义尺寸</option>:null}
     {groups.map(group=><optgroup key={group} label={group}>{paperPresets.filter(preset=>preset.group===group)
       .map(preset=><option key={preset.id} value={preset.id}>
         {preset.name} · {preset.width} × {preset.height} mm
       </option>)}</optgroup>)}
-    {includeCustom?<option value="custom">自定义尺寸</option>:null}</>;
+    {includeCustom&&!includeNone?<option value="custom">自定义尺寸</option>:null}</>;
 }
 
 export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChange,
@@ -2793,7 +2794,7 @@ const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
-  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
+  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onCandidateSizeChange,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
   const [,setRevision]=useState(0);
   const [matchPicker,setMatchPicker]=useState(null);
@@ -2802,6 +2803,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const [manualBoxes,setManualBoxes]=useState(null);
   const [enlargedCandidate,setEnlargedCandidate]=useState(null);
   const [enlargedZoom,setEnlargedZoom]=useState(1);
+  const [rulerPosition,setRulerPosition]=useState({x:18,y:68});
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
@@ -2939,6 +2941,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
           {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input id="import-paper-width" type="number" min="1" max="10000" defaultValue={state.customImportWidth} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
             <label>高 mm<input id="import-paper-height" type="number" min="1" max="10000" defaultValue={state.customImportHeight} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label></div>:null}
+          {state.paperSize==='none'?<small className="import-no-board-hint">无背景板无法自动换算毫米。识别后打开候选素材的“放大查看”，可手动设定每件素材的宽高。</small>:null}
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">未检测到纸张时使用整张照片<input id="whole-paper" type="checkbox" disabled={busy} checked={!!state.wholePaper} onChange={event=>onSettingChange('wholePaper',event.target.checked)}/></label>
               <label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
@@ -3012,7 +3015,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
               manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
             {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-enlarge-candidate"
               aria-label={`放大查看素材 ${index+1}`} onClick={()=>{setEnlargedCandidate(sourceIndex);setEnlargedZoom(1);}}>放大查看</button>:null}
-            {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查边缘</button>:null}</div>;})}</div></>:null}</div>
+            {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查抠图</button>:null}</div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
       {enlargedCandidate!=null&&state.importCandidateData?.[enlargedCandidate]?
@@ -3033,6 +3036,16 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                   <div style={{width:`${enlargedZoom*100}%`,height:`${enlargedZoom*100}%`}}>
                     <img src={candidate.url||state.importCandidateURLs?.[enlargedCandidate]} alt={`素材 ${enlargedCandidate+1} 的分割结果`}/>
                   </div>
+                  <div className="import-enlarge-ruler" style={{left:`${rulerPosition.x}%`,top:`${rulerPosition.y}%`,
+                    '--ruler-x-step':`${Math.max(3,Math.min(20,120/(Number(candidate.width)||100)*10))}px`,
+                    '--ruler-y-step':`${Math.max(3,Math.min(20,60/(Number(candidate.height)||100)*10))}px`}}
+                    role="img" aria-label="可拖动尺寸参考尺" onPointerDown={event=>{event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);}}
+                    onPointerMove={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))return;
+                      const bounds=event.currentTarget.parentElement.getBoundingClientRect();
+                      setRulerPosition({x:Math.max(2,Math.min(72,(event.clientX-bounds.left)/bounds.width*100)),
+                        y:Math.max(2,Math.min(74,(event.clientY-bounds.top)/bounds.height*100))});}}>
+                    <span className="import-ruler-horizontal">{format(Number(candidate.width)||100)} mm</span>
+                    <span className="import-ruler-vertical">{format(Number(candidate.height)||100)} mm</span></div>
                 </div>
                 <label className="import-enlarge-zoom">放大 <input type="range" min="1" max="3" step="0.25"
                   value={enlargedZoom} onChange={event=>setEnlargedZoom(Number(event.target.value))}/>
@@ -3046,12 +3059,18 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                       width:`${region.w*100}%`,height:`${region.h*100}%`}}/>:null}
                 </div>
                 <p>{candidate.width&&candidate.height?`${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待检查'}</p>
+                <div className="import-enlarge-size"><h3>手动标注尺寸</h3><small>拖动画面中的尺子作参考；调整刻度不会缩放素材图片。</small>
+                  {[['width','宽'],['height','高']].map(([key,label])=><label key={key}>{label} · mm
+                    <input type="number" min="1" max="10000" step="0.1" key={`${enlargedCandidate}-${key}-${candidate[key]||''}`} defaultValue={candidate[key]||''}
+                      placeholder="未标注" onBlur={event=>{if(event.target.value)onCandidateSizeChange?.(enlargedCandidate,{[key]:event.target.value});}}/>
+                    <input type="range" min="1" max="500" step="1" value={Math.max(1,Math.min(500,Number(candidate[key])||100))}
+                      onChange={event=>onCandidateSizeChange?.(enlargedCandidate,{[key]:event.target.value})}/></label>)}</div>
                 <div className="import-enlarge-actions">
                   <button type="button" className="btn" disabled={busy||!!draft}
                     onClick={()=>onAction('import-toggle-candidate',String(enlargedCandidate))}>
                     {selected?'取消选择':'选择此素材'}</button>
                   <button type="button" className="btn primary" disabled={busy||!!draft}
-                    onClick={()=>{setEnlargedCandidate(null);onCheckCandidate(enlargedCandidate);}}>检查边缘</button>
+                    onClick={()=>{setEnlargedCandidate(null);onCheckCandidate(enlargedCandidate);}}>检查抠图</button>
                 </div>
               </aside></div>
             </section></div>;})(),document.body):null}
