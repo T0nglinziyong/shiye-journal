@@ -115,6 +115,7 @@ try{
       assert.ok(suggested.every((value,i)=>value<beforeBrush[i]),
         `Refinement must preserve manually erased areas: ${beforeBrush} → ${suggested}`);
       await b.click('#cutout-suggestion-reject');
+      assert.deepEqual(await alpha(),afterBrush,'Cancelling SAM2 refinement restores the painted mask');
     }
     if(width>=700){
       await b.click('#cutout-rerecognize');
