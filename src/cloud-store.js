@@ -44,6 +44,7 @@ const images=new Map();
 const imageSizes=new Map();
 const uploads=new Map();
 const previewJobs=new Set();
+const imageCacheWrites=new Set();
 
 const snapshots=new Map();
 const documents=new Map();
@@ -773,6 +774,13 @@ async function overlayImports(store,records){
 }
 const cached=async key=>{try{const id=await account();return cacheDisabled?undefined:await cache?.get(id,key);}catch{return undefined;}};
 const remember=async(key,value)=>{try{const id=await account();if(!cacheDisabled)await cache?.put(id,key,value);}catch{/* Cache quota/failure cannot fail a cloud operation. */}};
+function queueImageCacheWrite(work){
+  if(cacheDisabled)return;
+  const pending=Promise.resolve().then(work).catch(()=>{})
+    .finally(()=>imageCacheWrites.delete(pending));
+  imageCacheWrites.add(pending);
+}
+const drainImageCacheWrites=async()=>{await Promise.allSettled([...imageCacheWrites]);};
 async function rememberSnapshots(before,changedStores){
   if(cacheDisabled)return;
   const saved=[...snapshots].filter(([,snapshot])=>snapshot?.revision===revision);
@@ -955,6 +963,11 @@ async function rememberImageVariant(path,tier,blob){
   ])].sort((a,b)=>a-b);
   await remember(key,tiers);
 }
+// The read cache is disposable. Painting a downloaded cover must not wait for
+// its IndexedDB Blob write and variant-index update (notably slow on Safari).
+function persistImageVariant(path,tier,blob){
+  queueImageCacheWrite(()=>rememberImageVariant(path,tier,blob));
+}
 async function cachedSufficientVariant(path,required){
   const index=await cached('cached-image-variants:'+path);
   if(!Array.isArray(index))return null;
@@ -967,7 +980,7 @@ async function cachedSufficientVariant(path,required){
 async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true}={}){
   const variant=imageVariant(pixels),edge=Number(variant.slice(7));
   const pending=await pendingOverride('blobs',id);if(pending&&(!pending.record||usableBlob(pending.record.data)))return pending.record?await makeThumbnail(pending.record.data,edge)||pending.record.data:undefined;
-  if(id.startsWith('project-cover:')){const match=/^project-cover:(cloudbase):(.+)$/.exec(id);if(!match)throw Error('作品封面标识不是当前格式');const [,provider,path]=match;if(!path.startsWith((await identity())+'/'))throw Error('作品封面不属于当前账号');const key='thumbnail:'+path,saved=await cached(key);if(usableBlob(saved))return saved;const blob=await downloadObject(path,provider);if(!usableBlob(blob))throw Error('作品封面为空');await remember(key,blob);return blob;}
+  if(id.startsWith('project-cover:')){const match=/^project-cover:(cloudbase):(.+)$/.exec(id);if(!match)throw Error('作品封面标识不是当前格式');const [,provider,path]=match;if(!path.startsWith((await identity())+'/'))throw Error('作品封面不属于当前账号');const key='thumbnail:'+path,saved=await cached(key);if(usableBlob(saved))return saved;const blob=await downloadObject(path,provider);if(!usableBlob(blob))throw Error('作品封面为空');queueImageCacheWrite(()=>remember(key,blob));return blob;}
   const record=await cloudRecord('blobs',id);if(!record)return undefined;
   supportedProvider(record.storageProvider);
   if(!record.storagePath?.startsWith(owner+'/'))throw Error('图片不属于当前账号');
@@ -983,7 +996,7 @@ async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true}={}){
   ]);
   if(usableBlob(higher)){
     const reduced=await makeThumbnail(higher,edge);
-    if(usableBlob(reduced)){await rememberImageVariant(record.storagePath,edge,reduced);return reduced;}
+    if(usableBlob(reduced)){persistImageVariant(record.storagePath,edge,reduced);return reduced;}
     return higher;
   }
   // A saved original is already on this device. Derive the requested display
@@ -992,19 +1005,19 @@ async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true}={}){
   if(usableBlob(localOriginal)){
     try{
       const reduced=await makeThumbnail(localOriginal,edge);
-      if(usableBlob(reduced)){await rememberImageVariant(record.storagePath,edge,reduced);return reduced;}
+      if(usableBlob(reduced)){persistImageVariant(record.storagePath,edge,reduced);return reduced;}
     }catch(error){console.warn('本地图像缩略图暂不可用，尝试云端',error?.message);}
   }
   if(variant==='preview480'&&record.thumbnailPath?.endsWith('-preview480.webp')){
     if(!record.thumbnailPath.startsWith(owner+'/'))throw Error('缩略图不属于当前账号');
-    try{const thumbnail=await downloadObject(record.thumbnailPath,record.storageProvider);if(!usableBlob(thumbnail))throw Error('缩略图为空');await rememberImageVariant(record.storagePath,edge,thumbnail);return thumbnail;}
+    try{const thumbnail=await downloadObject(record.thumbnailPath,record.storageProvider);if(!usableBlob(thumbnail))throw Error('缩略图为空');persistImageVariant(record.storagePath,edge,thumbnail);return thumbnail;}
     catch(error){console.warn('缩略图暂不可读，尝试从原图恢复',error?.message);}
   }
   // An interrupted metadata commit can leave a deterministic immutable WebP
   // without thumbnailPath. Prefer that file if present.
   if(variant==='preview480'&&!record.thumbnailPath?.endsWith('-preview480.webp')){
     try{const stored=await downloadObject(record.storagePath+'-preview480.webp',record.storageProvider);
-      if(usableBlob(stored)){await rememberImageVariant(record.storagePath,edge,stored);return stored;}
+      if(usableBlob(stored)){persistImageVariant(record.storagePath,edge,stored);return stored;}
     }catch{/* One-time cache miss. */}
   }
   if(edge!==COVER_EDGE){
@@ -1012,7 +1025,7 @@ async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true}={}){
     const source=await objectStorage.preview(record.storagePath,variant,record.storageProvider);
     const preview=await makeThumbnail(source,edge)||source;
     if(!usableBlob(preview))throw Error('CloudBase 图片预览为空');
-    await rememberImageVariant(record.storagePath,edge,preview);
+    persistImageVariant(record.storagePath,edge,preview);
     return preview;
   }
   if(!allowRemoteOriginal)throw Error('派生图暂不可用；原图未被下载');
@@ -1022,7 +1035,7 @@ async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true}={}){
   const original=await downloadObject(record.storagePath,record.storageProvider);
   const preview=await makeThumbnail(original,edge)||original;
   if(!usableBlob(preview))throw Error('CloudBase 图片封面为空');
-  await rememberImageVariant(record.storagePath,edge,preview);
+  persistImageVariant(record.storagePath,edge,preview);
   if(edge===COVER_EDGE&&preview.type==='image/webp'&&!previewJobs.has(record.storagePath)){
     previewJobs.add(record.storagePath);
     const expectedOwner=owner,path=record.storagePath;
@@ -1624,6 +1637,7 @@ async function cloudCloseCacheBeforeRemoteReset(){
   resetInProgress=true;
   unifiedSync.pause();
   cacheDisabled=true;
+  await drainImageCacheWrites();
   await cache?.close?.();
 }
 async function cloudPurgeLocalAfterReset(){
@@ -1634,6 +1648,7 @@ async function cloudPurgeLocalAfterReset(){
   accountEpoch=undefined;revision=undefined;
   images.clear();imageSizes.clear();documents.clear();snapshots.clear();blobRecords.clear();blobRevisionProof.clear();
   uploads.clear();editorBases.clear();editorSceneBases.clear();remoteProjectWinners.clear();
+  await drainImageCacheWrites();
   if(typeof cache?.purgeAccount!=='function')throw Error('浏览器不支持完整账号本地清理');
   const count=await cache.purgeAccount(user);
   await cache.close?.();
@@ -1691,9 +1706,9 @@ async function cloudFlushProjects({background=false}={}){
   if(revision===undefined)await version();
   return unifiedSync.flush();
 }
-async function cloudClearCache(){const id=await account();cacheDisabled=true;try{images.clear();imageSizes.clear();documents.clear();snapshots.clear();blobRecords.clear();blobRevisionProof.clear();editorBases.clear();editorSceneBases.clear();remoteProjectWinners.clear();await cache?.clear(id);syncDiagnostics.clear();}catch(error){cacheDisabled=false;throw error;}}
+async function cloudClearCache(){const id=await account();cacheDisabled=true;try{images.clear();imageSizes.clear();documents.clear();snapshots.clear();blobRecords.clear();blobRevisionProof.clear();editorBases.clear();editorSceneBases.clear();remoteProjectWinners.clear();await drainImageCacheWrites();await cache?.clear(id);syncDiagnostics.clear();}catch(error){cacheDisabled=false;throw error;}}
 async function cloudPreviewCacheBytes(){return cache?.previewBytes(await account())??0;}
-async function cloudClearPreviewCache(){return cache?.clearPreviews(await account())??{count:0,bytes:0};}
+async function cloudClearPreviewCache(){await drainImageCacheWrites();return cache?.clearPreviews(await account())??{count:0,bytes:0};}
 function cloudResumeCache(){cacheDisabled=false;}
 async function cloudEmergencySnapshot(){
   if(!owner||!cache)throw Error('尚无已验证的本机账号缓存，无法离线导出待同步数据');
