@@ -52,7 +52,7 @@
   #view .inventory-data-page{width:100%;max-width:none;padding:16px 0 110px}
   #view .journal-template-detail-card.detail-page{max-width:none;padding-inline:0}
   #view .journal-template-detail-card .detail-columns{grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:clamp(32px,5vw,88px)}
-  #view .inventory-insight-section{height:clamp(540px,calc(100dvh - 260px),620px)}
+  #view .inventory-insight-section{height:420px}
   #view .inventory-insight-keywords:not(.cloud-mode),
   #view .inventory-insight-keywords.cloud-mode,
   #view .inventory-insight-results{height:clamp(540px,calc(100dvh - 260px),620px)}

@@ -221,7 +221,7 @@
 .inventory-insight-scroll{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
 .inventory-insight-keywords.cloud-mode{height:560px}
 .inventory-insight-keywords.cloud-mode .inventory-insight-scroll{flex:1;overflow-y:auto}
-@media(min-width:700px){.inventory-insight-section,.inventory-insight-keywords,.inventory-insight-results,.inventory-insight-keywords.cloud-mode{height:560px}}
+@media(min-width:700px){.inventory-insight-section{height:420px}.inventory-insight-keywords,.inventory-insight-results,.inventory-insight-keywords.cloud-mode{height:560px}}
 .inventory-insight-scroll:focus-visible{outline:2px solid #8fa78b;outline-offset:-2px}
 .inventory-insight-heading,.inventory-activity-ranges,.inventory-keyword-options{flex-shrink:0}
 .inventory-insight-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
@@ -472,7 +472,9 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
 .inventory-trend-axis{position:relative;height:18px;margin:0 84px 0 34px;color:#849184;font-size:11px}.inventory-trend-axis span{position:absolute;top:0;white-space:nowrap;transform:translateX(-50%)}.inventory-trend-axis span[data-edge="start"]{transform:none}.inventory-trend-axis span[data-edge="end"]{transform:translateX(-100%)}
 @media(max-width:699px){.inventory-trend-list{gap:9px;margin-top:9px}.inventory-trend-plot{min-height:150px;grid-template-columns:27px minmax(0,1fr) 34px 39px}.inventory-trend-axis{margin-left:27px;margin-right:73px;font-size:9px}.inventory-trend-point-label{font-size:9px}}
 .inventory-kind-pie-layout{display:block;width:100%;margin-top:10px}
-.inventory-kind-pie{display:block;width:100%;max-width:430px;height:auto;margin:0 auto}
+.inventory-kind-pie{display:block;width:100%;max-width:380px;height:auto;margin:0 auto}
+/* Pointer clicks should not leave a browser focus frame; keyboard focus remains visible. */
+:where(button,a,select,summary,[role="button"],[role="tab"],[role="menuitem"],[tabindex],input:is([type="checkbox"],[type="radio"],[type="range"])):focus:not(:focus-visible){outline:none}
 .inventory-kind-callout{cursor:pointer}.inventory-kind-callout text{fill:#435747;font-size:11px}
 .inventory-kind-callout-percent{fill:#7f8d7e;font-size:9px}
 .inventory-kind-callout[aria-pressed="true"] text{font-weight:700;fill:#254c32}
