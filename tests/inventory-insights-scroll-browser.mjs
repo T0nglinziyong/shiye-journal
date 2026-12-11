@@ -57,6 +57,15 @@ try{
     await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(3)','.inventory-trend-list');
     assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend-plot").length'),1);
     assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend-plot polyline").length'),3);
+    const axes=await browser.evaluate(`(()=>({
+      vertical:[...document.querySelectorAll('.inventory-trend-y-axis span')].map(node=>node.textContent),
+      horizontal:[...document.querySelectorAll('.inventory-trend-axis span')].map(node=>({
+        label:node.textContent,left:parseFloat(node.style.left)})),
+    }))()`);
+    assert.deepEqual(axes.vertical,['100%','50%','0%']);
+    assert.equal(axes.horizontal.length,5,JSON.stringify({width,axes}));
+    const intervals=axes.horizontal.slice(1).map((tick,index)=>tick.left-axes.horizontal[index].left);
+    assert.ok(intervals.every(value=>Math.abs(value-intervals[0])<.01),JSON.stringify({width,axes}));
     const trend=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="库存与开销趋势"] .inventory-insight-scroll');
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
     assert.ok(trend.scrollHeight<=trend.clientHeight+1,JSON.stringify({width,trend}));
