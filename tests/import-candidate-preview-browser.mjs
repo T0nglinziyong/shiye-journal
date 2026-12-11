@@ -29,16 +29,23 @@ try{
     const layout=await b.evaluate(`(()=>{const dialog=document.querySelector('.cutout-v2').getBoundingClientRect(),
       head=document.querySelector('.cutout-v2-head').getBoundingClientRect(),
       workspace=document.querySelector('.cutout-v2-workspace').getBoundingClientRect(),
+      canvasbar=document.querySelector('.cutout-v2-canvasbar').getBoundingClientRect(),
       tools=document.querySelector('.cutout-v2-tools').getBoundingClientRect(),
       preview=document.querySelector('.cutout-v2-preview').getBoundingClientRect();
       return {height:dialog.height,headBottom:head.bottom,workspaceTop:workspace.top,
         previewHeight:preview.height,workspaceRight:workspace.right,workspaceBottom:workspace.bottom,
+        canvasbarLeft:canvasbar.left,canvasbarBottom:canvasbar.bottom,
         toolsLeft:tools.left,toolsTop:tools.top};})()`);
     assert.ok(layout.height<=height*.8,JSON.stringify(layout));
     assert.ok(layout.headBottom<=layout.workspaceTop+1,JSON.stringify(layout));
     assert.ok(layout.previewHeight>layout.height*.45,JSON.stringify(layout));
-    if(width>=700)assert.ok(layout.workspaceRight<=layout.toolsLeft+1,JSON.stringify(layout));
-    else assert.ok(layout.workspaceBottom<=layout.toolsTop+1,JSON.stringify(layout));
+    if(width>=700){
+      assert.ok(layout.workspaceRight<=layout.canvasbarLeft+1,JSON.stringify(layout));
+      assert.ok(layout.canvasbarBottom<=layout.toolsTop+1,JSON.stringify(layout));
+    }else{
+      assert.ok(layout.canvasbarBottom<=layout.workspaceTop+1,JSON.stringify(layout));
+      assert.ok(layout.workspaceBottom<=layout.toolsTop+1,JSON.stringify(layout));
+    }
     assert.equal(await b.evaluate('document.querySelector("#modal").matches(":modal")'),true);
     assert.equal(await b.evaluate('getComputedStyle(document.body).position'),'fixed',
       'The page behind the cutout dialog must be frozen on mobile and desktop');

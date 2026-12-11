@@ -83,7 +83,7 @@ test('empty import opens inside the same three-step layout with mode-specific ex
     assert.match(markup,importMode==='material'?/import-paper-demo.webp/:/import-journal-demo.webp/);
     assert.match(markup,importMode==='material'?/白纸/:/手账/);
     assert.match(markup,importMode==='material'?/请将素材平铺在纸上，留出空隙，并注意拍出<strong>纸张四角<\/strong>（用于素材的校正）。/:/拍摄完成的手账，让整页入镜；双页请同时拍下/);
-    assert.match(markup,/检查照片<\/h3><p class="import-demo-note">/);
+    assert.match(markup,/class="photo-preview import-demo-preview"[\s\S]*?<\/div><p class="import-demo-note">/);
     assert.deepEqual([...new Set([...markup.matchAll(/data-act="([^"]+)"/g)].map(match=>match[1]))].sort(),
       ['import-back','import-exit','select-file']);
     assert.match(markup,/添加照片/);
