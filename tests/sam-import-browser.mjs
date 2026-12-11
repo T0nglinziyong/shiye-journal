@@ -130,12 +130,8 @@ try{
   await click('.import-photo-tools button:nth-child(1)');
 
   const jobsBeforePost=await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length');
-  await click('#import-shape-regularization');
-  await waitImportIdle();
-  await click('#import-apertures');
-  await waitImportIdle();
-  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),jobsBeforePost,
-    'changing postprocess switches must reuse the cached SAM result');
+  assert.equal(await evaluate('document.querySelector("#import-shape-regularization")'),null,
+    'shape regularization is always applied without a separate import toggle');
 
   await click('[data-act="preview-crop"]','.paper-handle');
   assert.equal(await evaluate('document.querySelectorAll(".paper-handle").length'),4,
