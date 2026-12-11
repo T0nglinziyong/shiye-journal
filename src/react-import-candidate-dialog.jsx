@@ -64,7 +64,7 @@ export function ImportCandidateDialog({candidate,recordIndex,candidateIndex,onCl
       <button type="button" className="btn" onClick={()=>setEditing(true)}>编辑素材信息</button>
       <button type="button" className="btn" onClick={()=>{onToggle(recordIndex,candidateIndex);onClose();}}>
         {candidate.selected?'不保存这件':'保存这件'}</button>
-      <button type="button" className="btn" onClick={()=>{onClose();onCheck(candidate);}}>检查边缘</button>
+      <button type="button" className="btn" onClick={()=>{onClose();onCheck(candidate);}}>检查抠图</button>
     </div></>,host);
 }
 

@@ -1,6 +1,7 @@
 // Real Chromium acceptance for native cutout dialog loading -> editor paint.
 // Uses a fresh browser context and synthetic IndexedDB blobs; never touches COS.
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 
 const b=await browserHarness('shiye-cutout-dialog-visibility',
@@ -150,10 +151,30 @@ try{
     await wait('.cutout-modal');
     const result=await painted();
     assertVisible(result,expect);
-    await click('[data-cut-step="recognition"]');
-    assert.ok((await evaluate('document.querySelector(".cutout-steps .current")?.textContent'))
-      .includes('边缘优化'),'editor controls must respond after native handoff');
-    assert.equal(await evaluate('document.querySelectorAll(".cutout-bounded-slider button").length'),0);
+    if(width===390||width===1440){const capture=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      await writeFile(`/tmp/shiye-cutout-modal-${width}.png`,Buffer.from(capture.data,'base64'));}
+    const beforeZoom=await evaluate('document.querySelector("#cutout-zoom-value")?.textContent');
+    const center=await evaluate(`(()=>{const r=document.querySelector('.cutout-v2-preview').getBoundingClientRect();
+      return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    await command('Input.dispatchMouseEvent',{type:'mouseWheel',x:center.x,y:center.y,deltaY:-250,deltaX:0});
+    assert.notEqual(await evaluate('document.querySelector("#cutout-zoom-value")?.textContent'),beforeZoom);
+    await click('#cutout-fit');
+    assert.equal(await evaluate('document.querySelector("#cutout-zoom-value")?.textContent'),'100%');
+    if(width===390){
+      await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+        {x:center.x-25,y:center.y,id:1},{x:center.x+25,y:center.y,id:2}]});
+      await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[
+        {x:center.x-65,y:center.y,id:1},{x:center.x+65,y:center.y,id:2}]});
+      await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      assert.ok(Number((await evaluate('document.querySelector("#cutout-zoom-value")?.textContent')).replace('%',''))>100,
+        'two-finger pinch must change canvas viewing scale');
+      await click('#cutout-fit');
+    }
+    await click('[data-repair="erase"]');
+    assert.equal(await evaluate('document.querySelector("[data-repair=erase]")?.getAttribute("aria-pressed")'),'true',
+      'repair tools must respond after native handoff');
+    assert.equal(await evaluate('document.querySelector("#cutout-apply")?.disabled'),false,
+      'the floating editor can apply a manual correction without wizard steps');
     const slider=await evaluate(`(()=>{const rect=document.querySelector('#cutout-strength').getBoundingClientRect();
       return {left:rect.left+1,right:rect.right-1,y:rect.top+rect.height/2}})()`);
     await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,

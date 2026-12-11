@@ -107,10 +107,11 @@ export async function showCutoutEditor({
     recognitionStageMask=recognitionMask,
     postprocessBaseMask=initialMask,
     finalStageMask=initialMask,
-    mode='rough',restore=true,ratio=.04,
+    mode='rough',restore=true,ratio=.04,tool='restore',view='cutout',zoom=1,panX=0,panY=0,
     appearance=processing.appearance||'original',intensity=processing.intensity??.5,
     rotation=initialRotation,autoStraighten=processing.autoStraighten!==false,outputPrepared=false,
     comparison=null,stroke=null,lastStroke=null,busy=false,manualTouched=false,
+    suggestion=null,previewSuggestion=true,
     recognitionState={
       method:savedRecognition.method||recognitionUI.method||methodList[0]?.id||'auto',
       pixels:Math.max(900,Number(savedRecognition.pixels||recognitionUI.pixelsValue||editPixels)),
@@ -134,7 +135,7 @@ export async function showCutoutEditor({
   const cutoutRoot=createRoot(body);
   let preview=null,note='';
   flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
-    state:{mode:'rough',restore,ratio,history:false,lastStroke:false,busy:true,
+    state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,previewSuggestion,history:false,lastStroke:false,busy:true,
       recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
       methodDescription:'',canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
       autoStraighten,rotation,appearance,intensity,note:''},
@@ -172,9 +173,11 @@ export async function showCutoutEditor({
     return rotated;
   }
 
+  const updateTransform=()=>{preview.style.transform=`translate(${panX}px, ${panY}px) scale(${zoom})`;};
   const fit=()=>{
     const host=preview.parentElement,r=host.getBoundingClientRect(),box=containBox(preview.width,preview.height,r.width,r.height);
     Object.assign(preview.style,{width:box.width+'px',height:box.height+'px',left:box.left+'px',top:box.top+'px'});
+    updateTransform();
   };
   const resize=new ResizeObserver(fit);resize.observe(preview.parentElement);
 
@@ -221,12 +224,20 @@ export async function showCutoutEditor({
     if(comparison==='original'){
       pctx.drawImage(frame,0,0,displayWidth,displayHeight);fit();return;
     }
-    pctx.save();pctx.filter='saturate(.42) brightness(1.18) contrast(.62)';
-    pctx.globalAlpha=.46;pctx.drawImage(frame,0,0,displayWidth,displayHeight);pctx.restore();
-    pctx.fillStyle='rgba(255,255,255,.34)';pctx.fillRect(0,0,displayWidth,displayHeight);
-    paintCutout(comparison==='initial'?initialMask:mask);
+    if(view==='overlay'){
+      pctx.save();pctx.filter='saturate(.42) brightness(1.18) contrast(.62)';
+      pctx.globalAlpha=.46;pctx.drawImage(frame,0,0,displayWidth,displayHeight);pctx.restore();
+      pctx.fillStyle='rgba(255,255,255,.34)';pctx.fillRect(0,0,displayWidth,displayHeight);
+    }
+    const shownMask=comparison==='initial'?initialMask:suggestion&&previewSuggestion?suggestion.mask:mask;
+    if(view==='mask'){
+      const maskPixels=previewBuffer.data;
+      paintCutout(shownMask);
+      for(let i=0;i<maskPixels.length;i+=4){maskPixels[i]=68;maskPixels[i+1]=100;maskPixels[i+2]=78;}
+      previewCtx.putImageData(previewBuffer,0,0);
+    }else paintCutout(shownMask);
     pctx.save();pctx.translate(displayX,displayY);
-    if(mode==='final'&&comparison!=='initial')pctx.rotate(rotation*Math.PI/180);
+    if(comparison!=='initial')pctx.rotate(rotation*Math.PI/180);
     pctx.drawImage(previewCut,-displayCutWidth/2,-displayCutHeight/2);
     pctx.restore();fit();
   }
@@ -247,7 +258,7 @@ export async function showCutoutEditor({
   function panel(){
     if(mode==='final')prepareOutput();
     flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
-      state:{mode,restore,ratio,history:history.length>0,lastStroke:!!lastStroke,busy,
+      state:{mode,restore,ratio,tool,view,zoom,suggestion:!!suggestion,previewSuggestion,history:history.length>0,lastStroke:!!lastStroke,busy,
         recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
         methodDescription:methodDescription(recognitionState.method),
         canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
@@ -261,6 +272,9 @@ export async function showCutoutEditor({
   const actions={
     cancel:()=>{if(!busy)modal.close();},apply:()=>void apply(),
     compare:value=>{comparison=value;draw();},
+    view:value=>{view=value;panel();draw();},
+    fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
+    tool:value=>{if(busy||suggestion)return;tool=value;restore=value!=='erase';panel();},
     repair:value=>{restore=value;panel();},ratio:value=>{ratio=value;panel();},
     undo:modified(()=>{if(history.length)mask=history.pop();lastStroke=null;manualTouched=true;outputPrepared=false;}),
     refine:modified(()=>{if(!lastStroke)return;const result=refineMaskStroke(mask,sourcePixels,lastStroke);
@@ -281,32 +295,34 @@ export async function showCutoutEditor({
     preprocess:(key,value)=>{recognitionState={...recognitionState,preprocess:{...recognitionState.preprocess,[key]:value}};panel();},
     post:(key,value)=>{postState={...postState,[key]:value};panel();},
     rerecognize:async()=>{
-      if(busy||!onRerecognize)return;
+      if(busy||suggestion||!onRerecognize)return;
       roughStageMask=copyMask(mask);busy=true;setNote('正在使用当前 rough mask 重新识别…');
       try{const result=await onRerecognize({...requestBase(roughStageMask),...recognitionState});
         if(!result?.mask||result.mask.length!==mask.length)throw Error('重新识别没有返回可用边界');
-        mask=copyMask(result.mask);recognitionBaseMask=copyMask(result.mask);recognitionStageMask=copyMask(result.mask);
-        postprocessBaseMask=copyMask(result.mask);finalStageMask=copyMask(result.mask);
-        history.length=0;manualTouched=false;outputPrepared=false;lastStroke=null;
-        lastRecognition={...recognitionState,method:result.method||recognitionState.method};lastPostprocess=null;
-        mode='recognition';note='主识别完成。现在可先手修识别结果，再执行后处理。';draw();
+        suggestion={mask:copyMask(result.mask),kind:'recognition',settings:{...recognitionState,method:result.method||recognitionState.method}};
+        previewSuggestion=true;note='建议结果已生成。比较后可采用，也可保留当前人工边界。';draw();
       }catch(error){note=error.message||'重新识别失败，保留当前 rough mask。';}
       finally{busy=false;panel();}
     },
     restoreRecognitionBase:modified(()=>{push();mask=copyMask(recognitionBaseMask);recognitionStageMask=copyMask(mask);lastStroke=null;}),
     postprocess:async()=>{
-      if(busy||!onPostprocess)return;
+      if(busy||suggestion||!onPostprocess)return;
       recognitionStageMask=copyMask(mask);busy=true;setNote('正在对你修正后的 mask 应用后处理…');
       try{const result=await onPostprocess({...requestBase(recognitionStageMask),
           preprocess:recognitionState.preprocess,postprocess:{...postState}});
         if(!result?.mask||result.mask.length!==mask.length)throw Error('自动修整没有返回可用边界');
-        mask=copyMask(result.mask);postprocessBaseMask=copyMask(result.mask);finalStageMask=copyMask(result.mask);
-        history.length=0;manualTouched=false;outputPrepared=false;lastStroke=null;
-        lastPostprocess={...postState,shapeModel:result.shapeModel||null};mode='final';
-        note=result.shapeModel?'后处理完成，并采用 '+result.shapeModel+' 规则图形。现在可做最终人工修正。':'后处理完成。现在可做最终人工修正。';draw();
+        suggestion={mask:copyMask(result.mask),kind:'postprocess',settings:{...postState,shapeModel:result.shapeModel||null}};
+        previewSuggestion=true;note='边缘后处理建议已生成，请比较后决定。';draw();
       }catch(error){note=error.message||'自动修整失败，保留当前识别结果。';}
       finally{busy=false;panel();}
     },
+    suggestionPreview:value=>{previewSuggestion=value;panel();draw();},
+    rejectSuggestion:()=>{suggestion=null;previewSuggestion=true;note='已保留原边界。';panel();draw();},
+    acceptSuggestion:()=>{if(!suggestion)return;push();mask=suggestion.mask;
+      if(suggestion.kind==='recognition'){lastRecognition=suggestion.settings;lastPostprocess=null;}
+      else lastPostprocess=suggestion.settings;
+      suggestion=null;previewSuggestion=true;manualTouched=true;outputPrepared=false;lastStroke=null;
+      note='已采用建议结果，可以继续手动修补或应用修改。';panel();draw();},
     restoreFinalBase:modified(()=>{push();mask=copyMask(postprocessBaseMask);finalStageMask=copyMask(mask);lastStroke=null;outputPrepared=false;}),
     autoStraighten:value=>{autoStraighten=value;if(value){const angle=maskOrientation(mask,w,h);if(angle!=null)rotation=angle;}panel();draw();},
     angle:value=>{autoStraighten=false;rotation=value;panel();draw();},
@@ -319,7 +335,8 @@ export async function showCutoutEditor({
       recognitionBaseMask=copyMask(recognitionMask);recognitionStageMask=copyMask(recognitionMask);
       postprocessBaseMask=copyMask(initialMask);finalStageMask=copyMask(initialMask);
       appearance=initialAppearance;intensity=initialIntensity;rotation=initialRotation;autoStraighten=initialAutoStraighten;
-      outputPrepared=false;manualTouched=false;lastStroke=null;lastRecognition=null;lastPostprocess=null;mode='rough';panel();draw();},
+      outputPrepared=false;manualTouched=false;lastStroke=null;lastRecognition=null;lastPostprocess=null;mode='rough';
+      suggestion=null;view='cutout';tool='restore';restore=true;zoom=1;panX=0;panY=0;updateTransform();panel();draw();},
     previous:()=>{if(busy)return;
       if(mode==='recognition'){recognitionStageMask=copyMask(mask);mode='rough';mask=copyMask(roughStageMask);}
       else if(mode==='final'){finalStageMask=copyMask(mask);mode='recognition';mask=copyMask(recognitionStageMask);}
@@ -344,24 +361,80 @@ export async function showCutoutEditor({
     const r=preview.getBoundingClientRect(),scale=Math.min(r.width/frame.width,r.height/frame.height),
       fw=frame.width*scale,fh=frame.height*scale,left=r.left+(r.width-fw)/2,top=r.top+(r.height-fh)/2,
       nx=(e.clientX-left)/scale,ny=(e.clientY-top)/scale;
-    return {x:(nx-placement.x)/placement.width,y:(ny-placement.y)/placement.height};
+    const cx=placement.x+placement.width/2,cy=placement.y+placement.height/2,
+      rad=rotation*Math.PI/180,dx=nx-cx,dy=ny-cy,
+      originalX=cx+dx*Math.cos(rad)+dy*Math.sin(rad),
+      originalY=cy-dx*Math.sin(rad)+dy*Math.cos(rad);
+    return {x:(originalX-placement.x)/placement.width,y:(originalY-placement.y)/placement.height};
   };
 
-  preview.onpointerdown=e=>{
-    if(comparison||busy)return;
+  const pointers=new Map();let gesture=null,pendingTouch=null,spaceHeld=false;
+  const limitZoom=value=>Math.max(.5,Math.min(6,value));
+  const zoomAround=(next,clientX,clientY)=>{
+    const before=zoom,host=preview.parentElement.getBoundingClientRect();
+    const x=clientX-(host.left+host.width/2),y=clientY-(host.top+host.height/2),factor=next/before;
+    panX=x-(x-panX)*factor;panY=y-(y-panY)*factor;zoom=next;updateTransform();panel();
+  };
+  const startStroke=e=>{
     const p=point(e);if(p.x<0||p.x>1||p.y<0||p.y>1)return;
-    e.preventDefault();preview.setPointerCapture(e.pointerId);push();stroke={id:e.pointerId,points:[p],ratio,restore};
+    push();stroke={id:e.pointerId,points:[p],ratio,restore};
     mask=paintMask(mask,w,h,[p],ratio,restore,sourceAlpha);manualTouched=true;outputPrepared=false;draw();
   };
-  preview.onpointermove=e=>{
+  const extendStroke=e=>{
     if(!stroke||stroke.id!==e.pointerId)return;
-    e.preventDefault();const p=point(e),last=stroke.points.at(-1),
+    const p=point(e),last=stroke.points.at(-1),
       steps=Math.max(1,Math.ceil(Math.hypot((p.x-last.x)*w,(p.y-last.y)*h)/Math.max(1,Math.min(w,h)*ratio/4))),
       points=Array.from({length:Math.min(steps,2048)},(_,i)=>({x:last.x+(p.x-last.x)*(i+1)/steps,y:last.y+(p.y-last.y)*(i+1)/steps}));
     stroke.points.push(...points);mask=paintMask(mask,w,h,points,ratio,restore,sourceAlpha);manualTouched=true;outputPrepared=false;draw();
   };
-  preview.onpointerup=e=>{if(!stroke||stroke.id!==e.pointerId)return;lastStroke=stroke;stroke=null;if(mode==='final'&&autoStraighten){const angle=maskOrientation(mask,w,h);if(angle!=null)rotation=angle;}panel();};
-  preview.onpointercancel=()=>{if(!stroke)return;mask=history.pop();stroke=null;draw();panel();};
+  const pointerPair=()=>[...pointers.values()].slice(0,2);
+  preview.onpointerdown=e=>{
+    if(comparison||busy||suggestion)return;
+    e.preventDefault();preview.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2){
+      if(stroke){mask=history.pop();stroke=null;draw();panel();}
+      pendingTouch=null;
+      const [a,b]=pointerPair();gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y)||1,
+        centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,zoom,panX,panY};return;
+    }
+    if(tool==='move'||spaceHeld||e.button===1){gesture={kind:'pan',x:e.clientX,y:e.clientY,panX,panY};return;}
+    if(e.pointerType==='touch'){pendingTouch={id:e.pointerId,x:e.clientX,y:e.clientY};return;}
+    startStroke(e);
+  };
+  preview.onpointermove=e=>{
+    if(!pointers.has(e.pointerId))return;e.preventDefault();
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(gesture?.kind==='pinch'&&pointers.size>=2){
+      const [a,b]=pointerPair(),next=limitZoom(gesture.zoom*Math.hypot(a.x-b.x,a.y-b.y)/gesture.distance),
+        cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,host=preview.parentElement.getBoundingClientRect(),
+        originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;
+      zoom=next;panX=cx-(host.left+host.width/2)-(originX-gesture.panX)*factor;
+      panY=cy-(host.top+host.height/2)-(originY-gesture.panY)*factor;updateTransform();panel();return;
+    }
+    if(gesture?.kind==='pan'){panX=gesture.panX+e.clientX-gesture.x;panY=gesture.panY+e.clientY-gesture.y;updateTransform();return;}
+    if(pendingTouch?.id===e.pointerId){
+      if(Math.hypot(e.clientX-pendingTouch.x,e.clientY-pendingTouch.y)<6)return;
+      startStroke({...e,clientX:pendingTouch.x,clientY:pendingTouch.y});pendingTouch=null;
+    }
+    extendStroke(e);
+  };
+  const endPointer=(e,cancel=false)=>{
+    pointers.delete(e.pointerId);
+    if(gesture){if(pointers.size<2)gesture=null;panel();return;}
+    if(pendingTouch?.id===e.pointerId){if(!cancel)startStroke(e);pendingTouch=null;}
+    if(stroke?.id===e.pointerId){
+      if(cancel){mask=history.pop();draw();}else lastStroke=stroke;
+      stroke=null;panel();
+    }
+  };
+  preview.onpointerup=e=>endPointer(e);
+  preview.onpointercancel=e=>endPointer(e,true);
+  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();
+    zoomAround(limitZoom(zoom*Math.exp(-e.deltaY*.0015)),e.clientX,e.clientY);};
+  const onKeyDown=e=>{if(e.code==='Space'&&!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName)){spaceHeld=true;e.preventDefault();}};
+  const onKeyUp=e=>{if(e.code==='Space')spaceHeld=false;};
+  preview.parentElement.addEventListener('wheel',onWheel,{passive:false});
+  window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',onKeyUp);
 
   const apply=async()=>{
     if(busy||stroke)return;finalStageMask=copyMask(mask);
@@ -386,7 +459,9 @@ export async function showCutoutEditor({
   const cancel=e=>{if(busy)e.preventDefault();};
   modal.addEventListener('cancel',cancel);
   onDialogClosed(modal,()=>{
-    resize.disconnect();cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
+    resize.disconnect();preview.parentElement?.removeEventListener('wheel',onWheel);
+    window.removeEventListener('keydown',onKeyDown);window.removeEventListener('keyup',onKeyUp);
+    cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
     for(const image of new Set([source,initial,recognized,frame]))image?.close?.();
   });
   // The tool layout should be presented while the native dialog remains

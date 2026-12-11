@@ -19,6 +19,7 @@ try{
     const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change'));
   })()`);
   await b.wait('.import-enlarge-candidate',90000);
+  assert.deepEqual(await b.evaluate('[...document.querySelector("#paper-size").options].slice(0,2).map(option=>option.value)'),['none','custom']);
   for(const [width,height] of [[1440,900],[390,844]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await b.click('.import-enlarge-candidate','.import-enlarge-dialog');
@@ -28,6 +29,16 @@ try{
         bodyOverflow:document.documentElement.scrollWidth-innerWidth,hasSource:!!dialog.querySelector('.import-enlarge-photo img')};})()`);
     assert.equal(result.title,'检查分割结果');assert.ok(result.stageHeight>150,JSON.stringify(result));
     assert.ok(result.bodyOverflow<=1,JSON.stringify(result));assert.ok(result.hasSource);
+    assert.ok(await b.evaluate('!!document.querySelector(".import-enlarge-ruler")'));
+    assert.equal(await b.evaluate('document.querySelectorAll(".import-enlarge-size input[type=range]").length'),2);
+    if(width===1440){
+      const before=await b.evaluate('(()=>{const r=document.querySelector(".import-enlarge-stage img").getBoundingClientRect();return [r.width,r.height];})()');
+      await b.evaluate('(()=>{const input=document.querySelector(".import-enlarge-size input[type=number]");input.focus();input.value="160";input.blur();})()');
+      await b.wait('.import-ruler-horizontal');
+      assert.ok((await b.evaluate('document.querySelector(".import-ruler-horizontal").textContent')).includes('160'));
+      const after=await b.evaluate('(()=>{const r=document.querySelector(".import-enlarge-stage img").getBoundingClientRect();return [r.width,r.height];})()');
+      assert.deepEqual(after,before,'setting physical dimensions must not resize the preview');
+    }
     const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`${output}/${width}x${height}.png`,Buffer.from(shot.data,'base64'));
     await b.click('.import-enlarge-dialog>header button');
