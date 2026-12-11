@@ -8,7 +8,7 @@ const b=await browserHarness('shiye-recognition-settings',process.env.SHIYE_TEST
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',{
     source:fixture.outputFiles[0].text+'\nShiyeUiFixture.installUiCloudBase(window);'}));
 const {click,evaluate,wait}=b;
-const switches=['setting-postprocess-fill-holes','setting-postprocess-shapes','setting-postprocess-apertures'];
+const switches=['setting-postprocess-fill-holes','setting-postprocess-apertures'];
 try{
   await wait('.series-grid');
   await click('#top-settings','.settings-page');
@@ -23,7 +23,7 @@ try{
   assert.deepEqual(await evaluate(`[...document.querySelector('#setting-recognition').options].map(x=>x.value)`),
     ['fastsam-sam2-small','sam2-tiny','sam2-small','sam2-large']);
   assert.ok(await evaluate(`!!document.querySelector('#setting-merge-carrier')&&
-    !!document.querySelector('#setting-postprocess-shapes')`));
+    !document.querySelector('#setting-postprocess-shapes')`));
   await evaluate(`(()=>{const select=document.querySelector('#setting-method-category');select.value='api';
     select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   assert.ok(await evaluate(`document.querySelector('.settings-recognition')?.textContent.includes('尚未接入')||
@@ -43,7 +43,6 @@ try{
     document.querySelector('#setting-preprocess-light').checked=true;
     document.querySelector('#setting-preprocess-denoise').checked=true;
     document.querySelector('#setting-postprocess-fill-holes').checked=false;
-    document.querySelector('#setting-postprocess-shapes').checked=false;
     document.querySelector('#setting-postprocess-apertures').checked=false;
   })()`);
   await click('[data-act="settings-save"]');
@@ -55,7 +54,7 @@ try{
   assert.equal(prefs.balanceLight,true);
   assert.equal(prefs.recognitionDenoise,true);
   assert.equal(prefs.recognitionFillMaskHoles,false);
-  assert.equal(prefs.recognitionShapeRegularization,false);
+  assert.equal(prefs.recognitionShapeRegularization,true);
   assert.equal(prefs.recognitionApertures,false);
   assert.equal('recognitionEdgePolish' in prefs,false);
   assert.equal('recognitionCurveSmooth' in prefs,false);
