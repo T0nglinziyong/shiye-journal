@@ -20,7 +20,7 @@ try{
     const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change'));
   })()`);
   await b.wait('.import-review-candidate',90000);
-  for(const [width,height] of [[1440,900],[768,1024],[390,844]]){
+  for(const [width,height] of [[1440,900],[768,1024],[390,844],[320,700]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await b.evaluate('window.scrollTo(0,180)');
     const previousScroll=await b.evaluate('window.scrollY');
@@ -56,14 +56,18 @@ try{
         return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,width:rect.width};};
       return {bar:{left:bar.left,right:bar.right,top:bar.top,bottom:bar.bottom},
         compare:box('.cutout-v2-compare-actions'),zoom:box('.cutout-v2-zoom-actions'),
-        undo:box('#cutout-undo'),tools:[...document.querySelectorAll('.cutout-v2-toolrow button')].map(el=>{
+        undo:box('#cutout-undo'),apply:box('#cutout-apply'),tools:[...document.querySelectorAll('.cutout-v2-toolrow button')].map(el=>{
           const rect=el.getBoundingClientRect();return {left:rect.left,right:rect.right,top:rect.top,width:rect.width};})};})()`);
     assert.ok(controls.undo.left>=controls.bar.left&&controls.undo.right<=controls.bar.right+1,
       JSON.stringify({width,controls}));
+    assert.ok(controls.undo.width>=48&&controls.apply.width>=64,JSON.stringify({width,controls}));
     assert.ok(controls.tools.every(tool=>Math.abs(tool.top-controls.tools[0].top)<=1&&
       Math.abs(tool.width-controls.tools[0].width)<=1),JSON.stringify({width,controls}));
-    if(width>=700)assert.ok(controls.compare.bottom<=controls.zoom.top+1,
-      JSON.stringify({width,controls}));
+    if(width>=700){
+      assert.ok(controls.compare.bottom<=controls.zoom.top+1,JSON.stringify({width,controls}));
+      assert.ok(controls.zoom.width>=controls.bar.right-controls.bar.left-30,
+        JSON.stringify({width,controls}));
+    }
     assert.equal(await b.evaluate('document.querySelector("[data-repair=move]").getAttribute("aria-pressed")'),'true');
     assert.ok(await b.evaluate('document.querySelector("#compare-initial").previousElementSibling.textContent.includes("边缘对照")'));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector("#compare-initial")).userSelect'),'none');
