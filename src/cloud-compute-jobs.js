@@ -129,10 +129,11 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
         }
       }
       // Long backoff is only a lost-notice safety net, not the source of truth.
-      // MQTT is the primary wake-up path. A short bounded fallback prevents a
-      // missed notification from adding 30–60 seconds to a manual correction.
+      // MQTT is the primary wake-up path. During an active photo workflow a
+      // missed completion notice should add at most about five seconds, not
+      // another 15-second wait after the model has already finished.
       const elapsed=30*60_000-(deadline-Date.now());
-      await pause(elapsed<15000?initialPollMs:job.status==='queued'?10000:15000);
+      await pause(elapsed<15000?initialPollMs:job.status==='queued'?8000:5000);
     }
     throw Error('识别任务等待超时；结果仍保存在云端，可重新打开后检查');
   }finally{

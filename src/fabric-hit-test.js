@@ -1,11 +1,12 @@
-import {Point} from 'fabric';
 // Member frames are a cheap rejection test before painted-pixel hit testing.
 // The active frame separately permits dragging through transparent gaps.
 export function fabricMemberAt(object,point){
   if(object.visible===false)return false;
   if(object.sceneType==='group'&&object.getObjects)
     return object.getObjects().some(child=>fabricMemberAt(child,point));
-  return object.containsPoint(new Point(point.x,point.y));
+  // Fabric accepts a point-shaped value here. Avoid pulling the entire editor
+  // engine into the initial library/login bundle just for this hit test.
+  return object.containsPoint({x:point.x,y:point.y});
 }
 export function selectableFabricObjectAt(canvas,object,point,viewport,{includeInk=false}={}){
   const ink=includeInk&&object.sceneType==='ink';
@@ -29,7 +30,7 @@ export function selectableFabricObjectAt(canvas,object,point,viewport,{includeIn
 export function selectableTextFrameAt(canvas,point){
   return canvas.getObjects().findLast(object=>object.sceneType==='text'&&
     object.visible!==false&&object.selectable!==false&&object.evented!==false&&
-    object.containsPoint(new Point(point.x,point.y)))||null;
+    object.containsPoint({x:point.x,y:point.y}))||null;
 }
 
 // Fabric normally chooses a higher stacked object even inside the active

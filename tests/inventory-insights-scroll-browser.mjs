@@ -56,6 +56,15 @@ try{
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
     assert.ok(pie.scrollHeight<=pie.clientHeight+1,JSON.stringify({width,pie}));
     if(width===1024){
+      const chain=await browser.evaluate(`(()=>{const panel=document.querySelector('[aria-label="素材与购买分布"] .inventory-insight-scroll');
+        return {mode:getComputedStyle(panel).overscrollBehaviorY,rect:panel.getBoundingClientRect().toJSON()};})()`);
+      assert.equal(chain.mode,'auto','A short card must let the page receive its scroll gesture');
+      await browser.evaluate('window.scrollTo(0,0)');
+      await browser.command('Input.dispatchMouseEvent',{type:'mouseWheel',
+        x:chain.rect.left+chain.rect.width/2,y:chain.rect.top+Math.min(80,chain.rect.height/2),
+        deltaX:0,deltaY:340});
+      await browser.sleep(100);
+      assert.ok(await browser.evaluate('window.scrollY')>0,'Wheel over a short card scrolls the page');
       const point=await browser.evaluate(`(()=>{const node=document.querySelector('[aria-label="素材类型显示方式"] button:nth-child(2)');
         node.scrollIntoView({block:'center'});const rect=node.getBoundingClientRect();
         return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};})()`);
