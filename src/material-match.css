@@ -85,3 +85,6 @@
 .import-match-page .record-series-label select{width:100%;min-height:38px}
 .import-inspect .candidate-choice>.import-review-candidate{align-self:center;min-height:34px;color:#315b3c;background:#eaf0e8}
 .import-no-board-hint{display:block;line-height:1.5;color:#6d806d}
+.import-inspect .import-candidate-size{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%;padding:4px 0 0}
+.import-inspect .import-candidate-size label{display:flex;align-items:center;gap:3px;min-width:0;color:#637968;font-size:11px}
+.import-inspect .import-candidate-size input{box-sizing:border-box;width:100%;min-width:0;min-height:30px;padding:3px 4px;border:1px solid #d9e4d7;border-radius:6px;background:#fffdfa;color:#2f4837;font-size:11px}

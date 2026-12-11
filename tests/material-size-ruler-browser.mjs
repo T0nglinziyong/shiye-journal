@@ -20,8 +20,11 @@ try{
   await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
   await b.click('[data-act="detail"][data-id="size-ruler-asset"]','.detail-columns');
   await b.click('[data-act="detail-edit"]','#asset-title');
+  const previewBefore=await b.evaluate('(()=>{const r=document.querySelector(".asset-size-preview").getBoundingClientRect();return {top:r.top,width:r.width,height:r.height};})()');
   await b.click('.asset-editor-tabs button:nth-child(2)');
   await b.wait('.material-size-ruler');
+  const previewAfter=await b.evaluate('(()=>{const r=document.querySelector(".asset-size-preview").getBoundingClientRect();return {top:r.top,width:r.width,height:r.height};})()');
+  assert.deepEqual(previewAfter,previewBefore,'The cover does not jump when switching to dimensions');
   await b.evaluate(`(()=>{const slider=document.querySelector('.material-size-ruler input[type=range]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,'120');
     slider.dispatchEvent(new Event('input',{bubbles:true}));
@@ -30,6 +33,12 @@ try{
     height:document.querySelector('#asset-height').value,
     overflow:document.documentElement.scrollWidth-innerWidth})`);
   assert.equal(fields.width,'120');assert.equal(fields.height,'60');assert.ok(fields.overflow<=1);
+  assert.ok(await b.evaluate('document.querySelector(".asset-size-ruler-x").textContent.includes("120 mm")'));
+  assert.ok(await b.evaluate('document.querySelector(".asset-size-ruler-y").textContent.includes("60 mm")'));
+  await b.evaluate(`(()=>{const input=document.querySelector('#asset-rotation');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'45');
+    input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  assert.equal(await b.evaluate('document.querySelector(".asset-size-preview-art").style.transform'),'rotate(45deg)');
   for(const [width,height] of [[1440,900],[390,844]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});

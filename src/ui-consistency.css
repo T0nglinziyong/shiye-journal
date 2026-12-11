@@ -92,6 +92,22 @@
 .material-editor-dialog .material-size-ruler>.material-size-ratio{display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center;gap:8px;width:100%;font-size:13px}
 .material-editor-dialog .material-size-ratio input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
 .material-size-ruler>small{color:#718271;line-height:1.5}
+.material-editor-dialog .material-editor-preview.asset-size-preview{box-sizing:border-box;width:100%;height:clamp(220px,32dvh,320px);aspect-ratio:auto;margin-inline:0;border:1px solid #dfe6dc;border-radius:14px;background:#f6f8f3}
+.asset-size-preview-art{position:absolute;inset:12px 44px 38px 12px;display:grid;place-items:center;min-width:0;min-height:0;transform-origin:center;transition:transform .12s ease-out}
+.asset-size-preview-art>img,.asset-size-preview-art>canvas{width:100%;height:100%;max-width:100%;max-height:100%;padding:0;object-fit:contain}
+.asset-size-preview-art>.tape-flat-preview{width:100%;height:100%}
+.asset-size-ruler-x,.asset-size-ruler-y{position:absolute;display:flex;justify-content:space-between;box-sizing:border-box;color:#526d58;font-size:10px;font-variant-numeric:tabular-nums;transition:opacity .12s ease-out;pointer-events:none}
+.asset-size-ruler-x{left:12px;right:44px;bottom:7px;height:27px;padding-top:10px;border-top:1px solid #8da68e;background:repeating-linear-gradient(to right,#8da68e 0 1px,transparent 1px var(--size-x-tick)) top/100% 7px no-repeat}
+.asset-size-ruler-y{right:7px;top:12px;bottom:38px;width:32px;flex-direction:column;align-items:end;padding-right:2px;border-left:1px solid #8da68e;background:repeating-linear-gradient(to bottom,#8da68e 0 1px,transparent 1px var(--size-y-tick)) left/7px 100% no-repeat}
+.asset-size-ruler-x[aria-hidden=true],.asset-size-ruler-y[aria-hidden=true]{opacity:0}
+.material-size-ruler .material-size-row{display:grid;grid-template-columns:84px 88px minmax(0,1fr);align-items:center;gap:10px;min-width:0}
+.material-size-row>label{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin:0;color:#425947;font-size:13px}
+.material-size-row>label span{color:#849486;font-size:11px}
+.material-size-row input[type=number]{box-sizing:border-box;width:100%;min-width:0;padding:8px 6px;border:1px solid #d5dfd3;border-radius:8px;background:#fffefa;color:#263b2a;font-variant-numeric:tabular-nums}
+.material-size-ruler .material-size-row input[type=range]{grid-column:auto;width:100%;min-width:0;margin:0;accent-color:#52634b}
+.material-editor-dialog #tape-pattern{position:relative;display:grid;gap:10px}
+.material-editor-dialog #tape-pattern .tape-source-guide{position:relative;inset:auto;width:100%;height:180px;border-radius:10px}
+@media(max-width:699px){.material-editor-dialog .material-editor-preview.asset-size-preview{width:100%;height:clamp(200px,29dvh,260px)}.material-size-ruler .material-size-row{grid-template-columns:64px 74px minmax(0,1fr);gap:7px}.asset-size-preview-art{inset:10px 40px 36px 10px}.asset-size-ruler-x{left:10px;right:40px}.asset-size-ruler-y{top:10px;bottom:36px}}
 /* Asset detail and its record sheets use one consistent viewport height. */
 #view .detail-inventory{margin:0 0 18px;padding:12px;border:1px solid #ddd8d1;border-radius:14px;background:#fffefa}
 #view .detail-inventory-head{display:flex;align-items:center;gap:12px;color:#263326}

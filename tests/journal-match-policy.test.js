@@ -61,34 +61,32 @@ test('two distinct placements of one material remain visible and review-only geo
  assert.deepEqual([...merged.selected],['same']);
 });
 
-test('distinctive low-texture region proposes only a manual inventory candidate',()=>{
+test('low-texture colour similarity alone does not propose inventory candidates',()=>{
  const result={width:1000,height:1000,matches:[],regions:[
   {bbox:[100,100,300,400],candidates:[{assetId:'blue-card',score:.82},{assetId:'gray-card',score:.64}]},
   {bbox:[500,100,700,400],candidates:[{assetId:'generic',score:.74},{assetId:'other',score:.73}]}]};
  const shown=journalMatchPresentation(result,['blue-card','gray-card','generic','other']);
  assert.deepEqual(shown.reliable,[]);
- assert.deepEqual(shown.uncertain.map(item=>item.assetId),['blue-card']);
- assert.equal(shown.uncertain[0].polygon,undefined);
+ assert.deepEqual(shown.uncertain,[]);
 });
 
-test('a pale paper found by coarse colour retrieval stays unlocated and requires confirmation',()=>{
+test('coarse colour retrieval alone does not interrupt review with an unrelated suggestion',()=>{
  const result={width:1280,height:960,matches:[{assetId:'blue-paper',score:.82}],regions:[
   {bbox:[640,320,960,640],searchKind:'colorTile',candidates:[
    {assetId:'blue-paper',score:.857},{assetId:'other',score:.669}]}]};
  const shown=journalMatchPresentation(result,['blue-paper','other']);
  assert.deepEqual(shown.reliable,[]);
- assert.deepEqual(shown.uncertain.map(item=>item.assetId),['blue-paper']);
- assert.equal(shown.uncertain[0].polygon,undefined);
+ assert.deepEqual(shown.uncertain,[]);
  result.regions[0].candidates[0].score=.74;
  assert.equal(journalMatchPresentation(result,['blue-paper','other']).uncertain.length,0);
 });
 
-test('user-selected alternative replaces an ambiguous candidate without duplicating the source',()=>{
+test('a user-selected alternative remains available without duplicating the source',()=>{
  const base={width:100,height:100,matches:[{assetId:'paper-a',score:.84}],regions:[
   {bbox:[10,10,80,80],searchKind:'colorTile',candidates:[
    {assetId:'paper-a',score:.84},{assetId:'paper-b',score:.81}]}]};
  const shown=journalMatchPresentation(base,['paper-a','paper-b']);
- assert.deepEqual(shown.uncertain.map(item=>item.assetId),['paper-a']);
+ assert.deepEqual(shown.uncertain,[]);
  const replaced=journalMatchResultWithOverrides(base,{'paper-a':'paper-b'});
  assert.deepEqual(journalMatchPresentation(replaced,['paper-a','paper-b']).uncertain.map(item=>item.assetId),['paper-b']);
  assert.equal(base.matches[0].assetId,'paper-a');

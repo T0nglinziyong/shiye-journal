@@ -1165,6 +1165,23 @@ function render(){
         },
         onSettingChange:changeImportCalibration,onRecognitionSettingChange:changeImportRecognitionSetting,
         onRemoveRecord:removeImportRecord,onCheckCandidate:index=>openCutoutCheck(null,state.importCandidateData[index]),
+        onCandidateSizeChange:(index,axis,value)=>{
+          const candidate=state.importCandidateData?.[index];if(!candidate)return;
+          const mm=value.trim()===''?null:Number(value);
+          if(mm!==null&&(!Number.isFinite(mm)||mm<1||mm>10000)){
+            toast('尺寸须在 1–10000 mm 之间');return;
+          }
+          const processing=candidate.processingRecord||{};
+          const sourceWidth=axis==='width'?mm:(processing.sourceWidthMM||candidate.width||null);
+          const sourceHeight=axis==='height'?mm:(processing.sourceHeightMM||candidate.height||null);
+          candidate.processingRecord={...processing,sourceWidthMM:sourceWidth,sourceHeightMM:sourceHeight};
+          const rad=(processing.displayRotationDegrees||0)*Math.PI/180;
+          candidate.width=sourceWidth&&sourceHeight?Math.abs(sourceWidth*Math.cos(rad))+Math.abs(sourceHeight*Math.sin(rad)):sourceWidth;
+          candidate.height=sourceWidth&&sourceHeight?Math.abs(sourceHeight*Math.cos(rad))+Math.abs(sourceWidth*Math.sin(rad)):sourceHeight;
+          candidate.dimensionSource=sourceWidth&&sourceHeight?'manual':'unverified';
+          state.importRecords[state.importIndex].manualEdits=true;
+          saveActiveImportRecord();window.dispatchEvent(new Event('shiye-import-refresh'));
+        },
         onSamViewChange:mode=>{state.importSamDisplayMode=mode;render();},
         onSamMergeToggle:()=>{
           if(state.importRegionDraft){cancelImportRegionAction();return;}
@@ -3539,7 +3556,7 @@ async function openCutoutCheck(id,candidate=null){
     preferredMethod=localMethods.some(item=>item.id===(processing.rerecognition?.method||state.preferences.recognition))?(processing.rerecognition?.method||state.preferences.recognition):'auto';
   const openEditor=()=>{if(cancelled)return Promise.resolve();releaseLoading();return showCutoutEditor({
     body,modal,original,saved,recognition,candidateFrame,finalMaskBlob,title:a.title,processing,toast,
-    editPixels,physicalSize:{width:baseWidth||null,height:baseHeight||null},
+    editPixels,
     isCancelled:()=>cancelled,
     onPhase:phase,
     onLoadInitialMask:compact?async()=>{
@@ -3551,8 +3568,8 @@ async function openCutoutCheck(id,candidate=null){
     recognitionUI:{methods:localMethods,pixels:recognitionPixelOptions,method:preferredMethod,pixelsValue:editPixels,preprocess:recognitionPreprocessOptions(),postprocess:recognitionPostprocessOptions()},
     onRerecognize:request=>refineCandidateFrame(candidateFrame,request),
     onPostprocess:request=>refineCandidateFrame(candidateFrame,request,{postprocessOnly:true}),
-    onApply:async(blob,record,originalRecognition,maskBlob,measuredSize)=>{
-    const sizeWidth=Number(measuredSize?.width)||baseWidth,sizeHeight=Number(measuredSize?.height)||baseHeight;
+    onApply:async(blob,record,originalRecognition,maskBlob)=>{
+    const sizeWidth=baseWidth,sizeHeight=baseHeight;
     const rad=record.displayRotationDegrees*Math.PI/180,width=sizeWidth&&sizeHeight?Math.abs(sizeWidth*Math.cos(rad))+Math.abs(sizeHeight*Math.sin(rad)):null,height=sizeWidth&&sizeHeight?Math.abs(sizeHeight*Math.cos(rad))+Math.abs(sizeWidth*Math.sin(rad)):null;
     const nextProcessing={...record,sourceWidthMM:sizeWidth,sourceHeightMM:sizeHeight,
       segmentationMethod:candidate?.region?.segmentationMethod||processing.segmentationMethod||null};
@@ -3568,8 +3585,6 @@ async function openCutoutCheck(id,candidate=null){
     blob=completePNG;
     if(candidate){
       candidate.originalCutoutBlob||=originalRecognition;candidate.candidateFrameBlob||=candidateFrame;candidate.processingRecord=nextProcessing;candidate.blob=blob;URL.revokeObjectURL(candidate.url);candidate.url=URL.createObjectURL(blob);if(width&&height){candidate.width=width;candidate.height=height;}
-      if(measuredSize&&(Number(measuredSize.width)!==Number(baseWidth)||Number(measuredSize.height)!==Number(baseHeight)))
-        candidate.dimensionSource='manual';
       for(const rec of state.importRecords){const index=rec.candidateData?.findIndex(c=>c===candidate||c.region===candidate.region);if(index>=0){Object.assign(rec.candidateData[index],candidate);rec.candidateURLs[index]=candidate.url;rec.manualEdits=true;if(state.importStep==='inspect')rec.confirmed=false;}}
       if(state.importRecords[state.importIndex]?.candidateData===state.importCandidateData)state.importCandidateURLs=state.importCandidateData.map(c=>c.url);
       saveActiveImportRecord();

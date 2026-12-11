@@ -53,22 +53,14 @@ try {
   await evaluate('[...document.querySelectorAll("#crop-preview + .import-photo-tools button")].find(b=>b.textContent==="退出").click()');
   await evaluate('globalThis.__candidateNode=document.querySelector(".import-candidate-grid");const panel=document.querySelector(".inspector-scroll");panel.scrollTop=panel.scrollHeight;globalThis.__candidateScroll=panel.scrollTop;');await click('[data-act="import-toggle-candidate"]');assert.ok(await evaluate('document.querySelector(".import-candidate-grid")===globalThis.__candidateNode&&document.querySelector(".inspector-scroll").scrollTop===globalThis.__candidateScroll'));await click('[data-act="import-toggle-candidate"]');
   await click('[data-import-check="0"]','#cutout-canvas');
-  await wait('#cutout-method',90000);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-method")&&!!document.querySelector("#cutout-pixels")'));
+  await wait('#cutout-apply:not([disabled])',90000);
+  assert.ok(await evaluate('document.querySelector("#modal").matches(":modal")'));
+  assert.equal(await evaluate('document.querySelectorAll(".cutout-v2-size-fields,.cutout-measure-guide,.cutout-v2-advanced").length'),0);
   for(const selector of ['[data-repair="erase"]','[data-repair="restore"]']){await click(selector);assert.ok(await evaluate('document.querySelector("#modal").open'));}
   await screenshot('check-rough',2560,1440);
-  await click('.cutout-v2-views button:nth-child(2)','#cutout-post-shapes');
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-edge")'),false);
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-curves")'),false);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-post-shapes")&&!!document.querySelector("#cutout-post-apertures")'));
-  await screenshot('check-recognition',2560,1440);
-  await evaluate('document.querySelector(".cutout-v2-advanced").open=true');
-  await wait('#cutout-auto-straighten');
-  for(const selector of ['[data-appearance="natural"]','[data-appearance="vivid"]','[data-appearance="original"]','#cutout-left','#cutout-rotate','#cutout-align','#cutout-original-direction']){
-    await click(selector);assert.ok(await evaluate('document.querySelector("#modal").open'),'Editor must stay open after '+selector);
-  }
-  await screenshot('check-final',2560,1440);
-  await click('#cutout-reset');
+  await click('.cutout-v2-canvasbar button:first-child');
+  assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").getAttribute("aria-pressed")'),'true');
+  await screenshot('check-edge',2560,1440);
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('cutout',w,h);const scrolling=await evaluate('(()=>{const m=document.querySelector("#modal");m.scrollTop=m.scrollHeight;return {top:m.scrollTop,height:m.clientHeight,total:m.scrollHeight};})()');assert.ok(scrolling.total<=scrolling.height+1||scrolling.top>0,'Material editor must be scrollable');}
   await click('#cutout-cancel');await click('[data-act="import-confirm-photo"]','.review-candidates');
   const reviewControls=await evaluate(`(()=>({candidates:document.querySelectorAll('.review-candidate').length,
