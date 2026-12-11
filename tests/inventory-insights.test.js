@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventoryDimensionInsights} from '../src/inventory-insights.js';
+import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventoryDimensionInsights,pieDimensionItems,niceTrendCeiling,niceTrendFloor} from '../src/inventory-insights.js';
+
+test('trend bounds round the minimum down and maximum up without hiding zero',()=>{
+  assert.equal(niceTrendFloor(16),10);
+  assert.equal(niceTrendFloor(166),100);
+  assert.equal(niceTrendFloor(0),0);
+  assert.equal(niceTrendCeiling(16),20);
+  assert.equal(niceTrendCeiling(166),200);
+});
+
+test('pie only groups categories below two percent and keeps the group last',()=>{
+  const rows=[50,3,2,1,1].map((count,index)=>({id:String(index),name:`类别${index}`,
+    count,assetIDs:[`asset-${index}`]}));
+  const pie=pieDimensionItems(rows);
+  assert.deepEqual(pie.map(item=>item.count),[50,3,2,2]);
+  assert.equal(pie.at(-1).name,'其余2项');
+  assert.deepEqual(pie.at(-1).assetIDs,['asset-3','asset-4']);
+  assert.equal(pieDimensionItems([47,1].map((count,index)=>({id:String(index),count}))).length,2);
+});
 
 test('inventory insights count visible assets, distinct keywords and six months of recorded changes',()=>{
   const assets=[

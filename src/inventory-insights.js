@@ -83,6 +83,30 @@ export function inventoryDimensionInsights(assets=[],records=[],dimension='kind'
     .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'zh-CN'));
 }
 
+export function pieDimensionItems(items=[]){
+  const total=items.reduce((sum,item)=>sum+item.count,0);
+  if(!total)return items;
+  const visible=items.filter(item=>item.count/total>=0.02);
+  const small=items.filter(item=>item.count/total<0.02);
+  if(!small.length)return items;
+  return [...visible,{
+    id:'__shiye_other_dimensions__',name:`其余${small.length}项`,
+    count:small.reduce((sum,item)=>sum+item.count,0),
+    assetIDs:[...new Set(small.flatMap(item=>item.assetIDs))]
+  }];
+}
+
+export function niceTrendCeiling(value,minimum=1){
+  if(!Number.isFinite(value)||value<=0)return minimum;
+  const magnitude=10**Math.floor(Math.log10(Math.max(value,minimum)));
+  return Math.max(minimum,Math.ceil(value/magnitude)*magnitude);
+}
+
+export function niceTrendFloor(value){
+  if(!Number.isFinite(value)||value<=0)return 0;
+  return 10**Math.floor(Math.log10(value));
+}
+
 export function inventoryInsights(assets=[],records=[],now=new Date(),range='halfYear'){
   const visible=assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset);
   const byKind=new Map(),usageByAsset=new Map();

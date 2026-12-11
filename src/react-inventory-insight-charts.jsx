@@ -1,5 +1,6 @@
 import React from 'react';
 import {formatPurchaseAmount} from './purchase-details.js';
+import {niceTrendCeiling,niceTrendFloor} from './inventory-insights.js';
 
 const pieColors=['#58765c','#a8bba2','#d0ad91','#829d8b','#c6d2ba','#a47760','#708b74',
   '#dcc6aa','#6c858a','#b9c09b','#8e9e79','#bd9276','#6b7d69','#e0c6b7'];
@@ -11,7 +12,9 @@ function slicePath(start,end,cx=50,cy=50,radius=43){
 }
 
 export function InventoryKindPie({items,selected,onSelect,unit='种素材',label='素材类型'}){
-  const sortedItems=[...items].sort((a,b)=>b.count-a.count);
+  const sortedItems=[...items].sort((a,b)=>
+    Number(a.id==='__shiye_other_dimensions__')-Number(b.id==='__shiye_other_dimensions__')||
+    b.count-a.count);
   const total=sortedItems.reduce((sum,item)=>sum+item.count,0);
   // Start at twelve o'clock and sweep counterclockwise from largest to smallest.
   let angle=0;
@@ -19,25 +22,34 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
     const start=angle;
     angle-=item.count/total*Math.PI*2;
     const middle=sortedItems.length===1?Math.PI/2:(start+angle)/2;
-    return {item,index,start,end:angle,middle,side:Math.sin(middle)<0?'left':'right',
-      targetY:110-72*Math.cos(middle),edgeX:150+65*Math.sin(middle),edgeY:110-65*Math.cos(middle),
-      radialX:150+72*Math.sin(middle),radialY:110-72*Math.cos(middle)};
+    return {item,index,start,end:angle,middle,side:Math.sin(middle)<0?'left':'right'};
   });
+  // Keep every category legible when there are many groups; the card itself remains fixed and scrolls.
+  const maxSideCount=Math.max(0,...['left','right'].map(side=>
+    sectors.filter(sector=>sector.side===side).length));
+  const chartHeight=Math.max(220,32+(maxSideCount-1)*22);
+  const centerY=chartHeight/2;
+  for(const sector of sectors){
+    sector.targetY=centerY-72*Math.cos(sector.middle);
+    sector.edgeX=170+65*Math.sin(sector.middle);
+    sector.edgeY=centerY-65*Math.cos(sector.middle);
+  }
   for(const side of ['left','right']){
     const group=sectors.filter(sector=>sector.side===side).sort((a,b)=>a.targetY-b.targetY);
     const gap=22;
-    group.forEach((sector,index)=>{sector.labelY=Math.max(16,Math.min(204,sector.targetY),
+    group.forEach((sector,index)=>{sector.labelY=Math.max(16,Math.min(chartHeight-16,sector.targetY),
       index?group[index-1].labelY+gap:16);});
-    if(group.at(-1)?.labelY>204){
-      group[group.length-1].labelY=204;
+    if(group.at(-1)?.labelY>chartHeight-16){
+      group[group.length-1].labelY=chartHeight-16;
       for(let index=group.length-2;index>=0;index--)
         group[index].labelY=Math.min(group[index].labelY,group[index+1].labelY-gap);
     }
   }
   return <div className="inventory-kind-pie-layout">
-    <svg className="inventory-kind-pie" viewBox="0 0 300 220" role="img" aria-label={`${label}比例`}>
+    <svg className="inventory-kind-pie" viewBox={`0 0 340 ${chartHeight}`} role="img" aria-label={`${label}比例`}>
       {sectors.map(({item,index,start,end})=><path key={item.id}
-          d={sortedItems.length===1?'M 150 45 A 65 65 0 1 1 149.999 45 Z':slicePath(start,end,150,110,65)}
+          d={sortedItems.length===1?`M 170 ${centerY-65} A 65 65 0 1 1 169.999 ${centerY-65} Z`:
+            slicePath(start,end,170,centerY,65)}
           fill={pieColors[index%pieColors.length]} stroke="#fffefa" strokeWidth="1.5"
           className="inventory-kind-slice" data-selected={selected===item.id?'true':undefined}
           onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
@@ -45,21 +57,21 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
           tabIndex="0" role="button" aria-label={`${item.name}，${item.count} ${unit}`} aria-pressed={selected===item.id}>
           <title>{item.name} · {item.count} {unit}</title>
         </path>)}
-      <circle cx="150" cy="110" r="34" fill="#fffefa" pointerEvents="none"/>
-      <text x="150" y="107" textAnchor="middle" className="inventory-kind-pie-total">{total}</text>
-      <text x="150" y="119" textAnchor="middle" className="inventory-kind-pie-label">{unit}</text>
+      <circle cx="170" cy={centerY} r="34" fill="#fffefa" pointerEvents="none"/>
+      <text x="170" y={centerY-3} textAnchor="middle" className="inventory-kind-pie-total">{total}</text>
+      <text x="170" y={centerY+9} textAnchor="middle" className="inventory-kind-pie-label">{unit}</text>
       {sectors.map(sector=>{
-        const {item,index,side,edgeX,edgeY,radialX,radialY,labelY}=sector;
-        const left=side==='left',lineEnd=left?76:224,labelX=left?68:232;
-        const elbowX=left?90:210;
-        const shortened=[...item.name].slice(0,4).join('')+([...item.name].length>4?'…':'');
+        const {item,index,side,edgeX,edgeY,labelY}=sector;
+        const left=side==='left',lineEnd=left?94:246,labelX=left?85:255;
+        const elbowX=left?104:236;
+        const shortened=[...item.name].slice(0,5).join('')+([...item.name].length>5?'…':'');
         return <g key={`label-${item.id}`} className="inventory-kind-callout" tabIndex="0"
           role="button" aria-label={`${item.name}，${item.count} ${unit}`}
           aria-pressed={selected===item.id}
           onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(item.id);}}}>
           <title>{item.name} · {item.count} {unit}</title>
-          <path d={`M ${edgeX} ${edgeY} L ${radialX} ${radialY} L ${elbowX} ${labelY} L ${lineEnd} ${labelY}`}
+          <path d={`M ${edgeX} ${edgeY} L ${elbowX} ${labelY} L ${lineEnd} ${labelY}`}
             fill="none" stroke="#a8b6a7" strokeWidth="0.9" strokeLinecap="round"/>
           <path d={`M ${left?lineEnd-4:lineEnd} ${labelY} h 4`}
             stroke={pieColors[index%pieColors.length]} strokeWidth="2" strokeLinecap="round"/>
@@ -70,12 +82,6 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
       })}
     </svg>
   </div>;
-}
-
-export function niceTrendCeiling(value,minimum=1){
-  if(!Number.isFinite(value)||value<=0)return minimum;
-  const magnitude=10**Math.floor(Math.log10(Math.max(value,minimum)));
-  return Math.max(minimum,Math.ceil(value/magnitude)*magnitude);
 }
 
 export function InventoryActivityTrends({buckets,selected,onSelect}){
@@ -98,12 +104,14 @@ export function InventoryActivityTrends({buckets,selected,onSelect}){
   const series=rows.map(([key,label,color,format])=>{
     let running=0;
     const values=buckets.map(bucket=>(running+=bucket[key]||0));
-    const ceiling=niceTrendCeiling(Math.max(0,...values),key==='spendCents'?100:1);
+    const floor=niceTrendFloor(Math.min(...values));
+    let ceiling=niceTrendCeiling(Math.max(0,...values),key==='spendCents'?100:1);
+    if(ceiling<=floor)ceiling=niceTrendCeiling(ceiling+1,key==='spendCents'?100:1);
     const axisFormat=key==='spendCents'?formatPurchaseAmount:
       value=>Number.isInteger(value)?String(value):value.toFixed(1);
-    return {key,label,color,format,axisFormat,values,running,ceiling,
+    return {key,label,color,format,axisFormat,values,running,floor,ceiling,
       points:values.map((value,index)=>[xPositions[index],
-        92-value/ceiling*76])};
+        92-(value-floor)/(ceiling-floor)*76])};
   });
   const endLabels=series.map(row=>({key:row.key,color:row.color,
     text:row.format(row.running),targetY:row.points.at(-1)?.[1]??92}))
@@ -119,7 +127,7 @@ export function InventoryActivityTrends({buckets,selected,onSelect}){
   return <div className="inventory-trend-list">
     <div className="inventory-trend-plot">
       {series.slice(0,1).map(row=><div key={row.key} className="inventory-trend-y-axis intake" aria-label="入库数量刻度">
-        <small>入库</small>{[row.ceiling,row.ceiling/2,0].map(value=><span key={value}>{row.axisFormat(value)}</span>)}</div>)}
+        <small>入库</small>{[row.ceiling,(row.ceiling+row.floor)/2,row.floor].map(value=><span key={value}>{row.axisFormat(value)}</span>)}</div>)}
       <div className="inventory-trend-surface"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {[16,54].map(y=><path key={y} d={`M 0 ${y} H 100`} stroke="#e5ebe2" strokeWidth="1" vectorEffect="non-scaling-stroke"/>)}
         <path d="M 0 12 V 92 H 100" fill="none" stroke="#9eae9c" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/>
@@ -141,7 +149,7 @@ export function InventoryActivityTrends({buckets,selected,onSelect}){
       </div>
       {series.slice(1).map(row=><div key={row.key} className={`inventory-trend-y-axis ${row.key}`}
         aria-label={`${row.label}刻度`}><small>{row.key==='outflow'?'使用':'开销'}</small>
-        {[row.ceiling,row.ceiling/2,0].map(value=><span key={value}>{row.axisFormat(value)}</span>)}</div>)}
+        {[row.ceiling,(row.ceiling+row.floor)/2,row.floor].map(value=><span key={value}>{row.axisFormat(value)}</span>)}</div>)}
     </div>
     {buckets.length?<div className="inventory-trend-axis" aria-label="时间刻度">{ticks.map((tick,index)=><span
       key={index} style={{left:`${tick.x}%`}} data-edge={index===0?'start':index===ticks.length-1?'end':undefined}>{tick.label}</span>)}</div>:null}
@@ -162,10 +170,10 @@ export function InventoryActivityCalendar({activity,selected,onSelect,requestedM
   const offset=(first.getDay()+6)%7;
   const count=new Date(year,number,0).getDate();
   const cells=[...Array(offset).fill(null),...Array.from({length:count},(_,i)=>new Date(year,number-1,i+1))];
-  const maxCount=Math.max(1,...[...activity.days.values()]
-    .filter(day=>day.key.startsWith(month+'-')).map(day=>Math.max(day.intake,day.outflow)));
-  const maxSpend=Math.max(1,...[...activity.days.values()]
-    .filter(day=>day.key.startsWith(month+'-')).map(day=>day.spendCents||0));
+  const monthDays=[...activity.days.values()].filter(day=>day.key.startsWith(month+'-'));
+  const maxIntake=Math.max(1,...monthDays.map(day=>day.intake));
+  const maxOutflow=Math.max(1,...monthDays.map(day=>day.outflow));
+  const maxSpend=Math.max(1,...monthDays.map(day=>day.spendCents||0));
   return <div className="inventory-activity-calendar">
     <p className="inventory-insight-caption">入库 {monthTotals?.intake||0} 件 · 使用 {monthTotals?.outflow||0} 件 · 开销 {formatPurchaseAmount(monthTotals?.spendCents||0)}</p>
     <div className="inventory-calendar-nav">
@@ -179,14 +187,17 @@ export function InventoryActivityCalendar({activity,selected,onSelect,requestedM
       {cells.map((date,i)=>{
         if(!date)return <span key={`pad-${i}`} className="inventory-calendar-pad"/>;
         const key=dayKey(date),data=activity.days.get(key),hasData=!!data;
+        const shares=hasData?[data.intake/maxIntake,data.outflow/maxOutflow,
+          (data.spendCents||0)/maxSpend]:[0,0,0];
+        const scale=Math.max(1,shares.reduce((sum,value)=>sum+value,0));
         return <button key={key} type="button" disabled={!hasData}
           aria-pressed={selected===key} aria-label={`${number}月${date.getDate()}日：入库 ${data?.intake||0} 件，使用 ${data?.outflow||0} 件，开销 ${formatPurchaseAmount(data?.spendCents||0)}`}
           onClick={()=>onSelect(key)}>
           <span>{date.getDate()}</span>
           {hasData?<span className="inventory-calendar-marks" aria-hidden="true">
-            {data.intake?<i className="intake" style={{width:`${Math.max(2,data.intake/maxCount*100/3)}%`}}/>:null}
-            {data.outflow?<i className="outflow" style={{width:`${Math.max(2,data.outflow/maxCount*100/3)}%`}}/>:null}
-            {data.spendCents?<i className="spend" style={{width:`${Math.max(2,data.spendCents/maxSpend*100/3)}%`}}/>:null}
+            {data.intake?<i className="intake" style={{width:`${shares[0]/scale*100}%`}}/>:null}
+            {data.outflow?<i className="outflow" style={{width:`${shares[1]/scale*100}%`}}/>:null}
+            {data.spendCents?<i className="spend" style={{width:`${shares[2]/scale*100}%`}}/>:null}
           </span>:null}
         </button>;
       })}

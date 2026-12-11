@@ -87,7 +87,7 @@ import {recordedIntakeCount} from './inventory-records.js';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
 import {merchantHistory} from './react-purchase-merchant.jsx';
 import {formatPurchaseAmount} from './purchase-details.js';
-import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventoryDimensionInsights} from './inventory-insights.js';
+import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventoryDimensionInsights,pieDimensionItems} from './inventory-insights.js';
 import {InventoryKeywordCloud} from './react-inventory-keyword-cloud.jsx';
 import {selectedMatchUses} from './journal-match-uses.js';
 
@@ -2186,7 +2186,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const [includeColorMaterial,setIncludeColorMaterial]=useState(!!initial?.includeColorMaterial);
   const [kindView,setKindView]=useState(initial?.kindView||'pie');
   const [dimension,setDimension]=useState(initial?.dimension||'kind');
-  const [activityView,setActivityView]=useState(initial?.activityView||'bars');
+  const [activityView,setActivityView]=useState(initial?.activityView||'calendar');
   const [activityRange,setActivityRange]=useState(initial?.activityRange||'halfYear');
   const [calendarMonth,setCalendarMonth]=useState(initial?.calendarMonth||'');
   const pageRef=useRef(null);
@@ -2215,12 +2215,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
   const dimensionItems=useMemo(()=>inventoryDimensionInsights(available,records,dimension),
     [available,records,dimension]);
-  const pieItems=useMemo(()=>dimensionItems.length<=7?dimensionItems:[
-    ...dimensionItems.slice(0,6),
-    {id:'__shiye_other_dimensions__',name:`其余 ${dimensionItems.length-6} 项`,
-      count:dimensionItems.slice(6).reduce((sum,item)=>sum+item.count,0),
-      assetIDs:[...new Set(dimensionItems.slice(6).flatMap(item=>item.assetIDs))]}
-  ],[dimensionItems]);
+  const pieItems=useMemo(()=>pieDimensionItems(dimensionItems),[dimensionItems]);
   const keywords=useMemo(()=>keywordMetric==='discover'&&!includeColorMaterial?insights.keywords:
     inventoryKeywordInsights(available,{metric:keywordMetric,includeColorMaterial}),
     [available,insights,keywordMetric,includeColorMaterial]);
@@ -2316,9 +2311,9 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       aria-label="库存与开销趋势">
       <div className="inventory-insight-heading"><h2>库存与开销</h2>
         <div className="inventory-keyword-view" role="group" aria-label="入库与使用显示方式">
-          <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
           <button type="button" aria-pressed={activityView==='calendar'} onClick={()=>setActivityMode('calendar')}>日历</button>
           <button type="button" aria-pressed={activityView==='trend'} onClick={()=>setActivityMode('trend')}>趋势</button>
+          <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
         </div></div>
       <div className="inventory-activity-ranges" role="group" aria-label="统计时间范围"
         hidden={activityView==='calendar'}>
