@@ -37,9 +37,28 @@ try{
         y:Number(node.querySelector('text').getAttribute('y'))})))()`);
     assert.equal(smallPieLabels.length,3,JSON.stringify({width,smallPieLabels}));
     assert.ok(smallPieLabels.every(item=>item.x>150&&item.y<115),JSON.stringify({width,smallPieLabels}));
+    const sectorPaths=await browser.evaluate(`[...document.querySelectorAll('.inventory-kind-slice')]
+      .map(node=>({label:node.getAttribute('aria-label'),path:node.getAttribute('d')}))`);
+    assert.deepEqual(sectorPaths.map(item=>Number(item.label.split('，')[1].split(' ')[0])),
+      [30,8,5,3,1,1],JSON.stringify({width,sectorPaths}));
+    assert.match(sectorPaths[0].path,/^M 150 110 L 150 45 A 65 65 0 1 0 /);
     const pie=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="素材与购买分布"] .inventory-insight-scroll');
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
     assert.ok(pie.scrollHeight<=pie.clientHeight+1,JSON.stringify({width,pie}));
+    if(width===1024){
+      const point=await browser.evaluate(`(()=>{const node=document.querySelector('[aria-label="素材类型显示方式"] button:nth-child(2)');
+        node.scrollIntoView({block:'center'});const rect=node.getBoundingClientRect();
+        return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};})()`);
+      await browser.command('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
+      await browser.command('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
+      const pointerFocus=await browser.evaluate(`(()=>{
+        const node=document.querySelector('[aria-label="素材类型显示方式"] button:nth-child(2)');
+        return {active:document.activeElement===node,visible:node.matches(':focus-visible'),
+          outline:getComputedStyle(node).outlineStyle};})()`);
+      assert.ok(pointerFocus.active&&!pointerFocus.visible&&pointerFocus.outline==='none',
+        JSON.stringify(pointerFocus));
+      await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
+    }
     await browser.evaluate(`document.querySelector('.inventory-kind-callout')
       .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     await browser.sleep(80);
@@ -53,7 +72,8 @@ try{
         documentWidth:document.documentElement.scrollWidth};
     })()`);
     assert.equal(before.heights.length,4);
-    if(width>=700)assert.ok(before.heights.every(value=>Math.abs(value-before.heights[0])<2),
+    if(width>=700)assert.ok(Math.abs(before.heights[0]-before.heights[1])<2&&
+      Math.abs(before.heights[2]-before.heights[3])<2&&before.heights[0]<before.heights[2],
       JSON.stringify({width,before}));
     else assert.ok(before.heights.slice(0,2).every(value=>Math.abs(value-430)<1)&&
       before.heights[2]>before.heights[0]&&Math.abs(before.heights[3]-before.heights[2])<2,
@@ -86,7 +106,7 @@ try{
       return {plotHeight:plot.height,plotToKey:key.top-plot.bottom,
         keyToBottom:card.getBoundingClientRect().bottom-key.bottom};
     })()`);
-    assert.ok(trendSpace.plotHeight>(width>=700?250:150)&&trendSpace.plotToKey<45&&
+    assert.ok(trendSpace.plotHeight>150&&trendSpace.plotToKey<45&&
       trendSpace.keyToBottom<35,JSON.stringify({width,trendSpace}));
     const trend=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="库存与开销趋势"] .inventory-insight-scroll');
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);

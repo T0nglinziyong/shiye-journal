@@ -7,22 +7,18 @@ const pieColors=['#58765c','#a8bba2','#d0ad91','#829d8b','#c6d2ba','#a47760','#7
 function slicePath(start,end,cx=50,cy=50,radius=43){
   const point=angle=>[cx+radius*Math.sin(angle),cy-radius*Math.cos(angle)];
   const [x1,y1]=point(start),[x2,y2]=point(end);
-  return `M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${end-start>Math.PI?1:0} 1 ${x2} ${y2} Z`;
+  return `M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${Math.abs(end-start)>Math.PI?1:0} 0 ${x2} ${y2} Z`;
 }
 
 export function InventoryKindPie({items,selected,onSelect,unit='种素材',label='素材类型'}){
-  const total=items.reduce((sum,item)=>sum+item.count,0);
-  // The smallest sectors stay together at the upper right. Preserving their
-  // circular order prevents callout connectors from crossing one another.
-  const smallStart=Math.max(1,items.length-Math.min(3,items.length-1));
-  const preceding=items.slice(0,smallStart).reduce((sum,item)=>sum+item.count,0);
-  const smallTotal=items.slice(smallStart).reduce((sum,item)=>sum+item.count,0);
-  const rotation=items.length>1?Math.PI/4-(preceding+smallTotal/2)/total*Math.PI*2:0;
-  let angle=rotation;
-  const sectors=items.map((item,index)=>{
+  const sortedItems=[...items].sort((a,b)=>b.count-a.count);
+  const total=sortedItems.reduce((sum,item)=>sum+item.count,0);
+  // Start at twelve o'clock and sweep counterclockwise from largest to smallest.
+  let angle=0;
+  const sectors=sortedItems.map((item,index)=>{
     const start=angle;
-    angle+=item.count/total*Math.PI*2;
-    const middle=items.length===1?Math.PI/2:(start+angle)/2;
+    angle-=item.count/total*Math.PI*2;
+    const middle=sortedItems.length===1?Math.PI/2:(start+angle)/2;
     return {item,index,start,end:angle,middle,side:Math.sin(middle)<0?'left':'right',
       targetY:110-72*Math.cos(middle),edgeX:150+65*Math.sin(middle),edgeY:110-65*Math.cos(middle),
       radialX:150+72*Math.sin(middle),radialY:110-72*Math.cos(middle)};
@@ -41,7 +37,7 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
   return <div className="inventory-kind-pie-layout">
     <svg className="inventory-kind-pie" viewBox="0 0 300 220" role="img" aria-label={`${label}比例`}>
       {sectors.map(({item,index,start,end})=><path key={item.id}
-          d={items.length===1?'M 150 45 A 65 65 0 1 1 149.999 45 Z':slicePath(start,end,150,110,65)}
+          d={sortedItems.length===1?'M 150 45 A 65 65 0 1 1 149.999 45 Z':slicePath(start,end,150,110,65)}
           fill={pieColors[index%pieColors.length]} stroke="#fffefa" strokeWidth="1.5"
           className="inventory-kind-slice" data-selected={selected===item.id?'true':undefined}
           onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
@@ -60,7 +56,7 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
         return <g key={`label-${item.id}`} className="inventory-kind-callout" tabIndex="0"
           role="button" aria-label={`${item.name}，${item.count} ${unit}`}
           aria-pressed={selected===item.id}
-          onClick={()=>onSelect(item.id)}
+          onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(item.id);}}}>
           <title>{item.name} · {item.count} {unit}</title>
           <path d={`M ${edgeX} ${edgeY} L ${radialX} ${radialY} L ${elbowX} ${labelY} L ${lineEnd} ${labelY}`}
