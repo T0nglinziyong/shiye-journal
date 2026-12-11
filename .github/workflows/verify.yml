@@ -48,6 +48,7 @@ jobs:
       image_vectors_changed: ${{ steps.changed.outputs.image_vectors_changed }}
       material_match_changed: ${{ steps.changed.outputs.material_match_changed }}
       admin_statistics_changed: ${{ steps.changed.outputs.admin_statistics_changed }}
+      function_changed: ${{ steps.changed.outputs.function_changed }}
       check_mode: ${{ steps.plan.outputs.check_mode }}
       focused_ui: ${{ steps.plan.outputs.focused_ui }}
       focused_tests: ${{ steps.plan.outputs.focused_tests }}
@@ -69,6 +70,7 @@ jobs:
           image_vectors_changed=false
           material_match_changed=false
           admin_statistics_changed=false
+          function_changed=false
           if [[ "${{ github.event_name }}" == push ]]; then BASE_SHA=$(git rev-parse "$GITHUB_SHA^"); fi
           if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             creative_only=true
@@ -87,12 +89,16 @@ jobs:
             if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^(deploy/cloudbase/023-admin-statistics\.sql|scripts/cloudbase-migrate-admin-statistics\.mjs)$'; then
               admin_statistics_changed=true
             fi
+            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^(server/|cloudfunctions/shiye-api/|cloudbaserc\.json$|scripts/(build-cloudbase-functions|cloudbase-deploy-function)\.mjs$|src/(material-taxonomy|material-classification)\.js$)'; then
+              function_changed=true
+            fi
           fi
           if [[ "$TARGET_BRANCH" == main ]]; then creative_only=false; fi
           echo "creative_only=$creative_only" >> "$GITHUB_OUTPUT"
           echo "image_vectors_changed=$image_vectors_changed" >> "$GITHUB_OUTPUT"
           echo "material_match_changed=$material_match_changed" >> "$GITHUB_OUTPUT"
           echo "admin_statistics_changed=$admin_statistics_changed" >> "$GITHUB_OUTPUT"
+          echo "function_changed=$function_changed" >> "$GITHUB_OUTPUT"
       - id: plan
         name: Select checks for the changed area
         shell: bash
@@ -365,10 +371,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  deploy-cloudbase-function:
+    name: Deploy CloudBase function
+    needs: [verify, scope]
+    if: always() && needs.verify.result == 'success' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.function_changed == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ github.ref == 'refs/heads/main' && 'cloudbase-production' || 'cloudbase-test' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check exact verified commit and function bundle contract
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --test tests/cloudbase-deploy-function.test.js
+      - name: Update only the matching existing event function
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_RELEASE_SITE: ${{ github.ref == 'refs/heads/main' && 'main' || 'dev' }}
+        run: node scripts/cloudbase-deploy-function.mjs
+
   deploy-cloudbase-dev:
     name: Deploy CloudBase dev
-    needs: [verify, migrate-cloudbase-siglip2, migrate-cloudbase-material-match, migrate-cloudbase-admin-statistics]
-    if: always() && needs.verify.result == 'success' && (needs.migrate-cloudbase-siglip2.result == 'success' || needs.migrate-cloudbase-siglip2.result == 'skipped') && (needs.migrate-cloudbase-material-match.result == 'success' || needs.migrate-cloudbase-material-match.result == 'skipped') && (needs.migrate-cloudbase-admin-statistics.result == 'success' || needs.migrate-cloudbase-admin-statistics.result == 'skipped') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
+    needs: [verify, migrate-cloudbase-siglip2, migrate-cloudbase-material-match, migrate-cloudbase-admin-statistics, deploy-cloudbase-function]
+    if: always() && needs.verify.result == 'success' && needs.deploy-cloudbase-function.result == 'success' && (needs.migrate-cloudbase-siglip2.result == 'success' || needs.migrate-cloudbase-siglip2.result == 'skipped') && (needs.migrate-cloudbase-material-match.result == 'success' || needs.migrate-cloudbase-material-match.result == 'skipped') && (needs.migrate-cloudbase-admin-statistics.result == 'success' || needs.migrate-cloudbase-admin-statistics.result == 'skipped') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-test
@@ -396,8 +425,8 @@ jobs:
 
   deploy-cloudbase-main:
     name: Deploy CloudBase main
-    needs: [verify, scope]
-    if: always() && needs.verify.result == 'success' && needs.scope.outputs.site_changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, scope, deploy-cloudbase-function]
+    if: always() && needs.verify.result == 'success' && (needs.deploy-cloudbase-function.result == 'success' || needs.deploy-cloudbase-function.result == 'skipped') && needs.scope.outputs.site_changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-production

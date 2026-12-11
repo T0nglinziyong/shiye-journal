@@ -1,5 +1,14 @@
 import {stockCount,setStockCount} from './material-inventory.js';
-import {normalizePurchaseDetails,purchaseAmountCents} from './purchase-details.js';
+import {normalizePurchaseDetails,purchaseAmountCents,purchaseMethodLabel,formatPurchaseAmount} from './purchase-details.js';
+
+export function inventoryRecordSummary(record){
+  if(record?.direction!=='intake')return record?.note||record?.reason||'使用';
+  const parts=[String(record.purchaseMerchant||'').trim(),
+    record.purchaseMethod?purchaseMethodLabel(record.purchaseMethod):'',
+    Number.isSafeInteger(record.purchaseAmountCents)?formatPurchaseAmount(record.purchaseAmountCents):'']
+    .filter(Boolean);
+  return parts.length?parts.join(' · '):record.note||'未填写备注';
+}
 
 export const INVENTORY_RECORD_PREFIX='inventory:';
 export const isInventoryRecord=row=>row?.kind==='inventoryRecord'&&
