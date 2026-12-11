@@ -150,6 +150,7 @@
 .onboarding-top,.onboarding-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .onboarding-top{color:#758576;font-size:13px}.onboarding-top button{border:0;background:transparent;color:#58735c;font:inherit;cursor:pointer}
 .onboarding-illustration{display:grid;place-items:center;width:72px;height:72px;margin:30px 0 20px;border-radius:18px;background:#e9f0e7;color:#436249;font-size:42px}
+.onboarding-illustration svg{display:block;width:40px;height:40px}
 .onboarding-progress{margin:0;color:#8b9b8b;font-size:12px}.onboarding-card h2{margin:8px 0 12px;font-size:25px}.onboarding-body{min-height:58px;margin:0;color:#617563;font-size:15px;line-height:1.7}
 .onboarding-dots{display:flex;gap:6px;margin:24px 0}.onboarding-dots i{width:6px;height:6px;border-radius:50%;background:#d7e1d5}.onboarding-dots i.active{width:20px;border-radius:5px;background:#526b4b}
 .onboarding-actions button{min-width:92px;min-height:40px;padding:8px 15px;border:1px solid #d5e1d2;border-radius:10px;background:#fffefa;color:#36533a;font:inherit;cursor:pointer}.onboarding-actions button.primary{border-color:#526b4b;background:#526b4b;color:#fff}

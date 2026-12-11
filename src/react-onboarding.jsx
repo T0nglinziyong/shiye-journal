@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 
 const steps=[
   {title:'先把素材收进来',icon:'＋',body:'从「添加」上传照片，检查识别结果，再确认素材与所属系列。'},
-  {title:'需要时再找到它',icon:'⌕',body:'在素材架搜索名称、标签或系列；打开一件素材，还能找相似素材。'},
+  {title:'需要时再找到它',icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/></svg>,body:'在素材架搜索名称、标签或系列；打开一件素材，还能找相似素材。'},
   {title:'随手记录库存',icon:'▤',body:'在「数据」录入入库或使用记录，一笔记录可以关联多件素材。'},
   {title:'试着搭配一页',icon:'✧',body:'挑几件素材放进搭配，看看推荐，再摆到纸张上预览效果。'}
 ];
