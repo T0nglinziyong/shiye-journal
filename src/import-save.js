@@ -59,12 +59,16 @@ export function candidateMetadata(c,record,batchSeriesID) {
   const stockCount=Number(c.importQuantity??1);
   if(!Number.isSafeInteger(stockCount)||stockCount<1||stockCount>99999)
     throw Error('导入数量须为 1 到 99999 的整数');
+  const electronicText=[c.title,...(c.tags||[]),...(c.contentTags||[]),...(c.themeTags||[])]
+    .filter(value=>typeof value==='string').join(' ');
+  const electronic=/(?:电子|数字|数码)(?:手帐|手账)?(?:素材|贴纸|胶带|纸张|图片|图案|模板)|digital\s*(?:material|asset|sticker|paper)/i.test(electronicText);
   return {title:c.title?.trim()||'新素材',...classification,
     titleEvidence:c.titleSource==='user'?{source:'user',confidence:1}:undefined,
     palette:[],physicalWidthMM:c.width??null,physicalHeightMM:c.height??null,
     dimensionSource:c.width&&c.height?(c.dimensionSource||'paper'):'unmeasured',processingRecord:c.processingRecord?structuredClone(c.processingRecord):null,reviewStatus:'pendingReview',
     reviewStatusSource:'import',usageStatus:'unused',stockCount,
-    inventoryRecordTracking:true,nonConsumable:false,
+    inventoryRecordTracking:true,nonConsumable:c.nonConsumable===true||electronic,
+    nonConsumableSource:'import-default',
     seriesID:choice==='__none__'||choice==='__no_library__'?null:choice||null};
 }
 export function reviewedImportCandidates(candidates,selection){
@@ -97,7 +101,7 @@ export async function saveImportBatch({state,db,urls,render,onSaved,resolveCandi
     if(!record.confirmed)throw Error('请先检查所有照片');
     const chosen=await boundedMap((record.selectedCandidates||[]).filter(c=>c.selected),2,
       candidate=>candidate.previewOnly?resolveCandidate(record,candidate):candidate);
-    const correctedPhoto=state.importMode==='material'&&chosen.length
+    const correctedPhoto=state.importMode==='material'&&!state.importDirect&&chosen.length
       ?await resolveCorrectedPhoto(record):null;
     const photoBlobId=correctedPhoto instanceof Blob&&correctedPhoto.size?uid():null;
     if(photoBlobId)blobs.push({id:photoBlobId,data:correctedPhoto});

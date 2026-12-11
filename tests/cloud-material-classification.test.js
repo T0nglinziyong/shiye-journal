@@ -15,6 +15,7 @@ test('classification prompt provides current taxonomy and concise output contrac
  assert.match(prompt,/point\.free=自由摆放/);
  assert.match(prompt,/descriptionConfidence/);
  assert.match(prompt,/templateUseNotesConfidence/);
+ assert.match(prompt,/digitalMaterial/);
  assert.doesNotMatch(prompt,/"cutout":/);
  assert.doesNotMatch(prompt,/orientation\.deltaDegrees/);
  assert.doesNotMatch(prompt,/已知元数据|第二张图/);
@@ -29,6 +30,7 @@ test('cloud classification reads account-owned images and commits a user-safe re
  const source=new PNG({width:24,height:16});source.data.fill(255);
  const samplePNG=PNG.sync.write(source);
  const userID='owner-1',asset={id:'asset-1',title:'我的布纹贴纸',blobId:'blob-1',
+  nonConsumable:false,nonConsumableSource:'import-default',
   candidateFrameBlobId:'frame-1',physicalWidthMM:30,physicalHeightMM:40,
   ...initialMaterialClassification({kind:'sticker',role:'accent'}),
   categoryEvidence:{kind:{source:'user',confidence:1}},titleEvidence:{source:'user',confidence:1}};
@@ -42,7 +44,8 @@ test('cloud classification reads account-owned images and commits a user-safe re
    assert.match(payload.messages[0].content[0].text,/paper\.patterned=花纹纸/);
    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({
     title:'布片',titleConfidence:.99,description:'画面中有一张方形纸片，纸片上有浅色格纹。',descriptionConfidence:.91,
-    templateUseNotes:'完整格纹主体，边缘无书写留白。',templateUseNotesConfidence:.9,kind:{id:'paper',confidence:.99},
+    templateUseNotes:'完整格纹主体，边缘无书写留白。',templateUseNotesConfidence:.9,
+    digitalMaterial:true,kind:{id:'paper',confidence:.99},
     kindDetail:{id:'paper.textured',confidence:.99},role:{id:'accent',confidence:.95},
     contentTags:[{value:'布纹',confidence:.96}],materialTags:[{value:'布料',confidence:.4}],
     orientation:{deltaDegrees:90,confidence:.9}
@@ -74,6 +77,7 @@ test('cloud classification reads account-owned images and commits a user-safe re
  assert.equal(committed.reviewStatus,'ready');
  assert.equal(committed.description,'一张方形纸片，纸片上有浅色格纹。');
  assert.equal(committed.descriptionEvidence.source,'ai');
+ assert.equal(committed.nonConsumable,true);
  assert.equal(committed.templateUseNotes,'完整格纹主体，边缘无书写留白。');
  assert.deepEqual(committed.contentTags,['布纹']);assert.deepEqual(committed.materialTags,[]);
  assert.equal(Object.hasOwn(result,'orientation'),false);

@@ -2602,12 +2602,20 @@ export function ImportSimplePage({state,onAction}){
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
       {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
-  </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
+  </div></section>:state.importDirect?<section className="import-intro import-direct-intro" data-react-page="importDirect">
+    <div className="import-direct-intro-card"><h1>直接导入素材</h1>
+      <p>每张照片保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
+      {button('select-file','＋ 选择照片','gallery','btn primary')}
+      <small>默认设为非消耗品，之后可在素材详情中修改。</small>
+    </div>
+  </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
       {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
-        <p className="import-demo-note">{state.importMode==='material'
+        <p className="import-demo-note">{state.importDirect
+          ?'每张照片会作为一件完整素材保存，不进行纸张校正或抠图。上传后可以确认系列与入库信息。'
+          :state.importMode==='material'
           ?<>请将素材平铺在纸上，留出空隙，并注意拍出<strong>纸张四角</strong>（用于素材的校正）。</>
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
         <div className="photo-preview import-demo-preview"><img
@@ -2626,7 +2634,8 @@ export function ImportSimplePage({state,onAction}){
 
 function ImportNavigation({state,onAction}){
   const matching=state.importMode==='match';
-  const steps=matching?
+  const steps=state.importDirect?
+    [['inspect','选择照片'],['review','确认归类'],['done','完成']]:matching?
     [['inspect','检查照片'],['match','确认处理'],['done','完成']]:
     [['inspect','检查照片'],['review','确认归类'],['done','完成']];
   const index=steps.findIndex(([key])=>key===state.importStep);
@@ -3062,6 +3071,26 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
     {state.series.map(series=><option key={series.id} value={series.id}>{series.title}</option>)}
   </>;
   const action=(name,id,value)=>()=>onAction(name,id,value);
+  const materialCard=(candidate,ri,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
+    data-index={ri} data-candidate={ci} key={`${ri}-${ci}`} tabIndex={0}
+    onContextMenu={event=>openMenu(event,ri,ci)}
+    onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}
+    onPointerDown={event=>pointerDown(event,ri,ci)} onPointerMove={pointerMove}
+    onPointerUp={clearPress} onPointerCancel={clearPress}
+    onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}>
+    <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
+      aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}
+      onClick={action('review-toggle',String(ri),String(ci))}>
+      <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
+        title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
+        detail={<small className="review-material-meta">{candidate.width&&candidate.height?
+          `${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待确认'}
+          {!candidate.selected?' · 不保存':''}</small>}/>
+    </button>
+    {candidate.selected?<ImportQuantityStepper label="导入"
+      value={candidate.importQuantity||1}
+      onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
+  </div>;
   return <><ImportNavigation state={state} onAction={onAction}/>
     {dialog&&records[dialog.ri]?.selectedCandidates?.[dialog.ci]?<ImportCandidateDialog
       key={`${dialog.ri}:${dialog.ci}`} candidate={records[dialog.ri].selectedCandidates[dialog.ci]}
@@ -3071,15 +3100,18 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
     <section className="import-review" data-react-page="importReview" aria-busy={!!state.importSaving}>
       <h1>{snapshot?'确认导入快照':work?'确认导入作品':'确认要保存的素材'}</h1>
       <div className="review-actions">
+        {state.importDirect?<button className="btn" data-act="select-file" data-val="gallery"
+          disabled={!!state.importSaving||records.length>=12}
+          onClick={action('select-file',null,'gallery')}>＋ 继续添加照片</button>:
         <button className="btn" data-act="import-back" data-react-action="true"
-          disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>
+          disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>}
         <button className="btn primary" data-act="confirm-import" data-react-action="true"
           disabled={!!state.importSaving||!snapshot&&!work&&!count} onClick={action('confirm-import')}>
           {state.importSaving?'正在保存…':`保存 ${snapshot?`${records.length} 个快照`:work?`${records.length} 个作品`:`${count} 个素材`}`}
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      <div className="review-batch-settings">{!work&&!snapshot?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
+      <div className="review-batch-settings">{!work&&!snapshot&&!state.importDirect?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
         <select aria-label="本批记录方式" value={intakeBatch.mode==='per-photo'?'per-photo':'batch'}
           onChange={event=>setIntakeBatch({mode:event.target.value==='per-photo'?'per-photo':intakeBatch.lastBatchMode||'new'})}>
           <option value="per-photo">每张照片各一笔</option><option value="batch">整批照片共一笔</option></select>
@@ -3087,7 +3119,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
         <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
           onSeriesChange={onSeriesChange}/></div>:null}</div>
-      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>整批入库记录</h2>
+      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>{state.importDirect?'入库记录':'整批入库记录'}</h2>
         <label>入库记录<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value,lastBatchMode:event.target.value})}>
           <option value="new">新建记录</option><option value="existing">关联已有记录</option></select></label>
         {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}} merchants={merchants}
@@ -3096,7 +3128,15 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
           onChange={event=>setIntakeBatch({recordId:event.target.value})}>
           <option value="">请选择</option>{intakeOptions}</select></label>:null}
       </section>:null}
-      {records.map((record,ri)=>{
+      {state.importDirect?<section className="review-record review-direct-batch">
+        <div className="review-record-head"><div><h2>本批素材</h2><small>{records.length} 件完整照片 · 默认非消耗品，保存后可修改</small></div></div>
+        <div className="review-candidates">{records.flatMap((record,ri)=>(record.selectedCandidates||[])
+          .map((candidate,ci)=><div className="review-direct-item" key={`${ri}-${ci}`}>
+            {materialCard(candidate,ri,ci)}
+            <button type="button" className="review-direct-remove" disabled={!!state.importSaving}
+              onClick={action('review-remove-photo',String(ri))}>移除</button>
+          </div>))}</div>
+      </section>:records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
         const columns=record.workPaperColumns===true||pattern==='columns';
@@ -3160,26 +3200,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   <input id={`review-background-color-${ri}`} type="color" aria-label="底纸颜色" value={color}
                     onChange={event=>{record.workPaperColor=event.target.value;setRevision(value=>value+1);}}/>
                 </div></div>:null}
-              {candidates.map((candidate,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
-                data-index={ri} data-candidate={ci} key={ci} tabIndex={0}
-                onContextMenu={event=>openMenu(event,ri,ci)}
-                onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}
-                onPointerDown={event=>pointerDown(event,ri,ci)} onPointerMove={pointerMove}
-                onPointerUp={clearPress} onPointerCancel={clearPress}
-                onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}>
-                <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
-                  aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}
-                  onClick={action('review-toggle',String(ri),String(ci))}>
-                  <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
-                    title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
-                    detail={<small className="review-material-meta">{candidate.width&&candidate.height?
-                      `${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待确认'}
-                      {!candidate.selected?' · 不保存':''}</small>}/>
-                </button>
-                {candidate.selected?<ImportQuantityStepper label="导入"
-                  value={candidate.importQuantity||1}
-                  onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
-              </div>)}
+              {candidates.map((candidate,ci)=>materialCard(candidate,ri,ci))}
             </>}
           </div></div>:null}
         </div>;

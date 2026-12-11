@@ -45,9 +45,10 @@ export async function runAssetBatchAction(c,selection,action,value){
     case 'set-consumable':{
       const nonConsumable=!!value,at=new Date().toISOString();
       const conversion=planLegacyInventoryBatchConversion(selected(),state.inventoryRecords,state.projects);
-      const converted=new Map(conversion.assets.map(asset=>[asset.id,{...asset,nonConsumable}]));
+      const converted=new Map(conversion.assets.map(asset=>[asset.id,{...asset,nonConsumable,
+        nonConsumableSource:'user'}]));
       const revised=selected().map(asset=>converted.get(asset.id)||
-        {...asset,nonConsumable,updatedAt:at});
+        {...asset,nonConsumable,nonConsumableSource:'user',updatedAt:at});
       const newRecords=conversion.records;
       const removedRecords=conversion.removedRecords;
       const operations=[...revised.map(item=>({store:'assets',action:'put',item})),

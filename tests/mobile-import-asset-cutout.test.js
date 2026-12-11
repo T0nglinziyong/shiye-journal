@@ -36,6 +36,11 @@ test('import quantity sets physical stock independently of legacy tape quantity'
  assert.equal(four.stockCount,4);
  assert.throws(()=>candidateMetadata({kind:'sticker',importQuantity:0},{},null),/导入数量/);
 });
+test('direct and explicitly electronic imports default to non-consumable',()=>{
+ assert.equal(candidateMetadata({title:'完整照片',nonConsumable:true},{},null).nonConsumable,true);
+ assert.equal(candidateMetadata({title:'电子贴纸'},{},null).nonConsumable,true);
+ assert.equal(candidateMetadata({title:'普通纸张'},{},null).nonConsumable,false);
+});
 test('editing material metadata cannot change inventory or usage counts',()=>{
  const old={id:'audit',title:'贴纸',stockCount:3,...initialMaterialClassification({kind:'sticker'})};
  const values={title:'贴纸',kind:'sticker',role:old.role,width:'',height:'',tags:'',

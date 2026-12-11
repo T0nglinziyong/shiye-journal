@@ -1,5 +1,24 @@
 /* Main catalogue and the workflows share one content edge below the shell. */
+.import-direct-intro{display:grid;place-items:center;min-height:min(65dvh,620px)}
+.import-direct-intro-card{box-sizing:border-box;width:min(100%,560px);padding:clamp(24px,5vw,48px);border:1px solid #e2e5db;border-radius:20px;background:#fffefa;box-shadow:0 14px 40px #344b3210}
+.import-direct-intro-card h1{margin:0 0 16px;color:#304833;font-size:clamp(26px,3vw,34px)}
+.import-direct-intro-card p{line-height:1.7;color:#667867}
+.import-direct-intro-card .btn{margin:20px 0 12px}
+.import-direct-intro-card small{display:block;color:#7c897c}
+.review-direct-batch .review-direct-item{min-width:0}
+.review-direct-batch .review-direct-item>.review-candidate{height:auto}
+.review-direct-batch .review-direct-remove{margin:6px 0 0;padding:4px 6px;border:0;background:transparent;color:#9b5c52;cursor:pointer}
+.review-direct-batch .review-candidates{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 @media (min-width:900px){
+  #view .import-review:has(.review-direct-batch):not(:has(.import-save-progress)){
+    display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.15fr);
+    gap:14px 18px;align-items:start;
+  }
+  #view .import-review:has(.review-direct-batch)>h1,
+  #view .import-review:has(.review-direct-batch)>.review-actions{grid-column:1/-1;margin:0}
+  #view .import-review:has(.review-direct-batch)>.review-batch-settings{grid-column:1;grid-row:3;margin:0}
+  #view .import-review:has(.review-direct-batch)>.review-batch-record{grid-column:1;grid-row:4;margin:0}
+  #view .import-review:has(.review-direct-batch)>.review-direct-batch{grid-column:2;grid-row:3/5;margin:0}
   body:has(.import-nav) #view>.import-intro,
   body:has(.import-nav) #view>.import-inspect,
   body:has(.import-nav) #view>.import-review{
@@ -11,6 +30,7 @@
   #view .import-inspect .import-candidate-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
   #view .import-review .review-batch-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;margin:12px 0}
   #view .import-review .review-batch-settings:has(>.review-default:only-child){grid-template-columns:minmax(240px,360px)}
+  #view .import-review:has(.review-direct-batch) .review-batch-settings:has(>.review-default:only-child){grid-template-columns:minmax(0,1fr)}
   #view .import-review .review-batch-settings>.review-default{box-sizing:border-box;width:100%;min-height:100%;margin:0;padding:14px;border:1px solid #e2e5db}
   #view .import-review .review-batch-settings>.review-default{align-content:start;grid-auto-rows:min-content}
   #view .import-review .review-batch-settings>.review-default select{max-width:100%;width:100%}
