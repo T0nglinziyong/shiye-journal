@@ -35,7 +35,21 @@ test('unfinished cloud organization resumes after reopening and clears its durab
   assert.equal(pendingAutoOrganizations(state.assets).length,0);
 });
 
-test('failed organization makes one model request and stays pending for manual retry',async()=>{
+test('temporary classification outage retries without a page refresh',async()=>{
+  const state={assets:[structuredClone(pending)],accountId:'account'};
+  const result=applyAIClassification(pending,{modelVersion:'test',
+    title:'蓝色贴纸',titleConfidence:1,kind:{id:'sticker',confidence:1},
+    role:{id:'focal',confidence:1}},{minConfidence:.6});
+  const db={put:async()=>{},flushProjects:async()=>{},refreshCloud:async()=>{}};
+  let calls=0;
+  await runAutoOrganization(state.assets,{db,state,assetOrganization:createAssetOrganization(),
+    classify:async()=>{if(++calls===1)throw Object.assign(Error('upload still pending'),{status:409});return result;}});
+  assert.equal(calls,2);
+  assert.equal(state.assets[0].title,'蓝色贴纸');
+  assert.equal(pendingAutoOrganizations(state.assets).length,0);
+});
+
+test('repeated temporary outage stops after a durable bounded retry budget',async()=>{
   const state={assets:[structuredClone(pending)],accountId:'account'};
   const writes=[];
   const db={put:async(_store,asset)=>writes.push(asset.autoOrganizationAttempts),
@@ -43,8 +57,8 @@ test('failed organization makes one model request and stays pending for manual r
   let calls=0;
   await runAutoOrganization(state.assets,{db,state,assetOrganization:createAssetOrganization(),
     classify:async()=>{calls++;throw Object.assign(Error('temporary outage'),{status:503,code:'MODEL_UNAVAILABLE'});}});
-  assert.equal(calls,1);
-  assert.deepEqual(writes,[1,1]);
+  assert.equal(calls,3);
+  assert.deepEqual(writes,[1,1,2,2,3,3]);
   assert.equal(state.assets[0].reviewStatus,'pendingReview');
   assert.equal(state.assets[0].autoOrganizationLastError,'MODEL_UNAVAILABLE');
   assert.equal(autoOrganizationStatus(state.assets[0]),'failed');
@@ -53,6 +67,7 @@ test('failed organization makes one model request and stays pending for manual r
 
 test('pending and completed assets show their durable organization state',()=>{
   assert.equal(autoOrganizationStatus(pending),'queued');
-  assert.equal(autoOrganizationStatus({...pending,autoOrganizationAttempts:1}),'failed');
+  assert.equal(autoOrganizationStatus({...pending,autoOrganizationAttempts:1}),'queued');
+  assert.equal(autoOrganizationStatus({...pending,autoOrganizationAttempts:3}),'failed');
   assert.equal(autoOrganizationStatus({...pending,autoOrganized:true}),null);
 });
