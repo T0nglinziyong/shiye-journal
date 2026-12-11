@@ -6,7 +6,7 @@ import {initialMaterialClassification} from '../src/material-classification.js';
 
 test('classification prompt provides current taxonomy and concise output contract',()=>{
  const prompt=materialClassificationPrompt();
- assert.match(prompt,/已抠图并校正展示方向的素材/);
+ assert.match(prompt,/第二张是本次需要编目的抠图素材/);
  assert.match(prompt,/便签有可书写的留白、横线、格子或填写区/);
  assert.match(prompt,/卡片已有独立标题、信息或版式/);
  assert.match(prompt,/贴纸是沿主体轮廓裁切的独立装饰/);
@@ -18,7 +18,7 @@ test('classification prompt provides current taxonomy and concise output contrac
  assert.match(prompt,/digitalMaterial/);
  assert.doesNotMatch(prompt,/"cutout":/);
  assert.doesNotMatch(prompt,/orientation\.deltaDegrees/);
- assert.doesNotMatch(prompt,/已知元数据|第二张图/);
+ assert.doesNotMatch(prompt,/已知元数据/);
 });
 
 test('classification instructions are identical for different materials',()=>{
@@ -86,6 +86,44 @@ test('cloud classification reads account-owned images and commits a user-safe re
  assert.ok(!seen.some(url=>url.includes('frame-1')));
  assert.equal(seen.filter(url=>url.startsWith('https://api.deepseek.com/')).length,1);
  assert.equal(seen.some(url=>url.includes('frame-1-preview480.webp')),false);
+});
+test('the same corrected photo precedes each full-resolution material and forms a stable prefix',async()=>{
+ const userID='owner-1',photo=Buffer.from('corrected-photo'),cutouts={
+  'cutout-first':Buffer.from('first-cutout'),'cutout-second':Buffer.from('second-cutout')},payloads=[];
+ const assets=Object.fromEntries(['first','second'].map(id=>[id,{id,title:'素材 '+id,
+  blobId:'cutout-'+id,photoBlobId:'shared-photo',...initialMaterialClassification({kind:'sticker'})}]));
+ const fetcher=async(url,options)=>{
+  const address=new URL(String(url));
+  if(address.hostname==='api.deepseek.com'){
+   payloads.push(JSON.parse(options.body));
+   return Response.json({choices:[{message:{content:JSON.stringify({
+    kind:{id:'sticker',confidence:.9},role:{id:'accent',confidence:.9}})}}]});
+  }
+  if(address.pathname.endsWith('/shiye_revisions'))return Response.json([{revision:1,account_epoch:'epoch'}]);
+  if(address.pathname.endsWith('/shiye_records')){
+   const id=address.searchParams.get('id')?.slice(3);
+   return Response.json([{record:assets[id]||{storageProvider:'cloudbase',storagePath:userID+'/'+id}}]);
+  }
+  if(address.pathname.includes('/v1/storages/object/')){
+   const id=decodeURIComponent(address.pathname.split('/').at(-1));
+   return new Response(id==='shared-photo'?photo:cutouts[id],
+    {headers:{'content-type':'image/png'}});
+  }
+  throw Error('unexpected URL');
+ };
+ const classify=createCloudMaterialClassifier({envId:'test-env',
+  env:{SHIYE_CLASSIFICATION_API_KEY:'server-only'},fetcher,commit:async()=>({revision:2})});
+ await classify('token',userID,'first');
+ await classify('token',userID,'second');
+ assert.equal(payloads.length,2);
+ const [first,second]=payloads.map(row=>row.messages[0].content);
+ assert.deepEqual(first.slice(0,2),second.slice(0,2));
+ assert.equal(first[1].image_url.url,'data:image/png;base64,'+photo.toString('base64'));
+ assert.deepEqual(first.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),
+  ['original','original']);
+ assert.equal(first[3].image_url.url,'data:image/png;base64,'+cutouts['cutout-first'].toString('base64'));
+ assert.equal(second[3].image_url.url,'data:image/png;base64,'+cutouts['cutout-second'].toString('base64'));
+ assert.match(first[2].text,/素材 first/);
 });
 test('retry after a committed classification returns the saved result without another model call',async()=>{
  const asset={id:'asset-1',title:'已整理',autoOrganized:true};
