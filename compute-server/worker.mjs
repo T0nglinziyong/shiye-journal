@@ -106,8 +106,10 @@ function runPipeline(input,output,job){
     child.on('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Pipeline exit '+code));});
   });
 }
-async function runFastOrLegacy(input,output,job){
+async function runFastOrLegacy(input,output,job,refineMaskPath=null){
   const p=job.parameters||{};
+  if(p.refineMask!==undefined&&p.refineMask!==true)throw Error('Invalid mask refinement option');
+  if(Boolean(refineMaskPath)!==(p.refineMask===true))throw Error('Mask refinement input missing');
   const hybrid=p.algorithm==='fastsam-sam2';
   if(p.algorithm!==undefined&&!hybrid)throw Error('Unsupported segmentation algorithm');
   if(p.electronicCutout!==undefined&&typeof p.electronicCutout!=='boolean')
@@ -119,6 +121,7 @@ async function runFastOrLegacy(input,output,job){
     ['illumination','denoise','localContrast'].some(key=>typeof p.preprocessing[key]!=='boolean'))
     throw Error('Invalid model parameters');
   if(!['material-recognition','material-segmentation'].includes(job.kind)||
+    (p.refineMask===true&&job.kind!=='material-segmentation')||
     (job.kind==='material-segmentation'&&(!Array.isArray(p.box)||p.box.length!==4||
       !p.box.every(Number.isInteger)||p.box[0]<0||p.box[1]<0||p.box[2]<=p.box[0]||p.box[3]<=p.box[1])))
     throw Error('Invalid SAM task kind or box');
@@ -127,9 +130,10 @@ async function runFastOrLegacy(input,output,job){
       return await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
         pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
         preprocessing:p.preprocessing,electronicCutout:hybrid&&p.electronicCutout===true,
-        ...(job.kind==='material-segmentation'?{box:p.box}:{})});
+        ...(job.kind==='material-segmentation'?{box:p.box}:{}),
+        ...(refineMaskPath?{scope:'material-refine',mask:refineMaskPath}:{})});
     }catch(error){
-      if(hybrid)throw error;
+      if(hybrid||refineMaskPath)throw error;
       console.warn('Resident SAM unavailable; retrying standalone pipeline:',error.message);
       return runPipeline(input,output,job);
     }
@@ -396,12 +400,17 @@ async function processJob(job){
           totalMs:Math.round(performance.now()-started)}));
       return;
     }
+    let refineMaskPath=null;
+    if(job.parameters?.refineMask===true){
+      refineMaskPath=path.join(temp,'mask.png');
+      await writeFile(refineMaskPath,await download(prefix+'mask.png'));
+    }
     const orientationPreparation=orientationDaemon&&job.kind==='material-recognition'
       ?orientationDaemon.prepare(input).catch(error=>{
           console.warn('Direction prepass unavailable:',error.message);return null;
         }):null;
     stage='model';
-    const modelResponse=await runFastOrLegacy(input,output,job);
+    const modelResponse=await runFastOrLegacy(input,output,job,refineMaskPath);
     stages.modelMs=Math.round(performance.now()-started-stages.downloadMs);
     const materials=path.join(output,'materials');
     const manifestPath=path.join(materials,'result.json');

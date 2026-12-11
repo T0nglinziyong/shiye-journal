@@ -85,7 +85,7 @@ import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
 import {cloudClient,cloudEnabled,cloudRealtime,cloudRealtimeEnabled,requireCloudUser} from './cloud-session.js';
 import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
-import {submitSegmentationJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
+import {submitSegmentationJob,submitMaskRefinementJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
@@ -3579,12 +3579,32 @@ async function openCutoutCheck(id,candidate=null){
       return readAlphaMask(a.initialMaskBlobId?oldBlob:await extractAlphaMask(oldBlob));
     }:null,
     recognitionUI:{methods:localMethods,pixels:recognitionPixelOptions,method:preferredMethod,pixelsValue:editPixels,preprocess:recognitionPreprocessOptions(),postprocess:recognitionPostprocessOptions()},
-    onRerecognize:request=>isComputeRecognition(request.method)
-      ?refineCandidateFrame(candidateFrame,{...request,
-        postprocess:{fillMaskHoles:false,shapeRegularization:true,apertures:false,
-          preserveManualEdits:true}},
-      {postprocessOnly:true}).then(result=>({...result,method:request.method}))
-      :refineCandidateFrame(candidateFrame,request),
+    onRerecognize:async request=>{
+      if(!cloudEnabled)throw Error('细化抠图需要连接云端 SAM2');
+      const width=request.targetWidth,height=request.targetHeight;
+      const jobId=await submitMaskRefinementJob(request.sourceBlob,request.mask,width,height);
+      const regions=await waitForSegmentationJob(jobId);
+      const region=regions[0];
+      if(regions.length!==1||!region?.mask?.alpha?.length)throw Error('SAM2 没有返回可用的细化结果');
+      const resultCanvas=document.createElement('canvas');resultCanvas.width=width;resultCanvas.height=height;
+      const maskCanvas=document.createElement('canvas');maskCanvas.width=region.mask.width;maskCanvas.height=region.mask.height;
+      const context=maskCanvas.getContext('2d'),pixels=context.createImageData(maskCanvas.width,maskCanvas.height);
+      for(let i=0;i<region.mask.alpha.length;i++){
+        pixels.data[i*4]=pixels.data[i*4+1]=pixels.data[i*4+2]=255;
+        pixels.data[i*4+3]=region.mask.alpha[i];
+      }
+      context.putImageData(pixels,0,0);
+      const x=Math.round(region.x*width),y=Math.round(region.y*height),w=Math.max(1,Math.round(region.w*width)),h=Math.max(1,Math.round(region.h*height));
+      resultCanvas.getContext('2d').drawImage(maskCanvas,x,y,w,h);
+      const alpha=resultCanvas.getContext('2d').getImageData(0,0,width,height).data,
+        out=new Uint8Array(width*height);
+      for(let i=0;i<out.length;i++){
+        out[i]=alpha[i*4+3];
+        if(request.manualBaseMask?.length===out.length&&Math.abs(request.mask[i]-request.manualBaseMask[i])>15)
+          out[i]=request.mask[i];
+      }
+      return {mask:out,method:'sam2-small'};
+    },
     onPostprocess:request=>refineCandidateFrame(candidateFrame,request,{postprocessOnly:true}),
     onApply:async(blob,record,originalRecognition,maskBlob)=>{
     const sizeWidth=baseWidth,sizeHeight=baseHeight;

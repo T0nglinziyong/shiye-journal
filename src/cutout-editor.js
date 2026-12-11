@@ -102,6 +102,7 @@ export async function showCutoutEditor({
   // Stage baselines can initially share their Uint8 storage. Six eager 4K
   // alpha copies used ~100MB before the editor even painted on iPhone.
   let mask=initialMask,
+    manualEditBaseMask=initialMask,
     roughStageMask=initialMask,
     recognitionBaseMask=recognitionMask,
     recognitionStageMask=recognitionMask,
@@ -111,7 +112,7 @@ export async function showCutoutEditor({
     appearance=processing.appearance||'original',intensity=processing.intensity??.5,
     rotation=initialRotation,autoStraighten=processing.autoStraighten!==false,outputPrepared=false,
     comparison=null,stroke=null,lastStroke=null,busy=false,manualTouched=false,
-    suggestion=null,previewSuggestion=true,
+    suggestion=null,
     recognitionState={
       method:savedRecognition.method||recognitionUI.method||methodList[0]?.id||'auto',
       pixels:Math.max(900,Number(savedRecognition.pixels||recognitionUI.pixelsValue||editPixels)),
@@ -135,7 +136,7 @@ export async function showCutoutEditor({
   const cutoutRoot=createRoot(body);
   let preview=null,previewHost=null,note='';
   flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
-    state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,previewSuggestion,history:false,lastStroke:false,busy:true,
+    state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,history:false,lastStroke:false,busy:true,
       recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
       methodDescription:'',canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
       autoStraighten,rotation,appearance,intensity,note:''},
@@ -229,7 +230,7 @@ export async function showCutoutEditor({
       pctx.globalAlpha=.46;pctx.drawImage(frame,0,0,displayWidth,displayHeight);pctx.restore();
       pctx.fillStyle='rgba(255,255,255,.34)';pctx.fillRect(0,0,displayWidth,displayHeight);
     }
-    const shownMask=comparison==='initial'?initialMask:suggestion&&previewSuggestion?suggestion.mask:mask;
+    const shownMask=comparison==='initial'?initialMask:suggestion?suggestion.mask:mask;
     if(view==='mask'){
       const maskPixels=previewBuffer.data;
       paintCutout(shownMask);
@@ -258,7 +259,7 @@ export async function showCutoutEditor({
   function panel(){
     if(mode==='final')prepareOutput();
     flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
-      state:{mode,restore,ratio,tool,view,zoom,suggestion:!!suggestion,previewSuggestion,history:history.length>0,lastStroke:!!lastStroke,busy,
+      state:{mode,restore,ratio,tool,view,zoom,suggestion:!!suggestion,history:history.length>0,lastStroke:!!lastStroke,busy,
         recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
         methodDescription:methodDescription(recognitionState.method),
         canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
@@ -297,11 +298,14 @@ export async function showCutoutEditor({
     rerecognize:async()=>{
       if(busy||suggestion||!onRerecognize)return;
       roughStageMask=copyMask(mask);busy=true;note='';panel();
-      try{const result=await onRerecognize({...requestBase(mask),
-        manualBaseMask:new Uint8Array(initialMask),preserveManualEdits:true,...recognitionState});
+      try{const input=document.createElement('canvas');input.width=w;input.height=h;
+        input.getContext('2d').drawImage(source,0,0,w,h);
+        const sourceBlob=await png(input);
+        const result=await onRerecognize({...requestBase(mask),sourceBlob,
+        manualBaseMask:new Uint8Array(manualEditBaseMask),preserveManualEdits:true,...recognitionState});
         if(!result?.mask||result.mask.length!==mask.length)throw Error('重新识别没有返回可用边界');
         suggestion={mask:copyMask(result.mask),kind:'recognition',settings:{...recognitionState,method:result.method||recognitionState.method}};
-        previewSuggestion=true;note='';draw();
+        note='';draw();
       }catch(error){note=error.message||'重新识别失败，保留当前 rough mask。';}
       finally{busy=false;panel();}
     },
@@ -313,16 +317,16 @@ export async function showCutoutEditor({
           preprocess:recognitionState.preprocess,postprocess:{...postState}});
         if(!result?.mask||result.mask.length!==mask.length)throw Error('自动修整没有返回可用边界');
         suggestion={mask:copyMask(result.mask),kind:'postprocess',settings:{...postState,shapeModel:result.shapeModel||null}};
-        previewSuggestion=true;note='';draw();
+        note='';draw();
       }catch(error){note=error.message||'自动修整失败，保留当前识别结果。';}
       finally{busy=false;panel();}
     },
-    suggestionPreview:value=>{previewSuggestion=value;panel();draw();},
-    rejectSuggestion:()=>{suggestion=null;previewSuggestion=true;note='';panel();draw();},
+    rejectSuggestion:()=>{suggestion=null;note='';panel();draw();},
     acceptSuggestion:()=>{if(!suggestion)return;push();mask=suggestion.mask;
+      manualEditBaseMask=copyMask(mask);
       if(suggestion.kind==='recognition'){lastRecognition=suggestion.settings;lastPostprocess=null;}
       else lastPostprocess=suggestion.settings;
-      suggestion=null;previewSuggestion=true;manualTouched=true;outputPrepared=false;lastStroke=null;
+      suggestion=null;manualTouched=true;outputPrepared=false;lastStroke=null;
       note='';panel();draw();},
     restoreFinalBase:modified(()=>{push();mask=copyMask(postprocessBaseMask);finalStageMask=copyMask(mask);lastStroke=null;outputPrepared=false;}),
     autoStraighten:value=>{autoStraighten=value;if(value){const angle=maskOrientation(mask,w,h);if(angle!=null)rotation=angle;}panel();draw();},
@@ -332,7 +336,7 @@ export async function showCutoutEditor({
     align:()=>{const angle=maskOrientation(mask,w,h);if(angle!=null){rotation=angle;autoStraighten=true;}else note='轮廓不足，请手动调整角度。';panel();draw();},
     appearance:value=>{appearance=value;panel();draw();},
     intensity:value=>{intensity=value;panel();draw();},
-    reset:()=>{push();mask=copyMask(initialMask);roughStageMask=copyMask(initialMask);
+    reset:()=>{push();mask=copyMask(initialMask);manualEditBaseMask=initialMask;roughStageMask=copyMask(initialMask);
       recognitionBaseMask=copyMask(recognitionMask);recognitionStageMask=copyMask(recognitionMask);
       postprocessBaseMask=copyMask(initialMask);finalStageMask=copyMask(initialMask);
       appearance=initialAppearance;intensity=initialIntensity;rotation=initialRotation;autoStraighten=initialAutoStraighten;

@@ -96,10 +96,37 @@ try{
         `Touch drag must erase continuously, not just one dot: ${beforeBrush} → ${afterBrush}`);
       await b.click('#cutout-rerecognize');
       await b.wait('#cutout-suggestion-accept',30000);
+      assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".cutout-v2-suggestion button")].map(button=>button.textContent)'),['取消','采用']);
+      const suggestionLayout=await b.evaluate(`(()=>{const [cancel,adopt]=document.querySelectorAll('.cutout-v2-suggestion button'),
+        c=cancel.getBoundingClientRect(),a=adopt.getBoundingClientRect(),d=document.querySelector('#modal').getBoundingClientRect();
+        return {sameRow:Math.abs(c.top-a.top)<2,withinDialog:c.left>=d.left&&a.right<=d.right&&a.bottom<=d.bottom};})()`);
+      assert.ok(suggestionLayout.sameRow&&suggestionLayout.withinDialog,
+        'Adopt and cancel must stay aligned inside the dialog');
+      const suggestionShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      await writeFile(`${output}/refine-${width}x${height}.png`,Buffer.from(suggestionShot.data,'base64'));
+      assert.equal(await b.evaluate(`(()=>{const cloud=window.__SHIYE_UI_CLOUD__;
+        const job=cloud.state.jobRequests.at(-1);
+        return job.p_kind==='material-segmentation'&&job.p_model==='sam2-small'&&
+          job.p_parameters.refineMask===true&&
+          cloud.state.objects.has(job.p_input_path.replace('input.png','mask.png'));})()`),true,
+        'A painted mask must be uploaded and refined by SAM2');
       assert.equal(await b.evaluate('document.querySelector("#cutout-note")?.textContent.includes("分割模型须经云端")||false'),false);
       const suggested=await alpha();
       assert.ok(suggested.every((value,i)=>value<beforeBrush[i]),
         `Refinement must preserve manually erased areas: ${beforeBrush} → ${suggested}`);
+      await b.click('#cutout-suggestion-reject');
+    }
+    if(width>=700){
+      await b.click('#cutout-rerecognize');
+      await b.wait('#cutout-suggestion-accept',30000);
+      const controls=await b.evaluate(`(()=>{const buttons=[...document.querySelectorAll('.cutout-v2-suggestion button')],
+        boxes=buttons.map(button=>button.getBoundingClientRect()),dialog=document.querySelector('#modal').getBoundingClientRect();
+        return {labels:buttons.map(button=>button.textContent),sameRow:Math.abs(boxes[0].top-boxes[1].top)<2,
+          withinDialog:boxes[0].left>=dialog.left&&boxes[1].right<=dialog.right&&boxes[1].bottom<=dialog.bottom};})()`);
+      assert.deepEqual(controls.labels,['取消','采用']);
+      assert.ok(controls.sameRow&&controls.withinDialog,JSON.stringify(controls));
+      const suggestionShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      await writeFile(`${output}/refine-${width}x${height}.png`,Buffer.from(suggestionShot.data,'base64'));
       await b.click('#cutout-suggestion-reject');
     }
     const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
