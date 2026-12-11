@@ -14,7 +14,7 @@ const parse=async response=>{
 const choices=rows=>rows.map(([id,label])=>`${id}=${label}`).join('、');
 const dataURL=(bytes,type)=>`data:${type};base64,${bytes.toString('base64')}`;
 export function materialClassificationPrompt(){
-  return `你是手帐素材编目员。输入通常是一件已抠图并校正展示方向的素材，直接导入时也可能是一张完整照片。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
+  return `你是手帐素材编目员。若提供两张图片，第一张是校正后的整张来源照片，只用于理解素材的拍摄背景、实体边界与相邻物品；第二张是本次需要编目的抠图素材，所有输出只针对第二张，不能把照片中其他物品归入这件素材。若只有一张图片，该图就是本次素材。素材可能已抠图并校正展示方向，直接导入时也可能是一张完整照片。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
     `类型判断：便签有可书写的留白、横线、格子或填写区；纸张以颜色、纹理或重复花纹为主；卡片已有独立标题、信息或版式；照片呈现摄影场景；文字素材只有独立文字或字形；贴纸是沿主体轮廓裁切的独立装饰。胶带呈条带或卷状；票据、邮票、印章按各自可见特征判断；其他独立实物选 other。\n`+
     `素材类型 kind（单选）：${choices(materialKinds)}。具体类型 kindDetail（选所属 kind 下的 ID，不确定填 null）：${choices(materialKindDetails)}。\n`+
     `画面作用 role（主作用单选，其他适用项放 secondaryRoles）：${choices(materialRoles)}。\n`+
@@ -46,7 +46,7 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
       signal:AbortSignal.timeout(12000),cache:'no-store',redirect:'error'}));
     return Array.isArray(rows)?rows[0]:null;
   };
-  const image=async(token,userID,blobID,{preview=false}={})=>{
+  const image=async(token,userID,blobID,{preview=false,maxBytes=7_000_000}={})=>{
     if(!idPattern.test(blobID||''))return null;
     const meta=await record(token,userID,'blobs',blobID);
     const path=meta?.storagePath;
@@ -61,7 +61,7 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     const type=(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
     if(!['image/jpeg','image/png','image/webp'].includes(type))throw new ServiceError(400,'CLASSIFICATION_IMAGE_TYPE','素材图片格式不支持分析');
     const bytes=Buffer.from(await response.arrayBuffer());
-    if(!bytes.length||bytes.length>7_000_000)throw new ServiceError(413,'CLASSIFICATION_IMAGE_SIZE','素材图片过大，暂不能云端分析');
+    if(!bytes.length||bytes.length>maxBytes)throw new ServiceError(413,'CLASSIFICATION_IMAGE_SIZE','素材图片过大，暂不能云端分析');
     return dataURL(bytes,type);
   };
   const classify=async(token,userID,assetID,{reclassify=false}={})=>{
@@ -78,11 +78,21 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
       return {asset:original,revision:head?.revision};
     }
     const cutout=await image(token,userID,original.blobId);
-    const imagesReady=performance.now();
     if(!cutout)throw new ServiceError(409,'CLASSIFICATION_IMAGE_PENDING','素材图片尚未同步，请稍后重试');
     const prompt=materialClassificationPrompt();
-    const contents=[{type:'text',text:prompt+'\n素材原名称：'+String(original.title||'').slice(0,120)},
-      {type:'image_url',image_url:{url:cutout,detail:'original'}}];
+    const contents=[{type:'text',text:prompt}];
+    if(original.photoBlobId){
+      try{
+        const photo=await image(token,userID,original.photoBlobId,{maxBytes:20_000_000});
+        if(photo)contents.push({type:'image_url',image_url:{url:photo,detail:'original'}});
+      }catch(error){
+        if(!['CLASSIFICATION_SOURCE_UNAVAILABLE','CLASSIFICATION_IMAGE_PENDING',
+          'CLASSIFICATION_IMAGE_SIZE','CLASSIFICATION_IMAGE_TYPE'].includes(error?.code))throw error;
+      }
+    }
+    contents.push({type:'text',text:'本次素材原名称：'+String(original.title||'').slice(0,120)},
+      {type:'image_url',image_url:{url:cutout,detail:'original'}});
+    const imagesReady=performance.now();
     const response=await fetcher('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',
       headers:{Authorization:'Bearer '+modelKey,'Content-Type':'application/json'},
       body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:1400,response_format:{type:'json_object'},
