@@ -139,6 +139,7 @@ import {parseTags} from './library-model.js';
 import {mountWorkflowControls,refreshWorkPreviews,exportMaterials,runSeriesBatchAction,runWorkBatchAction} from './workflow-ui.js';
 import {runAssetBatchAction} from './library-selection-ui.js';
 import {showCutoutEditor} from './cutout-editor.js';
+import {lockPageForDialog} from './modal-page-scroll.js';
 import {decodeImageBlob} from './image-blob-decoder.js';
 import {COVER_EDGE} from './image-variants.js';
 import {loadModelImageSource} from './model-image-source.js';
@@ -3509,6 +3510,7 @@ async function openCutoutCheck(id,candidate=null){
   modal.classList.remove('cutout-dialog','material-editor-dialog');
   modal.classList.add('cutout-loading-dialog');
   if(!modal.open)modal.showModal();
+  lockPageForDialog(modal);
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(cancelled)return;
   try{

@@ -21,9 +21,13 @@ try{
   await b.wait('.import-review-candidate',90000);
   for(const [width,height] of [[1440,900],[390,844]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
+    await b.evaluate('window.scrollTo(0,180)');
+    const previousScroll=await b.evaluate('window.scrollY');
     await b.click('.import-review-candidate','#cutout-canvas');
     await b.wait('#cutout-apply:not([disabled])',30000);
     assert.equal(await b.evaluate('document.querySelector("#modal").matches(":modal")'),true);
+    assert.equal(await b.evaluate('getComputedStyle(document.body).position'),'fixed',
+      'The page behind the cutout dialog must be frozen on mobile and desktop');
     assert.equal(await b.evaluate('document.querySelectorAll(".cutout-v2-size-fields,.cutout-measure-guide,.cutout-v2-advanced").length'),0);
     assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".cutout-v2-toolrow button")].map(el=>el.textContent)'),['补回','擦除','撤销']);
     const center=await b.evaluate('(()=>{const r=document.querySelector(".cutout-v2-preview").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
@@ -52,10 +56,30 @@ try{
       assert.ok(Number((await b.evaluate('document.querySelector("#cutout-zoom-value").textContent')).replace('%',''))>130,
         'Two-finger pinch should zoom the canvas');
       await b.click('#cutout-fit');
+      await b.click('[data-repair="erase"]');
+      const brush=await b.evaluate(`(()=>{const r=document.querySelector('#cutout-canvas').getBoundingClientRect();
+        return {start:r.left+r.width*.4,end:r.left+r.width*.6,y:r.top+r.height*.5};})()`);
+      const alpha=()=>b.evaluate(`(()=>{const c=document.querySelector('#cutout-canvas'),r=c.getBoundingClientRect(),
+        data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        return [.44,.5,.56].map(f=>{const x=Math.floor(c.width*f),y=Math.floor(c.height*.5);
+          return data[(y*c.width+x)*4+3];});})()`);
+      const beforeBrush=await alpha();
+      await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:brush.start,y:brush.y,id:3}]});
+      for(let i=1;i<=10;i++)await b.command('Input.dispatchTouchEvent',{type:'touchMove',
+        touchPoints:[{x:brush.start+(brush.end-brush.start)*i/10,y:brush.y,id:3}]});
+      await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      const afterBrush=await alpha();
+      assert.ok(afterBrush.every((value,i)=>value<beforeBrush[i]),
+        `Touch drag must erase continuously, not just one dot: ${beforeBrush} → ${afterBrush}`);
     }
     const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`${output}/${width}x${height}.png`,Buffer.from(shot.data,'base64'));
     await b.click('#cutout-cancel');
+    await b.wait('body:not([style*="position: fixed"])');
+    assert.notEqual(await b.evaluate('getComputedStyle(document.body).position'),'fixed',
+      'Closing the cutout dialog restores page scrolling');
+    assert.ok(Math.abs((await b.evaluate('window.scrollY'))-previousScroll)<2,
+      'Closing the cutout dialog restores the previous page position');
   }
   await b.evaluate(`(()=>{const select=document.querySelector('#paper-size');select.value='none';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await b.wait('.import-candidate-size input',30000);

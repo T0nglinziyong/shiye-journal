@@ -418,7 +418,9 @@ export async function showCutoutEditor({
     if(gesture?.kind==='pan'){panX=gesture.panX+e.clientX-gesture.x;panY=gesture.panY+e.clientY-gesture.y;updateTransform();return;}
     if(pendingTouch?.id===e.pointerId){
       if(Math.hypot(e.clientX-pendingTouch.x,e.clientY-pendingTouch.y)<6)return;
-      startStroke({...e,clientX:pendingTouch.x,clientY:pendingTouch.y});pendingTouch=null;
+      // PointerEvent properties are not enumerable in WebKit. Spreading the
+      // event drops pointerId, so the following moves never match this stroke.
+      startStroke({pointerId:e.pointerId,clientX:pendingTouch.x,clientY:pendingTouch.y});pendingTouch=null;
     }
     extendStroke(e);
   };
