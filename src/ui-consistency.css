@@ -34,6 +34,7 @@
 .material-editor-dialog .asset-edit-head>#save-asset{background:#52634b;color:white;border-color:#52634b}
 .material-editor-dialog>.material-editor{flex:1;min-height:0;gap:9px}
 .material-editor-dialog .material-editor-preview{flex:none;width:min(100%,28dvh,280px);height:auto;min-height:0;aspect-ratio:1}
+.material-editor-dialog .material-editor-preview[hidden]{display:none}
 .material-editor-dialog .material-editor-preview>img:not([style]),.material-editor-dialog .material-editor-preview>.tape-flat-preview{transform:rotate(var(--asset-edit-rotation,0deg))}
 .material-editor-dialog .material-editor-controls{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:8px}
 .material-editor-dialog #asset-description{width:100%;min-height:72px;resize:vertical}
@@ -79,6 +80,18 @@
 .material-editor-dialog .material-multi-field>div>label:has(input:checked){background:#e8f0e6;border-color:#a7bea8;color:#35583b}
 .material-editor-dialog .material-multi-field input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
 .material-editor-dialog .material-tag-fields{display:grid;gap:9px}
+.material-size-ruler{display:grid;gap:9px;padding:12px;border:1px solid #dce3d8;border-radius:12px;background:#f7f9f4}
+.material-size-ruler-stage{display:flex;align-items:center;justify-content:flex-start;height:150px;overflow:hidden;padding:12px;border-radius:9px;background:#fffefa}
+.material-size-ruler-art{display:grid;place-items:center;max-height:100%;transform-origin:center;transition:width .1s ease-out,transform .1s ease-out}
+.material-size-ruler-art img{display:block;width:100%;max-height:128px;object-fit:contain}
+.material-size-ruler-ticks{display:flex;justify-content:space-between;height:28px;border-top:2px solid #6b806b;background:repeating-linear-gradient(to right,#869b86 0 1px,transparent 1px 10px) top/100% 8px no-repeat;color:#718271;font-size:11px}
+.material-size-ruler-ticks span{padding-top:10px}
+.material-size-ruler>label:not(.material-size-ratio){display:grid;grid-template-columns:auto auto;align-items:center;gap:5px 12px;font-size:13px;color:#425947}
+.material-size-ruler>label:not(.material-size-ratio)>strong{justify-self:end}
+.material-size-ruler input[type=range]{grid-column:1/-1;width:100%;accent-color:#52634b}
+.material-editor-dialog .material-size-ruler>.material-size-ratio{display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center;gap:8px;width:100%;font-size:13px}
+.material-editor-dialog .material-size-ratio input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
+.material-size-ruler>small{color:#718271;line-height:1.5}
 /* Asset detail and its record sheets use one consistent viewport height. */
 #view .detail-inventory{margin:0 0 18px;padding:12px;border:1px solid #ddd8d1;border-radius:14px;background:#fffefa}
 #view .detail-inventory-head{display:flex;align-items:center;gap:12px;color:#263326}

@@ -4,6 +4,7 @@ import {materialRoles,materialKindDetails,materialKinds,contentCategories,
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
+import {detectTapeRepeat} from './tape-repeat-detection.js';
 import {scheduleForegroundIdle} from './foreground-idle.js';
 
 const tabNames=['基本信息','尺寸与胶带','分类与标签'];
@@ -13,9 +14,12 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const [tab,setTab]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [reviewStatusTouched,setReviewStatusTouched]=useState(false);
   const [autoCrop,setAutoCrop]=useState(null);
+  const [imageRatio,setImageRatio]=useState(null);
+  const [lockRatio,setLockRatio]=useState(true);
   const previewRef=useRef(null),[previewSize,setPreviewSize]=useState({width:0,height:0});
   const sourceImage=useRef(null),[sourceSize,setSourceSize]=useState(null);
   const [sourceLoaded,setSourceLoaded]=useState(0);
+  const [repeatSuggestion,setRepeatSuggestion]=useState('');
   const [form,setForm]=useState({title:asset.title,description:asset.description||'',
     nonConsumable:asset.nonConsumable===true,
     templateUseNotes:asset.templateUseNotes||'',kind:asset.kind,kindDetail:asset.kindDetail||'',
@@ -40,6 +44,11 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     flatBottom:Math.round((asset.tapeFlatCrop?.bottom??1)*100)});
   const initial=useRef(JSON.stringify(form));
   useUnsavedInput('素材信息',JSON.stringify(form)!==initial.current);
+  useEffect(()=>{
+    if(!src)return;
+    const image=new Image();image.onload=()=>setImageRatio(image.naturalWidth/image.naturalHeight);
+    image.src=src;return ()=>{image.onload=null;};
+  },[src]);
   useEffect(()=>{
     const element=previewRef.current;if(!element)return;
     const update=()=>setPreviewSize(old=>old.width===element.clientWidth&&
@@ -69,6 +78,9 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     {...old,[key]:value,flatLeft:Math.round(autoCrop.left*100),
       flatTop:Math.round(autoCrop.top*100),flatRight:Math.round(autoCrop.right*100),
       flatBottom:Math.round(autoCrop.bottom*100)}:{...old,[key]:value});
+  const setMeasuredWidth=value=>setForm(old=>({ ...old,width:value,
+    height:lockRatio&&imageRatio>0&&Number(value)>0?
+      String(Math.round(Number(value)/imageRatio*10)/10):old.height}));
   const previewCrop=form.flatCropMode==='manual'?{
     left:Number(form.flatLeft)/100,top:Number(form.flatTop)/100,
     right:Number(form.flatRight)/100,bottom:Number(form.flatBottom)/100}:null;
@@ -117,6 +129,26 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     return {left:(previewSize.width-width)/2,top:(previewSize.height-height)/2,width,height};
   })():null;
   const guideFraction=value=>Math.min(1,Math.max(0,value));
+  const suggestRepeat=()=>{
+    const image=sourceImage.current;
+    if(!image?.naturalWidth||!(lengthMM>0)){
+      setRepeatSuggestion('请先确认胶带实物尺寸，再识别重复纹样。');return;
+    }
+    try{
+      const flat=tapeFlatCanvas(image,form.tapeAxis,form.flatCropMode==='manual'?previewCrop:null,{maxSize:512});
+      const pixels=flat.canvas.getContext('2d',{willReadFrequently:true})
+        .getImageData(0,0,flat.canvas.width,flat.canvas.height);
+      const repeat=detectTapeRepeat(pixels.data,pixels.width,pixels.height,form.tapeAxis);
+      if(!repeat){setRepeatSuggestion('没有找到足够可靠的重复区域；可继续手动设置。');return;}
+      const crop=flat.crop,startFraction=form.tapeAxis==='y'?crop.top:crop.left,
+        spanFraction=form.tapeAxis==='y'?crop.bottom-crop.top:crop.right-crop.left,
+        croppedLength=form.tapeAxis==='y'?pixels.height:pixels.width,
+        start=Math.round(startFraction*lengthMM*10)/10,
+        end=Math.round((startFraction+spanFraction*repeat.periodPx/croppedLength)*lengthMM*10)/10;
+      setForm(old=>({...old,repeatable:true,repeatStart:String(start),repeatEnd:String(end)}));
+      setRepeatSuggestion(`建议重复区间 ${start}–${end} mm（相似度 ${Math.round(repeat.confidence*100)}%），请检查接缝后应用。`);
+    }catch{setRepeatSuggestion('暂时无法分析这张胶带，可继续手动设置。');}
+  };
   const submit=async()=>{
     if(busy)return;setBusy(true);setError('');
     try{const values={...form,reviewStatusTouched};
@@ -135,6 +167,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
           onClick={()=>void submit()}>应用</button>
       </div>
       <div className="material-editor"><div className="material-editor-preview" ref={previewRef}
+        hidden={tab===1&&form.kind!=='tape'}
         style={{'--asset-edit-rotation':`${Number.isFinite(previewRotation)?previewRotation:0}deg`}}>
         {src&&!(form.kind==='tape'&&tab===1)?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority flattenTape
           onFlatCrop={crop=>{if(form.flatCropMode==='auto')setAutoCrop(old=>
@@ -183,7 +216,26 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
           {select('所属系列','seriesID',[['','不归入系列'],...series.map(item=>[item.id,item.title])])}
         </div>
         <div className="stack material-info-panel" hidden={tab!==1}>
-          <div className="form-grid">{field('实物宽 mm','width','number')}
+          <div className="material-size-ruler" aria-label="素材尺寸可视化调整">
+            <div className="material-size-ruler-stage">
+              <div className="material-size-ruler-art" style={{width:`${Math.min(100,Math.max(4,Number(form.width||100)/3))}%`,
+                transform:`rotate(${Number(form.rotation)||0}deg)`}}>
+                {src?<img src={src} alt="素材尺寸预览"/>:<span>无预览</span>}
+              </div>
+            </div>
+            <div className="material-size-ruler-ticks" aria-hidden="true"><span>0</span><span>100</span><span>200</span><span>300 mm</span></div>
+            <label>宽度 <strong>{form.width?`${form.width} mm`:'待确认'}</strong>
+              <input type="range" min="5" max="300" step="1" value={Math.min(300,Math.max(5,Number(form.width)||100))}
+                onChange={event=>setMeasuredWidth(event.target.value)}/></label>
+            <label>角度 <strong>{form.rotation||0}°</strong>
+              <input type="range" min="-180" max="180" step="1" value={Number(form.rotation)||0}
+                onChange={event=>set('rotation',event.target.value)}/></label>
+            <label className="material-size-ratio"><input type="checkbox" checked={lockRatio}
+              onChange={event=>setLockRatio(event.target.checked)}/> 锁定图片长宽比</label>
+            <small>标尺用于比较尺寸，屏幕上的预览不是实物大小。无参考物时请按已知实物尺寸设置。</small>
+          </div>
+          <div className="form-grid"><label>实物宽 mm<input id="asset-width" type="number" min="0.1" step="0.1"
+            value={form.width} onChange={event=>setMeasuredWidth(event.target.value)}/></label>
             {field('实物高 mm','height','number')}</div>
           {field('显示角度 °','rotation','number')}
           <section id="tape-pattern" hidden={form.kind!=='tape'}><h3>胶带图案</h3>
@@ -197,6 +249,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
             </div>:null}
             <label className="toggle-row">已确认重复纹样<input id="asset-repeatable" type="checkbox"
               checked={form.repeatable} onChange={event=>set('repeatable',event.target.checked)}/></label>
+            <button type="button" className="btn" onClick={suggestRepeat}>自动寻找重复区域</button>
+            {repeatSuggestion?<small role="status">{repeatSuggestion}</small>:null}
             {form.repeatable?<div className="tape-flat-fields">
               {slider('纹样起点','repeatStart',{max:Math.max(0,number(form.repeatEnd,lengthMM)-.1),step:.1,suffix:' mm'})}
               {slider('纹样终点','repeatEnd',{min:Math.min(lengthMM,number(form.repeatStart)+.1),max:lengthMM,step:.1,suffix:' mm'})}

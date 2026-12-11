@@ -878,6 +878,7 @@ function render(){
     routeScroll.set(routeScrollKey(state.route),window.scrollY);
     cancelRouteScroll();parity.libraryTab=id;
     state.seriesID='all';state.status=id==='pending'?'pendingReview':'all';
+    state.catalogKindFilter='all';
     state.libraryRecent=false;state.sort='newest';
     if(id==='trash')finishSelection(parity);
     render();
@@ -966,6 +967,7 @@ function render(){
         if(id==='series')return;
         if(state.addingToSeries&&id==='trash')return;
         parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
+        state.catalogKindFilter='all';
         state.libraryRecent=false;
         route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
       }})

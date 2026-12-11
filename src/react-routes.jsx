@@ -196,7 +196,7 @@ function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelection
   </div>;
 }
 
-const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
+const materialTabs=[['series','系列'],['all','全部素材'],['tape','胶带'],['pending','待整理'],['trash','最近删除']];
 const materialSortOptions=[['added','最近添加'],['updated','最近修改'],['name','名称'],
   ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
 const seriesSortOptions=[['created','最近创建'],['updated','最近修改'],['name','名称'],
@@ -612,8 +612,10 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
   },[]);
   const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
   const page=selectedOnly?catalogVisibleItems('library:selected',state.assets.filter(asset=>
-    selection.selected.has(asset.id)&&!asset.isProjectInternal),state.preferences.maxPageItems):libraryPageData(state);
-  const pageKey=selectedOnly?'library:selected':'library';
+    selection.selected.has(asset.id)&&!asset.isProjectInternal&&
+    (tab!=='tape'||asset.kind==='tape')),state.preferences.maxPageItems):
+    libraryPageData(tab==='tape'?{...state,kind:'tape',catalogKindFilter:'all'}:state);
+  const pageKey=selectedOnly?'library:selected':tab==='tape'?'library:tape':'library';
   const allItems=page.items;
   const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.sort}`,allItems.length);
   const items=allItems.slice(0,reveal.count);
@@ -642,20 +644,25 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
     <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
       onQueryChange={value=>{setQuery(value);change('query',value);}}
       filters={[
+        ...(tab==='tape'?[]:[
         {label:'类型',hideLabel:true,multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
+        ]),
         {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
       ]} sortOptions={materialSortOptions}
       sortValue={sortBasis} ascending={sortOrder==='asc'}
       onSortChange={value=>changeSort(value,sortOrder)}
       onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>
   </div>
-    <div {...selectionBrush} className={`grid asset-grid ${selecting?'batch-brush-enabled':''} ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
-      {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
+    {tab==='tape'?<div className="tape-gallery-heading"><div><h2>胶带素材</h2>
+      <p>集中查看实拍样段；打开素材后可在“尺寸与胶带”中确认或自动寻找重复纹样。</p></div>
+      <span>{page.total} 种胶带</span></div>:null}
+    <div {...selectionBrush} className={`grid asset-grid ${tab==='tape'?'tape-library-grid':''} ${selecting?'batch-brush-enabled':''} ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
+      {!publicSite&&tab!=='tape'&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
         onClick={()=>onAction('import')}>
         <div className="card-image">＋</div><div className="card-body"><h3>导入素材</h3><p>添加照片或文件</p></div>
       </button>:null}
-      {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
+      {!publicSite&&tab!=='tape'&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
         onClick={()=>onAction('match-materials')}>
         <div className="card-image">⌕</div><div className="card-body"><h3>使用素材</h3><p>在完成的手账中找出库内素材</p></div>
@@ -675,6 +682,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
           <div className="card-body"><h3 className={!publicSite&&state.basket.includes(asset.id)?'in-matching-basket':''}>{asset.title}
             {!publicSite&&state.basket.includes(asset.id)?<span className="basket-card-check" aria-label="已加入搭配素材篮">✓</span>:null}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
             <p className="asset-card-meta"><span>{kindName(asset.kind)} · {asset.physicalWidthMM?`${Math.round(asset.physicalWidthMM)} × ${Math.round(asset.physicalHeightMM)} mm`:'尺寸待确认'}</span><span className="asset-card-stock">余量 {stockCount(asset,inventoryIndex)}</span></p>
+            {tab==='tape'?<small className="tape-gallery-status">{asset.tapeRepeatMode==='repeatablePattern'?'已确认可连续使用':'单段胶带 · 可检查重复纹样'}</small>:null}
             <span className={`chip ${asset.reviewStatus==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':asset.reviewStatus==='ready'?'已整理':'待检查'}</span>
           </div>
         </PressCard>;
@@ -2792,12 +2800,20 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const [matchSearch,setMatchSearch]=useState('');
   const [manualSelectedIndex,setManualSelectedIndex]=useState(null);
   const [manualBoxes,setManualBoxes]=useState(null);
+  const [enlargedCandidate,setEnlargedCandidate]=useState(null);
+  const [enlargedZoom,setEnlargedZoom]=useState(1);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
     return ()=>window.removeEventListener('shiye-import-refresh',refresh);
   },[]);
-  useEffect(()=>{setMatchPicker(null);setMatchSearch('');},[state.importIndex]);
+  useEffect(()=>{setMatchPicker(null);setMatchSearch('');setEnlargedCandidate(null);setEnlargedZoom(1);},[state.importIndex]);
+  useEffect(()=>{
+    if(enlargedCandidate==null)return;
+    const escape=event=>{if(event.key==='Escape')setEnlargedCandidate(null);};
+    document.addEventListener('keydown',escape);
+    return ()=>document.removeEventListener('keydown',escape);
+  },[enlargedCandidate]);
   const previewRef=useRef(null);
   const snapshot=state.importMode==='snapshot',previewing=!!state.showCorrectionPreview,manual=!!state.showManualBox;
   // The editor publishes its initial boxes in a child effect. Clearing them in
@@ -2994,9 +3010,51 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             action={!manual&&!state.importSamMerging?'import-toggle-candidate':undefined} id={index} disabled={!!draft}
             onClick={()=>state.importSamMerging?onSamRegionClick(index):
               manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
+            {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-enlarge-candidate"
+              aria-label={`放大查看素材 ${index+1}`} onClick={()=>{setEnlargedCandidate(sourceIndex);setEnlargedZoom(1);}}>放大查看</button>:null}
             {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查边缘</button>:null}</div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
+      {enlargedCandidate!=null&&state.importCandidateData?.[enlargedCandidate]?
+        createPortal((()=>{const candidate=state.importCandidateData[enlargedCandidate];
+          const sourceImage=state.correctedURL||state.importURL;
+          const sourceBitmap=state.correctedBitmap||state.importBitmap;
+          const region=candidate.region;
+          const selected=state.importCandidateSelection?.has(enlargedCandidate);
+          return <div className="import-enlarge-backdrop" onMouseDown={event=>{
+            if(event.target===event.currentTarget)setEnlargedCandidate(null);}}>
+            <section className="import-enlarge-dialog" role="dialog" aria-modal="true"
+              aria-label={`素材 ${enlargedCandidate+1} 放大预览`}>
+              <header><div><small>照片 {state.importIndex+1} · 候选素材 {enlargedCandidate+1}</small>
+                <h2>检查分割结果</h2></div>
+                <button type="button" className="btn" onClick={()=>setEnlargedCandidate(null)}>关闭</button></header>
+              <div className="import-enlarge-layout"><div className="import-enlarge-main">
+                <div className="import-enlarge-stage" aria-label="候选素材放大图">
+                  <div style={{width:`${enlargedZoom*100}%`,height:`${enlargedZoom*100}%`}}>
+                    <img src={candidate.url||state.importCandidateURLs?.[enlargedCandidate]} alt={`素材 ${enlargedCandidate+1} 的分割结果`}/>
+                  </div>
+                </div>
+                <label className="import-enlarge-zoom">放大 <input type="range" min="1" max="3" step="0.25"
+                  value={enlargedZoom} onChange={event=>setEnlargedZoom(Number(event.target.value))}/>
+                  <output>{Math.round(enlargedZoom*100)}%</output></label>
+              </div><aside className="import-enlarge-context">
+                <h3>原图位置</h3>
+                <div className="import-enlarge-photo" style={sourceBitmap?{aspectRatio:`${sourceBitmap.width}/${sourceBitmap.height}`}:undefined}>
+                  <img src={sourceImage} alt="原始照片"/>
+                  {region&&[region.x,region.y,region.w,region.h].every(Number.isFinite)?
+                    <span className="import-enlarge-region" style={{left:`${region.x*100}%`,top:`${region.y*100}%`,
+                      width:`${region.w*100}%`,height:`${region.h*100}%`}}/>:null}
+                </div>
+                <p>{candidate.width&&candidate.height?`${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待检查'}</p>
+                <div className="import-enlarge-actions">
+                  <button type="button" className="btn" disabled={busy||!!draft}
+                    onClick={()=>onAction('import-toggle-candidate',String(enlargedCandidate))}>
+                    {selected?'取消选择':'选择此素材'}</button>
+                  <button type="button" className="btn primary" disabled={busy||!!draft}
+                    onClick={()=>{setEnlargedCandidate(null);onCheckCandidate(enlargedCandidate);}}>检查边缘</button>
+                </div>
+              </aside></div>
+            </section></div>;})(),document.body):null}
     </section></>;
 }
 

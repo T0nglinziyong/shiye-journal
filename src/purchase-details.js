@@ -10,6 +10,7 @@ export const purchaseMethods=[
   ['douyin', '抖音'],
   ['brand', '品牌官网／小程序'],
   ['offline', '线下门店'],
+  ['journal-market', '手帐集市'],
   ['secondhand', '二手／闲置'],
   ['private', '社群／私下购买'],
   ['overseas', '海外／代购'],
