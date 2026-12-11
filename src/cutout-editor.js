@@ -17,7 +17,7 @@ export async function showCutoutEditor({
   body,modal,original,saved,recognition=saved,candidateFrame=original,title,processing={},
   finalMaskBlob=null,onLoadInitialMask=null,isCancelled=()=>false,onPhase=()=>{},
   editPixels=CUTOUT_EDIT_EDGE,
-  onApply,onRerecognize,onPostprocess,recognitionUI={},toast
+  onApply,onRerecognize,onPostprocess,recognitionUI={},physicalSize:initialPhysicalSize=null,toast
 }) {
   // New records read only the canonical corrected candidate RGB + final
   // alpha mask. The initial mask is a separate lazy recovery operation.
@@ -112,6 +112,7 @@ export async function showCutoutEditor({
     rotation=initialRotation,autoStraighten=processing.autoStraighten!==false,outputPrepared=false,
     comparison=null,stroke=null,lastStroke=null,busy=false,manualTouched=false,
     suggestion=null,previewSuggestion=true,
+    physicalSize=initialPhysicalSize?{width:initialPhysicalSize.width||null,height:initialPhysicalSize.height||null}:null,
     recognitionState={
       method:savedRecognition.method||recognitionUI.method||methodList[0]?.id||'auto',
       pixels:Math.max(900,Number(savedRecognition.pixels||recognitionUI.pixelsValue||editPixels)),
@@ -138,7 +139,7 @@ export async function showCutoutEditor({
     state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,previewSuggestion,history:false,lastStroke:false,busy:true,
       recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
       methodDescription:'',canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
-      autoStraighten,rotation,appearance,intensity,note:''},
+      autoStraighten,rotation,appearance,intensity,physicalSize,note:''},
     actions:{},canvasRef:node=>{preview=node;}
   })));
   if(!preview)throw Error('抠图画布未能挂载');
@@ -262,7 +263,7 @@ export async function showCutoutEditor({
         recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
         methodDescription:methodDescription(recognitionState.method),
         canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
-        autoStraighten,rotation,appearance,intensity,note},
+        autoStraighten,rotation,appearance,intensity,physicalSize,note},
       actions,canvasRef:node=>{if(node)preview=node;}
     })));
   }
@@ -272,6 +273,11 @@ export async function showCutoutEditor({
   const actions={
     cancel:()=>{if(!busy)modal.close();},apply:()=>void apply(),
     compare:value=>{comparison=value;draw();},
+    physicalSize:(key,value)=>{
+      if(!physicalSize||!['width','height'].includes(key))return;
+      if(value!==''&&(!Number.isFinite(Number(value))||Number(value)<1||Number(value)>10000))return;
+      physicalSize={...physicalSize,[key]:value===''?null:value};panel();
+    },
     view:value=>{view=value;panel();draw();},
     fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
     tool:value=>{if(busy||suggestion)return;tool=value;restore=value!=='erase';panel();},
@@ -451,7 +457,7 @@ export async function showCutoutEditor({
         sourcePixelWidth:w,sourcePixelHeight:h,recognitionPixels:editPixels,
         candidateFramePlacement:processing.candidateFramePlacement||null,
         rerecognition:lastRecognition,autoPostprocess:lastPostprocess,manualBoundaryEdited:manualTouched
-      },recognition,encodeAlphaMask(mask,w,h));
+      },recognition,encodeAlphaMask(mask,w,h),physicalSize);
       modal.close();
     }catch(e){toast(e.message);busy=false;panel();}
   };

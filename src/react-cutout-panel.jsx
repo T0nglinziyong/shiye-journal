@@ -1,8 +1,44 @@
-import React from 'react';
+import React,{useRef,useState} from 'react';
 
 const Toggle=({id,label,checked,onChange})=><label className="cutout-toggle">{label}<input id={id} type="checkbox" checked={!!checked} onChange={e=>onChange(e.target.checked)}/></label>;
 
+function MeasureGuide({hostRef,size,axis}){
+  const [position,setPosition]=useState({x:27,y:68,angle:0});
+  const positionRef=useRef(position),dragRef=useRef(null);
+  const update=next=>{positionRef.current=next;setPosition(next);};
+  const start=(event,kind)=>{
+    event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);
+    const box=hostRef.current.getBoundingClientRect(),current=positionRef.current;
+    const origin={x:box.left+box.width*current.x/100,y:box.top+box.height*current.y/100};
+    dragRef.current={kind,startX:event.clientX,startY:event.clientY,position:current,origin,
+      initialAngle:Math.atan2(event.clientY-origin.y,event.clientX-origin.x)*180/Math.PI};
+  };
+  const move=event=>{
+    const drag=dragRef.current;if(!drag)return;
+    if(drag.kind==='rotate')update({...drag.position,angle:drag.position.angle+
+      Math.atan2(event.clientY-drag.origin.y,event.clientX-drag.origin.x)*180/Math.PI-drag.initialAngle});
+    else{const box=hostRef.current.getBoundingClientRect();update({...drag.position,
+      x:Math.max(3,Math.min(96,drag.position.x+(event.clientX-drag.startX)/box.width*100)),
+      y:Math.max(4,Math.min(94,drag.position.y+(event.clientY-drag.startY)/box.height*100))});}
+  };
+  const millimetres=Math.max(1,Number(size?.[axis])||100);
+  return <div className="cutout-measure-guide" role="group" aria-label="可拖动、可旋转的尺寸参考标尺"
+    style={{left:`${position.x}%`,top:`${position.y}%`,transform:`rotate(${position.angle}deg)`,
+      '--measure-tick':`${Math.max(4,Math.min(25,1800/millimetres))}px`}}
+    onPointerDown={event=>start(event,'move')} onPointerMove={move}
+    onPointerUp={()=>dragRef.current=null} onPointerCancel={()=>dragRef.current=null}>
+    <span className="cutout-measure-label">{axis==='width'?'宽':'高'} {millimetres} mm</span>
+    <span className="cutout-measure-line"/>
+    <span className="cutout-measure-start"/>
+    <button type="button" className="cutout-measure-turn" aria-label="拖动旋转标尺"
+      onPointerDown={event=>start(event,'rotate')} onPointerMove={move}
+      onPointerUp={()=>dragRef.current=null} onPointerCancel={()=>dragRef.current=null}>↻</button>
+  </div>;
+}
+
 export function CutoutPanel({state,actions,canvasRef}){
+  const [guideVisible,setGuideVisible]=useState(false),[guideAxis,setGuideAxis]=useState('width');
+  const previewRef=useRef(null);
   const compare=(kind,label)=><button type="button" id={'compare-'+kind} disabled={state.busy}
     onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);actions.compare(kind);}}
     onPointerUp={()=>actions.compare(null)} onPointerCancel={()=>actions.compare(null)}
@@ -10,17 +46,29 @@ export function CutoutPanel({state,actions,canvasRef}){
     onKeyUp={()=>actions.compare(null)}>{label}</button>;
   return <div className="material-editor cutout-modal cutout-v2">
     <header className="cutout-v2-head"><button id="cutout-cancel" disabled={state.busy} onClick={actions.cancel}>取消</button>
-      <div><strong>检查抠图</strong><small>同一画布检查边缘、查看结果并修补</small></div>
+      <div><strong>检查素材</strong><small>结果、边缘与尺寸，都在这里确认</small></div>
       <button id="cutout-apply" className="btn primary" disabled={state.busy||!!state.suggestion} onClick={actions.apply}>应用修改</button></header>
     <div className="cutout-v2-workspace"><div className="cutout-v2-view"><div className="cutout-v2-views" role="group" aria-label="预览方式">
-      {[["cutout","查看结果"],["overlay","检查边缘"],["mask","查看蒙版"]].map(([id,label])=><button key={id} className={state.view===id?'selected':''} aria-pressed={state.view===id} onClick={()=>actions.view(id)}>{label}</button>)}</div>
+      {[["cutout","结果"],["overlay","边缘"],["mask","蒙版"]].map(([id,label])=><button key={id} className={state.view===id?'selected':''} aria-pressed={state.view===id} onClick={()=>actions.view(id)}>{label}</button>)}</div>
       <div className="cutout-v2-zoom"><span id="cutout-zoom-value">{Math.round(state.zoom*100)}%</span><button id="cutout-fit" onClick={actions.fit}>适合画面</button></div></div>
-      <div className="material-editor-preview cutout-preview cutout-v2-preview" data-tool={state.tool}>
+      <div ref={previewRef} className="material-editor-preview cutout-preview cutout-v2-preview" data-tool={state.tool}>
         <canvas id="cutout-canvas" ref={canvasRef} aria-label="抠图画布。双指缩放，拖动画面或涂抹边界"/>
+        {guideVisible?<MeasureGuide hostRef={previewRef} size={state.physicalSize} axis={guideAxis}/>:null}
         {state.busy?<span className="cutout-v2-busy" role="status">正在处理边界…</span>:null}</div>
-      <div className="cutout-v2-under">{compare('original','按住看原图')}{compare('initial','按住看原抠图')}
-        <span>双指缩放 · 桌面滚轮缩放；选择移动可拖动画面</span></div></div>
-    <aside className="cutout-controls cutout-v2-tools"><div className="cutout-v2-toolhead"><strong>修补边界</strong><button id="cutout-undo" disabled={!state.history||state.busy} onClick={actions.undo}>撤销</button></div>
+      <div className="cutout-v2-under">{compare('initial','按住对比原抠图')}
+        <span>双指或滚轮缩放 · 移动工具可拖动画面</span></div></div>
+    <aside className="cutout-controls cutout-v2-tools">
+      {state.physicalSize?<section className="cutout-v2-measure"><div className="cutout-v2-toolhead"><strong>素材尺寸</strong>
+        <button type="button" className="cutout-measure-toggle" aria-pressed={guideVisible} onClick={()=>setGuideVisible(value=>!value)}>{guideVisible?'隐藏标尺':'显示标尺'}</button></div>
+        <p>调整刻度不会缩放画面；标尺可拖动，并拖住末端旋转。</p>
+        <div className="cutout-v2-size-fields">{[['width','宽'],['height','高']].map(([key,label])=><label key={key}>{label} <span>mm</span>
+          <input type="number" min="1" max="10000" step="0.1" value={state.physicalSize[key]??''}
+            placeholder="待标注" onChange={event=>actions.physicalSize(key,event.target.value)}/>
+          <input type="range" min="1" max="500" step="1" value={Math.max(1,Math.min(500,Number(state.physicalSize[key])||100))}
+            onChange={event=>actions.physicalSize(key,event.target.value)}/></label>)}</div>
+        {guideVisible?<div className="cutout-v2-axis" role="group" aria-label="标尺刻度"><button type="button" className={guideAxis==='width'?'selected':''} onClick={()=>setGuideAxis('width')}>宽度刻度</button>
+          <button type="button" className={guideAxis==='height'?'selected':''} onClick={()=>setGuideAxis('height')}>高度刻度</button></div>:null}</section>:null}
+      <div className="cutout-v2-toolhead"><strong>修补边界</strong><button id="cutout-undo" disabled={!state.history||state.busy} onClick={actions.undo}>撤销</button></div>
       <p>涂抹想保留的部分，擦除多余的部分。画笔不会改变素材的实际大小。</p>
       <div className="cutout-v2-toolrow" role="group" aria-label="画布工具">
         <button data-repair="restore" aria-pressed={state.tool==='restore'} className={state.tool==='restore'?'selected':''} onClick={()=>actions.tool('restore')}>补回</button>

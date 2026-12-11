@@ -33,7 +33,6 @@ import {FabricSceneStage} from './fabric-scene-stage.jsx';
 import {FabricEditorToolbar} from './fabric-editor-controls.jsx';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {FabricCutPanel} from './fabric-cut-panel.jsx';
-import {CandidatePreviewStage} from './react-candidate-preview-stage.jsx';
 import {useFloatingPanel} from './use-floating-panel.js';
 import {FabricPageViewport} from './fabric-page-viewport.jsx';
 import {iconMarkup} from './icons.js';
@@ -2795,26 +2794,19 @@ const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
-  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onCandidateSizeChange,onManualCancel,onManualDone,onManualError,onPaperChange,
+  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
   const [,setRevision]=useState(0);
   const [matchPicker,setMatchPicker]=useState(null);
   const [matchSearch,setMatchSearch]=useState('');
   const [manualSelectedIndex,setManualSelectedIndex]=useState(null);
   const [manualBoxes,setManualBoxes]=useState(null);
-  const [enlargedCandidate,setEnlargedCandidate]=useState(null);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
     return ()=>window.removeEventListener('shiye-import-refresh',refresh);
   },[]);
-  useEffect(()=>{setMatchPicker(null);setMatchSearch('');setEnlargedCandidate(null);},[state.importIndex]);
-  useEffect(()=>{
-    if(enlargedCandidate==null)return;
-    const escape=event=>{if(event.key==='Escape')setEnlargedCandidate(null);};
-    document.addEventListener('keydown',escape);
-    return ()=>document.removeEventListener('keydown',escape);
-  },[enlargedCandidate]);
+  useEffect(()=>{setMatchPicker(null);setMatchSearch('');},[state.importIndex]);
   const previewRef=useRef(null);
   const snapshot=state.importMode==='snapshot',previewing=!!state.showCorrectionPreview,manual=!!state.showManualBox;
   // The editor publishes its initial boxes in a child effect. Clearing them in
@@ -3012,40 +3004,11 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             action={!manual&&!state.importSamMerging?'import-toggle-candidate':undefined} id={index} disabled={!!draft}
             onClick={()=>state.importSamMerging?onSamRegionClick(index):
               manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
-            {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-enlarge-candidate"
-              aria-label={`放大查看素材 ${index+1}`} onClick={()=>setEnlargedCandidate(sourceIndex)}>放大查看</button>:null}
-            {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查抠图</button>:null}</div>;})}</div></>:null}</div>
+            {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-review-candidate"
+              data-import-check={sourceIndex} disabled={busy||!!draft}
+              aria-label={`检查素材 ${index+1} 的结果、边缘与尺寸`} onClick={()=>onCheckCandidate(sourceIndex)}>检查素材</button>:null}</div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
-      {enlargedCandidate!=null&&state.importCandidateData?.[enlargedCandidate]?
-        createPortal((()=>{const candidate=state.importCandidateData[enlargedCandidate];
-          const selected=state.importCandidateSelection?.has(enlargedCandidate);
-          return <div className="import-enlarge-backdrop" onMouseDown={event=>{
-            if(event.target===event.currentTarget)setEnlargedCandidate(null);}}>
-            <section className="import-enlarge-dialog" role="dialog" aria-modal="true"
-              aria-label={`素材 ${enlargedCandidate+1} 放大预览`}>
-              <header><div><small>照片 {state.importIndex+1} · 候选素材 {enlargedCandidate+1}</small>
-                <h2>检查分割结果</h2></div>
-                <button type="button" className="btn" onClick={()=>setEnlargedCandidate(null)}>关闭</button></header>
-              <div className="import-enlarge-layout"><CandidatePreviewStage
-                src={candidate.url||state.importCandidateURLs?.[enlargedCandidate]}
-                alt={`素材 ${enlargedCandidate+1} 的分割结果`} width={candidate.width} height={candidate.height} format={format}/>
-              <aside className="import-enlarge-context">
-                <div className="import-enlarge-size"><h3>标注素材尺寸</h3><small>拖动、旋转标尺作参考；宽高刻度变化不会缩放素材图片。</small>
-                  {[['width','宽'],['height','高']].map(([key,label])=><label key={key}>{label} · mm
-                    <input type="number" min="1" max="10000" step="0.1" key={`${enlargedCandidate}-${key}-${candidate[key]||''}`} defaultValue={candidate[key]||''}
-                      placeholder="未标注" onBlur={event=>{if(event.target.value)onCandidateSizeChange?.(enlargedCandidate,{[key]:event.target.value});}}/>
-                    <input type="range" min="1" max="500" step="1" value={Math.max(1,Math.min(500,Number(candidate[key])||100))}
-                      onChange={event=>onCandidateSizeChange?.(enlargedCandidate,{[key]:event.target.value})}/></label>)}</div>
-                <div className="import-enlarge-actions">
-                  <button type="button" className="btn" disabled={busy||!!draft}
-                    onClick={()=>onAction('import-toggle-candidate',String(enlargedCandidate))}>
-                    {selected?'取消选择':'选择此素材'}</button>
-                  <button type="button" className="btn primary" disabled={busy||!!draft}
-                    onClick={()=>{setEnlargedCandidate(null);onCheckCandidate(enlargedCandidate);}}>检查抠图</button>
-                </div>
-              </aside></div>
-            </section></div>;})(),document.body):null}
     </section></>;
 }
 

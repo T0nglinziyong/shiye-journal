@@ -1165,17 +1165,6 @@ function render(){
         },
         onSettingChange:changeImportCalibration,onRecognitionSettingChange:changeImportRecognitionSetting,
         onRemoveRecord:removeImportRecord,onCheckCandidate:index=>openCutoutCheck(null,state.importCandidateData[index]),
-        onCandidateSizeChange:(index,changes)=>{
-          const candidate=state.importCandidateData?.[index];if(!candidate)return;
-          for(const [key,value] of Object.entries(changes)){
-            const number=Number(value);if(!Number.isFinite(number)||number<1||number>10000){toast('素材尺寸需在 1–10000 mm');return;}
-            candidate[key]=Math.round(number*10)/10;
-          }
-          candidate.dimensionSource='manual';
-          if(candidate.processingRecord){candidate.processingRecord.sourceWidthMM=candidate.width;
-            candidate.processingRecord.sourceHeightMM=candidate.height;}
-          saveActiveImportRecord();window.dispatchEvent(new Event('shiye-import-refresh'));
-        },
         onSamViewChange:mode=>{state.importSamDisplayMode=mode;render();},
         onSamMergeToggle:()=>{
           if(state.importRegionDraft){cancelImportRegionAction();return;}
@@ -3550,7 +3539,7 @@ async function openCutoutCheck(id,candidate=null){
     preferredMethod=localMethods.some(item=>item.id===(processing.rerecognition?.method||state.preferences.recognition))?(processing.rerecognition?.method||state.preferences.recognition):'auto';
   const openEditor=()=>{if(cancelled)return Promise.resolve();releaseLoading();return showCutoutEditor({
     body,modal,original,saved,recognition,candidateFrame,finalMaskBlob,title:a.title,processing,toast,
-    editPixels,
+    editPixels,physicalSize:{width:baseWidth||null,height:baseHeight||null},
     isCancelled:()=>cancelled,
     onPhase:phase,
     onLoadInitialMask:compact?async()=>{
@@ -3562,9 +3551,10 @@ async function openCutoutCheck(id,candidate=null){
     recognitionUI:{methods:localMethods,pixels:recognitionPixelOptions,method:preferredMethod,pixelsValue:editPixels,preprocess:recognitionPreprocessOptions(),postprocess:recognitionPostprocessOptions()},
     onRerecognize:request=>refineCandidateFrame(candidateFrame,request),
     onPostprocess:request=>refineCandidateFrame(candidateFrame,request,{postprocessOnly:true}),
-    onApply:async(blob,record,originalRecognition,maskBlob)=>{
-    const rad=record.displayRotationDegrees*Math.PI/180,width=baseWidth&&baseHeight?Math.abs(baseWidth*Math.cos(rad))+Math.abs(baseHeight*Math.sin(rad)):null,height=baseWidth&&baseHeight?Math.abs(baseHeight*Math.cos(rad))+Math.abs(baseWidth*Math.sin(rad)):null;
-    const nextProcessing={...record,sourceWidthMM:baseWidth,sourceHeightMM:baseHeight,
+    onApply:async(blob,record,originalRecognition,maskBlob,measuredSize)=>{
+    const sizeWidth=Number(measuredSize?.width)||baseWidth,sizeHeight=Number(measuredSize?.height)||baseHeight;
+    const rad=record.displayRotationDegrees*Math.PI/180,width=sizeWidth&&sizeHeight?Math.abs(sizeWidth*Math.cos(rad))+Math.abs(sizeHeight*Math.sin(rad)):null,height=sizeWidth&&sizeHeight?Math.abs(sizeHeight*Math.cos(rad))+Math.abs(sizeWidth*Math.sin(rad)):null;
+    const nextProcessing={...record,sourceWidthMM:sizeWidth,sourceHeightMM:sizeHeight,
       segmentationMethod:candidate?.region?.segmentationMethod||processing.segmentationMethod||null};
     // Only on deliberate Apply fetch the original high-resolution candidate.
     // Opening the editor never downloads a large RGB PNG and never uploads
@@ -3578,11 +3568,14 @@ async function openCutoutCheck(id,candidate=null){
     blob=completePNG;
     if(candidate){
       candidate.originalCutoutBlob||=originalRecognition;candidate.candidateFrameBlob||=candidateFrame;candidate.processingRecord=nextProcessing;candidate.blob=blob;URL.revokeObjectURL(candidate.url);candidate.url=URL.createObjectURL(blob);if(width&&height){candidate.width=width;candidate.height=height;}
+      if(measuredSize&&(Number(measuredSize.width)!==Number(baseWidth)||Number(measuredSize.height)!==Number(baseHeight)))
+        candidate.dimensionSource='manual';
       for(const rec of state.importRecords){const index=rec.candidateData?.findIndex(c=>c===candidate||c.region===candidate.region);if(index>=0){Object.assign(rec.candidateData[index],candidate);rec.candidateURLs[index]=candidate.url;rec.manualEdits=true;if(state.importStep==='inspect')rec.confirmed=false;}}
       if(state.importRecords[state.importIndex]?.candidateData===state.importCandidateData)state.importCandidateURLs=state.importCandidateData.map(c=>c.url);
+      saveActiveImportRecord();
     }else{
       const storedMaterial=await materialStorageBlobs(
-        completePNG,fullRGB,width||baseWidth,height||baseHeight);
+        completePNG,fullRGB,width||sizeWidth,height||sizeHeight);
       blob=storedMaterial.cutout;
       const frameId=a.candidateFrameBlobId||uid();
       // Existing imports can retain their original recognition PNG as a
