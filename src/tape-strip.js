@@ -41,7 +41,7 @@ function sourceOptions(asset,pathLengthMM,options={}){
   if(!['sample','repeat','stretch'].includes(textureMode)||textureMode==='repeat'&&!repeatRangeMM)
     throw Error('胶带纹样模式无效；重复模式需要已确认的纹样区间');
   if(textureMode==='sample'&&pathLengthMM>lengthMM+.1)
-    throw Error(`这张胶带只拍到 ${lengthMM.toFixed(1)} mm；请在“编辑素材信息 → 尺寸与胶带”确认纹样区间后再画更长`);
+    throw Error(`这张胶带只拍到 ${lengthMM.toFixed(1)} mm；请在“编辑素材尺寸和标签 → 尺寸与角度”确认纹样区间后再画更长`);
   const offset=Number(options.sourceOffsetMM??0),window=Number(options.sourceWindowMM??(lengthMM-offset)),
     available=textureMode==='repeat'?repeatRangeMM[1]-repeatRangeMM[0]:
       textureMode==='stretch'?lengthMM: lengthMM-pathLengthMM;

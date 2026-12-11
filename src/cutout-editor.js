@@ -12,6 +12,30 @@ import {onDialogClosed} from './dialog-lifecycle.js';
 const wrap=a=>((a+180)%360+360)%360-180;
 const png=c=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('图像处理失败')),'image/png'));
 const copyMask=value=>new Uint8ClampedArray(value);
+const maskCanvas=(values,width,height)=>{
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const context=canvas.getContext('2d'),pixels=context.createImageData(width,height);
+  for(let i=0;i<values.length;i++){
+    pixels.data[i*4]=pixels.data[i*4+1]=pixels.data[i*4+2]=values[i];
+    pixels.data[i*4+3]=255;
+  }
+  context.putImageData(pixels,0,0);return canvas;
+};
+const maskValues=canvas=>{
+  const rgba=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,canvas.width,canvas.height).data;
+  return Uint8Array.from({length:canvas.width*canvas.height},(_,i)=>rgba[i*4]);
+};
+function placeMaskOnFrame(values,width,height,frameWidth,frameHeight,placement){
+  const canvas=document.createElement('canvas');canvas.width=frameWidth;canvas.height=frameHeight;
+  canvas.getContext('2d').drawImage(maskCanvas(values,width,height),placement.x,placement.y,placement.width,placement.height);
+  return maskValues(canvas);
+}
+function extractMaskFromFrame(values,frameWidth,frameHeight,width,height,placement){
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  canvas.getContext('2d').drawImage(maskCanvas(values,frameWidth,frameHeight),
+    placement.x,placement.y,placement.width,placement.height,0,0,width,height);
+  return maskValues(canvas);
+}
 
 export async function showCutoutEditor({
   body,modal,original,saved,recognition=saved,candidateFrame=original,title,processing={},
@@ -226,9 +250,8 @@ export async function showCutoutEditor({
       pctx.drawImage(frame,0,0,displayWidth,displayHeight);fit();return;
     }
     if(view==='overlay'){
-      pctx.save();pctx.filter='saturate(.42) brightness(1.18) contrast(.62)';
-      pctx.globalAlpha=.46;pctx.drawImage(frame,0,0,displayWidth,displayHeight);pctx.restore();
-      pctx.fillStyle='rgba(255,255,255,.34)';pctx.fillRect(0,0,displayWidth,displayHeight);
+      pctx.save();pctx.globalAlpha=.64;
+      pctx.drawImage(frame,0,0,displayWidth,displayHeight);pctx.restore();
     }
     const shownMask=comparison==='initial'?initialMask:suggestion?suggestion.mask:mask;
     if(view==='mask'){
@@ -275,7 +298,7 @@ export async function showCutoutEditor({
     compare:value=>{comparison=value;draw();},
     view:value=>{view=value;panel();draw();},
     fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
-    tool:value=>{if(busy||suggestion)return;tool=tool===value?'move':value;restore=tool!=='erase';panel();},
+    tool:value=>{if(busy||suggestion)return;tool=value;restore=tool!=='erase';panel();},
     repair:value=>{restore=value;panel();},ratio:value=>{ratio=value;panel();},
     undo:modified(()=>{if(history.length)mask=history.pop();lastStroke=null;manualTouched=true;outputPrepared=false;}),
     refine:modified(()=>{if(!lastStroke)return;const result=refineMaskStroke(mask,sourcePixels,lastStroke);
@@ -298,13 +321,18 @@ export async function showCutoutEditor({
     rerecognize:async()=>{
       if(busy||suggestion||!onRerecognize)return;
       roughStageMask=copyMask(mask);busy=true;note='';panel();
-      try{const input=document.createElement('canvas');input.width=w;input.height=h;
-        input.getContext('2d').drawImage(source,0,0,w,h);
+      try{
+        const input=document.createElement('canvas');input.width=frame.width;input.height=frame.height;
+        input.getContext('2d').drawImage(frame,0,0);
         const sourceBlob=await png(input);
-        const result=await onRerecognize({...requestBase(mask),sourceBlob,
-        manualBaseMask:new Uint8Array(manualEditBaseMask),preserveManualEdits:true,...recognitionState});
-        if(!result?.mask||result.mask.length!==mask.length)throw Error('重新识别没有返回可用边界');
-        suggestion={mask:copyMask(result.mask),kind:'recognition',settings:{...recognitionState,method:result.method||recognitionState.method}};
+        const fullMask=placeMaskOnFrame(mask,w,h,frame.width,frame.height,placement);
+        const fullBaseMask=placeMaskOnFrame(manualEditBaseMask,w,h,frame.width,frame.height,placement);
+        const result=await onRerecognize({mask:fullMask,sourceBlob,
+          targetWidth:frame.width,targetHeight:frame.height,manualBaseMask:fullBaseMask,
+          preserveManualEdits:true,...recognitionState});
+        if(!result?.mask||result.mask.length!==fullMask.length)throw Error('重新识别没有返回可用边界');
+        suggestion={mask:extractMaskFromFrame(result.mask,frame.width,frame.height,w,h,placement),
+          kind:'recognition',settings:{...recognitionState,method:result.method||recognitionState.method}};
         note='';draw();
       }catch(error){note=error.message||'重新识别失败，保留当前 rough mask。';}
       finally{busy=false;panel();}
@@ -373,7 +401,7 @@ export async function showCutoutEditor({
     return {x:(originalX-placement.x)/placement.width,y:(originalY-placement.y)/placement.height};
   };
 
-  const pointers=new Map();let gesture=null,pendingTouch=null,spaceHeld=false;
+  const pointers=new Map();let gesture=null,pendingTouch=null;
   const limitZoom=value=>Math.max(.5,Math.min(6,value));
   const zoomAround=(next,clientX,clientY)=>{
     const before=zoom,host=preview.parentElement.getBoundingClientRect();
@@ -399,20 +427,22 @@ export async function showCutoutEditor({
     if(pointers.size===2){
       if(stroke){mask=history.pop();stroke=null;draw();panel();}
       pendingTouch=null;
+      if(tool!=='move')return;
       const [a,b]=pointerPair();gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y)||1,
         centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,zoom,panX,panY};return;
     }
     const target=point(e);
-    if(tool==='move'||spaceHeld||e.button===1||target.x<0||target.x>1||target.y<0||target.y>1){
+    if(tool==='move'){
       gesture={kind:'pan',x:e.clientX,y:e.clientY,panX,panY};return;
     }
+    if(target.x<0||target.x>1||target.y<0||target.y>1)return;
     if(e.pointerType==='touch'){pendingTouch={id:e.pointerId,x:e.clientX,y:e.clientY};return;}
     startStroke(e);
   };
   previewHost.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;e.preventDefault();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(gesture?.kind==='pinch'&&pointers.size>=2){
+    if(tool==='move'&&gesture?.kind==='pinch'&&pointers.size>=2){
       const [a,b]=pointerPair(),next=limitZoom(gesture.zoom*Math.hypot(a.x-b.x,a.y-b.y)/gesture.distance),
         cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,host=preview.parentElement.getBoundingClientRect(),
         originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;
@@ -440,12 +470,9 @@ export async function showCutoutEditor({
   };
   previewHost.onpointerup=e=>endPointer(e);
   previewHost.onpointercancel=e=>endPointer(e,true);
-  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();
+  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();if(tool!=='move')return;
     zoomAround(limitZoom(zoom*Math.exp(-e.deltaY*.0015)),e.clientX,e.clientY);};
-  const onKeyDown=e=>{if(e.code==='Space'&&!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName)){spaceHeld=true;e.preventDefault();}};
-  const onKeyUp=e=>{if(e.code==='Space')spaceHeld=false;};
   previewHost.addEventListener('wheel',onWheel,{passive:false});
-  window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',onKeyUp);
 
   const apply=async()=>{
     if(busy||stroke)return;finalStageMask=copyMask(mask);
@@ -471,7 +498,6 @@ export async function showCutoutEditor({
   modal.addEventListener('cancel',cancel);
   onDialogClosed(modal,()=>{
     resize.disconnect();previewHost?.removeEventListener('wheel',onWheel);
-    window.removeEventListener('keydown',onKeyDown);window.removeEventListener('keyup',onKeyUp);
     cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
     for(const image of new Set([source,initial,recognized,frame]))image?.close?.();
   });

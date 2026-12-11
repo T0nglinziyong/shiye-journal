@@ -34,11 +34,12 @@ try{
   await click('[data-repair="erase"]');
   assert.equal(await evaluate('document.querySelector("[data-repair=erase]").getAttribute("aria-pressed")'),'true');
   await click('[data-repair="erase"]');
-  assert.equal(await evaluate('document.querySelector("[data-repair=erase]").getAttribute("aria-pressed")'),'false');
-  assert.equal(await evaluate('document.querySelectorAll("button[data-tool=move]").length'),0);
+  assert.equal(await evaluate('document.querySelector("[data-repair=erase]").getAttribute("aria-pressed")'),'true');
+  await click('[data-repair="move"]');
+  assert.equal(await evaluate('document.querySelector("[data-repair=move]").getAttribute("aria-pressed")'),'true');
   await click('.cutout-v2-canvasbar button:first-child');
   assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").getAttribute("aria-pressed")'),'true');
-  assert.ok(await evaluate('!!document.querySelector("#cutout-fit")'));
+  assert.ok(await evaluate('!!document.querySelector("#cutout-zoom-value")'));
   assert.equal(await evaluate('document.querySelector("#cutout-apply").disabled'),false);
   assert.deepEqual(b.errors,[]);
 }finally{await b.close();}
