@@ -17,7 +17,7 @@ export async function showCutoutEditor({
   body,modal,original,saved,recognition=saved,candidateFrame=original,title,processing={},
   finalMaskBlob=null,onLoadInitialMask=null,isCancelled=()=>false,onPhase=()=>{},
   editPixels=CUTOUT_EDIT_EDGE,
-  onApply,onRerecognize,onPostprocess,recognitionUI={},physicalSize:initialPhysicalSize=null,toast
+  onApply,onRerecognize,onPostprocess,recognitionUI={},toast
 }) {
   // New records read only the canonical corrected candidate RGB + final
   // alpha mask. The initial mask is a separate lazy recovery operation.
@@ -107,12 +107,11 @@ export async function showCutoutEditor({
     recognitionStageMask=recognitionMask,
     postprocessBaseMask=initialMask,
     finalStageMask=initialMask,
-    mode='rough',restore=true,ratio=.04,tool='restore',view='cutout',zoom=1,panX=0,panY=0,
+    mode='rough',restore=true,ratio=.04,tool='move',view='cutout',zoom=1,panX=0,panY=0,
     appearance=processing.appearance||'original',intensity=processing.intensity??.5,
     rotation=initialRotation,autoStraighten=processing.autoStraighten!==false,outputPrepared=false,
     comparison=null,stroke=null,lastStroke=null,busy=false,manualTouched=false,
     suggestion=null,previewSuggestion=true,
-    physicalSize=initialPhysicalSize?{width:initialPhysicalSize.width||null,height:initialPhysicalSize.height||null}:null,
     recognitionState={
       method:savedRecognition.method||recognitionUI.method||methodList[0]?.id||'auto',
       pixels:Math.max(900,Number(savedRecognition.pixels||recognitionUI.pixelsValue||editPixels)),
@@ -134,13 +133,13 @@ export async function showCutoutEditor({
   modal.classList.add('cutout-dialog','material-editor-dialog');
   body.replaceChildren();
   const cutoutRoot=createRoot(body);
-  let preview=null,note='';
+  let preview=null,previewHost=null,note='';
   flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
     state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,previewSuggestion,history:false,lastStroke:false,busy:true,
       recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
       methodDescription:'',canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
-      autoStraighten,rotation,appearance,intensity,physicalSize,note:''},
-    actions:{},canvasRef:node=>{preview=node;}
+      autoStraighten,rotation,appearance,intensity,note:''},
+    actions:{},canvasRef:node=>{if(node)preview=node;},previewRef:node=>{if(node)previewHost=node;}
   })));
   if(!preview)throw Error('抠图画布未能挂载');
   const pctx=preview.getContext('2d');
@@ -263,8 +262,8 @@ export async function showCutoutEditor({
         recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
         methodDescription:methodDescription(recognitionState.method),
         canRerecognize:!!onRerecognize,canPostprocess:!!onPostprocess,
-        autoStraighten,rotation,appearance,intensity,physicalSize,note},
-      actions,canvasRef:node=>{if(node)preview=node;}
+        autoStraighten,rotation,appearance,intensity,note},
+      actions,canvasRef:node=>{if(node)preview=node;},previewRef:node=>{if(node)previewHost=node;}
     })));
   }
   const modified=(fn,{paint=true}={})=>()=>{
@@ -273,14 +272,9 @@ export async function showCutoutEditor({
   const actions={
     cancel:()=>{if(!busy)modal.close();},apply:()=>void apply(),
     compare:value=>{comparison=value;draw();},
-    physicalSize:(key,value)=>{
-      if(!physicalSize||!['width','height'].includes(key))return;
-      if(value!==''&&(!Number.isFinite(Number(value))||Number(value)<1||Number(value)>10000))return;
-      physicalSize={...physicalSize,[key]:value===''?null:value};panel();
-    },
     view:value=>{view=value;panel();draw();},
     fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
-    tool:value=>{if(busy||suggestion)return;tool=value;restore=value!=='erase';panel();},
+    tool:value=>{if(busy||suggestion)return;tool=tool===value?'move':value;restore=tool!=='erase';panel();},
     repair:value=>{restore=value;panel();},ratio:value=>{ratio=value;panel();},
     undo:modified(()=>{if(history.length)mask=history.pop();lastStroke=null;manualTouched=true;outputPrepared=false;}),
     refine:modified(()=>{if(!lastStroke)return;const result=refineMaskStroke(mask,sourcePixels,lastStroke);
@@ -342,7 +336,7 @@ export async function showCutoutEditor({
       postprocessBaseMask=copyMask(initialMask);finalStageMask=copyMask(initialMask);
       appearance=initialAppearance;intensity=initialIntensity;rotation=initialRotation;autoStraighten=initialAutoStraighten;
       outputPrepared=false;manualTouched=false;lastStroke=null;lastRecognition=null;lastPostprocess=null;mode='rough';
-      suggestion=null;view='cutout';tool='restore';restore=true;zoom=1;panX=0;panY=0;updateTransform();panel();draw();},
+      suggestion=null;view='cutout';tool='move';restore=true;zoom=1;panX=0;panY=0;updateTransform();panel();draw();},
     previous:()=>{if(busy)return;
       if(mode==='recognition'){recognitionStageMask=copyMask(mask);mode='rough';mask=copyMask(roughStageMask);}
       else if(mode==='final'){finalStageMask=copyMask(mask);mode='recognition';mask=copyMask(recognitionStageMask);}
@@ -394,20 +388,23 @@ export async function showCutoutEditor({
     stroke.points.push(...points);mask=paintMask(mask,w,h,points,ratio,restore,sourceAlpha);manualTouched=true;outputPrepared=false;draw();
   };
   const pointerPair=()=>[...pointers.values()].slice(0,2);
-  preview.onpointerdown=e=>{
+  previewHost.onpointerdown=e=>{
     if(comparison||busy||suggestion)return;
-    e.preventDefault();preview.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    e.preventDefault();previewHost.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pointers.size===2){
       if(stroke){mask=history.pop();stroke=null;draw();panel();}
       pendingTouch=null;
       const [a,b]=pointerPair();gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y)||1,
         centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,zoom,panX,panY};return;
     }
-    if(tool==='move'||spaceHeld||e.button===1){gesture={kind:'pan',x:e.clientX,y:e.clientY,panX,panY};return;}
+    const target=point(e);
+    if(tool==='move'||spaceHeld||e.button===1||target.x<0||target.x>1||target.y<0||target.y>1){
+      gesture={kind:'pan',x:e.clientX,y:e.clientY,panX,panY};return;
+    }
     if(e.pointerType==='touch'){pendingTouch={id:e.pointerId,x:e.clientX,y:e.clientY};return;}
     startStroke(e);
   };
-  preview.onpointermove=e=>{
+  previewHost.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;e.preventDefault();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(gesture?.kind==='pinch'&&pointers.size>=2){
@@ -415,7 +412,8 @@ export async function showCutoutEditor({
         cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,host=preview.parentElement.getBoundingClientRect(),
         originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;
       zoom=next;panX=cx-(host.left+host.width/2)-(originX-gesture.panX)*factor;
-      panY=cy-(host.top+host.height/2)-(originY-gesture.panY)*factor;updateTransform();panel();return;
+      panY=cy-(host.top+host.height/2)-(originY-gesture.panY)*factor;updateTransform();
+      const zoomValue=document.getElementById('cutout-zoom-value');if(zoomValue)zoomValue.textContent=Math.round(zoom*100)+'%';return;
     }
     if(gesture?.kind==='pan'){panX=gesture.panX+e.clientX-gesture.x;panY=gesture.panY+e.clientY-gesture.y;updateTransform();return;}
     if(pendingTouch?.id===e.pointerId){
@@ -433,13 +431,13 @@ export async function showCutoutEditor({
       stroke=null;panel();
     }
   };
-  preview.onpointerup=e=>endPointer(e);
-  preview.onpointercancel=e=>endPointer(e,true);
+  previewHost.onpointerup=e=>endPointer(e);
+  previewHost.onpointercancel=e=>endPointer(e,true);
   const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();
     zoomAround(limitZoom(zoom*Math.exp(-e.deltaY*.0015)),e.clientX,e.clientY);};
   const onKeyDown=e=>{if(e.code==='Space'&&!['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName)){spaceHeld=true;e.preventDefault();}};
   const onKeyUp=e=>{if(e.code==='Space')spaceHeld=false;};
-  preview.parentElement.addEventListener('wheel',onWheel,{passive:false});
+  previewHost.addEventListener('wheel',onWheel,{passive:false});
   window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',onKeyUp);
 
   const apply=async()=>{
@@ -457,7 +455,7 @@ export async function showCutoutEditor({
         sourcePixelWidth:w,sourcePixelHeight:h,recognitionPixels:editPixels,
         candidateFramePlacement:processing.candidateFramePlacement||null,
         rerecognition:lastRecognition,autoPostprocess:lastPostprocess,manualBoundaryEdited:manualTouched
-      },recognition,encodeAlphaMask(mask,w,h),physicalSize);
+      },recognition,encodeAlphaMask(mask,w,h));
       modal.close();
     }catch(e){toast(e.message);busy=false;panel();}
   };
@@ -465,7 +463,7 @@ export async function showCutoutEditor({
   const cancel=e=>{if(busy)e.preventDefault();};
   modal.addEventListener('cancel',cancel);
   onDialogClosed(modal,()=>{
-    resize.disconnect();preview.parentElement?.removeEventListener('wheel',onWheel);
+    resize.disconnect();previewHost?.removeEventListener('wheel',onWheel);
     window.removeEventListener('keydown',onKeyDown);window.removeEventListener('keyup',onKeyUp);
     cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
     for(const image of new Set([source,initial,recognized,frame]))image?.close?.();

@@ -2652,7 +2652,7 @@ function ImportNavigation({state,onAction}){
       </span>)}
     </div></div>
     <button type="button" className="import-cancel" data-act="import-exit" data-react-action="true"
-      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':matching?'退出使用素材':'取消导入'}</button>
+      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':matching?'退出使用':'取消导入'}</button>
   </div>{state.importExitPending?<div className="import-leave-backdrop">
     <div className="import-leave-dialog" role="alertdialog" aria-modal="true"
       aria-labelledby="import-leave-title" aria-describedby="import-leave-description">
@@ -2794,7 +2794,7 @@ const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
-  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
+  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onCandidateSizeChange,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
   const [,setRevision]=useState(0);
   const [matchPicker,setMatchPicker]=useState(null);
@@ -2932,7 +2932,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
           {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input id="import-paper-width" type="number" min="1" max="10000" defaultValue={state.customImportWidth} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
             <label>高 mm<input id="import-paper-height" type="number" min="1" max="10000" defaultValue={state.customImportHeight} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label></div>:null}
-          {state.paperSize==='none'?<small className="import-no-board-hint">无背景板无法自动换算毫米。识别后打开候选素材的“放大查看”，可手动设定每件素材的宽高。</small>:null}
+          {state.paperSize==='none'?<small className="import-no-board-hint">无背景板时，请在下方候选素材中填写实际宽高；检查抠图只用于修补边缘。</small>:null}
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">未检测到纸张时使用整张照片<input id="whole-paper" type="checkbox" disabled={busy} checked={!!state.wholePaper} onChange={event=>onSettingChange('wholePaper',event.target.checked)}/></label>
               <label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
@@ -3006,7 +3006,14 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
               manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
             {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-review-candidate"
               data-import-check={sourceIndex} disabled={busy||!!draft}
-              aria-label={`检查素材 ${index+1} 的结果、边缘与尺寸`} onClick={()=>onCheckCandidate(sourceIndex)}>检查素材</button>:null}</div>;})}</div></>:null}</div>
+              aria-label={`检查素材 ${index+1} 的抠图边缘`} onClick={()=>onCheckCandidate(sourceIndex)}>检查抠图</button>:null}
+            {state.paperSize==='none'&&data?<div className="import-candidate-size" aria-label={`素材 ${index+1} 的实际尺寸`}>
+              <label>宽<input type="number" inputMode="decimal" min="1" max="10000" step="0.1" placeholder="mm"
+                defaultValue={data.processingRecord?.sourceWidthMM||data.width||''} disabled={busy||!!draft}
+                onBlur={event=>onCandidateSizeChange(sourceIndex,'width',event.target.value)}/></label>
+              <label>高<input type="number" inputMode="decimal" min="1" max="10000" step="0.1" placeholder="mm"
+                defaultValue={data.processingRecord?.sourceHeightMM||data.height||''} disabled={busy||!!draft}
+                onBlur={event=>onCandidateSizeChange(sourceIndex,'height',event.target.value)}/></label></div>:null}</div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
     </section></>;

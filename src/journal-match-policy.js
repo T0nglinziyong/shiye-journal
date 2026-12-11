@@ -101,7 +101,6 @@ export function journalMatchPresentation(result,assetIds){
       Number.isFinite(item.colorDistance)&&sameLocation(prior,item)))continue;
     reliable.push(item);
   }
-  const used=new Set(reliable.map(item=>item.assetId));
   const manual=all.filter(item=>item.manualSuggestion&&polygonBox(item.polygon))
     .sort((a,b)=>a.manualIndex-b.manualIndex);
   const uncertain=[...manual,...all.filter(item=>!item.manualSuggestion&&
@@ -115,25 +114,9 @@ export function journalMatchPresentation(result,assetIds){
       item.polygon?.length===4&&
       item.inliers>=8&&item.sourceCoverage>=.035&&item.geometryScore>=5))
     .sort((a,b)=>(b.geometryScore||0)-(a.geometryScore||0)).slice(0,12)];
-  const uncertainIds=new Set(uncertain.map(item=>item.assetId));
-  // Low-texture paper may have no SIFT location. A separated region colour
-  // winner is reviewable, but never becomes a located/auto-selected match.
-  const colour=new Map();
-  for(const region of result?.regions||[]){
-    if(region.regularShape==='circle'||!Array.isArray(region.bbox)||
-      area(region.bbox)<.006*(result.width||1)*(result.height||1)||
-      reliable.some(item=>{
-        const found=polygonBox(item.polygon),shared=intersection(region.bbox,found);
-        return shared/area(region.bbox)>.85&&shared/area(found)>.7;
-      }))continue;
-    const [first,second]=region.candidates||[];
-    if(!first||!visible.has(first.assetId)||suppressed.has(first.assetId)||used.has(first.assetId)||
-      uncertainIds.has(first.assetId)||first.score<(region.searchKind==='colorTile'?.8:.68)||
-      (first.score-(second?.score||0)<.07&&first.score<.82))continue;
-    if(!colour.has(first.assetId)||first.score>colour.get(first.assetId).score)
-      colour.set(first.assetId,{assetId:first.assetId,score:first.score,matchSource:'segment'});
-  }
-  uncertain.push(...[...colour.values()].sort((a,b)=>b.score-a.score).slice(0,Math.max(0,4-(uncertain.length-manual.length))));
+  // A colour-only region has no trustworthy location or visual identity.
+  // Keep manually drawn suggestions and geometric candidates for review;
+  // colour-nearest library items stay in the explicit search picker instead.
   const occupied=reliable.map(item=>polygonBox(item.polygon));
   const outside=box=>Array.isArray(box)&&box.length===4&&area(box)>0&&
     !occupied.some(other=>intersection(box,other)/area(box)>.55);
