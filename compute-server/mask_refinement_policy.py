@@ -10,7 +10,7 @@ def refine_from_rough_mask(predict, rough, box):
         raise ValueError("Invalid mask refinement box")
     binary = rough >= 128
     area = int(binary.sum())
-    if area < 16 or area > width * height * .98:
+    if area < 16:
         raise ValueError("Rough mask has no usable material")
     low_res = cv2.resize(rough.astype(np.float32) / 255, (256, 256), interpolation=cv2.INTER_AREA)
     logits = np.clip((low_res - .5) * 20, -10, 10)[None].astype(np.float32)

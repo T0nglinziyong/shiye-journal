@@ -37,6 +37,13 @@ class MaskRefinementPolicyTest(unittest.TestCase):
             refine_from_rough_mask(lambda **_: (masks, np.array([.99]), None),
                                    rough, [5, 5, 95, 95])
 
+    def test_full_rectangular_material_is_valid(self):
+        rough = np.full((64, 64), 255, dtype=np.uint8)
+        logits = np.full((1, 64, 64), 4, dtype=np.float32)
+        chosen, _, _ = refine_from_rough_mask(
+            lambda **_: (logits, np.array([.8]), None), rough, [0, 0, 64, 64])
+        self.assertEqual(int(chosen.sum()), 64 * 64)
+
 
 if __name__ == '__main__':
     unittest.main()
