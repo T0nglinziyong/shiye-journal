@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
@@ -6,7 +7,7 @@ const browser=await browserHarness('shiye-direct-import-test',
   process.env.SHIYE_TEST_URL||'http://127.0.0.1:4173',
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
     {source:`(${installUiCloudBase.toString()})(window);`}));
-const {click,evaluate,wait}=browser;
+const {click,evaluate,wait,command}=browser;
 try{
   await wait('.main-nav-add');
   await click('.main-nav-add','.shell-add-sheet');
@@ -30,6 +31,8 @@ try{
   assert.equal(await evaluate(`document.querySelectorAll('.review-batch-record').length`),1);
   assert.equal(await evaluate(`document.querySelectorAll('.review-record-settings').length`),0);
   assert.equal(await evaluate(`document.querySelector('.review-direct-batch').textContent.includes('默认非消耗品')`),true);
+  const shot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  await writeFile('/tmp/shiye-direct-import-review.png',Buffer.from(shot.data,'base64'));
   await click('[data-act="confirm-import"]');
   await wait('.import-done',90000);
   assert.match(await evaluate(`document.querySelector('.import-done-count').textContent`),/2/);
