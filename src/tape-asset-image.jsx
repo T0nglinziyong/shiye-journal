@@ -22,7 +22,7 @@ function cacheFlatView(key,value){
     flatViews.delete(first);
   }
 }
-export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,onFlatCrop,flattenTape=false}){
+export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,onFlatCrop,onDisplayReady,flattenTape=false}){
   const image=useRef(null),canvas=useRef(null),[ready,setReady]=useState(false);
   const [loaded,setLoaded]=useState(0);
   const crop=JSON.stringify(asset?.tapeFlatCrop??null),axis=asset?.tapeAxis==='y'?'y':
@@ -46,6 +46,7 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
       view.width=flat.canvas.width;view.height=flat.canvas.height;
       view.getContext('2d').drawImage(flat.canvas,0,0);
       onFlatCrop?.(flat.crop,{width:view.width,height:view.height});
+      onDisplayReady?.(view);
       setReady(true);
     };
     const cached=getFlatView(key);
@@ -64,7 +65,10 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
   },[src,tape,crop,axis,loaded]);
   return <><img ref={image} data-asset-image-id={asset?.id} loading={tape?'eager':priority?'eager':loading}
     fetchPriority={priority?'high':undefined} decoding="async" src={src} alt={alt}
-    aria-hidden={tape||undefined} onLoad={()=>setLoaded(value=>value+1)}
+    aria-hidden={tape||undefined} onLoad={event=>{
+      if(!tape)onDisplayReady?.(event.currentTarget);
+      setLoaded(value=>value+1);
+    }}
     style={tape?{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}:undefined}/>
     {tape?<canvas ref={canvas} className="tape-flat-preview" style={ready?undefined:{visibility:'hidden'}}
       role="img" aria-label={alt}/>:null}</>;

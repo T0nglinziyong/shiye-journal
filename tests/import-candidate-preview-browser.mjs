@@ -6,7 +6,8 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 const output='/tmp/shiye-focused-cutout-review';await mkdir(output,{recursive:true});
 const b=await browserHarness('shiye-focused-cutout-review',process.env.SHIYE_TEST_URL||'http://127.0.0.1:4173',
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
-    {source:`(${installUiCloudBase.toString()})(window);`}));
+    {source:`(${installUiCloudBase.toString()})(window);
+      localStorage.setItem('shiye-ui-preferences-v1',JSON.stringify({recognition:'sam2-small',recognitionPixels:900}));`}));
 try{
   await b.wait('.series-grid');await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
   await b.click('[data-act="import"]','.import-nav');
@@ -19,17 +20,39 @@ try{
     const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change'));
   })()`);
   await b.wait('.import-review-candidate',90000);
-  for(const [width,height] of [[1440,900],[390,844]]){
+  for(const [width,height] of [[1440,900],[768,1024],[390,844]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await b.evaluate('window.scrollTo(0,180)');
     const previousScroll=await b.evaluate('window.scrollY');
     await b.click('.import-review-candidate','#cutout-canvas');
     await b.wait('#cutout-apply:not([disabled])',30000);
+    const layout=await b.evaluate(`(()=>{const dialog=document.querySelector('.cutout-v2').getBoundingClientRect(),
+      head=document.querySelector('.cutout-v2-head').getBoundingClientRect(),
+      workspace=document.querySelector('.cutout-v2-workspace').getBoundingClientRect(),
+      canvasbar=document.querySelector('.cutout-v2-canvasbar').getBoundingClientRect(),
+      tools=document.querySelector('.cutout-v2-tools').getBoundingClientRect(),
+      preview=document.querySelector('.cutout-v2-preview').getBoundingClientRect();
+      return {height:dialog.height,headBottom:head.bottom,workspaceTop:workspace.top,
+        previewHeight:preview.height,workspaceRight:workspace.right,workspaceBottom:workspace.bottom,
+        canvasbarLeft:canvasbar.left,canvasbarBottom:canvasbar.bottom,
+        toolsLeft:tools.left,toolsTop:tools.top};})()`);
+    assert.ok(layout.height<=height*.8,JSON.stringify(layout));
+    assert.ok(layout.headBottom<=layout.workspaceTop+1,JSON.stringify(layout));
+    assert.ok(layout.previewHeight>layout.height*.45,JSON.stringify(layout));
+    if(width>=700){
+      assert.ok(layout.workspaceRight<=layout.canvasbarLeft+1,JSON.stringify(layout));
+      assert.ok(layout.canvasbarBottom<=layout.toolsTop+1,JSON.stringify(layout));
+    }else{
+      assert.ok(layout.canvasbarBottom<=layout.workspaceTop+1,JSON.stringify(layout));
+      assert.ok(layout.workspaceBottom<=layout.toolsTop+1,JSON.stringify(layout));
+    }
     assert.equal(await b.evaluate('document.querySelector("#modal").matches(":modal")'),true);
     assert.equal(await b.evaluate('getComputedStyle(document.body).position'),'fixed',
       'The page behind the cutout dialog must be frozen on mobile and desktop');
     assert.equal(await b.evaluate('document.querySelectorAll(".cutout-v2-size-fields,.cutout-measure-guide,.cutout-v2-advanced").length'),0);
     assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".cutout-v2-toolrow button")].map(el=>el.textContent)'),['补回','擦除','撤销']);
+    assert.ok(await b.evaluate('document.querySelector("#compare-initial").previousElementSibling.textContent.includes("边缘对照")'));
+    assert.equal(await b.evaluate('getComputedStyle(document.querySelector("#compare-initial")).userSelect'),'none');
     const center=await b.evaluate('(()=>{const r=document.querySelector(".cutout-v2-preview").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
     const initialLeft=await b.evaluate('document.querySelector("#cutout-canvas").getBoundingClientRect().left');
     await b.command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...center});
@@ -71,6 +94,13 @@ try{
       const afterBrush=await alpha();
       assert.ok(afterBrush.every((value,i)=>value<beforeBrush[i]),
         `Touch drag must erase continuously, not just one dot: ${beforeBrush} → ${afterBrush}`);
+      await b.click('#cutout-rerecognize');
+      await b.wait('#cutout-suggestion-accept',30000);
+      assert.equal(await b.evaluate('document.querySelector("#cutout-note")?.textContent.includes("分割模型须经云端")||false'),false);
+      const suggested=await alpha();
+      assert.ok(suggested.every((value,i)=>value<beforeBrush[i]),
+        `Refinement must preserve manually erased areas: ${beforeBrush} → ${suggested}`);
+      await b.click('#cutout-suggestion-reject');
     }
     const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`${output}/${width}x${height}.png`,Buffer.from(shot.data,'base64'));

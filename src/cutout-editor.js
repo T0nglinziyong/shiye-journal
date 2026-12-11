@@ -296,33 +296,34 @@ export async function showCutoutEditor({
     post:(key,value)=>{postState={...postState,[key]:value};panel();},
     rerecognize:async()=>{
       if(busy||suggestion||!onRerecognize)return;
-      roughStageMask=copyMask(mask);busy=true;setNote('正在使用当前 rough mask 重新识别…');
-      try{const result=await onRerecognize({...requestBase(roughStageMask),...recognitionState});
+      roughStageMask=copyMask(mask);busy=true;note='';panel();
+      try{const result=await onRerecognize({...requestBase(mask),
+        manualBaseMask:new Uint8Array(initialMask),preserveManualEdits:true,...recognitionState});
         if(!result?.mask||result.mask.length!==mask.length)throw Error('重新识别没有返回可用边界');
         suggestion={mask:copyMask(result.mask),kind:'recognition',settings:{...recognitionState,method:result.method||recognitionState.method}};
-        previewSuggestion=true;note='建议结果已生成。比较后可采用，也可保留当前人工边界。';draw();
+        previewSuggestion=true;note='';draw();
       }catch(error){note=error.message||'重新识别失败，保留当前 rough mask。';}
       finally{busy=false;panel();}
     },
     restoreRecognitionBase:modified(()=>{push();mask=copyMask(recognitionBaseMask);recognitionStageMask=copyMask(mask);lastStroke=null;}),
     postprocess:async()=>{
       if(busy||suggestion||!onPostprocess)return;
-      recognitionStageMask=copyMask(mask);busy=true;setNote('正在对你修正后的 mask 应用后处理…');
+      recognitionStageMask=copyMask(mask);busy=true;note='';panel();
       try{const result=await onPostprocess({...requestBase(recognitionStageMask),
           preprocess:recognitionState.preprocess,postprocess:{...postState}});
         if(!result?.mask||result.mask.length!==mask.length)throw Error('自动修整没有返回可用边界');
         suggestion={mask:copyMask(result.mask),kind:'postprocess',settings:{...postState,shapeModel:result.shapeModel||null}};
-        previewSuggestion=true;note='边缘后处理建议已生成，请比较后决定。';draw();
+        previewSuggestion=true;note='';draw();
       }catch(error){note=error.message||'自动修整失败，保留当前识别结果。';}
       finally{busy=false;panel();}
     },
     suggestionPreview:value=>{previewSuggestion=value;panel();draw();},
-    rejectSuggestion:()=>{suggestion=null;previewSuggestion=true;note='已保留原边界。';panel();draw();},
+    rejectSuggestion:()=>{suggestion=null;previewSuggestion=true;note='';panel();draw();},
     acceptSuggestion:()=>{if(!suggestion)return;push();mask=suggestion.mask;
       if(suggestion.kind==='recognition'){lastRecognition=suggestion.settings;lastPostprocess=null;}
       else lastPostprocess=suggestion.settings;
       suggestion=null;previewSuggestion=true;manualTouched=true;outputPrepared=false;lastStroke=null;
-      note='已采用建议结果，可以继续手动修补或应用修改。';panel();draw();},
+      note='';panel();draw();},
     restoreFinalBase:modified(()=>{push();mask=copyMask(postprocessBaseMask);finalStageMask=copyMask(mask);lastStroke=null;outputPrepared=false;}),
     autoStraighten:value=>{autoStraighten=value;if(value){const angle=maskOrientation(mask,w,h);if(angle!=null)rotation=angle;}panel();draw();},
     angle:value=>{autoStraighten=false;rotation=value;panel();draw();},

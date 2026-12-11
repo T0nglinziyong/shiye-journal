@@ -2,25 +2,26 @@ import React from 'react';
 
 export function CutoutPanel({state,actions,canvasRef,previewRef}){
   const compare=<button type="button" id="compare-initial" className="cutout-compare-button" disabled={state.busy}
+    onContextMenu={event=>event.preventDefault()}
     onPointerDown={event=>{event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);actions.compare('initial');}}
     onPointerUp={()=>actions.compare(null)} onPointerCancel={()=>actions.compare(null)}
     onKeyDown={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();actions.compare('initial');}}}
     onKeyUp={()=>actions.compare(null)}>按住看原结果</button>;
   return <div className="material-editor cutout-modal cutout-v2">
     <header className="cutout-v2-head"><button id="cutout-cancel" disabled={state.busy} onClick={actions.cancel}>取消</button>
-      <div><strong>检查抠图</strong><small>涂抹边缘，再细化结果</small></div>
+      <div><strong>检查抠图</strong></div>
       <button id="cutout-apply" className="btn primary" disabled={state.busy||state.suggestion} onClick={actions.apply}>应用</button></header>
     <div className="cutout-v2-workspace">
-      <div className="cutout-v2-canvasbar"><button type="button" disabled={state.busy} className={state.view==='overlay'?'active':''}
-        aria-pressed={state.view==='overlay'} onClick={()=>actions.view(state.view==='overlay'?'cutout':'overlay')}>边缘对照</button>
-        <span id="cutout-zoom-value">{Math.round(state.zoom*100)}%</span>
-        <button id="cutout-fit" disabled={state.busy} onClick={actions.fit}>适合画面</button></div>
       <div className="material-editor-preview cutout-preview cutout-v2-preview" ref={previewRef} data-tool={state.tool}
         aria-label="抠图画布，直接拖动以移动，双指缩放">
         <canvas id="cutout-canvas" ref={canvasRef}/>
         {state.busy?<span className="cutout-v2-busy" role="status">正在细化边缘…</span>:null}</div>
-      <div className="cutout-v2-footnote">{compare}<span>直接拖动画布 · 双指缩放；点画笔后涂抹</span></div>
     </div>
+    <div className="cutout-v2-canvasbar"><div className="cutout-v2-compare-actions"><button type="button" disabled={state.busy} className={state.view==='overlay'?'active':''}
+      aria-pressed={state.view==='overlay'} onClick={()=>actions.view(state.view==='overlay'?'cutout':'overlay')}>边缘对照</button>
+      {compare}</div>
+      <div className="cutout-v2-zoom-actions"><span id="cutout-zoom-value">{Math.round(state.zoom*100)}%</span>
+        <button id="cutout-fit" disabled={state.busy} onClick={actions.fit}>适合画面</button></div></div>
     <div className="cutout-v2-tools">
       <div className="cutout-v2-toolrow" role="group" aria-label="抠图工具">
         <button data-repair="restore" disabled={state.busy} aria-pressed={state.tool==='restore'} className={state.tool==='restore'?'selected':''} onClick={()=>actions.tool('restore')}>补回</button>
@@ -36,7 +37,7 @@ export function CutoutPanel({state,actions,canvasRef,previewRef}){
         <button id="cutout-suggestion-accept" className="btn primary" onClick={actions.acceptSuggestion}>采用细化</button></div>:
         <button className="btn primary cutout-v2-refine" id="cutout-rerecognize" disabled={state.busy||!state.canRerecognize}
           onClick={actions.rerecognize}>细化抠图</button>}
-      <p id="cutout-note" role="status">{state.note}</p>
+      {state.note?<p id="cutout-note" role="status">{state.note}</p>:null}
     </div>
   </div>;
 }
