@@ -2312,7 +2312,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
         <button type="button" onClick={()=>setDialog('list')}>查看记录</button></div>
     </section>
-    <section className={`inventory-insight-section${activityView==='calendar'?' inventory-insight-activity-calendar':''}`}
+    <section className={`inventory-insight-section${activityView==='calendar'?' inventory-insight-activity-calendar':''}${activityView==='trend'?' inventory-insight-trend':''}`}
       aria-label="库存与开销趋势">
       <div className="inventory-insight-heading"><h2>库存与开销</h2>
         <div className="inventory-keyword-view" role="group" aria-label="入库与使用显示方式">
@@ -2359,7 +2359,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
             {item.label}</button>
         </div>)}
         </div></div>}
-      <div className="inventory-activity-key" title="每项分别按自身峰值显示比例"><span><i/>入库</span><span><i/>使用</span><span><i/>开销</span></div>
+      <div className="inventory-activity-key" title={activityView==='bars'?'各项按自身峰值显示柱高':undefined}><span><i/>入库</span><span><i/>使用</span><span><i/>开销</span></div>
       </div>
     </section>
     <section className="inventory-insight-section" aria-label="素材与购买分布">
