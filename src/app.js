@@ -139,7 +139,7 @@ import {parseTags} from './library-model.js';
 import {mountWorkflowControls,refreshWorkPreviews,exportMaterials,runSeriesBatchAction,runWorkBatchAction} from './workflow-ui.js';
 import {runAssetBatchAction} from './library-selection-ui.js';
 import {showCutoutEditor} from './cutout-editor.js';
-import {lockPageForDialog} from './modal-page-scroll.js';
+import {lockPageForDialog,observeModalPageScroll} from './modal-page-scroll.js';
 import {decodeImageBlob} from './image-blob-decoder.js';
 import {COVER_EDGE} from './image-variants.js';
 import {loadModelImageSource} from './model-image-source.js';
@@ -221,6 +221,7 @@ import {pendingUnsavedInputs} from './unsaved-inputs.js';
 mountReactShell();
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 const view=document.querySelector('#view'),modal=document.querySelector('#modal'),body=document.querySelector('#modal-body');
+observeModalPageScroll();
 installScrollBoundaryPolicy(view);
 modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
@@ -3430,7 +3431,10 @@ async function refineCandidateFrame(candidateFrame,request,{postprocessOnly=fals
       canvas=document.createElement('canvas');canvas.width=aw;canvas.height=ah;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,aw,ah);
     const raw=ctx.getImageData(0,0,aw,ah),
-      p=request.placement||{x:0,y:0,width:fw,height:fh},
+      placement=request.placement||{x:0,y:0,width:request.frameWidth||fw,height:request.frameHeight||fh},
+      p={x:placement.x*fw/(request.frameWidth||fw),y:placement.y*fh/(request.frameHeight||fh),
+        width:placement.width*fw/(request.frameWidth||fw),
+        height:placement.height*fh/(request.frameHeight||fh)},
       roughMask=new Uint8Array(request.mask),tw=Math.max(1,request.targetWidth),th=Math.max(1,request.targetHeight);
     // A user-edited rough mask is already defined in the original aligned
     // source coordinates. Without an independently detected physical contour,
@@ -3442,9 +3446,12 @@ async function refineCandidateFrame(candidateFrame,request,{postprocessOnly=fals
     let ml=tw,mt=th,mr=0,mb=0;
     for(let y=0;y<th;y++)for(let x=0;x<tw;x++)if(roughMask[y*tw+x]>0){ml=Math.min(ml,x);mt=Math.min(mt,y);mr=Math.max(mr,x+1);mb=Math.max(mb,y+1);}
     if(mr<=ml||mb<=mt){ml=0;mt=0;mr=tw;mb=th;}
-    const bx=p.x+p.width*ml/tw,by=p.y+p.height*mt/th,bw=p.width*(mr-ml)/tw,bh=p.height*(mb-mt)/th,
+    const localWidth=mr-ml,localHeight=mb-mt,localMask=new Uint8Array(localWidth*localHeight);
+    for(let y=0;y<localHeight;y++)
+      localMask.set(roughMask.subarray((mt+y)*tw+ml,(mt+y)*tw+mr),y*localWidth);
+    const bx=p.x+p.width*ml/tw,by=p.y+p.height*mt/th,bw=p.width*localWidth/tw,bh=p.height*localHeight/th,
       candidate={x:bx/fw,y:by/fh,w:bw/fw,h:bh/fh,fillRatio:.5,seedDensity:.5,recognitionConfidence:0,
-        mask:{width:tw,height:th,alpha:roughMask,topologyPreserved:true}},
+        mask:{width:localWidth,height:localHeight,alpha:localMask,topologyPreserved:true}},
       paperWidthMM=request.paperWidthMM||210,paperHeightMM=request.paperHeightMM||297;
     let region;
     if(postprocessOnly){
@@ -3483,6 +3490,10 @@ async function refineCandidateFrame(candidateFrame,request,{postprocessOnly=fals
     const lx=local.getContext('2d',{willReadFrequently:true});lx.drawImage(full,p.x,p.y,p.width,p.height,0,0,local.width,local.height);
     const alpha=lx.getImageData(0,0,local.width,local.height).data,out=new Uint8Array(local.width*local.height);
     for(let i=0;i<out.length;i++)out[i]=alpha[i*4+3];
+    if((request.preserveManualEdits===true||request.postprocess?.preserveManualEdits===true)&&
+        request.manualBaseMask?.length===roughMask.length)
+      for(let i=0;i<out.length;i++)if(Math.abs(roughMask[i]-request.manualBaseMask[i])>15)
+        out[i]=roughMask[i];
     return {mask:out,method:postprocessOnly?'postprocess-only':request.method,shapeModel:region.shapeModel||null,edgeMethod:region.edgeMethod||null,apertureCount:region.apertureCount||0};
   }finally{bitmap.close();}
 }
@@ -3568,7 +3579,12 @@ async function openCutoutCheck(id,candidate=null){
       return readAlphaMask(a.initialMaskBlobId?oldBlob:await extractAlphaMask(oldBlob));
     }:null,
     recognitionUI:{methods:localMethods,pixels:recognitionPixelOptions,method:preferredMethod,pixelsValue:editPixels,preprocess:recognitionPreprocessOptions(),postprocess:recognitionPostprocessOptions()},
-    onRerecognize:request=>refineCandidateFrame(candidateFrame,request),
+    onRerecognize:request=>isComputeRecognition(request.method)
+      ?refineCandidateFrame(candidateFrame,{...request,
+        postprocess:{fillMaskHoles:false,shapeRegularization:true,apertures:false,
+          preserveManualEdits:true}},
+      {postprocessOnly:true}).then(result=>({...result,method:request.method}))
+      :refineCandidateFrame(candidateFrame,request),
     onPostprocess:request=>refineCandidateFrame(candidateFrame,request,{postprocessOnly:true}),
     onApply:async(blob,record,originalRecognition,maskBlob)=>{
     const sizeWidth=baseWidth,sizeHeight=baseHeight;

@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {materialRoles,materialKindDetails,materialKinds,contentCategories,
   layoutFitGroups} from './material-taxonomy.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
@@ -6,6 +6,7 @@ import {TapeAssetImage} from './tape-asset-image.jsx';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
 import {detectTapeRepeat} from './tape-repeat-detection.js';
 import {scheduleForegroundIdle} from './foreground-idle.js';
+import {visibleImageBounds,materialPreviewGeometry} from './material-preview-geometry.js';
 
 const tabNames=['基本信息','尺寸与胶带','分类与标签'];
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
@@ -15,6 +16,9 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const [reviewStatusTouched,setReviewStatusTouched]=useState(false);
   const [autoCrop,setAutoCrop]=useState(null);
   const [imageRatio,setImageRatio]=useState(null);
+  const previewRef=useRef(null),[previewSize,setPreviewSize]=useState({width:0,height:0});
+  const controlsRef=useRef(null);
+  const [visibleBounds,setVisibleBounds]=useState(null);
   const [lockRatio,setLockRatio]=useState(true);
   const tapeGuideRef=useRef(null);
   const [tapeGuideSize,setTapeGuideSize]=useState({width:0,height:0});
@@ -45,11 +49,18 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     flatBottom:Math.round((asset.tapeFlatCrop?.bottom??1)*100)});
   const initial=useRef(JSON.stringify(form));
   useUnsavedInput('素材信息',JSON.stringify(form)!==initial.current);
+  useLayoutEffect(()=>{if(controlsRef.current)controlsRef.current.scrollTop=0;},[tab]);
   useEffect(()=>{
-    if(!src)return;
-    const image=new Image();image.onload=()=>setImageRatio(image.naturalWidth/image.naturalHeight);
-    image.src=src;return ()=>{image.onload=null;};
-  },[src]);
+    const preview=previewRef.current;if(!preview)return;
+    const resize=()=>setPreviewSize({width:preview.clientWidth,height:preview.clientHeight});
+    resize();const observer=new ResizeObserver(resize);observer.observe(preview);
+    return ()=>observer.disconnect();
+  },[]);
+  const displayReady=useCallback(element=>{
+    if((element.naturalWidth||element.width)<=1)return;
+    const bounds=visibleImageBounds(element);
+    if(bounds){setVisibleBounds(bounds);setImageRatio(bounds.visibleWidth/bounds.visibleHeight);}
+  },[]);
   useEffect(()=>{
     if(tab!==1||form.kind!=='tape')return;
     const element=tapeGuideRef.current;if(!element)return;
@@ -92,6 +103,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
       previewCrop.right-previewCrop.left>=.02&&previewCrop.bottom-previewCrop.top>=.02?
       previewCrop:null};
   const previewRotation=Number(form.rotation)-(Number(asset.processingRecord?.displayRotationDegrees)||0);
+  const geometry=materialPreviewGeometry(visibleBounds,previewSize.width,previewSize.height,
+    Number.isFinite(previewRotation)?previewRotation:0,form.width,form.height);
   const field=(label,key,type='text')=><label key={key}>{label}<input id={`asset-${key}`} type={type}
     value={form[key]} onChange={event=>set(key,event.target.value)}/></label>;
   const select=(label,key,choices)=><label key={key}>{label}<select id={`asset-${key}`}
@@ -169,21 +182,32 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
         <button type="button" className="btn primary" id="save-asset" disabled={busy}
           onClick={()=>void submit()}>应用</button>
       </div>
-      <div className="material-editor"><div className="material-editor-preview asset-size-preview"
-        style={{'--size-x-tick':`${Math.max(5,Math.min(32,2400/(Number(form.width)||100)))}px`,
-          '--size-y-tick':`${Math.max(5,Math.min(32,2100/(Number(form.height)||100)))}px`}}>
-        <div className="asset-size-preview-art" style={{transform:`rotate(${Number.isFinite(previewRotation)?previewRotation:0}deg)`}}>
+      <div className="material-editor"><div className="material-editor-preview asset-size-preview" ref={previewRef}>
+        <div className="asset-size-preview-art" style={{
+          width:geometry?.visibleWidth,height:geometry?.visibleHeight,
+          left:`calc(50% + ${geometry?.artOffsetX||0}px)`,
+          top:`calc(50% + ${geometry?.artOffsetY||0}px)`,
+          '--image-width':`${geometry?.imageWidth||0}px`,
+          '--image-height':`${geometry?.imageHeight||0}px`,
+          '--image-left':`${geometry?.imageLeft||0}px`,
+          '--image-top':`${geometry?.imageTop||0}px`,
+          transform:`translate(-50%, -50%) rotate(${Number.isFinite(previewRotation)?previewRotation:0}deg)`}}>
         {src?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority flattenTape
+          onDisplayReady={displayReady}
           onFlatCrop={crop=>{if(form.flatCropMode==='auto')setAutoCrop(old=>
             JSON.stringify(old)===JSON.stringify(crop)?old:crop);}}/>:<span>无预览</span>}
         </div>
-        <div className="asset-size-ruler-x" aria-hidden={tab!==1}><span>0</span><span>{form.width?`${Math.round(Number(form.width)/2)} mm`:'—'}</span><span>{form.width?`${form.width} mm`:'待标注'}</span></div>
-        <div className="asset-size-ruler-y" aria-hidden={tab!==1}><span>0</span><span>{form.height?`${Math.round(Number(form.height)/2)}`:'—'}</span><span>{form.height?`${form.height} mm`:'待标注'}</span></div>
+        <div className="asset-size-ruler-x" aria-hidden={tab!==1||!geometry} style={geometry?{
+          left:geometry.rulerX.left,top:geometry.rulerX.top,width:geometry.rulerX.width,
+          '--size-x-tick':`${geometry.rulerX.tick}px`}:undefined}><span>0</span><span>{form.width?`${Math.round(Number(form.width)/2)} mm`:'—'}</span><span>{form.width?`${form.width} mm`:'待标注'}</span></div>
+        <div className="asset-size-ruler-y" aria-hidden={tab!==1||!geometry} style={geometry?{
+          left:geometry.rulerY.left,top:geometry.rulerY.top,height:geometry.rulerY.height,
+          '--size-y-tick':`${geometry.rulerY.tick}px`}:undefined}><span>0</span><span>{form.height?`${Math.round(Number(form.height)/2)}`:'—'}</span><span>{form.height?`${form.height} mm`:'待标注'}</span></div>
       </div><div className="cutout-tabs asset-editor-tabs" role="tablist" aria-label="素材信息分类">
           {tabNames.map((name,index)=><button type="button" role="tab" key={name}
             className={tab===index?'selected':''} aria-selected={tab===index}
             onClick={()=>setTab(index)}>{name}</button>)}
-      </div><div className="material-editor-controls">
+      </div><div className="material-editor-controls" ref={controlsRef}>
         <div className="stack material-info-panel" hidden={tab!==0}>
           {field('名称','title')}
           <label className="material-consumable-field"><span>非耗材</span>
@@ -204,24 +228,23 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
         </div>
         <div className="stack material-info-panel" hidden={tab!==1}>
           <div className="material-size-ruler" aria-label="素材尺寸可视化调整">
-            <div className="material-size-row"><label htmlFor="asset-width">宽度 <span>mm</span></label>
-              <input id="asset-width" type="number" min="0.1" max="10000" step="0.1" value={form.width}
-                onChange={event=>setMeasured('width',event.target.value)}/>
+            <div className="material-size-row"><label htmlFor="asset-width">宽度</label>
+              <div className="material-size-number"><input id="asset-width" type="number" min="0.1" max="10000" step="0.1" value={form.width}
+                onChange={event=>setMeasured('width',event.target.value)}/><span>mm</span></div>
               <input aria-label="滑动调整宽度" type="range" min="5" max={Math.max(500,Math.ceil(Number(form.width||0)/100)*100)} step="1"
                 value={Math.max(5,Number(form.width)||100)} onChange={event=>setMeasured('width',event.target.value)}/></div>
-            <div className="material-size-row"><label htmlFor="asset-height">高度 <span>mm</span></label>
-              <input id="asset-height" type="number" min="0.1" max="10000" step="0.1" value={form.height}
-                onChange={event=>setMeasured('height',event.target.value)}/>
+            <div className="material-size-row"><label htmlFor="asset-height">高度</label>
+              <div className="material-size-number"><input id="asset-height" type="number" min="0.1" max="10000" step="0.1" value={form.height}
+                onChange={event=>setMeasured('height',event.target.value)}/><span>mm</span></div>
               <input aria-label="滑动调整高度" type="range" min="5" max={Math.max(500,Math.ceil(Number(form.height||0)/100)*100)} step="1"
                 value={Math.max(5,Number(form.height)||100)} onChange={event=>setMeasured('height',event.target.value)}/></div>
-            <div className="material-size-row"><label htmlFor="asset-rotation">角度 <span>°</span></label>
-              <input id="asset-rotation" type="number" min="-180" max="180" step="0.1" value={form.rotation}
-                onChange={event=>set('rotation',event.target.value)}/>
+            <div className="material-size-row"><label htmlFor="asset-rotation">角度</label>
+              <div className="material-size-number"><input id="asset-rotation" type="number" min="-180" max="180" step="0.1" value={form.rotation}
+                onChange={event=>set('rotation',event.target.value)}/><span>°</span></div>
               <input aria-label="滑动调整角度" type="range" min="-180" max="180" step="1"
                 value={Number(form.rotation)||0} onChange={event=>set('rotation',event.target.value)}/></div>
             <label className="material-size-ratio"><input type="checkbox" checked={lockRatio}
               onChange={event=>setLockRatio(event.target.checked)}/> 锁定宽高比</label>
-            <small>上方始终是同一张封面；标尺显示设定的宽高，并非屏幕上的实物大小。</small>
           </div>
           <section id="tape-pattern" hidden={form.kind!=='tape'}><h3>胶带图案</h3>
             {form.kind==='tape'&&src?<div className="tape-source-guide" ref={tapeGuideRef} aria-label="原图取样边界预览">
