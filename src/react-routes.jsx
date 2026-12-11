@@ -33,6 +33,7 @@ import {FabricSceneStage} from './fabric-scene-stage.jsx';
 import {FabricEditorToolbar} from './fabric-editor-controls.jsx';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {FabricCutPanel} from './fabric-cut-panel.jsx';
+import {CandidatePreviewStage} from './react-candidate-preview-stage.jsx';
 import {useFloatingPanel} from './use-floating-panel.js';
 import {FabricPageViewport} from './fabric-page-viewport.jsx';
 import {iconMarkup} from './icons.js';
@@ -2802,14 +2803,12 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const [manualSelectedIndex,setManualSelectedIndex]=useState(null);
   const [manualBoxes,setManualBoxes]=useState(null);
   const [enlargedCandidate,setEnlargedCandidate]=useState(null);
-  const [enlargedZoom,setEnlargedZoom]=useState(1);
-  const [rulerPosition,setRulerPosition]=useState({x:18,y:68});
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
     return ()=>window.removeEventListener('shiye-import-refresh',refresh);
   },[]);
-  useEffect(()=>{setMatchPicker(null);setMatchSearch('');setEnlargedCandidate(null);setEnlargedZoom(1);},[state.importIndex]);
+  useEffect(()=>{setMatchPicker(null);setMatchSearch('');setEnlargedCandidate(null);},[state.importIndex]);
   useEffect(()=>{
     if(enlargedCandidate==null)return;
     const escape=event=>{if(event.key==='Escape')setEnlargedCandidate(null);};
@@ -3014,15 +3013,12 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             onClick={()=>state.importSamMerging?onSamRegionClick(index):
               manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
             {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-enlarge-candidate"
-              aria-label={`放大查看素材 ${index+1}`} onClick={()=>{setEnlargedCandidate(sourceIndex);setEnlargedZoom(1);}}>放大查看</button>:null}
+              aria-label={`放大查看素材 ${index+1}`} onClick={()=>setEnlargedCandidate(sourceIndex)}>放大查看</button>:null}
             {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查抠图</button>:null}</div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
       {enlargedCandidate!=null&&state.importCandidateData?.[enlargedCandidate]?
         createPortal((()=>{const candidate=state.importCandidateData[enlargedCandidate];
-          const sourceImage=state.correctedURL||state.importURL;
-          const sourceBitmap=state.correctedBitmap||state.importBitmap;
-          const region=candidate.region;
           const selected=state.importCandidateSelection?.has(enlargedCandidate);
           return <div className="import-enlarge-backdrop" onMouseDown={event=>{
             if(event.target===event.currentTarget)setEnlargedCandidate(null);}}>
@@ -3031,35 +3027,11 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
               <header><div><small>照片 {state.importIndex+1} · 候选素材 {enlargedCandidate+1}</small>
                 <h2>检查分割结果</h2></div>
                 <button type="button" className="btn" onClick={()=>setEnlargedCandidate(null)}>关闭</button></header>
-              <div className="import-enlarge-layout"><div className="import-enlarge-main">
-                <div className="import-enlarge-stage" aria-label="候选素材放大图">
-                  <div style={{width:`${enlargedZoom*100}%`,height:`${enlargedZoom*100}%`}}>
-                    <img src={candidate.url||state.importCandidateURLs?.[enlargedCandidate]} alt={`素材 ${enlargedCandidate+1} 的分割结果`}/>
-                  </div>
-                  <div className="import-enlarge-ruler" style={{left:`${rulerPosition.x}%`,top:`${rulerPosition.y}%`,
-                    '--ruler-x-step':`${Math.max(3,Math.min(20,120/(Number(candidate.width)||100)*10))}px`,
-                    '--ruler-y-step':`${Math.max(3,Math.min(20,60/(Number(candidate.height)||100)*10))}px`}}
-                    role="img" aria-label="可拖动尺寸参考尺" onPointerDown={event=>{event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);}}
-                    onPointerMove={event=>{if(!event.currentTarget.hasPointerCapture(event.pointerId))return;
-                      const bounds=event.currentTarget.parentElement.getBoundingClientRect();
-                      setRulerPosition({x:Math.max(2,Math.min(72,(event.clientX-bounds.left)/bounds.width*100)),
-                        y:Math.max(2,Math.min(74,(event.clientY-bounds.top)/bounds.height*100))});}}>
-                    <span className="import-ruler-horizontal">{format(Number(candidate.width)||100)} mm</span>
-                    <span className="import-ruler-vertical">{format(Number(candidate.height)||100)} mm</span></div>
-                </div>
-                <label className="import-enlarge-zoom">放大 <input type="range" min="1" max="3" step="0.25"
-                  value={enlargedZoom} onChange={event=>setEnlargedZoom(Number(event.target.value))}/>
-                  <output>{Math.round(enlargedZoom*100)}%</output></label>
-              </div><aside className="import-enlarge-context">
-                <h3>原图位置</h3>
-                <div className="import-enlarge-photo" style={sourceBitmap?{aspectRatio:`${sourceBitmap.width}/${sourceBitmap.height}`}:undefined}>
-                  <img src={sourceImage} alt="原始照片"/>
-                  {region&&[region.x,region.y,region.w,region.h].every(Number.isFinite)?
-                    <span className="import-enlarge-region" style={{left:`${region.x*100}%`,top:`${region.y*100}%`,
-                      width:`${region.w*100}%`,height:`${region.h*100}%`}}/>:null}
-                </div>
-                <p>{candidate.width&&candidate.height?`${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待检查'}</p>
-                <div className="import-enlarge-size"><h3>手动标注尺寸</h3><small>拖动画面中的尺子作参考；调整刻度不会缩放素材图片。</small>
+              <div className="import-enlarge-layout"><CandidatePreviewStage
+                src={candidate.url||state.importCandidateURLs?.[enlargedCandidate]}
+                alt={`素材 ${enlargedCandidate+1} 的分割结果`} width={candidate.width} height={candidate.height} format={format}/>
+              <aside className="import-enlarge-context">
+                <div className="import-enlarge-size"><h3>标注素材尺寸</h3><small>拖动、旋转标尺作参考；宽高刻度变化不会缩放素材图片。</small>
                   {[['width','宽'],['height','高']].map(([key,label])=><label key={key}>{label} · mm
                     <input type="number" min="1" max="10000" step="0.1" key={`${enlargedCandidate}-${key}-${candidate[key]||''}`} defaultValue={candidate[key]||''}
                       placeholder="未标注" onBlur={event=>{if(event.target.value)onCandidateSizeChange?.(enlargedCandidate,{[key]:event.target.value});}}/>

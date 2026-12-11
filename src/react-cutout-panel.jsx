@@ -10,10 +10,10 @@ export function CutoutPanel({state,actions,canvasRef}){
     onKeyUp={()=>actions.compare(null)}>{label}</button>;
   return <div className="material-editor cutout-modal cutout-v2">
     <header className="cutout-v2-head"><button id="cutout-cancel" disabled={state.busy} onClick={actions.cancel}>取消</button>
-      <div><strong>检查抠图</strong><small>直接在画面上修补边界</small></div>
+      <div><strong>检查抠图</strong><small>同一画布检查边缘、查看结果并修补</small></div>
       <button id="cutout-apply" className="btn primary" disabled={state.busy||!!state.suggestion} onClick={actions.apply}>应用修改</button></header>
     <div className="cutout-v2-workspace"><div className="cutout-v2-view"><div className="cutout-v2-views" role="group" aria-label="预览方式">
-      {[["cutout","抠图"],["overlay","叠加"],["mask","蒙版"]].map(([id,label])=><button key={id} className={state.view===id?'selected':''} aria-pressed={state.view===id} onClick={()=>actions.view(id)}>{label}</button>)}</div>
+      {[["cutout","查看结果"],["overlay","检查边缘"],["mask","查看蒙版"]].map(([id,label])=><button key={id} className={state.view===id?'selected':''} aria-pressed={state.view===id} onClick={()=>actions.view(id)}>{label}</button>)}</div>
       <div className="cutout-v2-zoom"><span id="cutout-zoom-value">{Math.round(state.zoom*100)}%</span><button id="cutout-fit" onClick={actions.fit}>适合画面</button></div></div>
       <div className="material-editor-preview cutout-preview cutout-v2-preview" data-tool={state.tool}>
         <canvas id="cutout-canvas" ref={canvasRef} aria-label="抠图画布。双指缩放，拖动画面或涂抹边界"/>
