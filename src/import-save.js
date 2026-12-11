@@ -37,10 +37,18 @@ export function primeImportCandidateStorage(candidate,recognitionPixels=900){
   return promise;
 }
 
+export function importHasMeasuredPaper(record){
+  return record.paperSize!=='none'&&(record.paperSize!=='custom'||
+    Number(record.customImportWidth)>0&&Number(record.customImportHeight)>0);
+}
 export function importPaperDimensions(record) {
-  const size=record.paperSize==='custom'?{width:record.customImportWidth,height:record.customImportHeight}:paperDimensions(record.paperSize)||paperDimensions('a4');
+  const unmeasured=record.paperSize==='custom'&&!importHasMeasuredPaper(record);
+  const ratio=(record.bitmap?.width||1)/(record.bitmap?.height||1);
+  const size=unmeasured?{width:210*ratio,height:210}:record.paperSize==='custom'
+    ?{width:Number(record.customImportWidth),height:Number(record.customImportHeight)}:
+    paperDimensions(record.paperSize)||paperDimensions('a4');
   let [w,h]=[size.width,size.height];
-  if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||w>10000||h>10000)throw Error('纸张宽高需要是 1–10000 mm');
+  if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0||w>10000||h>10000)throw Error('背景宽高需同时为 0，或都在 0–10000 mm 之间');
   const bitmap=record.bitmap;
   const distance=(a,b)=>Math.hypot((a.x-b.x)*(bitmap?.width||1),(a.y-b.y)*(bitmap?.height||1)),corners=record.corners;
   const landscape=corners?distance(corners[0],corners[1])+distance(corners[3],corners[2])>distance(corners[0],corners[3])+distance(corners[1],corners[2]):bitmap?.width>bitmap?.height;

@@ -43,7 +43,10 @@ const expected={
   // Reviewed change: directly imported full photos skip redundant corrected-sheet
   // storage, and explicit digital material labels default to non-consumable.
   // The existing atomic import transaction and mask storage remain unchanged.
-  'import-save.js':'07985ef0a5850523eed5ba0780bbf7058ad45987',
+  // Reviewed change: custom backgrounds with zero dimensions keep imported
+  // materials unmeasured; positive dimensions still calibrate every cutout.
+  // Saved image bytes and the atomic import transaction remain unchanged.
+  'import-save.js':'3dd83faa795fb299aa54cb2a4a42ef341e3b457e',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){

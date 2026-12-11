@@ -19,15 +19,15 @@ try{
         reviewStatus:'ready',usageStatus:'unused',createdAt:now,updatedAt:now});
       tx.oncomplete=resolve;});db.close();})()`);
   await b.command('Page.reload');await b.wait('.series-grid');
-  await b.evaluate(`[...document.querySelectorAll('.swift-tabs button')].find(button=>button.textContent.trim()==='胶带').click()`);
-  await b.wait('.tape-library-grid');
-  const result=await b.evaluate(`({heading:document.querySelector('.tape-gallery-heading h2')?.textContent,
+  await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
+  const result=await b.evaluate(`({separateTab:[...document.querySelectorAll('.swift-tabs button')]
+      .some(button=>button.textContent.trim()==='胶带'),
     tape:!!document.querySelector('[data-id="gallery-tape"]'),paper:!!document.querySelector('[data-id="gallery-paper"]')})`);
-  assert.deepEqual(result,{heading:'胶带素材',tape:true,paper:false});
+  assert.deepEqual(result,{separateTab:false,tape:true,paper:true});
   for(const [width,height] of [[1440,900],[390,844]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`${output}/${width}x${height}.png`,Buffer.from(shot.data,'base64'));
   }
-  console.log('Tape gallery browser verification passed:',output);
+  console.log('Tape library browser verification passed:',output);
 }finally{await b.close();}

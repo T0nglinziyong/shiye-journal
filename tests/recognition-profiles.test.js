@@ -61,7 +61,7 @@ test('validated recognition modes and defaults match the final automatic pipelin
   assert.equal(custom.recognitionLocalContrast,true);
   assert.equal(custom.recognitionChromaEdges,false);
   assert.equal(custom.recognitionFillMaskHoles,false);
-  assert.equal(custom.recognitionShapeRegularization,false);
+  assert.equal(custom.recognitionShapeRegularization,true);
   assert.equal(custom.recognitionApertures,false);
 
   assert.equal(normalizePreferences({recognition:'traditional'}).recognition,'grabcut');
@@ -103,4 +103,9 @@ test('validated recognition modes and defaults match the final automatic pipelin
   assert.equal(invalid.recognitionPixels,900);
   assert.equal('recognitionEdgePolish' in normalizePreferences({recognitionEdgePolish:true}),false);
   assert.equal('recognitionCurveSmooth' in normalizePreferences({recognitionCurveSmooth:true}),false);
+  const noBoard=normalizePreferences({paperSize:'none',customPaperWidth:210,customPaperHeight:297,wholePaper:false});
+  assert.equal(noBoard.paperSize,'custom');
+  assert.equal(noBoard.customPaperWidth,0);
+  assert.equal(noBoard.customPaperHeight,0);
+  assert.equal(noBoard.wholePaper,true);
 });
