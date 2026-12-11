@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {materialUsageCount,stockCount} from './material-inventory.js';
 import {formatPurchaseAmount,previousPurchaseDetails,purchaseMethodLabel,purchaseMethods} from './purchase-details.js';
+import {PurchaseMerchantInput,merchantHistory} from './react-purchase-merchant.jsx';
 
 const labels={intake:'入库',use:'使用', 'correct-stock':'修正余量',
   'correct-usage':'修正使用数量',match:'使用照片',import:'首次导入'};
@@ -42,6 +43,8 @@ export function AssetInventoryDialog({asset,series,projects=[],records=[],source
   const stock=stockCount(asset,records),usage=materialUsageCount(asset,projects,records);
   const history=useMemo(()=>inventoryHistory(asset),[asset]);
   const previousPurchase=useMemo(()=>previousPurchaseDetails(asset),[asset]);
+  const merchants=useMemo(()=>merchantHistory([...records,...(asset.inventoryLedger||[])],series?[series]:[]),
+    [records,asset.inventoryLedger,series]);
   const [recordPhotos,setRecordPhotos]=useState({});
   useEffect(()=>{let active=true;const ids=[...new Set(history.map(item=>
     item.photoBlobId||item.correctedPhotoBlobId).filter(Boolean))].slice(0,30);
@@ -91,8 +94,8 @@ export function AssetInventoryDialog({asset,series,projects=[],records=[],source
           <span className="asset-inventory-control"><input type="datetime-local" value={at} onChange={event=>setAt(event.target.value)}/></span></label>
         {kind==='intake'?<>
           <label className="asset-inventory-field"><span>购买商家</span><span className="asset-inventory-control">
-            <input type="text" maxLength="120" placeholder="商家名称（选填）" value={purchaseMerchant}
-              onChange={event=>setPurchaseMerchant(event.target.value)}/></span></label>
+            <PurchaseMerchantInput value={purchaseMerchant} onChange={setPurchaseMerchant}
+              history={merchants} placeholder="商家名称（选填）"/></span></label>
           <label className="asset-inventory-field"><span>购买方式</span><span className="asset-inventory-control">
             <select value={purchaseMethod} onChange={event=>setPurchaseMethod(event.target.value)}>
               {purchaseMethods.map(([id,label])=><option key={id} value={id}>{label}</option>)}
