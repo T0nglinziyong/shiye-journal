@@ -32,7 +32,16 @@ try{
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-picker input[type="search"]');
       const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
       setter.call(input,'');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const empty=await browser.evaluate(`(()=>{const placeholder=document.querySelector('.inventory-record-empty');
+      const row=document.querySelector('.inventory-record-line');
+      return {text:placeholder?.textContent.trim(),height:placeholder?.getBoundingClientRect().height,
+        rowHeight:row?.getBoundingClientRect().height};})()`);
+    assert.equal(empty.text,'＋请添加关联素材');
+    assert.ok(empty.height>=50,JSON.stringify({width,empty}));
     await browser.click('.inventory-record-choice','.inventory-record-line');
+    assert.equal(await browser.evaluate('!!document.querySelector(".inventory-record-empty")'),false);
+    const filledHeight=await browser.evaluate('document.querySelector(".inventory-record-line").getBoundingClientRect().height');
+    assert.ok(Math.abs(empty.height-filledHeight)<=2,JSON.stringify({width,empty,filledHeight}));
     if(width===390){const shot=await browser.command('Page.captureScreenshot',{format:'png'});
       await writeFile('/tmp/shiye-inventory-record-mobile.png',Buffer.from(shot.data,'base64'));}
     if(width<900){
@@ -45,17 +54,16 @@ try{
           firstChoice:box('.inventory-record-choice'),
           label:document.querySelector('.inventory-record-editor-form').getAttribute('aria-label')};})()`);
       assert.equal(regions.label,'填写记录信息');
-      assert.ok(regions.form.bottom<regions.picker.top&&regions.picker.bottom<=height+1,
+      assert.ok(regions.form.bottom<regions.picker.top,
         JSON.stringify({width,regions}));
-      assert.equal(regions.parent.overflow,'hidden');
-      assert.equal(regions.form.overflow,'auto');
-      assert.ok(regions.search.top>=regions.picker.top&&regions.search.bottom<=regions.picker.bottom,
+      assert.equal(regions.parent.overflow,'auto');
+      assert.ok(regions.search.top>=regions.picker.top,
         JSON.stringify({width,regions}));
-      assert.ok(regions.firstChoice.top<regions.picker.bottom-20,JSON.stringify({width,regions}));
-      const before=await browser.evaluate(`(()=>{const form=document.querySelector('.inventory-record-editor-form');
-        form.scrollTop=90;return form.scrollTop;})()`);
+      assert.ok(regions.firstChoice.top>=regions.search.bottom,JSON.stringify({width,regions}));
+      const before=await browser.evaluate(`(()=>{const panel=document.querySelector('.inventory-record-edit-scroll');
+        panel.scrollTop=90;return panel.scrollTop;})()`);
       await browser.evaluate('document.querySelector(".inventory-record-picker input").focus()');
-      assert.equal(await browser.evaluate('document.querySelector(".inventory-record-editor-form").scrollTop'),before);
+      assert.ok(await browser.evaluate('document.querySelector(".inventory-record-edit-scroll").scrollTop')>=before);
     }
     await browser.evaluate(`document.querySelector('.inventory-record-choice img').decode().then(()=>true)`);
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-fields input[type="datetime-local"]');

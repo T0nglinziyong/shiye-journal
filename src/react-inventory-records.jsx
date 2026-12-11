@@ -275,7 +275,11 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
               </span>
               <button type="button" className="inventory-record-remove" aria-label={`移除${byId.get(line.assetId)?.title||'素材'}`}
                 onClick={()=>setField({lines:draft.lines.filter(row=>row.assetId!==line.assetId)})}>×</button>
-            </div>)}</div>
+            </div>)}
+            {!draft.lines.length?<div className="inventory-record-line inventory-record-empty">
+              <span className="inventory-record-thumb" aria-hidden="true">＋</span>
+              <span>请添加关联素材</span>
+            </div>:null}</div>
           <label className="inventory-record-attachment">照片附件<input type="file" accept="image/*" multiple
             onChange={event=>{const files=[...event.target.files];setPhotoFiles(old=>[...old,...files]);event.target.value='';}}/></label>
           {draft.photoBlobIds?.length||photoFiles.length?<div className="inventory-record-attachments">
