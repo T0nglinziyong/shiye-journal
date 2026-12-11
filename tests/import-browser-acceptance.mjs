@@ -38,6 +38,7 @@ try {
   await click('[data-act="preview-crop"]','.paper-handle');await click('[data-act="preview-crop"]','[data-act="apply-paper-preview"]');
   await click('[data-act="apply-paper-preview"]','[data-act="manual-import-box"]');
   await click('[data-act="manual-import-box"]','.multi-box-editor');
+  await wait('.multi-box-editor + .import-photo-tools, .photo-preparation-content > .import-photo-tools');
   const manualButtons=await evaluate(`(()=>{const tools=document.querySelector('.multi-box-editor + .import-photo-tools')||
     document.querySelector('.photo-preparation-content > .import-photo-tools');
     return {count:tools?.querySelectorAll('button').length,display:tools&&getComputedStyle(tools).display,
@@ -53,23 +54,24 @@ try {
   await evaluate('[...document.querySelectorAll("#crop-preview + .import-photo-tools button")].find(b=>b.textContent==="退出").click()');
   await evaluate('globalThis.__candidateNode=document.querySelector(".import-candidate-grid");const panel=document.querySelector(".inspector-scroll");panel.scrollTop=panel.scrollHeight;globalThis.__candidateScroll=panel.scrollTop;');await click('[data-act="import-toggle-candidate"]');assert.ok(await evaluate('document.querySelector(".import-candidate-grid")===globalThis.__candidateNode&&document.querySelector(".inspector-scroll").scrollTop===globalThis.__candidateScroll'));await click('[data-act="import-toggle-candidate"]');
   await click('[data-import-check="0"]','#cutout-canvas');
-  await wait('#cutout-method',90000);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-method")&&!!document.querySelector("#cutout-pixels")'));
+  await wait('#cutout-apply:not([disabled])',90000);
+  assert.ok(await evaluate('document.querySelector("#modal").matches(":modal")'));
+  assert.equal(await evaluate('document.querySelectorAll(".cutout-v2-size-fields,.cutout-measure-guide,.cutout-v2-advanced").length'),0);
   for(const selector of ['[data-repair="erase"]','[data-repair="restore"]']){await click(selector);assert.ok(await evaluate('document.querySelector("#modal").open'));}
   await screenshot('check-rough',2560,1440);
-  await click('[data-cut-step="recognition"]','#cutout-post-shapes');
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-edge")'),false);
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-curves")'),false);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-post-shapes")&&!!document.querySelector("#cutout-post-apertures")'));
-  await screenshot('check-recognition',2560,1440);
-  await click('[data-cut-step="final"]','#cutout-auto-straighten');
-  for(const selector of ['[data-appearance="natural"]','[data-appearance="vivid"]','[data-appearance="original"]','#cutout-left','#cutout-rotate','#cutout-align','#cutout-original-direction']){
-    await click(selector);assert.ok(await evaluate('document.querySelector("#modal").open'),'Editor must stay open after '+selector);
-  }
-  await screenshot('check-final',2560,1440);
-  await click('#cutout-reset');
+  await click('.cutout-v2-canvasbar button:first-child');
+  assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").getAttribute("aria-pressed")'),'true');
+  await screenshot('check-edge',2560,1440);
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('cutout',w,h);const scrolling=await evaluate('(()=>{const m=document.querySelector("#modal");m.scrollTop=m.scrollHeight;return {top:m.scrollTop,height:m.clientHeight,total:m.scrollHeight};})()');assert.ok(scrolling.total<=scrolling.height+1||scrolling.top>0,'Material editor must be scrollable');}
-  await click('#cutout-cancel');await click('[data-act="import-confirm-photo"]','.review-candidates');
+  await click('#cutout-cancel');
+  await evaluate(`(()=>{const select=document.querySelector('#paper-size');select.value='custom';
+    select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait('.import-inspect[aria-busy="false"] .import-candidate-tile',90000);
+  assert.deepEqual(await evaluate(`[document.querySelector('#import-paper-width')?.value,
+    document.querySelector('#import-paper-height')?.value]`),['0','0']);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.candidate-choice small')]
+    .some(label=>label.textContent.includes('尺寸待检查'))`));
+  await click('[data-act="import-confirm-photo"]','.review-candidates');
   const reviewControls=await evaluate(`(()=>({candidates:document.querySelectorAll('.review-candidate').length,
     inputs:[...document.querySelectorAll('.review-candidate input')].map(input=>({type:input.type,inputMode:input.inputMode,value:input.value})),
     labels:document.querySelectorAll('.review-candidate .import-quantity-stepper>span').length,
@@ -79,15 +81,17 @@ try {
   assert.equal(reviewControls.labels,0);
   assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='numeric'&&input.value==='1'));
   const reviewIntakeLayout=await evaluate(`(()=>{const card=document.querySelector('.review-photo-intake');
-    const series=card?.querySelector(':scope > .record-series-label');
-    const record=card?.querySelector(':scope > label:not(.record-series-label)');
-    return {seriesFirst:card?.firstElementChild===series,recordInside:!!record,
+    const head=card?.querySelector('.review-photo-intake-head');
+    const series=head?.querySelector('.record-series-label');
+    const record=head?.querySelector('label:not(.record-series-label)');
+    return {seriesFirst:head?.firstElementChild===series,recordInside:!!record,
       recordLabel:record?.firstChild?.textContent?.trim(),
       background:card&&getComputedStyle(card).backgroundColor,
-      seriesWidth:series?.getBoundingClientRect().width,recordWidth:record?.getBoundingClientRect().width};})()`);
+      seriesWidth:series?.getBoundingClientRect().width,recordWidth:record?.getBoundingClientRect().width,
+      sameRow:Math.abs(series?.getBoundingClientRect().top-record?.getBoundingClientRect().top)<1};})()`);
   assert.ok(reviewIntakeLayout.seriesFirst&&reviewIntakeLayout.recordInside&&
-    reviewIntakeLayout.recordLabel==='入库记录'&&
-    reviewIntakeLayout.seriesWidth===reviewIntakeLayout.recordWidth&&
+    reviewIntakeLayout.recordLabel==='入库方式'&&
+    Math.abs(reviewIntakeLayout.seriesWidth-reviewIntakeLayout.recordWidth)<1&&reviewIntakeLayout.sameRow&&
     reviewIntakeLayout.background==='rgb(247, 249, 244)',JSON.stringify(reviewIntakeLayout));
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.review-batch-settings>.review-default strong')]
     .map(element=>element.textContent.trim())`),['本批记录方式','本批默认归类']);
@@ -95,7 +99,7 @@ try {
     select.value='batch';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await wait('.review-batch-record');
   assert.equal(await evaluate(`document.querySelector('.review-batch-record select').value`),'new');
-  assert.equal(await evaluate(`!!document.querySelector('.review-photo-intake>label:not(.record-series-label)')`),false);
+  assert.equal(await evaluate(`!!document.querySelector('.review-photo-intake-head>label:not(.record-series-label)')`),false);
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await screenshot('review-batch-record',390,844);
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
@@ -106,7 +110,7 @@ try {
   await evaluate(`(()=>{const select=document.querySelector('.review-batch-mode select');
     select.value='per-photo';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   assert.equal(await evaluate(`!!document.querySelector('.review-batch-record')`),false);
-  assert.equal(await evaluate(`document.querySelector('.review-photo-intake>label:not(.record-series-label)')?.firstChild?.textContent.trim()`),'入库记录');
+  assert.equal(await evaluate(`document.querySelector('.review-photo-intake-head>label:not(.record-series-label)')?.firstChild?.textContent.trim()`),'入库方式');
   await click('.review-record-collapse');
   assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),0);
   assert.equal(await evaluate('document.querySelectorAll(".review-record .record-series-label").length'),0);

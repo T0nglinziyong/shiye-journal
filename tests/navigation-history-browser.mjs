@@ -61,9 +61,10 @@ try{
   assert.ok(await browser.evaluate('scrollY')<12,
     'A similar material opens at the top');
   await browser.click('[data-act="detail-back"]','.detail-columns');await browser.sleep(250);
-  assert.ok(Math.abs(await browser.evaluate('scrollY')-detailPosition)<12,
-    'Returning from a similar material restores the original detail position');
   await browser.click('.cloud-admin-panel .dialog-head button','.detail-columns');
+  await browser.sleep(100);
+  assert.ok(Math.abs(await browser.evaluate('scrollY')-detailPosition)<12,
+    'Closing similar results restores the original detail position');
   await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.ok(await browser.evaluate('document.querySelector(".detail-back span").getBoundingClientRect().height<30'),
     'Material detail back label stays on one line');

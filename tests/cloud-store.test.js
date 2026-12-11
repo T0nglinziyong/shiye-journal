@@ -852,6 +852,43 @@ test('private thumbnails download without the original and reuse persistent hash
   const b=fixture(cache);b.state.rows=a.state.rows;await b.db.cloudPreview('b');assert.equal(b.state.downloads,0);
   const denied=fixture();denied.state.rows=[{id:'b',storagePath:'owner-uuid/hash',storageProvider:'cloudbase',thumbnailPath:'other/hash-preview480.webp'}];await assert.rejects(denied.db.cloudPreview('b'),/缩略图不属于当前账号/);assert.equal(denied.state.downloads,0);
 });
+test('a downloaded cover paints before its slow persistent cache write completes',async()=>{
+  const base=memoryCache();let release,started;
+  const gate=new Promise(resolve=>release=resolve),writing=new Promise(resolve=>started=resolve);
+  const cache={...base,async put(owner,key,value){
+    if(key.startsWith('thumbnail480:')){started();await gate;}
+    return base.put(owner,key,value);
+  }};
+  const {db,state}=fixture(cache);
+  state.rows=[{id:'b',storagePath:'owner-uuid/hash',storageProvider:'cloudbase',
+    thumbnailPath:'owner-uuid/hash-preview480.webp'}];
+  const painted=await Promise.race([
+    db.cloudPreview('b').then(blob=>blob.text()),
+    new Promise((_,reject)=>setTimeout(()=>reject(Error('封面等待缓存写入')),100))
+  ]);
+  assert.equal(painted,'private image');
+  await writing;
+  assert.equal(await base.get('cloud:owner-uuid','thumbnail480:owner-uuid/hash'),undefined);
+  release();
+  for(let i=0;i<20&&!await base.get('cloud:owner-uuid','thumbnail480:owner-uuid/hash');i++)
+    await new Promise(resolve=>setTimeout(resolve,1));
+  assert.ok(await base.get('cloud:owner-uuid','thumbnail480:owner-uuid/hash'));
+});
+test('clearing an account waits for an in-flight cover write before deleting its cache',async()=>{
+  const base=memoryCache();let release,started;
+  const gate=new Promise(resolve=>release=resolve),writing=new Promise(resolve=>started=resolve);
+  const cache={...base,async put(owner,key,value){
+    if(key.startsWith('thumbnail480:')){started();await gate;}
+    return base.put(owner,key,value);
+  }};
+  const {db,state}=fixture(cache);
+  state.rows=[{id:'b',storagePath:'owner-uuid/hash',storageProvider:'cloudbase',
+    thumbnailPath:'owner-uuid/hash-preview480.webp'}];
+  await db.cloudPreview('b');await writing;
+  const clearing=db.cloudClearCache();
+  release();await clearing;
+  assert.equal(await base.get('cloud:owner-uuid','thumbnail480:owner-uuid/hash'),undefined);
+});
 test('online cover and display requests derive from the account-local original before CloudBase',async()=>{
   const previous={document:globalThis.document,createImageBitmap:globalThis.createImageBitmap,
     OffscreenCanvas:globalThis.OffscreenCanvas};

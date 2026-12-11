@@ -1,10 +1,12 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {materialRoles,materialKindDetails,materialKinds,contentCategories,
   layoutFitGroups} from './material-taxonomy.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
+import {detectTapeRepeat} from './tape-repeat-detection.js';
 import {scheduleForegroundIdle} from './foreground-idle.js';
+import {visibleImageBounds,materialPreviewGeometry} from './material-preview-geometry.js';
 
 const tabNames=['基本信息','尺寸与胶带','分类与标签'];
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
@@ -13,9 +15,16 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const [tab,setTab]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [reviewStatusTouched,setReviewStatusTouched]=useState(false);
   const [autoCrop,setAutoCrop]=useState(null);
+  const [imageRatio,setImageRatio]=useState(null);
   const previewRef=useRef(null),[previewSize,setPreviewSize]=useState({width:0,height:0});
+  const controlsRef=useRef(null);
+  const [visibleBounds,setVisibleBounds]=useState(null);
+  const [lockRatio,setLockRatio]=useState(true);
+  const tapeGuideRef=useRef(null);
+  const [tapeGuideSize,setTapeGuideSize]=useState({width:0,height:0});
   const sourceImage=useRef(null),[sourceSize,setSourceSize]=useState(null);
   const [sourceLoaded,setSourceLoaded]=useState(0);
+  const [repeatSuggestion,setRepeatSuggestion]=useState('');
   const [form,setForm]=useState({title:asset.title,description:asset.description||'',
     nonConsumable:asset.nonConsumable===true,
     templateUseNotes:asset.templateUseNotes||'',kind:asset.kind,kindDetail:asset.kindDetail||'',
@@ -40,14 +49,25 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     flatBottom:Math.round((asset.tapeFlatCrop?.bottom??1)*100)});
   const initial=useRef(JSON.stringify(form));
   useUnsavedInput('素材信息',JSON.stringify(form)!==initial.current);
+  useLayoutEffect(()=>{if(controlsRef.current)controlsRef.current.scrollTop=0;},[tab]);
   useEffect(()=>{
-    const element=previewRef.current;if(!element)return;
-    const update=()=>setPreviewSize(old=>old.width===element.clientWidth&&
-      old.height===element.clientHeight?old:
-      {width:element.clientWidth,height:element.clientHeight});
-    update();const observer=new ResizeObserver(update);observer.observe(element);
+    const preview=previewRef.current;if(!preview)return;
+    const resize=()=>setPreviewSize({width:preview.clientWidth,height:preview.clientHeight});
+    resize();const observer=new ResizeObserver(resize);observer.observe(preview);
     return ()=>observer.disconnect();
   },[]);
+  const displayReady=useCallback(element=>{
+    if((element.naturalWidth||element.width)<=1)return;
+    const bounds=visibleImageBounds(element);
+    if(bounds){setVisibleBounds(bounds);setImageRatio(bounds.visibleWidth/bounds.visibleHeight);}
+  },[]);
+  useEffect(()=>{
+    if(tab!==1||form.kind!=='tape')return;
+    const element=tapeGuideRef.current;if(!element)return;
+    const update=()=>setTapeGuideSize({width:element.clientWidth,height:element.clientHeight});
+    update();const observer=new ResizeObserver(update);observer.observe(element);
+    return ()=>observer.disconnect();
+  },[tab,form.kind]);
   useEffect(()=>{
     if(tab!==1||form.kind!=='tape'||!sourceLoaded)return;
     const image=sourceImage.current;
@@ -69,6 +89,12 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     {...old,[key]:value,flatLeft:Math.round(autoCrop.left*100),
       flatTop:Math.round(autoCrop.top*100),flatRight:Math.round(autoCrop.right*100),
       flatBottom:Math.round(autoCrop.bottom*100)}:{...old,[key]:value});
+  const setMeasured=(key,value)=>setForm(old=>{
+    const ratio=Number(old.width)>0&&Number(old.height)>0?Number(old.width)/Number(old.height):imageRatio;
+    const paired=lockRatio&&ratio>0&&Number(value)>0
+      ?String(Math.round((key==='width'?Number(value)/ratio:Number(value)*ratio)*10)/10):null;
+    return {...old,[key]:value,...(paired?{[key==='width'?'height':'width']:paired}:{})};
+  });
   const previewCrop=form.flatCropMode==='manual'?{
     left:Number(form.flatLeft)/100,top:Number(form.flatTop)/100,
     right:Number(form.flatRight)/100,bottom:Number(form.flatBottom)/100}:null;
@@ -77,6 +103,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
       previewCrop.right-previewCrop.left>=.02&&previewCrop.bottom-previewCrop.top>=.02?
       previewCrop:null};
   const previewRotation=Number(form.rotation)-(Number(asset.processingRecord?.displayRotationDegrees)||0);
+  const geometry=materialPreviewGeometry(visibleBounds,previewSize.width,previewSize.height,
+    Number.isFinite(previewRotation)?previewRotation:0,form.width,form.height);
   const field=(label,key,type='text')=><label key={key}>{label}<input id={`asset-${key}`} type={type}
     value={form[key]} onChange={event=>set(key,event.target.value)}/></label>;
   const select=(label,key,choices)=><label key={key}>{label}<select id={`asset-${key}`}
@@ -111,12 +139,32 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   </label>;
   const guideCrop=form.flatCropMode==='manual'?previewCrop:
     autoCrop||{left:0,top:0,right:1,bottom:1};
-  const guideBox=sourceSize&&previewSize.width&&previewSize.height?(()=>{
-    const scale=Math.min(previewSize.width/sourceSize.width,previewSize.height/sourceSize.height);
+  const guideBox=sourceSize&&tapeGuideSize.width&&tapeGuideSize.height?(()=>{
+    const scale=Math.min(tapeGuideSize.width/sourceSize.width,tapeGuideSize.height/sourceSize.height);
     const width=sourceSize.width*scale,height=sourceSize.height*scale;
-    return {left:(previewSize.width-width)/2,top:(previewSize.height-height)/2,width,height};
+    return {left:(tapeGuideSize.width-width)/2,top:(tapeGuideSize.height-height)/2,width,height};
   })():null;
   const guideFraction=value=>Math.min(1,Math.max(0,value));
+  const suggestRepeat=()=>{
+    const image=sourceImage.current;
+    if(!image?.naturalWidth||!(lengthMM>0)){
+      setRepeatSuggestion('请先确认胶带实物尺寸，再识别重复纹样。');return;
+    }
+    try{
+      const flat=tapeFlatCanvas(image,form.tapeAxis,form.flatCropMode==='manual'?previewCrop:null,{maxSize:512});
+      const pixels=flat.canvas.getContext('2d',{willReadFrequently:true})
+        .getImageData(0,0,flat.canvas.width,flat.canvas.height);
+      const repeat=detectTapeRepeat(pixels.data,pixels.width,pixels.height,form.tapeAxis);
+      if(!repeat){setRepeatSuggestion('没有找到足够可靠的重复区域；可继续手动设置。');return;}
+      const crop=flat.crop,startFraction=form.tapeAxis==='y'?crop.top:crop.left,
+        spanFraction=form.tapeAxis==='y'?crop.bottom-crop.top:crop.right-crop.left,
+        croppedLength=form.tapeAxis==='y'?pixels.height:pixels.width,
+        start=Math.round(startFraction*lengthMM*10)/10,
+        end=Math.round((startFraction+spanFraction*repeat.periodPx/croppedLength)*lengthMM*10)/10;
+      setForm(old=>({...old,repeatable:true,repeatStart:String(start),repeatEnd:String(end)}));
+      setRepeatSuggestion(`建议重复区间 ${start}–${end} mm（相似度 ${Math.round(repeat.confidence*100)}%），请检查接缝后应用。`);
+    }catch{setRepeatSuggestion('暂时无法分析这张胶带，可继续手动设置。');}
+  };
   const submit=async()=>{
     if(busy)return;setBusy(true);setError('');
     try{const values={...form,reviewStatusTouched};
@@ -134,36 +182,32 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
         <button type="button" className="btn primary" id="save-asset" disabled={busy}
           onClick={()=>void submit()}>应用</button>
       </div>
-      <div className="material-editor"><div className="material-editor-preview" ref={previewRef}
-        style={{'--asset-edit-rotation':`${Number.isFinite(previewRotation)?previewRotation:0}deg`}}>
-        {src&&!(form.kind==='tape'&&tab===1)?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority flattenTape
+      <div className="material-editor"><div className="material-editor-preview asset-size-preview" ref={previewRef}>
+        <div className="asset-size-preview-art" style={{
+          width:geometry?.visibleWidth,height:geometry?.visibleHeight,
+          left:`calc(50% + ${geometry?.artOffsetX||0}px)`,
+          top:`calc(50% + ${geometry?.artOffsetY||0}px)`,
+          '--image-width':`${geometry?.imageWidth||0}px`,
+          '--image-height':`${geometry?.imageHeight||0}px`,
+          '--image-left':`${geometry?.imageLeft||0}px`,
+          '--image-top':`${geometry?.imageTop||0}px`,
+          transform:`translate(-50%, -50%) rotate(${Number.isFinite(previewRotation)?previewRotation:0}deg)`}}>
+        {src?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority flattenTape
+          onDisplayReady={displayReady}
           onFlatCrop={crop=>{if(form.flatCropMode==='auto')setAutoCrop(old=>
-            JSON.stringify(old)===JSON.stringify(crop)?old:crop);}}/>:!src?<span>无预览</span>:null}
-        {src&&form.kind==='tape'&&tab===1?<div className="tape-source-guide" aria-label="原图取样边界预览">
-          {guideBox?<div className="tape-guide-image-box" style={guideBox}>
-            <img ref={sourceImage} src={src} alt="" onLoad={event=>{
-              setSourceSize({width:event.currentTarget.naturalWidth,
-                height:event.currentTarget.naturalHeight});setSourceLoaded(value=>value+1);}}/>
-            {guideCrop?<div className="tape-guide-crop" style={{left:`${guideCrop.left*100}%`,
-              top:`${guideCrop.top*100}%`,width:`${(guideCrop.right-guideCrop.left)*100}%`,
-              height:`${(guideCrop.bottom-guideCrop.top)*100}%`}}/>:null}
-            {form.repeatable&&lengthMM>0&&guideCrop?['repeatStart','repeatEnd'].map((key,index)=>{
-              const fraction=guideFraction(number(form[key],index?lengthMM:0)/lengthMM);
-              const position=(form.tapeAxis==='y'?guideCrop.top:guideCrop.left)+
-                fraction*(form.tapeAxis==='y'?guideCrop.bottom-guideCrop.top:guideCrop.right-guideCrop.left);
-              return <span key={key} className={`tape-guide-repeat ${form.tapeAxis==='y'?'horizontal':''}`}
-                style={form.tapeAxis==='y'?{top:`${position*100}%`}:{left:`${position*100}%`}}>
-                <b>{index?'终':'起'}</b></span>;
-            }):null}
-          </div>:<img ref={sourceImage} src={src} alt="" onLoad={event=>{
-            setSourceSize({width:event.currentTarget.naturalWidth,
-              height:event.currentTarget.naturalHeight});setSourceLoaded(value=>value+1);}}/>}
-        </div>:null}
+            JSON.stringify(old)===JSON.stringify(crop)?old:crop);}}/>:<span>无预览</span>}
+        </div>
+        <div className="asset-size-ruler-x" aria-hidden={tab!==1||!geometry} style={geometry?{
+          left:geometry.rulerX.left,top:geometry.rulerX.top,width:geometry.rulerX.width,
+          '--size-x-tick':`${geometry.rulerX.tick}px`}:undefined}><span>0</span><span>{form.width?`${Math.round(Number(form.width)/2)} mm`:'—'}</span><span>{form.width?`${form.width} mm`:'待标注'}</span></div>
+        <div className="asset-size-ruler-y" aria-hidden={tab!==1||!geometry} style={geometry?{
+          left:geometry.rulerY.left,top:geometry.rulerY.top,height:geometry.rulerY.height,
+          '--size-y-tick':`${geometry.rulerY.tick}px`}:undefined}><span>0</span><span>{form.height?`${Math.round(Number(form.height)/2)}`:'—'}</span><span>{form.height?`${form.height} mm`:'待标注'}</span></div>
       </div><div className="cutout-tabs asset-editor-tabs" role="tablist" aria-label="素材信息分类">
           {tabNames.map((name,index)=><button type="button" role="tab" key={name}
             className={tab===index?'selected':''} aria-selected={tab===index}
             onClick={()=>setTab(index)}>{name}</button>)}
-      </div><div className="material-editor-controls">
+      </div><div className="material-editor-controls" ref={controlsRef}>
         <div className="stack material-info-panel" hidden={tab!==0}>
           {field('名称','title')}
           <label className="material-consumable-field"><span>非耗材</span>
@@ -183,10 +227,42 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
           {select('所属系列','seriesID',[['','不归入系列'],...series.map(item=>[item.id,item.title])])}
         </div>
         <div className="stack material-info-panel" hidden={tab!==1}>
-          <div className="form-grid">{field('实物宽 mm','width','number')}
-            {field('实物高 mm','height','number')}</div>
-          {field('显示角度 °','rotation','number')}
+          <div className="material-size-ruler" aria-label="素材尺寸可视化调整">
+            <div className="material-size-row"><label htmlFor="asset-width">宽度</label>
+              <div className="material-size-number"><input id="asset-width" type="number" min="0.1" max="10000" step="0.1" value={form.width}
+                onChange={event=>setMeasured('width',event.target.value)}/><span>mm</span></div>
+              <input aria-label="滑动调整宽度" type="range" min="5" max={Math.max(500,Math.ceil(Number(form.width||0)/100)*100)} step="1"
+                value={Math.max(5,Number(form.width)||100)} onChange={event=>setMeasured('width',event.target.value)}/></div>
+            <div className="material-size-row"><label htmlFor="asset-height">高度</label>
+              <div className="material-size-number"><input id="asset-height" type="number" min="0.1" max="10000" step="0.1" value={form.height}
+                onChange={event=>setMeasured('height',event.target.value)}/><span>mm</span></div>
+              <input aria-label="滑动调整高度" type="range" min="5" max={Math.max(500,Math.ceil(Number(form.height||0)/100)*100)} step="1"
+                value={Math.max(5,Number(form.height)||100)} onChange={event=>setMeasured('height',event.target.value)}/></div>
+            <div className="material-size-row"><label htmlFor="asset-rotation">角度</label>
+              <div className="material-size-number"><input id="asset-rotation" type="number" min="-180" max="180" step="0.1" value={form.rotation}
+                onChange={event=>set('rotation',event.target.value)}/><span>°</span></div>
+              <input aria-label="滑动调整角度" type="range" min="-180" max="180" step="1"
+                value={Number(form.rotation)||0} onChange={event=>set('rotation',event.target.value)}/></div>
+            <label className="material-size-ratio"><input type="checkbox" checked={lockRatio}
+              onChange={event=>setLockRatio(event.target.checked)}/> 锁定宽高比</label>
+          </div>
           <section id="tape-pattern" hidden={form.kind!=='tape'}><h3>胶带图案</h3>
+            {form.kind==='tape'&&src?<div className="tape-source-guide" ref={tapeGuideRef} aria-label="原图取样边界预览">
+              <div className="tape-guide-image-box" style={guideBox||{inset:0}}>
+                <img ref={sourceImage} src={src} alt="" onLoad={event=>{
+                  setSourceSize({width:event.currentTarget.naturalWidth,height:event.currentTarget.naturalHeight});
+                  setSourceLoaded(value=>value+1);}}/>
+                {guideBox&&guideCrop?<div className="tape-guide-crop" style={{left:`${guideCrop.left*100}%`,top:`${guideCrop.top*100}%`,
+                  width:`${(guideCrop.right-guideCrop.left)*100}%`,height:`${(guideCrop.bottom-guideCrop.top)*100}%`}}/>:null}
+                {guideBox&&form.repeatable&&lengthMM>0&&guideCrop?['repeatStart','repeatEnd'].map((key,index)=>{
+                  const fraction=guideFraction(number(form[key],index?lengthMM:0)/lengthMM);
+                  const position=(form.tapeAxis==='y'?guideCrop.top:guideCrop.left)+
+                    fraction*(form.tapeAxis==='y'?guideCrop.bottom-guideCrop.top:guideCrop.right-guideCrop.left);
+                  return <span key={key} className={`tape-guide-repeat ${form.tapeAxis==='y'?'horizontal':''}`}
+                    style={form.tapeAxis==='y'?{top:`${position*100}%`}:{left:`${position*100}%`}}><b>{index?'终':'起'}</b></span>;
+                }):null}
+              </div>
+            </div>:null}
             {select('胶带长度方向','tapeAxis',[['x','图片横向'],['y','图片纵向']])}
             {select('端边修平','flatCropMode',[['auto','根据原图自动修平'],['manual','手动调整原图取样区域']])}
             {form.flatCropMode==='manual'?<div className="tape-flat-fields">
@@ -197,6 +273,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
             </div>:null}
             <label className="toggle-row">已确认重复纹样<input id="asset-repeatable" type="checkbox"
               checked={form.repeatable} onChange={event=>set('repeatable',event.target.checked)}/></label>
+            <button type="button" className="btn" onClick={suggestRepeat}>自动寻找重复区域</button>
+            {repeatSuggestion?<small role="status">{repeatSuggestion}</small>:null}
             {form.repeatable?<div className="tape-flat-fields">
               {slider('纹样起点','repeatStart',{max:Math.max(0,number(form.repeatEnd,lengthMM)-.1),step:.1,suffix:' mm'})}
               {slider('纹样终点','repeatEnd',{min:Math.min(lengthMM,number(form.repeatStart)+.1),max:lengthMM,step:.1,suffix:' mm'})}

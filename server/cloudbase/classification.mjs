@@ -71,6 +71,12 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     const original=await record(token,userID,'assets',assetID);
     if(!original||original.id!==assetID||original.isProjectInternal)
       throw new ServiceError(404,'ASSET_NOT_FOUND','素材不存在或尚未同步');
+    // A client may retry after losing the response to an already committed
+    // classification. Return that result without paying for the model again.
+    if(original.autoOrganized&&!reclassify){
+      const head=await revision(token,userID);
+      return {asset:original,revision:head?.revision};
+    }
     const cutout=await image(token,userID,original.blobId);
     const imagesReady=performance.now();
     if(!cutout)throw new ServiceError(409,'CLASSIFICATION_IMAGE_PENDING','素材图片尚未同步，请稍后重试');

@@ -23,37 +23,22 @@ try{
   await click('.swift-tabs button:nth-child(2)','.asset-grid');
   await click('[data-id="cutout-flow-asset"]','.detail-page');
   await click('[data-act="detail-check"]','.cutout-modal');
+  await wait('#cutout-apply:not([disabled])',30000);
 
-  assert.equal(await evaluate('document.querySelectorAll(".cutout-steps button").length'),3);
-  assert.equal(await evaluate('document.querySelector(".cutout-steps .current")?.textContent.includes("修补轮廓")'),true);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-method")'));
+  assert.equal(await evaluate('document.querySelector("#modal").matches(":modal")'),true);
+  assert.equal(await evaluate('document.querySelectorAll(".cutout-v2-size-fields,.cutout-measure-guide,.cutout-v2-advanced").length'),0);
   assert.ok(await evaluate('!!document.querySelector("#cutout-strength")'));
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-edge")'),false);
-  assert.equal(await evaluate('document.querySelector("#cutout-apply").disabled'),true);
-
-  await b.sleep(150);
-  await click('[data-cut-step="final"]');
-  assert.equal(await evaluate('document.querySelector(".cutout-steps .current")?.getAttribute("data-cut-step")'),'final');
-  await click('[data-cut-step="rough"]');
-  assert.equal(await evaluate('document.querySelector(".cutout-steps .current")?.getAttribute("data-cut-step")'),'rough');
-
-  await click('[data-cut-step="recognition"]');
-  assert.equal(await evaluate('document.querySelector(".cutout-steps .current")?.textContent.includes("边缘优化")'),true);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-strength")'));
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-edge")'),false);
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-curves")'),false);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-post-shapes")'));
-  assert.ok(await evaluate('!!document.querySelector("#cutout-post-apertures")'));
-  assert.equal(await evaluate('!!document.querySelector("#cutout-method")'),false);
-  assert.equal(await evaluate('!!document.querySelector("#cutout-auto-straighten")'),false);
-
-  await click('[data-cut-step="final"]');
-  assert.equal(await evaluate('document.querySelector(".cutout-steps .current")?.textContent.includes("调整外观")'),true);
-  assert.ok(await evaluate('!!document.querySelector("#cutout-strength")'));
-  assert.ok(await evaluate('!!document.querySelector("#cutout-auto-straighten")'));
-  assert.ok(await evaluate("!!document.querySelector('[data-appearance=\"original\"]')"));
-  assert.equal(await evaluate('!!document.querySelector("#cutout-post-edge")'),false);
+  assert.ok(await evaluate('!!document.querySelector("#cutout-rerecognize")'));
   assert.equal(await evaluate('document.querySelector("#cutout-apply").disabled'),false);
-  assert.equal(await evaluate('document.querySelector("#cutout-auto-straighten").checked'),true);
+
+  await click('[data-repair="erase"]');
+  assert.equal(await evaluate('document.querySelector("[data-repair=erase]").getAttribute("aria-pressed")'),'true');
+  await click('[data-repair="erase"]');
+  assert.equal(await evaluate('document.querySelector("[data-repair=erase]").getAttribute("aria-pressed")'),'false');
+  assert.equal(await evaluate('document.querySelectorAll("button[data-tool=move]").length'),0);
+  await click('.cutout-v2-canvasbar button:first-child');
+  assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").getAttribute("aria-pressed")'),'true');
+  assert.ok(await evaluate('!!document.querySelector("#cutout-fit")'));
+  assert.equal(await evaluate('document.querySelector("#cutout-apply").disabled'),false);
   assert.deepEqual(b.errors,[]);
 }finally{await b.close();}

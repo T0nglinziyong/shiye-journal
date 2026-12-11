@@ -590,12 +590,12 @@ export function JournalTemplatesPage({state,db,viewState,onTabChange,onToast}){
 
 function PaperSizeOptions({includeNone=false,includeCustom=true}){
   const groups=[...new Set(paperPresets.map(preset=>preset.group))];
-  return <>{includeNone?<option value="none">无背景板</option>:null}
+  return <>{includeNone&&includeCustom?<option value="custom">自定义背景尺寸</option>:null}
     {groups.map(group=><optgroup key={group} label={group}>{paperPresets.filter(preset=>preset.group===group)
       .map(preset=><option key={preset.id} value={preset.id}>
         {preset.name} · {preset.width} × {preset.height} mm
       </option>)}</optgroup>)}
-    {includeCustom?<option value="custom">自定义尺寸</option>:null}</>;
+    {includeCustom&&!includeNone?<option value="custom">自定义背景尺寸</option>:null}</>;
 }
 
 export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChange,
@@ -1843,6 +1843,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
 
 export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [similarOpen,setSimilarOpen]=useState(false);
+  const similarOriginScroll=useRef(0);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
@@ -1915,7 +1916,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
-        <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>setSimilarOpen(true)}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
+        <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>{similarOriginScroll.current=window.scrollY;setSimilarOpen(true);}}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
         {publicSite?<button className="btn" data-act="asset-print-pdf" data-react-action="true" onClick={onExportPrint}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去导出</span></button>:
           <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
       </div>{!publicSite?<div className="detail-small">
@@ -1936,7 +1937,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         {!similar.length?<p role="status">{similarStatus}</p>:null}
         <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{
-            setSimilarOpen(false);onSelectSimilar(entry.id);}}>
+            setSimilarOpen(false);onSelectSimilar(entry.id,similarOriginScroll.current);}}>
           <RouteImage asset={entry} source={source}/><span>{entry.title}</span>
         </button>)}</div>
       </section></div>,document.body):null}
@@ -2059,7 +2060,7 @@ export function SettingsRecognitionPage({preferences,onAction}){
     if(category!=='api')setRecognitionMethod(lastMethod.current[category]);
   };
   const paperChoices=[...paperPresets.map(x=>[x.id,`${x.name} · ${x.width} × ${x.height} mm`]),
-    ['custom','自定义尺寸']];
+    ['custom','自定义背景尺寸']];
   const method=recognitionMethodDetails.find(x=>x.id===recognitionMethod);
   return <SettingsDetailShell title="导入与识别" kind="settingsRecognition" onAction={onAction}>
     {!publicSite?<SettingsGroup title="素材识别方法" description="先选择处理位置，再设置具体算法。">
@@ -2095,8 +2096,6 @@ export function SettingsRecognitionPage({preferences,onAction}){
         value={p.paperSize?.startsWith('custom:')?'custom':p.paperSize} choices={paperChoices}/>
       <SettingsSelect id="setting-orientation" label="校正方向" value={p.orientation||'auto'}
         choices={[["auto","自动"],["portrait","竖向"],["landscape","横向"]]}/>
-      <SettingsToggle id="setting-whole-paper" label="未检测到纸边时使用整张图" checked={p.wholePaper}
-        help="未找到纸边时按整张图估算尺寸；不会生成透视校正。"/>
     </SettingsGroup>
     <SettingsGroup title="2 · 素材数量与候选框" description="识别整页中的独立素材；可调整同一载体上的图案是否合并。">
       <SettingsToggle id="setting-merge-carrier" label="合并共同载体" checked={p.mergeSharedCarrier!==false}
@@ -2113,8 +2112,6 @@ export function SettingsRecognitionPage({preferences,onAction}){
     <SettingsGroup title="4 · 轮廓后处理" description="在识别后处理 Mask 和最终素材边缘；更改此处无需再次运行分割模型。">
       <SettingsToggle id="setting-postprocess-fill-holes" label="填充内部空洞" checked={p.recognitionFillMaskHoles!==false}
         help="填满 Mask 内完全封闭的透明区域；外轮廓和与外部相通的缺口保持不变。"/>
-      <SettingsToggle id="setting-postprocess-shapes" label="规则形状规整" checked={p.recognitionShapeRegularization!==false}
-        help="边缘证据充分时规整形状，并在高清输出时抗锯齿。"/>
       {!publicSite?<SettingsToggle id="setting-postprocess-apertures" label="重复孔洞恢复" checked={p.recognitionApertures!==false}
         help="恢复有规律的活页孔；不挖除孤立白点。"/>:null}
     </SettingsGroup>
@@ -2608,15 +2605,15 @@ export function ImportSimplePage({state,onAction}){
       {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
+        <div className="photo-preview import-demo-preview"><img
+          src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
+          decoding="sync" fetchPriority="high"
+          alt={state.importMode==='material'?'白纸上平铺的素材示意图':'完成的双页手账示意图'}/></div>
         <p className="import-demo-note">{state.importDirect
           ?'每张照片会作为一件完整素材保存，不进行纸张校正或抠图。上传后可以确认系列与入库信息。'
           :state.importMode==='material'
           ?<>请将素材平铺在纸上，留出空隙，并注意拍出<strong>纸张四角</strong>（用于素材的校正）。</>
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
-        <div className="photo-preview import-demo-preview"><img
-          src={state.importMode==='material'?'/import-paper-demo.webp':'/import-journal-demo.webp'}
-          decoding="sync" fetchPriority="high"
-          alt={state.importMode==='material'?'白纸上平铺的素材示意图':'完成的双页手账示意图'}/></div>
         </div></section>
       <section className="panel import-inspector"><h2>检查识别结果</h2>
         <p>添加照片后，可在这里检查校正结果与识别出的素材。</p><hr/>
@@ -2643,7 +2640,7 @@ function ImportNavigation({state,onAction}){
       </span>)}
     </div></div>
     <button type="button" className="import-cancel" data-act="import-exit" data-react-action="true"
-      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':matching?'退出使用素材':'取消导入'}</button>
+      onClick={()=>onAction('import-exit')}>{state.importStep==='done'?'完成':matching?'退出使用':'取消导入'}</button>
   </div>{state.importExitPending?<div className="import-leave-backdrop">
     <div className="import-leave-dialog" role="alertdialog" aria-modal="true"
       aria-labelledby="import-leave-title" aria-describedby="import-leave-description">
@@ -2785,7 +2782,7 @@ const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
 
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
-  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onManualCancel,onManualDone,onManualError,onPaperChange,
+  onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onCandidateSizeChange,onManualCancel,onManualDone,onManualError,onPaperChange,
   onSamViewChange,onSamMergeToggle,onSamRegionClick,onSamMerge,onSamSplit,onSamConfirm,onSamCancel}){
   const [,setRevision]=useState(0);
   const [matchPicker,setMatchPicker]=useState(null);
@@ -2884,7 +2881,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
               <button type="button" className={state.importSamDisplayMode==='regions'?'active':''} disabled={!showRegions} aria-pressed={state.importSamDisplayMode==='regions'} onClick={()=>onSamViewChange('regions')}>彩色区域</button>
             </div>:null}
           </div></div>
-        {!snapshot?<p>{previewing?'检查边缘和文字方向，必要时返回调整。':'拖动四角贴合纸张边缘；双页请框住整个跨页。'}</p>:null}
+        {!snapshot&&previewing?<p>检查边缘和文字方向，必要时返回调整。</p>:null}
         <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材与圆形位置'}>
           {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask reliable" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
           {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask uncertain" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
@@ -2914,20 +2911,19 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!snapshot?<small className="import-action-hint" role="status">{matching?
             '调整框选会在框内重新分割并细查素材库；每个框至少给出一个待确认候选，区域编辑暂不可用。':
             state.importSamMerging?draft?.message||'点选区域后选择合并或拆分。':
-            '对结果不满意？尝试使用区域编辑选择不同颗粒度分割结果，或者调整框选重新识别遗漏或边界不准确素材'}</small>:null}
+            <>对结果不满意？用 <strong>区域编辑</strong> 调整分割颗粒度；有遗漏或边界不准时，用 <strong>调整框选</strong> 重新识别。</>}</small>:null}
         </>}
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
-        {!snapshot?<><p>{matching?'校正后对照素材库；漏检时可调整框选，在框内重新分割并查找。':'校正后自动识别；如有漏检，使用左侧的“调整框选”。'}</p><hr/></>:null}
+        {!snapshot&&matching?<><p>校正后对照素材库；漏检时可调整框选，在框内重新分割并查找。</p><hr/></>:null}
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
-          {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input id="import-paper-width" type="number" min="1" max="10000" defaultValue={state.customImportWidth} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
-            <label>高 mm<input id="import-paper-height" type="number" min="1" max="10000" defaultValue={state.customImportHeight} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label></div>:null}
+          {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input key={`width-${state.importIndex}`} id="import-paper-width" type="number" min="0" max="10000" defaultValue={state.customImportWidth??0} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
+            <label>高 mm<input key={`height-${state.importIndex}`} id="import-paper-height" type="number" min="0" max="10000" defaultValue={state.customImportHeight??0} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label>
+            <small>宽高都填 0 时，素材尺寸待确认。</small></div>:null}
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
-          {!snapshot?<><label className="toggle-row">未检测到纸张时使用整张照片<input id="whole-paper" type="checkbox" disabled={busy} checked={!!state.wholePaper} onChange={event=>onSettingChange('wholePaper',event.target.checked)}/></label>
-              <label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
+          {!snapshot?<><label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
               <label className="toggle-row">填充内部空洞<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
-              <label className="toggle-row">规则形状规整<input id="import-shape-regularization" type="checkbox" disabled={busy} checked={state.importShapeRegularization!==false} onChange={event=>onRecognitionSettingChange('importShapeRegularization',event.target.checked)}/></label>
               {!publicSite?<label className="toggle-row">恢复重复孔洞<input id="import-apertures" type="checkbox" disabled={busy} checked={state.importApertures!==false} onChange={event=>onRecognitionSettingChange('importApertures',event.target.checked)}/></label>:null}</>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
@@ -2994,7 +2990,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             action={!manual&&!state.importSamMerging?'import-toggle-candidate':undefined} id={index} disabled={!!draft}
             onClick={()=>state.importSamMerging?onSamRegionClick(index):
               manual?setManualSelectedIndex(index):onAction('import-toggle-candidate',String(index))}/>
-            {!publicSite&&Number.isInteger(sourceIndex)?<button className="btn mini" data-import-check={sourceIndex} disabled={busy||!!draft} onClick={()=>onCheckCandidate(sourceIndex)}>检查边缘</button>:null}</div>;})}</div></>:null}</div>
+            {Number.isInteger(sourceIndex)&&preview?<button type="button" className="btn mini import-review-candidate"
+              data-import-check={sourceIndex} disabled={busy||!!draft}
+              aria-label={`检查素材 ${index+1} 的抠图边缘`} onClick={()=>onCheckCandidate(sourceIndex)}>检查抠图</button>:null}
+            </div>;})}</div></>:null}</div>
         <button className="btn primary confirm-photo" data-act="import-confirm-photo" data-react-action="true" onClick={()=>onAction("import-confirm-photo")} disabled={busy||!!draft||matching&&!['ready','empty','skipped'].includes(activeMatch?.matchStatus)}>→ {matching?publicSite?'下一步 · 核对素材':'下一步 · 核对作品':'确认'}</button>
       </section></div>
     </section></>;
@@ -3160,11 +3159,11 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
           </div>
           {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
           {!work&&!snapshot?<div className="review-photo-intake">
-            {seriesField}
-            {intakeBatch.mode==='per-photo'?<>
-            <label>入库记录<select value={intake.photos?.[ri]?.mode||'new'}
+            <div className="review-photo-intake-head">{seriesField}
+            {intakeBatch.mode==='per-photo'?<label>入库方式<select value={intake.photos?.[ri]?.mode||'new'}
               onChange={event=>setIntakePhoto(ri,{mode:event.target.value})}>
-              <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>
+              <option value="new">新建记录（默认）</option><option value="existing">关联已有记录</option></select></label>:null}</div>
+            {intakeBatch.mode==='per-photo'?<>
             {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}
               onChange={event=>setIntakePhoto(ri,{recordId:event.target.value})}>
               <option value="">请选择</option>{intakeOptions}</select></label>:

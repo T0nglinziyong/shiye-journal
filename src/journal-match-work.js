@@ -48,6 +48,13 @@ export function buildMatchedJournalWork(record,assets,title='导入手账'){
       rotation:item.rotation,zIndex:item.zIndex};
     d.items.push(item);
   }
+  // Older reviews may contain an explicit user choice that is no longer
+  // presented after colour-only suggestions are suppressed. Keep that choice
+  // on the candidate shelf without inventing a position on the page.
+  for(const id of selected){
+    if(byId.has(id)&&!d.items.some(item=>item.assetID===id)&&!p.candidateAssetIDs.includes(id))
+      p.candidateAssetIDs.push(id);
+  }
   for(const id of record.matchAddedAssetIds||[]){
     if(selected.has(id)&&byId.has(id)&&!p.candidateAssetIDs.includes(id))p.candidateAssetIDs.push(id);
   }

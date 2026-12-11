@@ -151,8 +151,9 @@ try{
     'The untrimmed source image must never flash before the flat tape cover is ready');
   await click('.asset-editor-tabs button:nth-child(2)');
   await wait('.tape-source-guide .tape-guide-crop');
-  assert.equal(await evaluate('document.querySelectorAll(".material-editor-preview canvas").length'),0,
-    'Dragging tape settings must not rebuild a pixel canvas on every slider input');
+  assert.equal(await evaluate('document.querySelectorAll(".material-editor-preview canvas").length'),1,
+    'The same tape cover remains visible while editing dimensions and crop guides');
+  await evaluate('(()=>{window.__tapePreviewCanvas=document.querySelector(".material-editor-preview canvas");return true;})()');
   assert.ok(await evaluate('!!document.querySelector(".tape-source-guide .tape-guide-crop")'),
     'The original-photo guide marks the flat crop with dashed boundaries');
   assert.equal(await evaluate('document.querySelector("#asset-repeatStart")?.type'),'range');
@@ -168,7 +169,9 @@ try{
     input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   assert.equal(await evaluate('document.querySelector(".tape-guide-crop")?.style.left'),'25%',
     'Moving a crop slider updates the dashed guide without saving the asset');
-  assert.equal(await evaluate('document.querySelectorAll(".material-editor-preview canvas").length'),0);
+  assert.equal(await evaluate('window.__tapePreviewCanvas===document.querySelector(".material-editor-preview canvas")'),true,
+    'Moving a crop slider keeps the same preview canvas mounted');
+  assert.equal(await evaluate('document.querySelectorAll(".material-editor-preview canvas").length'),1);
   await click('.asset-editor-tabs button:nth-child(1)');
   assert.equal(await evaluate('document.querySelectorAll(".material-multi-field[open]").length'),0);
   await click('.material-multi-field summary');
@@ -231,7 +234,7 @@ try{
       request.onsuccess=()=>resolve(request.result)});
     const projects=await new Promise(resolve=>{const request=db.transaction('projects').objectStore('projects').getAll();
       request.onsuccess=()=>resolve(request.result)});db.close();
-    const latest=projects.filter(p=>p.title==='未命名手账').sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
+    const latest=projects.filter(p=>p.drafts?.length).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
     return latest.drafts[0].layers.filter(item=>item.assetID==='demo-repeat-tape')
       .map(item=>({unit:item.materialUnitIndex,points:item.tapeStrip?.points.length,
         width:item.tapeStrip?.bandWidthScene,asset:item.assetID}));

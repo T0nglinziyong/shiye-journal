@@ -104,7 +104,7 @@ assert.equal(window.document.querySelector('[data-act="quick-match-materials"]')
 window.document.querySelector('[data-act="match-materials"]').click();
 await waitFor(()=>!!window.document.querySelector('.import-empty-inspect'));
 assert.match(window.document.querySelector('.import-progress').textContent,/检查照片.*确认处理.*完成/);
-assert.match(window.document.querySelector('.import-cancel').textContent,/退出使用素材/);
+assert.match(window.document.querySelector('.import-cancel').textContent,/退出使用/);
 window.document.querySelector('[data-act="import-back"]').click();
 await waitFor(()=>!!window.document.querySelector('.asset-grid'));
 assert.equal(window.document.querySelector('.material-catalog-toolbar .catalog-page-controls'),null);

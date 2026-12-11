@@ -87,6 +87,19 @@ test('cloud classification reads account-owned images and commits a user-safe re
  assert.equal(seen.filter(url=>url.startsWith('https://api.deepseek.com/')).length,1);
  assert.equal(seen.some(url=>url.includes('frame-1-preview480.webp')),false);
 });
+test('retry after a committed classification returns the saved result without another model call',async()=>{
+ const asset={id:'asset-1',title:'已整理',autoOrganized:true};
+ let modelCalls=0;
+ const classify=createCloudMaterialClassifier({envId:'test-env',env:{SHIYE_CLASSIFICATION_API_KEY:'key'},
+  fetcher:async url=>{
+   const address=new URL(String(url));
+   if(address.pathname.endsWith('/shiye_records'))return Response.json([{record:asset}]);
+   if(address.pathname.endsWith('/shiye_revisions'))return Response.json([{revision:42,account_epoch:'epoch'}]);
+   modelCalls++;throw Error('already organized asset must not fetch an image or model');
+  },commit:async()=>{throw Error('already organized asset must not commit');}});
+ assert.deepEqual(await classify('token','owner','asset-1'),{asset,revision:42});
+ assert.equal(modelCalls,0);
+});
 test('cloud classification rejects a cross-account image path before download or model call',async()=>{
  const asset={id:'asset-2',blobId:'blob-2',title:'测试',...initialMaterialClassification({kind:'sticker'})};
  let downloaded=false,committed=false;
