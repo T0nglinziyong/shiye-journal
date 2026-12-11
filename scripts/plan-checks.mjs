@@ -15,12 +15,14 @@ export function planChecks(paths, {target = 'dev', testFiles = []} = {}) {
 
   const focusedPath = path => path.startsWith('src/') || path.startsWith('public/') ||
     /^tests\/[^/]+\.test\.js$/.test(path) || /^tests\/[^/]*browser[^/]*\.mjs$/.test(path) ||
+    /^tests\/[^/]*ui[^/]*\.mjs$/.test(path) || path === 'scripts/plan-checks.mjs' ||
     path === 'index.html';
   if (!changed.every(focusedPath))
     return {mode: 'full', ui: true, tests: [], deploy, reason: 'Build, infrastructure or unknown path changed'};
 
   const changedSource = changed.filter(path => path.startsWith('src/'));
   const selected = new Set(changed.filter(path => /^tests\/[^/]+\.test\.js$/.test(path)));
+  if(changed.includes('scripts/plan-checks.mjs'))selected.add('tests/plan-checks.test.js');
   for (const source of changedSource) {
     const stem = source.split('/').at(-1).replace(/\.[^.]+$/, '');
     if (stem === 'app' || stem === 'react-routes') continue;

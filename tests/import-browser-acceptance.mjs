@@ -2,14 +2,12 @@
 // It is never copied to public/ or uploaded. Screenshots stay under /tmp.
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {build} from 'esbuild';
 import {browserHarness} from './browser-harness.mjs';
+import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 const directory=process.env.SHIYE_IMPORT_SCREENSHOTS||'/tmp/shiye-import-acceptance';await mkdir(directory,{recursive:true});
-const fixture=await build({entryPoints:['tests/fixtures/ui-cloudbase-harness.mjs'],bundle:true,
-  platform:'browser',format:'iife',globalName:'ShiyeUiFixture',write:false});
 const b=await browserHarness('shiye-import-test',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173',
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
-    {source:fixture.outputFiles[0].text+'\nShiyeUiFixture.installUiCloudBase(window);'}));
+    {source:`(${installUiCloudBase.toString()})(window);`}));
 const {evaluate,command,click,wait,sleep}=b,report=[];
 async function screenshot(name,w,h){await sleep(100);const r=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(directory+'/'+w+'x'+h+'-'+name+'.png',Buffer.from(r.data,'base64'));const layout=await evaluate('({overflow:document.documentElement.scrollWidth-innerWidth,modalOpen:document.querySelector("#modal").open})');assert.ok(layout.overflow<=1,JSON.stringify(layout));report.push({name,width:w,height:h,...layout});}
 try {
@@ -126,10 +124,12 @@ try {
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('review',w,h);
     if(w>=900){
-      const bounds=await evaluate('(()=>{const page=document.querySelector(".import-review").getBoundingClientRect();const settings=document.querySelector(".review-record-settings").getBoundingClientRect();const candidates=document.querySelector(".review-candidates").getBoundingClientRect();return {left:page.left,right:page.right,settingsRight:settings.right,candidatesLeft:candidates.left,settingsHeight:settings.height,candidatesHeight:candidates.height,tracks:getComputedStyle(document.querySelector(".review-candidates")).gridTemplateColumns.split(" ").length};})()');
+      const bounds=await evaluate('(()=>{const page=document.querySelector(".import-review").getBoundingClientRect();const settings=document.querySelector(".review-record-settings").getBoundingClientRect();const candidates=document.querySelector(".review-candidates").getBoundingClientRect();return {left:page.left,right:page.right,settingsLeft:settings.left,settingsBottom:settings.bottom,candidatesLeft:candidates.left,candidatesTop:candidates.top,candidatesRight:candidates.right,tracks:getComputedStyle(document.querySelector(".review-candidates")).gridTemplateColumns.split(" ").length,sourcePreview:!!document.querySelector(".review-source-preview")};})()');
       const edge=(w-Math.min(w-48,1392))/2;
-      assert.ok(Math.abs(bounds.left-edge)<=1&&Math.abs(w-bounds.right-edge)<=1&&bounds.candidatesLeft>bounds.settingsRight&&
-        Math.abs(bounds.settingsHeight-bounds.candidatesHeight)<=1&&bounds.tracks>=4,
+      assert.ok(Math.abs(bounds.left-edge)<=1&&Math.abs(w-bounds.right-edge)<=1&&
+        Math.abs(bounds.candidatesLeft-bounds.settingsLeft)<=1&&
+        bounds.candidatesTop>=bounds.settingsBottom&&bounds.candidatesRight<=bounds.right&&
+        !bounds.sourcePreview&&bounds.tracks>=4,
         JSON.stringify({w,bounds,edge}));
     }
   }

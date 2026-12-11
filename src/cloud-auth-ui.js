@@ -162,8 +162,9 @@ export async function startCloudSession(onReady){
         signupChallenge.username!==username.trim())throw Error('请重新获取注册验证码');
       await confirmEmailSignup(signupChallenge.verify,code);
       signupChallenge=null;
-      await connect();
-      return true;
+      const ready=await connect();
+      if(ready)window.dispatchEvent(new Event('shiye-first-registration'));
+      return ready;
     }catch(error){showGate({screen:'login',visible:true,retryReady:false,
       status:error.message||'注册验证失败',error:true});
       if(error.message?.startsWith('用户名需为')){

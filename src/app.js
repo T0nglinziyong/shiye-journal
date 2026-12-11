@@ -133,6 +133,7 @@ import {seriesCovers,markProjectAssetsUsed,usedAssetIDs} from './library-model.j
 import {clearSeriesContentFilters,snapshotSeriesContentFilters,restoreSeriesContentFilters} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
 import {SeriesEditorDialog} from './react-series-editor.jsx';
+import {OnboardingDialog} from './react-onboarding.jsx';
 import {parseTags} from './library-model.js';
 import {mountWorkflowControls,refreshWorkPreviews,exportMaterials,runSeriesBatchAction,runWorkBatchAction} from './workflow-ui.js';
 import {runAssetBatchAction} from './library-selection-ui.js';
@@ -3014,6 +3015,7 @@ async function runAppAction(action,id,value){try{
     toast(result.deleted?`本轮已回收 ${result.deleted} 个云端文件；后台会继续核查`:
       '云端图片已核查；无达到保留期的可回收文件');break;
   }
+  case 'tutorial':openOverlay(createElement(OnboardingDialog,{onClose:closeOverlay}));break;
   case 'help':{openOverlay(createElement(HelpDialog,{onClose:closeOverlay,onExport:async()=>{const {runtimeIssueReport}=await import('./runtime-diagnostics.js');download(new Blob([runtimeIssueReport()],{type:'application/json'}),'拾页运行诊断.json');}}));break;}case 'settings-open':if(publicSite&&value==='AI 与创作')break;captureSettings();await actionStore.dispatch({type:'settings/section',payload:{section:value}});break;case 'settings-back':if(state.settingsSection){captureSettings();await actionStore.dispatch({type:'settings/section',payload:{section:null}});}else navigateBack(settingsSession?.returnRoute||'series');break;case 'settings-save':{captureSettings();const cfg=state.aiSettings;if(!cfg.model.trim())throw Error('请输入模型 ID');const endpoint=new URL(cfg.endpoint);if(endpoint.protocol!=='https:')throw Error('API 地址必须使用 HTTPS');if(cfg.provider!=='custom'&&endpoint.host!==new URL(AI_PROVIDERS[cfg.provider].endpoint).host)throw Error('服务商与 API 地址不一致；自定义地址请选“自定义兼容接口”');const returnRoute=settingsSession?.returnRoute||'series';if(cloudEnabled){await db.transaction(['meta'],tx=>{tx.objectStore('meta').put(cloudPreferencesRecord(state.preferences));tx.objectStore('meta').put(cloudAISettingsRecord(cfg));});}state.aiSettings=saveAISettings(cfg);state.preferences=savePreferences(state.preferences);deferredSyncedPreferences=null;deferredSyncedAISettings=null;settingsSession=null;state.settingsSection=null;navigateBack(returnRoute);toast('设置已保存');break;}
 }}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'action'});toast(e.message||'操作失败');}}
 function confirmVisualCopy(draft,ids){
@@ -3683,6 +3685,7 @@ function openSeriesEditor(id){
   const existing=state.series.find(item=>item.id===id);
   const members=existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
   openOverlay(createElement(SeriesEditorDialog,{series:existing,members,assets:state.assets,
+    merchantRecords:state.inventoryRecords,allSeries:state.series,
     defaultCoverLayout:state.preferences.seriesCoverLayout,
     source:image,onClose:closeOverlay,onError:toast,onSave:async values=>{
       const next={...existing,id:existing?.id||uid(),
@@ -5428,6 +5431,15 @@ const matchingSession=createMatchingSession({state,db,uid,asset,modelImage,raste
   createProject:()=>createMatchingProject(),saveSnapshotFromDraft:saveProjectSnapshot,
   saveGeneratedImageSnapshot,generatePageImage,runCreativeAgent,createAIRecorder,
   supportsVision,flushSave,route,toast});
+window.addEventListener('shiye-first-registration',()=>{
+  const key=`shiye-onboarding-v1:${state.accountId}`;
+  if(state.accountId==='browser')return;
+  try{if(localStorage.getItem(key)==='1')return;}catch{}
+  openOverlay(createElement(OnboardingDialog,{onClose:()=>{
+    try{localStorage.setItem(key,'1');}catch{}
+    closeOverlay();
+  }}));
+});
 startCloudSession(init).catch(error=>{recordRuntimeIssue('handled',error,state.route,{phase:'auth'});document.querySelector('#app').hidden=true;renderLoginGate({visible:false,status:'暂时无法打开，请重试',retryReady:true,onRetry:()=>location.reload(),onLogin:async()=>{}});console.warn(error.name);});
 import {createMatchingSession} from './matching-session.js';
 import {createBackgroundCreationSession} from './background-creation-session.js';

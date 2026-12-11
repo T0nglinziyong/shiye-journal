@@ -5,7 +5,7 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 const assets=Array.from({length:48},(_,index)=>({
   id:`insight-asset-${index}`,title:`测试素材 ${index+1}`,kind:'paper',reviewStatus:'ready',
   physicalWidthMM:30,physicalHeightMM:40,stockCount:1,
-  contentTags:[`主题${index}`,`装饰${index%12}`],
+  contentTags:[`主题${index}`,`装饰${index%12}`],contentCategories:['plants'],
   staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="30" height="40"/%3E',
 }));
 const at=new Date().toISOString();
@@ -28,8 +28,12 @@ try{
       width,height,deviceScaleFactor:1,mobile:width<700,
     });
     await browser.click('[data-route="data"]','.inventory-insight-results');
-    await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-legend');
-    await browser.click('.inventory-kind-legend button');
+    await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
+    const pie=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="素材与购买分布"] .inventory-insight-scroll');
+      return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
+    assert.ok(pie.scrollHeight<=pie.clientHeight+1,JSON.stringify({width,pie}));
+    await browser.evaluate(`document.querySelector('.inventory-kind-callout')
+      .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     await browser.sleep(80);
     const before=await browser.evaluate(`(()=>{
       const cards=[...document.querySelectorAll('.inventory-insight-section')];
@@ -41,13 +45,31 @@ try{
         documentWidth:document.documentElement.scrollWidth};
     })()`);
     assert.equal(before.heights.length,4);
-    assert.ok(before.heights.slice(0,2).every(value=>Math.abs(value-(width<700?430:420))<1),JSON.stringify({width,before}));
-    assert.ok(before.heights[2]>0&&before.heights[3]>before.heights[0],
+    if(width>=700)assert.ok(before.heights.every(value=>Math.abs(value-before.heights[0])<2),
+      JSON.stringify({width,before}));
+    else assert.ok(before.heights.slice(0,2).every(value=>Math.abs(value-430)<1)&&
+      before.heights[2]>before.heights[0]&&Math.abs(before.heights[3]-before.heights[2])<2,
       JSON.stringify({width,before}));
     assert.ok(before.bodyHeights.every(value=>value>0),JSON.stringify({width,before}));
     assert.ok(before.count>=24&&before.count<=assets.length,JSON.stringify({width,before}));
     assert.ok(before.overflow,JSON.stringify({width,before}));
     assert.ok(before.documentWidth<=width+1,JSON.stringify({width,before}));
+    await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(3)','.inventory-trend-list');
+    assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend").length'),3);
+    const trend=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="库存与开销趋势"] .inventory-insight-scroll');
+      return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
+    assert.ok(trend.scrollHeight<=trend.clientHeight+1,JSON.stringify({width,trend}));
+    await browser.evaluate(`(()=>{const select=document.querySelector('[aria-label="统计维度"]');
+      select.value='content';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await browser.wait('.inventory-kind-pie-layout');
+    assert.ok(await browser.evaluate('document.querySelector(".inventory-kind-pie-label").textContent.includes("分类")'));
+    await browser.evaluate(`(()=>{const select=document.querySelector('[aria-label="统计维度"]');
+      select.value='kind';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(2)','.inventory-calendar-grid');
+    const calendar=await browser.evaluate(`(()=>{const body=document.querySelector('.inventory-insight-activity-calendar .inventory-insight-scroll');
+      return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
+    assert.ok(calendar.scrollHeight<=calendar.clientHeight+1,JSON.stringify({width,calendar}));
+    await browser.click('[aria-label="入库与使用显示方式"] button:first-child','.inventory-activity-chart');
     if(before.count<assets.length){
       await browser.evaluate(`(()=>{const list=document.querySelector('.inventory-insight-results .inventory-insight-scroll');
         list.scrollTop=list.scrollHeight;list.dispatchEvent(new Event('scroll',{bubbles:true}));})()`);
