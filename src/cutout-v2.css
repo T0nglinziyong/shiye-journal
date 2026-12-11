@@ -30,9 +30,7 @@
 #modal.cutout-dialog .cutout-v2-brush input{flex:1;min-width:70px;width:auto;margin:0;accent-color:#526b50}
 #modal.cutout-dialog .cutout-v2-refine{min-height:38px;padding:7px 16px;border:0;border-radius:9px;background:#526b50;color:#fff;font-size:13px;white-space:nowrap}
 #modal.cutout-dialog .cutout-v2-suggestion{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:7px;width:100%;color:#4f6751;font-size:12px}
-#modal.cutout-dialog .cutout-v2-suggestion span{grid-column:1/-1}
 #modal.cutout-dialog .cutout-v2-suggestion button{min-height:34px;padding:5px 9px;border:1px solid #dce5d9;border-radius:8px;background:#f5f8f2;color:#456447;font-size:12px}
-#modal.cutout-dialog .cutout-v2-suggestion button[aria-pressed=true]{background:#e3efe2;border-color:#a7c2a7}
 #modal.cutout-dialog .cutout-v2-suggestion button.primary{background:#526b50;color:white}
 #modal.cutout-dialog #cutout-note{min-height:0;margin:0;color:#748474;font-size:11px;line-height:1.35}
 #modal.cutout-dialog #cutout-note:empty{display:none}
@@ -51,6 +49,6 @@
  #modal.cutout-dialog .cutout-v2-toolrow button{flex:1}
  #modal.cutout-dialog .cutout-v2-brush{flex:1 1 auto}
  #modal.cutout-dialog .cutout-v2-refine{flex:none}
- #modal.cutout-dialog .cutout-v2-suggestion{display:flex}
+ #modal.cutout-dialog .cutout-v2-suggestion{display:grid;grid-template-columns:1fr 1fr}
 }
 @media(max-width:699px){#modal.cutout-dialog .cutout-v2-canvasbar button{padding:5px 7px;font-size:11px}}

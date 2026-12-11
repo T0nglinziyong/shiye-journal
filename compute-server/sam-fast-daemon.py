@@ -20,6 +20,7 @@ from PIL import Image
 import torch
 from manual_prompt_policy import select_manual_prompt_prediction
 from manual_carrier import whole_carrier_in_manual_box
+from mask_refinement_policy import refine_from_rough_mask
 
 
 def preprocess_image(image, options):
@@ -128,9 +129,10 @@ def main():
         output = Path(job["output"])
         source_bytes = source.read_bytes()
         source_image = Image.open(source)
-        material_scope = job.get("scope") in ("material", "material-foreground", "material-detect-all")
+        material_scope = job.get("scope") in ("material", "material-foreground", "material-detect-all", "material-refine")
         material_prompt = job.get("scope") == "material" and job.get("box") is not None
-        if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all", "match") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") == "match" and job.get("box") is None) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None):
+        refine_prompt = job.get("scope") == "material-refine"
+        if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all", "material-refine", "match") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") == "match" and job.get("box") is None) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None) or (refine_prompt and (job.get("box") is None or not job.get("mask"))):
             raise ValueError("Invalid material segmentation method or box")
         if material_scope:
             rgba = source_image.convert("RGBA")
@@ -162,7 +164,28 @@ def main():
         subregion_masks = []
         hybrid_timings = {}
         with torch.inference_mode(), context:
-            if job.get("box") is not None:
+            if refine_prompt:
+                box = job["box"]
+                rough = np.asarray(Image.open(job["mask"]).convert("L"), dtype=np.uint8)
+                if rough.shape != (height, width):
+                    raise ValueError("Rough mask size does not match source image")
+                key = (model_size, hashlib.sha256(source_bytes).digest(),
+                       tuple(preprocessing[name] for name in ("illumination", "denoise", "localContrast")))
+                predictor = prompt_cache.get(key)
+                if predictor is None:
+                    predictor = SAM2ImagePredictor(model)
+                    predictor.set_image(model_image)
+                    prompt_cache[key] = predictor
+                    if len(prompt_cache) > 2:
+                        _, evicted = prompt_cache.popitem(last=False)
+                        evicted.reset_predictor()
+                else:
+                    prompt_cache.move_to_end(key)
+                mask, soft_logits, score = refine_from_rough_mask(predictor.predict, rough, box)
+                mask &= np.asarray(rgba)[:, :, 3] >= 128
+                groups = [[{"segmentation": mask, "soft_logits": soft_logits,
+                            "predicted_iou": score, "source_file": "refined-mask"}]] if np.any(mask) else []
+            elif job.get("box") is not None:
                 box = job["box"]
                 if len(box) != 4 or not (0 <= box[0] < box[2] <= width and 0 <= box[1] < box[3] <= height):
                     raise ValueError("Invalid SAM box")

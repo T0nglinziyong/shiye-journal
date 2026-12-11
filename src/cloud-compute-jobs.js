@@ -22,6 +22,7 @@ function wakeComputeJob(jobId,label){
 
 export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=24,cropNLayers=1,
   granularity='balanced',kind='material-recognition',box=null,sourceJobId=null,recreateInput=null,
+  refineMaskBlob=null,
   preprocessing={illumination:false,denoise:false,localContrast:false}}={}){
   if((!sourceJobId&&!file(correctedBlob))||
     (sourceJobId&&(!uuid.test(sourceJobId)||kind!=='material-segmentation'))||
@@ -31,7 +32,8 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
     !['material-recognition','material-segmentation'].includes(kind)||
     !preprocessing||['illumination','denoise','localContrast'].some(key=>typeof preprocessing[key]!=='boolean')||
     (kind==='material-segmentation'&&(!Array.isArray(box)||box.length!==4||
-      !box.every(Number.isInteger)||box[0]<0||box[1]<0||box[2]<=box[0]||box[3]<=box[1])))
+      !box.every(Number.isInteger)||box[0]<0||box[1]<0||box[2]<=box[0]||box[3]<=box[1]))||
+    (refineMaskBlob!==null&&(kind!=='material-segmentation'||!file(refineMaskBlob)||sourceJobId)))
     throw Error('分割模型或参数无效');
   const user=await requireCloudUser(),id=crypto.randomUUID(),inputPath=`${user.id}/compute/${id}/input.png`;
   if(sourceJobId){
@@ -48,13 +50,15 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
       unwrap(await bucket().upload(inputPath,recreated,{contentType:recreated.type||'image/png',upsert:false}),'识别输入重传');
     }
   }else unwrap(await bucket().upload(inputPath,correctedBlob,{contentType:correctedBlob.type||'image/png',upsert:false}),'识别输入上传');
+  if(refineMaskBlob)unwrap(await bucket().upload(`${user.id}/compute/${id}/mask.png`,refineMaskBlob,
+    {contentType:'image/png',upsert:false}),'细化蒙版上传');
   const parameters={pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
     ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2',
       ...(kind==='material-recognition'&&import.meta.env?.VITE_SHIYE_CLOUDBASE_FUNCTION_NAME==='shiye-api-preview'
         ?{electronicCutout:true}:{})}:{}),
     preprocessing:{illumination:preprocessing.illumination,denoise:preprocessing.denoise,
       localContrast:preprocessing.localContrast},
-    ...(kind==='material-segmentation'?{box}:{})};
+    ...(kind==='material-segmentation'?{box,...(refineMaskBlob?{refineMask:true}:{})}:{})};
   const result=await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:kind,p_model:model==='fastsam-sam2-small'?'sam2-small':model,
     p_parameters:parameters,p_input_path:inputPath
@@ -63,6 +67,26 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   // The active client re-sends a lost MQTT hint while waiting for this job.
   wakeComputeJob(id,'识别任务');
   return id;
+}
+
+export async function submitMaskRefinementJob(imageBlob,roughMask,width,height){
+  if(!file(imageBlob)||imageBlob.type!=='image/png'||!Number.isInteger(width)||!Number.isInteger(height)||
+    width<32||height<32||width*height>4_000_000||roughMask?.length!==width*height)
+    throw Error('细化抠图输入无效');
+  let left=width,top=height,right=0,bottom=0;
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const context=canvas.getContext('2d'),pixels=context.createImageData(width,height);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const value=roughMask[y*width+x],i=(y*width+x)*4;
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;pixels.data[i+3]=255;
+    if(value>127){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);}
+  }
+  if(right<=left||bottom<=top)throw Error('请先涂抹出需要细化的素材');
+  context.putImageData(pixels,0,0);
+  const maskBlob=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('细化蒙版生成失败')),'image/png'));
+  const pad=Math.max(4,Math.ceil(Math.max(right-left,bottom-top)*.04));
+  const box=[Math.max(0,left-pad),Math.max(0,top-pad),Math.min(width,right+pad),Math.min(height,bottom+pad)];
+  return submitSegmentationJob(imageBlob,{model:'sam2-small',kind:'material-segmentation',box,refineMaskBlob:maskBlob});
 }
 
 async function readJob(jobId){

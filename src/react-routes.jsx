@@ -2923,7 +2923,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           {!snapshot?<small className="import-action-hint" role="status">{matching?
             '调整框选会在框内重新分割并细查素材库；每个框至少给出一个待确认候选，区域编辑暂不可用。':
             state.importSamMerging?draft?.message||'点选区域后选择合并或拆分。':
-            <><strong>对结果不满意？</strong>尝试使用区域编辑选择不同颗粒度分割结果，或者调整框选重新识别遗漏或边界不准确素材</>}</small>:null}
+            <><strong>对结果不满意？</strong>尝试使用<strong>区域编辑</strong>选择不同颗粒度分割结果，或者<strong>调整框选</strong>重新识别遗漏或边界不准确素材</>}</small>:null}
         </>}
       </div></section>
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
