@@ -20,7 +20,7 @@ try{
     const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change'));
   })()`);
   await b.wait('.import-review-candidate',90000);
-  for(const [width,height] of [[1440,900],[768,1024],[390,844]]){
+  for(const [width,height] of [[1440,900],[768,1024],[390,844],[320,700]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await b.evaluate('window.scrollTo(0,180)');
     const previousScroll=await b.evaluate('window.scrollY');
@@ -50,7 +50,25 @@ try{
     assert.equal(await b.evaluate('getComputedStyle(document.body).position'),'fixed',
       'The page behind the cutout dialog must be frozen on mobile and desktop');
     assert.equal(await b.evaluate('document.querySelectorAll(".cutout-v2-size-fields,.cutout-measure-guide,.cutout-v2-advanced").length'),0);
-    assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".cutout-v2-toolrow button")].map(el=>el.textContent)'),['补回','擦除','撤销']);
+    assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".cutout-v2-toolrow button")].map(el=>el.textContent)'),['移动','补回','擦除']);
+    const controls=await b.evaluate(`(()=>{const bar=document.querySelector('.cutout-v2-canvasbar').getBoundingClientRect();
+      const box=selector=>{const rect=document.querySelector(selector).getBoundingClientRect();
+        return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,width:rect.width};};
+      return {bar:{left:bar.left,right:bar.right,top:bar.top,bottom:bar.bottom},
+        compare:box('.cutout-v2-compare-actions'),zoom:box('.cutout-v2-zoom-actions'),
+        undo:box('#cutout-undo'),apply:box('#cutout-apply'),tools:[...document.querySelectorAll('.cutout-v2-toolrow button')].map(el=>{
+          const rect=el.getBoundingClientRect();return {left:rect.left,right:rect.right,top:rect.top,width:rect.width};})};})()`);
+    assert.ok(controls.undo.left>=controls.bar.left&&controls.undo.right<=controls.bar.right+1,
+      JSON.stringify({width,controls}));
+    assert.ok(controls.undo.width>=48&&controls.apply.width>=64,JSON.stringify({width,controls}));
+    assert.ok(controls.tools.every(tool=>Math.abs(tool.top-controls.tools[0].top)<=1&&
+      Math.abs(tool.width-controls.tools[0].width)<=1),JSON.stringify({width,controls}));
+    if(width>=700){
+      assert.ok(controls.compare.bottom<=controls.zoom.top+1,JSON.stringify({width,controls}));
+      assert.ok(controls.zoom.width>=controls.bar.right-controls.bar.left-30,
+        JSON.stringify({width,controls}));
+    }
+    assert.equal(await b.evaluate('document.querySelector("[data-repair=move]").getAttribute("aria-pressed")'),'true');
     assert.ok(await b.evaluate('document.querySelector("#compare-initial").previousElementSibling.textContent.includes("边缘对照")'));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector("#compare-initial")).userSelect'),'none');
     const center=await b.evaluate('(()=>{const r=document.querySelector(".cutout-v2-preview").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
@@ -69,7 +87,7 @@ try{
       'Dragging on transparent space should move the canvas');
     await b.command('Input.dispatchMouseEvent',{type:'mouseWheel',x:box.x,y:box.y,deltaY:-240,deltaX:0});
     assert.ok(Number((await b.evaluate('document.querySelector("#cutout-zoom-value").textContent')).replace('%',''))>100);
-    await b.click('#cutout-fit');
+    await b.click('#cutout-zoom-value');
     if(width<700){
       const center=await b.evaluate('(()=>{const r=document.querySelector(".cutout-v2-preview").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
       const points=spread=>[{x:center.x-spread,y:center.y,id:1},{x:center.x+spread,y:center.y,id:2}];
@@ -78,8 +96,14 @@ try{
       await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       assert.ok(Number((await b.evaluate('document.querySelector("#cutout-zoom-value").textContent')).replace('%',''))>130,
         'Two-finger pinch should zoom the canvas');
-      await b.click('#cutout-fit');
+      await b.click('#cutout-zoom-value');
       await b.click('[data-repair="erase"]');
+      assert.equal(await b.evaluate('[...document.querySelectorAll(".cutout-v2-toolrow button[aria-pressed=true]")].length'),1);
+      const brushCanvasLeft=await b.evaluate('document.querySelector("#cutout-canvas").getBoundingClientRect().left');
+      const brushZoom=await b.evaluate('document.querySelector("#cutout-zoom-value").textContent');
+      await b.command('Input.dispatchMouseEvent',{type:'mouseWheel',x:center.x,y:center.y,deltaY:-220,deltaX:0});
+      assert.equal(await b.evaluate('document.querySelector("#cutout-zoom-value").textContent'),brushZoom,
+        'Brush mode must not zoom the canvas');
       const brush=await b.evaluate(`(()=>{const r=document.querySelector('#cutout-canvas').getBoundingClientRect();
         return {start:r.left+r.width*.4,end:r.left+r.width*.6,y:r.top+r.height*.5};})()`);
       const alpha=()=>b.evaluate(`(()=>{const c=document.querySelector('#cutout-canvas'),r=c.getBoundingClientRect(),
@@ -92,6 +116,8 @@ try{
         touchPoints:[{x:brush.start+(brush.end-brush.start)*i/10,y:brush.y,id:3}]});
       await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       const afterBrush=await alpha();
+      assert.equal(await b.evaluate('document.querySelector("#cutout-canvas").getBoundingClientRect().left'),brushCanvasLeft,
+        'Brush strokes must not pan the canvas');
       assert.ok(afterBrush.every((value,i)=>value<beforeBrush[i]),
         `Touch drag must erase continuously, not just one dot: ${beforeBrush} → ${afterBrush}`);
       await b.click('#cutout-rerecognize');
@@ -110,6 +136,12 @@ try{
           job.p_parameters.refineMask===true&&
           cloud.state.objects.has(job.p_input_path.replace('input.png','mask.png'));})()`),true,
         'A painted mask must be uploaded and refined by SAM2');
+      assert.equal(await b.evaluate(`(async()=>{const cloud=window.__SHIYE_UI_CLOUD__,job=cloud.state.jobRequests.at(-1),
+        input=await createImageBitmap(cloud.state.objects.get(job.p_input_path)),
+        mask=await createImageBitmap(cloud.state.objects.get(job.p_input_path.replace('input.png','mask.png')));
+        const aligned=input.width===mask.width&&input.height===mask.height;
+        input.close();mask.close();return aligned;})()`),true,
+        'SAM2 must receive the complete candidate frame and a mask in that frame');
       assert.equal(await b.evaluate('document.querySelector("#cutout-note")?.textContent.includes("分割模型须经云端")||false'),false);
       const suggested=await alpha();
       assert.ok(suggested.every((value,i)=>value<beforeBrush[i]),
@@ -139,10 +171,8 @@ try{
     assert.ok(Math.abs((await b.evaluate('window.scrollY'))-previousScroll)<2,
       'Closing the cutout dialog restores the previous page position');
   }
-  await b.evaluate(`(()=>{const select=document.querySelector('#paper-size');select.value='none';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await b.wait('.import-candidate-size input',30000);
-  await b.evaluate(`(()=>{const input=document.querySelector('.import-candidate-size input');input.focus();input.value='80';input.blur();})()`);
-  await b.evaluate(`(()=>{const input=document.querySelectorAll('.import-candidate-size input')[1];input.focus();input.value='120';input.blur();})()`);
-  assert.ok((await b.evaluate('document.querySelector(".candidate-choice").textContent')).includes('80'));
+  await b.evaluate(`(()=>{const select=document.querySelector('#paper-size');select.value='custom';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.equal(await b.evaluate('document.querySelector("#import-paper-width").value'),'0');
+  assert.ok(await b.evaluate('[...document.querySelectorAll(".candidate-choice small")].some(node=>node.textContent.includes("尺寸待检查"))'));
   console.log('Focused cutout dialog browser verification passed:',output);
 }finally{await b.close();}

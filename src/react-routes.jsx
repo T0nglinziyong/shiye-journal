@@ -1912,7 +1912,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
-      {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>:
+      {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材尺寸和标签</button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
@@ -1920,7 +1920,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         {publicSite?<button className="btn" data-act="asset-print-pdf" data-react-action="true" onClick={onExportPrint}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去导出</span></button>:
           <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
       </div>{!publicSite?<div className="detail-small">
-        {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材信息</button>
+        {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>✎　编辑素材尺寸和标签</button>
         <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button></>:null}
         <button type="button" data-act="asset-print-pdf" data-react-action="true"
           onClick={onExportPrint}>▤　导出打印 PDF</button>
@@ -2098,7 +2098,7 @@ export function SettingsRecognitionPage({preferences,onAction}){
         choices={[["auto","自动"],["portrait","竖向"],["landscape","横向"]]}/>
     </SettingsGroup>
     <SettingsGroup title="2 · 素材数量与候选框" description="识别整页中的独立素材；可调整同一载体上的图案是否合并。">
-      <SettingsToggle id="setting-merge-carrier" label="合并共同载体" checked={p.mergeSharedCarrier!==false}
+      <SettingsToggle id="setting-merge-carrier" label="多个子分割视为完整素材" checked={p.mergeSharedCarrier!==false}
         help="同一载体上的零散印刷图案可合为一件；独立素材保持分开。关闭后恢复已保存的细分区域。"/>
     </SettingsGroup>
     <SettingsGroup title="3 · 图像预处理" description="只用于帮助分割模型识别边界；导出的素材仍保留原图颜色。">
@@ -2110,7 +2110,7 @@ export function SettingsRecognitionPage({preferences,onAction}){
         help="浅色边界不明显时尝试开启。"/>
     </SettingsGroup>
     <SettingsGroup title="4 · 轮廓后处理" description="在识别后处理 Mask 和最终素材边缘；更改此处无需再次运行分割模型。">
-      <SettingsToggle id="setting-postprocess-fill-holes" label="填充内部空洞" checked={p.recognitionFillMaskHoles!==false}
+      <SettingsToggle id="setting-postprocess-fill-holes" label="填充素材内部空间" checked={p.recognitionFillMaskHoles!==false}
         help="填满 Mask 内完全封闭的透明区域；外轮廓和与外部相通的缺口保持不变。"/>
       {!publicSite?<SettingsToggle id="setting-postprocess-apertures" label="重复孔洞恢复" checked={p.recognitionApertures!==false}
         help="恢复有规律的活页孔；不挖除孤立白点。"/>:null}
@@ -2922,8 +2922,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             <label>高 mm<input key={`height-${state.importIndex}`} id="import-paper-height" type="number" min="0" max="10000" defaultValue={state.customImportHeight??0} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label>
             <small>宽高都填 0 时，素材尺寸待确认。</small></div>:null}
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
-          {!snapshot?<><label className="toggle-row">同一纸片上的图案视为一件<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
-              <label className="toggle-row">填充内部空洞<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
+          {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
+              <label className="toggle-row">填充素材内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               {!publicSite?<label className="toggle-row">恢复重复孔洞<input id="import-apertures" type="checkbox" disabled={busy} checked={state.importApertures!==false} onChange={event=>onRecognitionSettingChange('importApertures',event.target.checked)}/></label>:null}</>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>

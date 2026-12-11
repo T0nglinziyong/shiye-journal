@@ -4549,7 +4549,6 @@ function recalibrateImport(){
 }
 function changeImportCalibration(key,value){
   state.importRegionDraft=null;
-  const changingSize=key==='paperSize'&&value!==state.paperSize;
   const resumeWholePhoto=key==='wholePaper'&&value&&!state.correctedBitmap&&!!state.importBitmap&&state.paperSize!=='none';
   if(key==='paperSize'&&value==='custom'&&state.paperSize!=='custom'){
     state.customImportWidth=0;state.customImportHeight=0;
@@ -4559,28 +4558,12 @@ function changeImportCalibration(key,value){
     if(!Number.isFinite(n)||n<0||n>10000){toast('背景宽高为 0–10000 mm');return;}
     state[key]=n;
   }else state[key]=value;
-  if(changingSize&&state.importRecords[state.importIndex]){
-    const rec=state.importRecords[state.importIndex],index=state.importIndex;
-    rec.correctedBitmap?.close?.();if(rec.correctedURL)URL.revokeObjectURL(rec.correctedURL);
-    for(const url of rec.candidateURLs||[])URL.revokeObjectURL(url);
-    Object.assign(rec,{autoPaperCorners:null,correctedBitmap:null,correctedURL:null,
-      candidates:[],candidateData:[],candidateURLs:[],selection:[],selectedCandidates:[],
-      prefetchStatus:null,confirmed:false,manualEdits:false,appliedCorners:null,appliedPaperRatio:null});
-    state.paperCorners=rec.corners||null;state.correctedBitmap=null;state.correctedURL=null;
-    state.importCandidates=[];state.importCandidateData=[];state.importCandidateURLs=[];
-    state.importCandidateSelection=new Set();saveActiveImportRecord();
-    void switchImportRecord(index,true).catch(error=>{
-      console.error(error);recordRuntimeIssue('handled',error,'import',{phase:'paper-size-change'});
-      toast(explainUserError(error,'照片处理'));
-    });
-    return;
-  }
   if(resumeWholePhoto){
     state.paperCorners=wholePhotoCorners();
     const rec=state.importRecords[state.importIndex];
     if(rec)rec.autoPaperCorners=structuredClone(state.paperCorners);
   }
-  if(['paperSize','paperOrientation','customImportWidth','customImportHeight'].includes(key)&&state.paperSize!=='custom'&&
+  if(key==='paperOrientation'&&state.paperSize!=='custom'&&
     state.correctedBitmap&&!correctionMatches(state.importRecords[state.importIndex]))state.editingPaperCorners=true;
   recalibrateImport();
   if(resumeWholePhoto)void switchImportRecord(state.importIndex).catch(error=>{
@@ -4666,19 +4649,14 @@ function editImportReviewCandidate(recordIndex,candidateIndex,changes){
 async function chooseCandidate(index){if(index>=0){state.importCandidateSelection=new Set([index]);render();}else await previewCrop();}
 function paperDimensions(){return importPaperDimensions({paperSize:state.paperSize,paperOrientation:state.paperOrientation,bitmap:state.importBitmap,corners:state.paperCorners,customImportWidth:state.customImportWidth,customImportHeight:state.customImportHeight});}
 function correctionMatches(record){
-  if(!record?.appliedCorners||record.appliedCorners!==JSON.stringify(state.paperCorners))return false;
-  if(state.paperSize==='custom')return true;
-  const [pw,ph]=paperDimensions(),actual=record.appliedPaperRatio||
-    (record.correctedBitmap?record.correctedBitmap.width/record.correctedBitmap.height:null);
-  return Number.isFinite(actual)&&Math.abs(actual-pw/ph)<.003;
+  return !!record?.appliedCorners&&record.appliedCorners===JSON.stringify(state.paperCorners);
 }
 async function confirmImportPhoto(){
   if(state.importProcessing)return;
   const record=state.importRecords[state.importIndex];
   // A paper size edit recalibrates millimetres only. The extracted pixels and
   // applied corner correction stay valid until the corners themselves change.
-  if(!['none','custom'].includes(state.paperSize)&&state.paperCorners&&state.correctedBitmap
-    &&!correctionMatches(record)){
+  if(state.paperCorners&&state.correctedBitmap&&!correctionMatches(record)){
     toast('纸张边框或方向已调整，请先“预览矫正”并使用校正结果，再确认素材');return;
   }
   const selected=[...(state.importCandidateSelection||[])];if(!selected.length&&state.importMode==='material'){toast('请选择至少一件素材，或使用手动补框');return;}

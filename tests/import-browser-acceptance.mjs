@@ -64,13 +64,26 @@ try {
   await screenshot('check-edge',2560,1440);
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await screenshot('cutout',w,h);const scrolling=await evaluate('(()=>{const m=document.querySelector("#modal");m.scrollTop=m.scrollHeight;return {top:m.scrollTop,height:m.clientHeight,total:m.scrollHeight};})()');assert.ok(scrolling.total<=scrolling.height+1||scrolling.top>0,'Material editor must be scrollable');}
   await click('#cutout-cancel');
+  const beforeCalibration=await evaluate(`({jobs:window.__SHIYE_UI_CLOUD__.state.jobRequests.length,
+    candidates:document.querySelectorAll('.import-candidate-tile').length,
+    firstImage:document.querySelector('.import-candidate-tile img')?.src})`);
   await evaluate(`(()=>{const select=document.querySelector('#paper-size');select.value='custom';
     select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await wait('.import-inspect[aria-busy="false"] .import-candidate-tile',90000);
+  const afterCalibration=await evaluate(`({jobs:window.__SHIYE_UI_CLOUD__.state.jobRequests.length,
+    candidates:document.querySelectorAll('.import-candidate-tile').length,
+    firstImage:document.querySelector('.import-candidate-tile img')?.src})`);
+  assert.deepEqual(afterCalibration,beforeCalibration,
+    'Changing background dimensions must preserve cutouts without submitting another segmentation job');
   assert.deepEqual(await evaluate(`[document.querySelector('#import-paper-width')?.value,
     document.querySelector('#import-paper-height')?.value]`),['0','0']);
   assert.ok(await evaluate(`[...document.querySelectorAll('.candidate-choice small')]
     .some(label=>label.textContent.includes('尺寸待检查'))`));
+  await evaluate(`(()=>{const input=document.getElementById('import-paper-width');input.focus();input.value='200';input.blur();})()`);
+  await evaluate(`(()=>{const input=document.getElementById('import-paper-height');input.focus();input.value='300';input.blur();})()`);
+  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),beforeCalibration.jobs);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.candidate-choice small')]
+    .some(label=>/mm/.test(label.textContent)&&!label.textContent.includes('尺寸待检查'))`));
   await click('[data-act="import-confirm-photo"]','.review-candidates');
   const reviewControls=await evaluate(`(()=>({candidates:document.querySelectorAll('.review-candidate').length,
     inputs:[...document.querySelectorAll('.review-candidate input')].map(input=>({type:input.type,inputMode:input.inputMode,value:input.value})),

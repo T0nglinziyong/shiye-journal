@@ -8,7 +8,7 @@ import {detectTapeRepeat} from './tape-repeat-detection.js';
 import {scheduleForegroundIdle} from './foreground-idle.js';
 import {visibleImageBounds,materialPreviewGeometry} from './material-preview-geometry.js';
 
-const tabNames=['基本信息','尺寸与胶带','分类与标签'];
+const tabNames=['基本信息','尺寸与角度','分类与标签'];
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){

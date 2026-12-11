@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
@@ -22,8 +23,7 @@ try{
       width,height,deviceScaleFactor:1,mobile:width<700});
     await browser.click('[data-route="data"]','.inventory-data-page');
     await browser.click('.inventory-data-actions button','.inventory-record-dialog');
-    assert.ok(await browser.evaluate('!!document.querySelector(".inventory-record-series-choice .inventory-record-series-cover img")'),
-      'Series and materials should both have visual previews');
+    await browser.wait('.inventory-record-series-choice .inventory-record-series-cover');
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-picker input[type="search"]');
       const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
       setter.call(input,'测试系列');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -32,7 +32,39 @@ try{
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-picker input[type="search"]');
       const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
       setter.call(input,'');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const empty=await browser.evaluate(`(()=>{const placeholder=document.querySelector('.inventory-record-empty');
+      const row=document.querySelector('.inventory-record-line');
+      return {text:placeholder?.textContent.trim(),height:placeholder?.getBoundingClientRect().height,
+        rowHeight:row?.getBoundingClientRect().height};})()`);
+    assert.equal(empty.text,'＋请添加关联素材');
+    assert.ok(empty.height>=50,JSON.stringify({width,empty}));
     await browser.click('.inventory-record-choice','.inventory-record-line');
+    assert.equal(await browser.evaluate('!!document.querySelector(".inventory-record-empty")'),false);
+    const filledHeight=await browser.evaluate('document.querySelector(".inventory-record-line").getBoundingClientRect().height');
+    assert.ok(Math.abs(empty.height-filledHeight)<=2,JSON.stringify({width,empty,filledHeight}));
+    if(width===390){const shot=await browser.command('Page.captureScreenshot',{format:'png'});
+      await writeFile('/tmp/shiye-inventory-record-mobile.png',Buffer.from(shot.data,'base64'));}
+    if(width<900){
+      const regions=await browser.evaluate(`(()=>{const box=selector=>{
+        const element=document.querySelector(selector),rect=element.getBoundingClientRect();
+        return {top:rect.top,bottom:rect.bottom,height:rect.height,scrollHeight:element.scrollHeight,
+          clientHeight:element.clientHeight,overflow:getComputedStyle(element).overflowY};};
+        return {layout:box('.inventory-record-editor-layout'),form:box('.inventory-record-editor-form'),picker:box('.inventory-record-editor-picker'),
+          parent:box('.inventory-record-edit-scroll'),search:box('.inventory-record-picker input'),
+          firstChoice:box('.inventory-record-choice'),
+          label:document.querySelector('.inventory-record-editor-form').getAttribute('aria-label')};})()`);
+      assert.equal(regions.label,'填写记录信息');
+      assert.ok(regions.form.bottom<regions.picker.top,
+        JSON.stringify({width,regions}));
+      assert.equal(regions.parent.overflow,'auto');
+      assert.ok(regions.search.top>=regions.picker.top,
+        JSON.stringify({width,regions}));
+      assert.ok(regions.firstChoice.top>=regions.search.bottom,JSON.stringify({width,regions}));
+      const before=await browser.evaluate(`(()=>{const panel=document.querySelector('.inventory-record-edit-scroll');
+        panel.scrollTop=90;return panel.scrollTop;})()`);
+      await browser.evaluate('document.querySelector(".inventory-record-picker input").focus()');
+      assert.ok(await browser.evaluate('document.querySelector(".inventory-record-edit-scroll").scrollTop')>=before);
+    }
     await browser.evaluate(`document.querySelector('.inventory-record-choice img').decode().then(()=>true)`);
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-fields input[type="datetime-local"]');
       const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;

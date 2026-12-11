@@ -226,7 +226,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
         <h2>{heading}</h2>{screen==='edit'?<button type="button" disabled={busy} onClick={save}>保存</button>:
           screen==='split'?<button type="button" disabled={busy} onClick={confirmSplit}>完成</button>:
           screen==='merge'?<button type="button" disabled={busy} onClick={confirmMerge}>完成</button>:<span/>}</header>
-      <div className="asset-inventory-scroll" ref={scrollPanelRef}>
+      <div className={`asset-inventory-scroll${screen==='edit'?' inventory-record-edit-scroll':''}`} ref={scrollPanelRef}>
         {screen==='list'?<div className="inventory-record-master-detail"><div className="inventory-record-list">
           {shown.map(record=><button className={`inventory-record-row${previewRecord?.id===record.id?' active':''}`}
             type="button" key={record.id} aria-current={previewRecord?.id===record.id?'true':undefined}
@@ -254,7 +254,8 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             {previewRecord.photoBlobIds?.length?<><h4>照片附件</h4><div className="inventory-record-attachments">
               {previewRecord.photoBlobIds.map((id,index)=><RecordAttachment key={id} id={id} index={index} loadPhoto={loadPhoto}/>)}</div></>:null}
           </section>:null}</div>:null}
-        {screen==='edit'?<div className="inventory-record-editor-layout"><div className="inventory-record-editor-form">
+        {screen==='edit'?<div className="inventory-record-editor-layout"><div className="inventory-record-editor-form" aria-label="填写记录信息">
+          <h3 className="inventory-record-editor-heading">填写记录信息</h3>
           {!selected?<div className="asset-inventory-tabs"><button type="button" className={draft.direction==='intake'?'active':''}
             onClick={()=>setField({direction:'intake'})}>入库</button><button type="button" className={draft.direction==='outflow'?'active':''}
               onClick={()=>setField({direction:'outflow'})}>消耗</button></div>:null}
@@ -274,7 +275,11 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
               </span>
               <button type="button" className="inventory-record-remove" aria-label={`移除${byId.get(line.assetId)?.title||'素材'}`}
                 onClick={()=>setField({lines:draft.lines.filter(row=>row.assetId!==line.assetId)})}>×</button>
-            </div>)}</div>
+            </div>)}
+            {!draft.lines.length?<div className="inventory-record-line inventory-record-empty">
+              <span className="inventory-record-thumb" aria-hidden="true">＋</span>
+              <span>请添加关联素材</span>
+            </div>:null}</div>
           <label className="inventory-record-attachment">照片附件<input type="file" accept="image/*" multiple
             onChange={event=>{const files=[...event.target.files];setPhotoFiles(old=>[...old,...files]);event.target.value='';}}/></label>
           {draft.photoBlobIds?.length||photoFiles.length?<div className="inventory-record-attachments">

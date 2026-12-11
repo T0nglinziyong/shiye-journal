@@ -158,7 +158,7 @@ try{
       return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
     await command('Input.dispatchMouseEvent',{type:'mouseWheel',x:center.x,y:center.y,deltaY:-250,deltaX:0});
     assert.notEqual(await evaluate('document.querySelector("#cutout-zoom-value")?.textContent'),beforeZoom);
-    await click('#cutout-fit');
+    await click('#cutout-zoom-value');
     assert.equal(await evaluate('document.querySelector("#cutout-zoom-value")?.textContent'),'100%');
     if(width===390){
       await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
@@ -168,7 +168,7 @@ try{
       await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       assert.ok(Number((await evaluate('document.querySelector("#cutout-zoom-value")?.textContent')).replace('%',''))>100,
         'two-finger pinch must change canvas viewing scale');
-      await click('#cutout-fit');
+      await click('#cutout-zoom-value');
     }
     await click('[data-repair="erase"]');
     assert.equal(await evaluate('document.querySelector("[data-repair=erase]")?.getAttribute("aria-pressed")'),'true',
