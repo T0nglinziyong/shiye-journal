@@ -2215,11 +2215,11 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
   const dimensionItems=useMemo(()=>inventoryDimensionInsights(available,records,dimension),
     [available,records,dimension]);
-  const pieItems=useMemo(()=>dimensionItems.length<=10?dimensionItems:[
-    ...dimensionItems.slice(0,9),
-    {id:'__shiye_other_dimensions__',name:`其余 ${dimensionItems.length-9} 项`,
-      count:dimensionItems.slice(9).reduce((sum,item)=>sum+item.count,0),
-      assetIDs:[...new Set(dimensionItems.slice(9).flatMap(item=>item.assetIDs))]}
+  const pieItems=useMemo(()=>dimensionItems.length<=7?dimensionItems:[
+    ...dimensionItems.slice(0,6),
+    {id:'__shiye_other_dimensions__',name:`其余 ${dimensionItems.length-6} 项`,
+      count:dimensionItems.slice(6).reduce((sum,item)=>sum+item.count,0),
+      assetIDs:[...new Set(dimensionItems.slice(6).flatMap(item=>item.assetIDs))]}
   ],[dimensionItems]);
   const keywords=useMemo(()=>keywordMetric==='discover'&&!includeColorMaterial?insights.keywords:
     inventoryKeywordInsights(available,{metric:keywordMetric,includeColorMaterial}),
@@ -2368,8 +2368,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
           <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>饼图</button>
           <button type="button" aria-pressed={kindView==='rank'} onClick={()=>setKindView('rank')}>排行</button>
         </div></div>
-      <label className="inventory-dimension-picker">统计维度
-        <select value={dimension} onChange={event=>chooseDimension(event.target.value)} aria-label="统计维度">
+      <label className="inventory-dimension-picker">
+        <select value={dimension} onChange={event=>chooseDimension(event.target.value)} aria-label="选择素材与购买分类">
           <option value="kind">素材大类</option><option value="detail">细分类型</option>
           <option value="content">内容类别</option><option value="role">画面作用</option>
           <option value="method">购买方式</option><option value="merchant">购买商家</option>
@@ -3133,8 +3133,6 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         <div className="review-candidates">{records.flatMap((record,ri)=>(record.selectedCandidates||[])
           .map((candidate,ci)=><div className="review-direct-item" key={`${ri}-${ci}`}>
             {materialCard(candidate,ri,ci)}
-            <button type="button" className="review-direct-remove" disabled={!!state.importSaving}
-              onClick={action('review-remove-photo',String(ri))}>移除</button>
           </div>))}</div>
       </section>:records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';

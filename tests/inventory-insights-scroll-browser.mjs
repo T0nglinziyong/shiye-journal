@@ -55,15 +55,25 @@ try{
     assert.ok(before.overflow,JSON.stringify({width,before}));
     assert.ok(before.documentWidth<=width+1,JSON.stringify({width,before}));
     await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(3)','.inventory-trend-list');
-    assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend").length'),3);
+    assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend-plot").length'),1);
+    assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-trend-plot polyline").length'),3);
+    const axes=await browser.evaluate(`(()=>({
+      vertical:[...document.querySelectorAll('.inventory-trend-y-axis span')].map(node=>node.textContent),
+      horizontal:[...document.querySelectorAll('.inventory-trend-axis span')].map(node=>({
+        label:node.textContent,left:parseFloat(node.style.left)})),
+    }))()`);
+    assert.deepEqual(axes.vertical,['100%','50%','0%']);
+    assert.equal(axes.horizontal.length,5,JSON.stringify({width,axes}));
+    const intervals=axes.horizontal.slice(1).map((tick,index)=>tick.left-axes.horizontal[index].left);
+    assert.ok(intervals.every(value=>Math.abs(value-intervals[0])<.01),JSON.stringify({width,axes}));
     const trend=await browser.evaluate(`(()=>{const body=document.querySelector('[aria-label="库存与开销趋势"] .inventory-insight-scroll');
       return {scrollHeight:body.scrollHeight,clientHeight:body.clientHeight};})()`);
     assert.ok(trend.scrollHeight<=trend.clientHeight+1,JSON.stringify({width,trend}));
-    await browser.evaluate(`(()=>{const select=document.querySelector('[aria-label="统计维度"]');
+    await browser.evaluate(`(()=>{const select=document.querySelector('[aria-label="选择素材与购买分类"]');
       select.value='content';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await browser.wait('.inventory-kind-pie-layout');
     assert.ok(await browser.evaluate('document.querySelector(".inventory-kind-pie-label").textContent.includes("分类")'));
-    await browser.evaluate(`(()=>{const select=document.querySelector('[aria-label="统计维度"]');
+    await browser.evaluate(`(()=>{const select=document.querySelector('[aria-label="选择素材与购买分类"]');
       select.value='kind';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await browser.click('[aria-label="入库与使用显示方式"] button:nth-child(2)','.inventory-calendar-grid');
     const calendar=await browser.evaluate(`(()=>{const body=document.querySelector('.inventory-insight-activity-calendar .inventory-insight-scroll');
@@ -144,8 +154,12 @@ try{
   const calendarMarks=await browser.evaluate(`(()=>{const cell=[...document.querySelectorAll('.inventory-calendar-grid button')]
     .find(button=>button.querySelector('.inventory-calendar-marks .intake'));
     return {intake:cell?.querySelector('.intake')?.style.width,
-      outflow:cell?.querySelector('.outflow')?.style.width};})()`);
+      outflow:cell?.querySelector('.outflow')?.style.width,
+      marks:cell?.querySelector('.inventory-calendar-marks')?.getBoundingClientRect().height,
+      picker:!!document.querySelector('.inventory-calendar-nav select[aria-label="选择年月"]')};})()`);
   assert.ok(parseFloat(calendarMarks.intake)>parseFloat(calendarMarks.outflow),JSON.stringify(calendarMarks));
+  assert.ok(parseFloat(calendarMarks.intake)<=100/3+.1,JSON.stringify(calendarMarks));
+  assert.ok(calendarMarks.marks<=5&&calendarMarks.picker,JSON.stringify(calendarMarks));
   await browser.click('[aria-label="入库与使用显示方式"] button:first-child','.inventory-activity-chart');
   await browser.click('.inventory-activity-month:last-child .intake');
   assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent.includes("入库")'),true);

@@ -456,17 +456,20 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
  background:transparent;overflow:visible;accent-color:#52634b}
 .inventory-activity-bars button.spend{background:#698e96}
 .inventory-activity-key span:nth-child(3) i{background:#698e96}
-.inventory-dimension-picker{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;margin-top:14px;color:#768477;font-size:12px}
-.inventory-dimension-picker select{min-width:135px;max-width:70%;padding:7px 10px;border:1px solid #dce5d8;border-radius:8px;background:#fffefa;color:#294d36;font:inherit;font-size:12px}
-.inventory-trend-list{display:grid;gap:13px;margin-top:14px}
-.inventory-trend{min-width:0}.inventory-trend-heading{display:flex;justify-content:space-between;gap:12px;font-size:12px}.inventory-trend-heading strong{color:#294d36;font-variant-numeric:tabular-nums}
-.inventory-trend-plot{position:relative;height:78px;margin-top:3px}.inventory-trend-plot svg{display:block;width:100%;height:100%;overflow:visible}
-.inventory-trend-targets{position:absolute;inset:0;display:flex;justify-content:space-between}.inventory-trend-targets button{flex:1;min-width:0;border:0;background:transparent;cursor:pointer}.inventory-trend-targets button:hover,.inventory-trend-targets button:focus-visible,.inventory-trend-targets button[aria-pressed="true"]{background:#6388671a;outline:0}
-.inventory-calendar-marks{height:10px;gap:1px}.inventory-calendar-marks i{height:2px}.inventory-calendar-marks .spend{background:#698e96}
+.inventory-dimension-picker{display:block;flex-shrink:0;margin-top:14px;color:#768477;font-size:12px}
+.inventory-dimension-picker select{min-width:135px;max-width:100%;padding:7px 10px;border:1px solid #dce5d8;border-radius:8px;background:#fffefa;color:#294d36;font:inherit;font-size:12px}
+.inventory-trend-list{display:grid;gap:8px;margin-top:14px}
+.inventory-trend-heading{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;font-size:12px}.inventory-trend-heading>span{display:inline-flex;align-items:center;gap:5px}.inventory-trend-heading i{width:8px;height:8px;border-radius:2px}.inventory-trend-heading strong{color:#294d36;font-variant-numeric:tabular-nums}
+.inventory-trend-scale{margin:0;color:#8b988b;font-size:11px}
+.inventory-trend-plot{position:relative;height:210px;margin-top:3px}.inventory-trend-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.inventory-trend-targets{position:absolute;inset:0}.inventory-trend-targets button{position:absolute;top:0;height:100%;min-width:0;border:0;background:transparent;cursor:pointer}.inventory-trend-targets button:hover,.inventory-trend-targets button:focus-visible,.inventory-trend-targets button[aria-pressed="true"]{background:#6388671a;outline:0}
+.inventory-trend-y-axis{position:absolute;inset:10% auto 7% 0;display:flex;flex-direction:column;justify-content:space-between;color:#8b988b;font-size:9px;pointer-events:none}
+.inventory-calendar-marks{display:flex;align-items:center;justify-content:center;gap:0;width:30px;height:4px;overflow:hidden;border-radius:3px}.inventory-calendar-marks i{flex:none;min-width:0;height:4px;border-radius:0}.inventory-calendar-marks .spend{background:#698e96}
+.inventory-calendar-nav select{max-width:60%;padding:5px 24px 5px 8px;border:0;border-radius:7px;background:transparent;color:#405944;font:inherit;font-weight:700;text-align:center;cursor:pointer}
 .purchase-merchant-suggestions button[aria-selected="true"]{background:#edf3e9}
 .inventory-kind-row>span:first-child,.inventory-kind-legend button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.inventory-trend-axis{display:flex;justify-content:space-between;gap:8px;color:#849184;font-size:11px}
-@media(max-width:699px){.inventory-trend-list{gap:9px;margin-top:9px}.inventory-trend-plot{height:44px}}
+.inventory-trend-axis{position:relative;height:18px;color:#849184;font-size:11px}.inventory-trend-axis span{position:absolute;top:0;white-space:nowrap;transform:translateX(-50%)}.inventory-trend-axis span[data-edge="start"]{transform:none}.inventory-trend-axis span[data-edge="end"]{transform:translateX(-100%)}
+@media(max-width:699px){.inventory-trend-list{gap:9px;margin-top:9px}.inventory-trend-plot{height:clamp(112px,36vw,155px)}}
 .inventory-kind-pie-layout{display:block;width:100%;margin-top:10px}
 .inventory-kind-pie{display:block;width:100%;max-width:430px;height:auto;margin:0 auto}
 .inventory-kind-callout{cursor:pointer}.inventory-kind-callout text{fill:#435747;font-size:11px}
