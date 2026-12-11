@@ -14,14 +14,15 @@ const parse=async response=>{
 const choices=rows=>rows.map(([id,label])=>`${id}=${label}`).join('、');
 const dataURL=(bytes,type)=>`data:${type};base64,${bytes.toString('base64')}`;
 export function materialClassificationPrompt(){
-  return `你是手帐实物素材编目员。输入是一件已抠图并校正展示方向的素材。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
+  return `你是手帐素材编目员。输入通常是一件已抠图并校正展示方向的素材，直接导入时也可能是一张完整照片。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
     `类型判断：便签有可书写的留白、横线、格子或填写区；纸张以颜色、纹理或重复花纹为主；卡片已有独立标题、信息或版式；照片呈现摄影场景；文字素材只有独立文字或字形；贴纸是沿主体轮廓裁切的独立装饰。胶带呈条带或卷状；票据、邮票、印章按各自可见特征判断；其他独立实物选 other。\n`+
     `素材类型 kind（单选）：${choices(materialKinds)}。具体类型 kindDetail（选所属 kind 下的 ID，不确定填 null）：${choices(materialKindDetails)}。\n`+
     `画面作用 role（主作用单选，其他适用项放 secondaryRoles）：${choices(materialRoles)}。\n`+
     `内容类别 contentCategories（可多选）：${choices(contentCategories)}。版面适配 layoutFits（可多选）：${choices(layoutFits)}。\n`+
     `标签分组：${choices(tagGroups)}。各组只写图像支持的具体词，通常 1–5 个；无证据时留空。内容写可见对象，主题写题材，风格写表现方式，颜色写主要色彩，材质只写能辨认的材质，氛围写观感。\n`+
     `title 是简短中文名称；description 用一两句描述主体、颜色、图案和布局。templateUseNotes 在 100 字内说明会影响模板替换的可见特征，如完整轮廓、印字区域、可书写留白或连续图案；没有明确特征时填空字符串。\n`+
-    `输出字段：title、titleConfidence、description、descriptionConfidence、templateUseNotes、templateUseNotesConfidence、kind、kindDetail、role、secondaryRoles、contentCategories、layoutFits、contentTags、themeTags、styleTags、colorTags、materialTags、moodTags、tags。kind、kindDetail、role 和多选数组中的每项写 {"id":"上述 ID","confidence":0到1}；kindDetail 可为 null。各标签数组中的每项写 {"value":"词","confidence":0到1}。无适用项填 []；所有置信度为 0 到 1。`;
+    `digitalMaterial 只在画面或素材原名称明确表明这是可重复使用的电子/数字素材时填 true；不能仅凭上传文件是图片或画面看起来像数字绘制就判定。\n`+
+    `输出字段：title、titleConfidence、description、descriptionConfidence、templateUseNotes、templateUseNotesConfidence、digitalMaterial、kind、kindDetail、role、secondaryRoles、contentCategories、layoutFits、contentTags、themeTags、styleTags、colorTags、materialTags、moodTags、tags。digitalMaterial 是布尔值；kind、kindDetail、role 和多选数组中的每项写 {"id":"上述 ID","confidence":0到1}；kindDetail 可为 null。各标签数组中的每项写 {"value":"词","confidence":0到1}。无适用项填 []；所有置信度为 0 到 1。`;
 }
 export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fetch,commit}={}){
   const gateway=cloudBaseGateway(envId);
@@ -74,7 +75,8 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     const imagesReady=performance.now();
     if(!cutout)throw new ServiceError(409,'CLASSIFICATION_IMAGE_PENDING','素材图片尚未同步，请稍后重试');
     const prompt=materialClassificationPrompt();
-    const contents=[{type:'text',text:prompt},{type:'image_url',image_url:{url:cutout,detail:'original'}}];
+    const contents=[{type:'text',text:prompt+'\n素材原名称：'+String(original.title||'').slice(0,120)},
+      {type:'image_url',image_url:{url:cutout,detail:'original'}}];
     const response=await fetcher('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',
       headers:{Authorization:'Bearer '+modelKey,'Content-Type':'application/json'},
       body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:1400,response_format:{type:'json_object'},
@@ -95,6 +97,10 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
       let updated;
       try{updated=applyAIClassification(latest,result,{minConfidence:.6,allowMigrationOverride:reclassify});}
       catch{throw new ServiceError(502,'CLASSIFICATION_MODEL_INVALID','云端模型分类不符合预设字典');}
+      if(result.digitalMaterial===true&&latest.nonConsumableSource==='import-default'){
+        updated.nonConsumable=true;
+        updated.nonConsumableSource='import-default';
+      }
       updated.updatedAt=new Date().toISOString();
       try{
         const receipt=await commit('shiye_commit_v3_guarded',token,{

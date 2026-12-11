@@ -24,6 +24,14 @@ try{
     await browser.click('.inventory-data-actions button','.inventory-record-dialog');
     assert.ok(await browser.evaluate('!!document.querySelector(".inventory-record-series-choice .inventory-record-series-cover img")'),
       'Series and materials should both have visual previews');
+    await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-picker input[type="search"]');
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      setter.call(input,'测试系列');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    assert.ok(await browser.evaluate('document.querySelector(".inventory-record-series-choice")?.textContent.includes("测试系列")'),
+      'A series can be found by name in the inventory picker');
+    await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-picker input[type="search"]');
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      setter.call(input,'');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await browser.click('.inventory-record-choice','.inventory-record-line');
     await browser.evaluate(`document.querySelector('.inventory-record-choice img').decode().then(()=>true)`);
     await browser.evaluate(`(()=>{const input=document.querySelector('.inventory-record-fields input[type="datetime-local"]');
@@ -78,7 +86,7 @@ try{
       assert.ok(split.detailLeft>split.listRight&&split.detailWidth>0&&split.overflow<=1,
         JSON.stringify({width,split}));
       assert.ok(split.headerRight<=split.viewport+1,JSON.stringify({width,split}));
-      assert.match(await browser.evaluate('document.querySelector(".inventory-record-detail").textContent'),/测试入库记录.*测试纸张/s);
+      assert.match(await browser.evaluate('document.querySelector(".inventory-record-detail").textContent'),/入库测试商家.*淘宝.*¥5\.00.*测试纸张/s);
       await browser.click('.inventory-record-detail-heading button','.inventory-record-editor-layout');
       const editor=await browser.evaluate(`(()=>{const form=document.querySelector('.inventory-record-editor-form').getBoundingClientRect();
         const picker=document.querySelector('.inventory-record-editor-picker').getBoundingClientRect();

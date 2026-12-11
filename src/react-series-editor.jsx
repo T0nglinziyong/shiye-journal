@@ -2,10 +2,11 @@ import {SeriesArtwork} from './react-series-artwork.jsx';
 import {seriesCoverModes,seriesCoverMode} from './series-cover-layout.js';
 import {normalizePurchaseDetails,purchaseMethods} from './purchase-details.js';
 import React,{useRef,useState} from 'react';
+import {PurchaseMerchantInput,merchantHistory} from './react-purchase-merchant.jsx';
 import {useUnsavedInput} from './unsaved-inputs.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
-export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,onError,defaultCoverLayout='auto'}){
+export function SeriesEditorDialog({series,members,assets,merchantRecords=[],allSeries=[],source,onClose,onSave,onError,defaultCoverLayout='auto'}){
   const [title,setTitle]=useState(series?.title||''),[about,setAbout]=useState(series?.introduction||''),
     [purchaseMerchant,setPurchaseMerchant]=useState(series?.purchaseMerchant||''),
     [purchaseMethod,setPurchaseMethod]=useState(series?.purchaseMethod||''),
@@ -45,8 +46,9 @@ export function SeriesEditorDialog({series,members,assets,source,onClose,onSave,
       <div className="stack"><label>系列名称<input id="series-name" value={title}
         onChange={event=>setTitle(event.target.value)}/></label>
         <div className="series-purchase-fields"><span>商家与购买方式</span>
-          <input id="series-purchase-merchant" aria-label="商家" maxLength="120" placeholder="商家名称（选填）"
-            value={purchaseMerchant} onChange={event=>setPurchaseMerchant(event.target.value)}/>
+          <PurchaseMerchantInput id="series-purchase-merchant" value={purchaseMerchant}
+            history={merchantHistory(merchantRecords,allSeries)} placeholder="商家名称（选填）"
+            onChange={setPurchaseMerchant}/>
           <select id="series-purchase-method" aria-label="购买方式" value={purchaseMethod}
             onChange={event=>setPurchaseMethod(event.target.value)}>
             {purchaseMethods.map(([id,label])=><option value={id} key={id}>{label}</option>)}

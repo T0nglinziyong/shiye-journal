@@ -10,7 +10,7 @@ import {seriesCoverModes} from './series-cover-layout.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {journalFontChoices} from './journal-font-catalog.js';
 import {PaintEffectsPanel} from './react-text-effects.jsx';
-import {InventoryKindPie,InventoryActivityCalendar} from './react-inventory-insight-charts.jsx';
+import {InventoryKindPie,InventoryActivityCalendar,InventoryActivityTrends} from './react-inventory-insight-charts.jsx';
 import {EditorShapeOptions} from './react-editor-shape-options.jsx';
 import {EditorVectorPanel} from './react-editor-vector.jsx';
 import {canStartCreation} from './creation-methods.js';
@@ -85,8 +85,9 @@ import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} fro
 import {stockCount,materialUsageCount,inventoryCountIndex} from './material-inventory.js';
 import {recordedIntakeCount} from './inventory-records.js';
 import {InventoryRecordsDialog,InventoryRecordFields} from './react-inventory-records.jsx';
+import {merchantHistory} from './react-purchase-merchant.jsx';
 import {formatPurchaseAmount} from './purchase-details.js';
-import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights} from './inventory-insights.js';
+import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventoryDimensionInsights,pieDimensionItems} from './inventory-insights.js';
 import {InventoryKeywordCloud} from './react-inventory-keyword-cloud.jsx';
 import {selectedMatchUses} from './journal-match-uses.js';
 
@@ -1995,7 +1996,9 @@ export function SettingsHomePage({onAction}){
       <span className="settings-icon">{icon}</span><span><strong>{name}</strong><small>{description}</small></span><b>›</b>
     </button>)}
   </section><p className="settings-note">{publicSite?'在这里调整素材库的显示和导入偏好，并管理备份。':'设置按使用场景归为四类。登录账号的 AI 设置会同步到云端；作品和素材可在“数据与诊断”中导出备份。'}</p>
-    <div className="actions"><button type="button" className="btn" data-act="help" data-react-action="true"
+    <div className="actions"><button type="button" className="btn" data-act="tutorial" data-react-action="true"
+      onClick={()=>onAction('tutorial')}>新手教程</button>
+      <button type="button" className="btn" data-act="help" data-react-action="true"
       onClick={()=>onAction('help')}>使用说明与故障排查</button></div>
   </div>;
 }
@@ -2182,28 +2185,14 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const [keywordMetric,setKeywordMetric]=useState(initial?.keywordMetric||'discover');
   const [includeColorMaterial,setIncludeColorMaterial]=useState(!!initial?.includeColorMaterial);
   const [kindView,setKindView]=useState(initial?.kindView||'pie');
-  const [activityView,setActivityView]=useState(initial?.activityView||'bars');
+  const [dimension,setDimension]=useState(initial?.dimension||'kind');
+  const [activityView,setActivityView]=useState(initial?.activityView||'calendar');
   const [activityRange,setActivityRange]=useState(initial?.activityRange||'halfYear');
   const [calendarMonth,setCalendarMonth]=useState(initial?.calendarMonth||'');
   const pageRef=useRef(null);
   const restored=useRef(!!initial);
   const resultsRef=useRef(null);
-  const keywordsRef=useRef(null);
   const resultsScrollRef=useRef(null);
-  useLayoutEffect(()=>{
-    const keywordsCard=keywordsRef.current,resultsCard=resultsRef.current;
-    if(!keywordsCard||!resultsCard)return;
-    if(keywordView!=='cloud'){
-      resultsCard.style.removeProperty('--keyword-card-height');
-      return;
-    }
-    const measure=()=>resultsCard.style.setProperty('--keyword-card-height',
-      `${Math.ceil(keywordsCard.getBoundingClientRect().height)}px`);
-    const observer=new ResizeObserver(measure);
-    observer.observe(keywordsCard);
-    measure();
-    return()=>{observer.disconnect();resultsCard.style.removeProperty('--keyword-card-height');};
-  },[keywordView]);
   useLayoutEffect(()=>{
     const sections=pageRef.current?.querySelectorAll('.inventory-insight-scroll')||[];
     sections.forEach((section,index)=>{section.scrollTop=initial?.scrollPositions?.[index]||0;});
@@ -2211,9 +2200,9 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   useLayoutEffect(()=>{
     const prior=state.inventoryDataView;
     state.inventoryDataView={account:state.accountId,focus,shown,keywordView,keywordMetric,
-      includeColorMaterial,kindView,activityView,activityRange,calendarMonth,
+      includeColorMaterial,kindView,dimension,activityView,activityRange,calendarMonth,
       scrollPositions:prior?.account===state.accountId?prior.scrollPositions||[]:[]};
-  },[focus,shown,keywordView,keywordMetric,includeColorMaterial,kindView,activityView,activityRange,calendarMonth]);
+  },[focus,shown,keywordView,keywordMetric,includeColorMaterial,kindView,dimension,activityView,activityRange,calendarMonth]);
   const rememberSectionScroll=()=>{
     if(!state.inventoryDataView)return;
     state.inventoryDataView.scrollPositions=[...pageRef.current.querySelectorAll('.inventory-insight-scroll')]
@@ -2224,6 +2213,9 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
   const insightRange=activityView==='calendar'?'all':activityRange;
   const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
+  const dimensionItems=useMemo(()=>inventoryDimensionInsights(available,records,dimension),
+    [available,records,dimension]);
+  const pieItems=useMemo(()=>pieDimensionItems(dimensionItems),[dimensionItems]);
   const keywords=useMemo(()=>keywordMetric==='discover'&&!includeColorMaterial?insights.keywords:
     inventoryKeywordInsights(available,{metric:keywordMetric,includeColorMaterial}),
     [available,insights,keywordMetric,includeColorMaterial]);
@@ -2237,17 +2229,30 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const activityItem=focus?.type==='activity'?insights.activity.buckets.find(item=>item.key===focus.value):
     focus?.type==='day'?insights.activity.days.get(focus.value):null;
   const activityIDs=activityItem?new Set(activityItem[focus.direction?focus.direction+'IDs':'assetIDs']):null;
-  const focused=available.filter(asset=>focus?.type==='kind'?asset.kind===focus.value:
+  const dimensionIDs=focus?.type==='dimension'&&focus.dimension===dimension?
+    new Set(pieItems.find(item=>item.id===focus.value)?.assetIDs||
+      dimensionItems.find(item=>item.id===focus.value)?.assetIDs||[]):null;
+  const focused=available.filter(asset=>dimensionIDs?dimensionIDs.has(asset.id):
+    focus?.type==='kind'?asset.kind===focus.value:
     focus?.type==='keywords'?focus.values.every(value=>assetInsightKeywords(asset).includes(value)):
       activityIDs?activityIDs.has(asset.id):true)
     .sort((a,b)=>(insights.usageByAsset.get(b.id)||0)-(insights.usageByAsset.get(a.id)||0)||
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
-  const focusLabel=focus?.type==='kind'?materialKindName(focus.value):
+  const focusLabel=focus?.type==='dimension'?pieItems.find(item=>item.id===focus.value)?.name||
+    dimensionItems.find(item=>item.id===focus.value)?.name||'素材一览':
+    focus?.type==='kind'?materialKindName(focus.value):
     focus?.type==='keywords'?focus.values.join(' + '):
       activityItem?`${focus.type==='day'?focus.value.replace(/^\d{4}-/, '').replace('-', '月')+'日':activityItem.label}${focus.direction==='intake'?'入库':focus.direction==='outflow'?'使用':'有变动'}的素材`:'素材一览';
   const selectFocus=(type,value,direction=null)=>{
     setFocus(current=>current?.type===type&&current.value===value&&current.direction===direction?
       null:{type,value,direction});
+    setShown(24);
+    if(typeof requestAnimationFrame==='function')
+      requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
+  };
+  const selectDimension=value=>{
+    setFocus(current=>current?.type==='dimension'&&current.dimension===dimension&&current.value===value?
+      null:{type:'dimension',dimension,value});
     setShown(24);
     if(typeof requestAnimationFrame==='function')
       requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
@@ -2260,11 +2265,16 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     });
     setShown(24);
   };
-  const maxKind=Math.max(1,insights.kinds[0]?.count||0);
+  const maxKind=Math.max(1,dimensionItems[0]?.count||0);
   const maxKeyword=Math.max(1,keywords[0]?.score||0);
   const maxMonth=Math.max(1,...insights.activity.buckets.map(item=>Math.max(item.intake,item.outflow)));
+  const maxSpend=Math.max(1,...insights.activity.buckets.map(item=>item.spendCents||0));
   const recentIntake=insights.activity.totalIntake;
   const recentOutflow=insights.activity.totalOutflow;
+  const recentSpend=insights.activity.totalSpendCents;
+  const dimensionUnit=dimension==='method'||dimension==='merchant'?'笔记录':dimension==='content'?'项分类':'种素材';
+  const chooseDimension=value=>{setDimension(value);setFocus(current=>
+    current?.type==='dimension'||current?.type==='kind'?null:current);};
   const setRange=value=>{setActivityRange(value);setFocus(current=>
     current?.type==='activity'||current?.type==='day'?null:current);};
   const setActivityMode=value=>{setActivityView(value);setFocus(current=>
@@ -2297,12 +2307,13 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       <div className="inventory-data-actions"><button type="button" onClick={()=>setDialog('new')}>＋ 录入变动</button>
         <button type="button" onClick={()=>setDialog('list')}>查看记录</button></div>
     </section>
-    <section className={`inventory-insight-section${activityView==='calendar'?' inventory-insight-activity-calendar':''}`}
-      aria-label="入库与使用趋势">
-      <div className="inventory-insight-heading"><h2>入库与使用</h2>
+    <section className={`inventory-insight-section${activityView==='calendar'?' inventory-insight-activity-calendar':''}${activityView==='trend'?' inventory-insight-trend':''}`}
+      aria-label="库存与开销趋势">
+      <div className="inventory-insight-heading"><h2>库存与开销</h2>
         <div className="inventory-keyword-view" role="group" aria-label="入库与使用显示方式">
-          <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
           <button type="button" aria-pressed={activityView==='calendar'} onClick={()=>setActivityMode('calendar')}>日历</button>
+          <button type="button" aria-pressed={activityView==='trend'} onClick={()=>setActivityMode('trend')}>趋势</button>
+          <button type="button" aria-pressed={activityView==='bars'} onClick={()=>setActivityMode('bars')}>柱图</button>
         </div></div>
       <div className="inventory-activity-ranges" role="group" aria-label="统计时间范围"
         hidden={activityView==='calendar'}>
@@ -2310,10 +2321,13 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
           key={value} type="button" aria-pressed={activityRange===value} onClick={()=>setRange(value)}>{label}</button>)}
       </div>
       <div className="inventory-insight-scroll" tabIndex="0" aria-label="入库与使用内容">
-      {activityView==='bars'?<p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件</p>:null}
+      {activityView!=='calendar'?<p className="inventory-insight-caption">入库 {recentIntake} 件 · 使用 {recentOutflow} 件 · 开销 {formatPurchaseAmount(recentSpend)}</p>:null}
       {activityView==='calendar'?<InventoryActivityCalendar activity={insights.activity}
         selected={focus?.type==='day'?focus.value:null} onSelect={value=>selectFocus('day',value)}
         requestedMonth={calendarMonth} onMonthChange={setCalendarMonth}/>:
+        activityView==='trend'?<InventoryActivityTrends buckets={insights.activity.buckets}
+          selected={focus?.type==='activity'?focus.value:null}
+          onSelect={value=>selectFocus('activity',value)}/>:
         <div className="inventory-activity-scroll"><div className="inventory-activity-chart"
           style={{minWidth:`${Math.max(0,insights.activity.buckets.length*47)}px`}}
           role="group" aria-label="按时间查看有变动的素材">
@@ -2329,6 +2343,10 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
               aria-pressed={focus?.type==='activity'&&focus.value===item.key&&focus.direction==='outflow'}
               aria-label={`${item.label}使用 ${item.outflow} 件，查看使用素材`}
               onClick={()=>selectFocus('activity',item.key,'outflow')}/>:null}
+            {item.spendCents?<button type="button" className="spend"
+              style={{height:`${item.spendCents/maxSpend*100}%`}}
+              aria-label={`${item.label}开销 ${formatPurchaseAmount(item.spendCents)}，查看入库素材`}
+              onClick={()=>selectFocus('activity',item.key,'intake')}/>:null}
           </span>
           <button type="button" className="inventory-activity-date"
             aria-pressed={focus?.type==='activity'&&focus.value===item.key&&!focus.direction}
@@ -2336,28 +2354,37 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
             {item.label}</button>
         </div>)}
         </div></div>}
-      <div className="inventory-activity-key"><span><i/>入库</span><span><i/>使用</span></div>
+      <div className="inventory-activity-key" title={activityView==='bars'?'各项按自身峰值显示柱高':undefined}><span><i/>入库</span><span><i/>使用</span><span><i/>开销</span></div>
       </div>
     </section>
-    <section className="inventory-insight-section" aria-label="素材类型分布">
-      <div className="inventory-insight-heading"><h2>素材类型</h2>
+    <section className="inventory-insight-section" aria-label="素材与购买分布">
+      <div className="inventory-insight-heading"><h2>素材与购买</h2>
         <div className="inventory-keyword-view" role="group" aria-label="素材类型显示方式">
           <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>饼图</button>
           <button type="button" aria-pressed={kindView==='rank'} onClick={()=>setKindView('rank')}>排行</button>
         </div></div>
+      <label className="inventory-dimension-picker">
+        <select value={dimension} onChange={event=>chooseDimension(event.target.value)} aria-label="选择素材与购买分类">
+          <option value="kind">素材大类</option><option value="detail">细分类型</option>
+          <option value="content">内容类别</option><option value="role">画面作用</option>
+          <option value="method">购买方式</option><option value="merchant">购买商家</option>
+        </select></label>
       <div className="inventory-insight-scroll" tabIndex="0" aria-label="素材类型内容">
-      {insights.kinds.length?kindView==='pie'?<InventoryKindPie items={insights.kinds}
-        selected={focus?.type==='kind'?focus.value:null} onSelect={value=>selectFocus('kind',value)}/>:
-        <div className="inventory-kind-list">{insights.kinds.map(item=><button
+      {dimensionItems.length?kindView==='pie'?<InventoryKindPie items={pieItems} unit={dimensionUnit}
+        label={{kind:'素材大类',detail:'细分类型',content:'内容类别',role:'画面作用',method:'购买方式',merchant:'购买商家'}[dimension]}
+        selected={focus?.type==='dimension'&&focus.dimension===dimension?focus.value:null}
+        onSelect={selectDimension}/>:
+        <div className="inventory-kind-list">{dimensionItems.map(item=><button
         key={item.id} type="button" className="inventory-kind-row"
-        aria-pressed={focus?.type==='kind'&&focus.value===item.id}
-        onClick={()=>selectFocus('kind',item.id)}>
+        title={item.name}
+        aria-pressed={focus?.type==='dimension'&&focus.dimension===dimension&&focus.value===item.id}
+        onClick={()=>selectDimension(item.id)}>
         <span>{item.name}</span><span className="inventory-kind-track"><i style={{width:`${item.count/maxKind*100}%`}}/></span>
         <strong>{item.count}</strong>
-      </button>)}</div>:<p className="inventory-insight-empty">导入素材后，这里会显示类型分布。</p>}
+      </button>)}</div>:<p className="inventory-insight-empty">此维度暂无已填写的数据。</p>}
       </div>
     </section>
-    <section ref={keywordsRef} className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
+    <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
       aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
         <div className="inventory-keyword-view" role="group" aria-label="关键词显示方式">
@@ -2570,12 +2597,20 @@ export function ImportSimplePage({state,onAction}){
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
       {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
-  </div></section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
+  </div></section>:state.importDirect?<section className="import-intro import-direct-intro" data-react-page="importDirect">
+    <div className="import-direct-intro-card"><h1>直接导入素材</h1>
+      <p>每张照片保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
+      {button('select-file','＋ 选择照片','gallery','btn primary')}
+      <small>默认设为非消耗品，之后可在素材详情中修改。</small>
+    </div>
+  </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
       {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
-        <p className="import-demo-note">{state.importMode==='material'
+        <p className="import-demo-note">{state.importDirect
+          ?'每张照片会作为一件完整素材保存，不进行纸张校正或抠图。上传后可以确认系列与入库信息。'
+          :state.importMode==='material'
           ?<>请将素材平铺在纸上，留出空隙，并注意拍出<strong>纸张四角</strong>（用于素材的校正）。</>
           :'拍摄完成的手账，让整页入镜；双页请同时拍下。'}</p>
         <div className="photo-preview import-demo-preview"><img
@@ -2594,7 +2629,8 @@ export function ImportSimplePage({state,onAction}){
 
 function ImportNavigation({state,onAction}){
   const matching=state.importMode==='match';
-  const steps=matching?
+  const steps=state.importDirect?
+    [['inspect','选择照片'],['review','确认归类'],['done','完成']]:matching?
     [['inspect','检查照片'],['match','确认处理'],['done','完成']]:
     [['inspect','检查照片'],['review','确认归类'],['done','完成']];
   const index=steps.findIndex(([key])=>key===state.importStep);
@@ -2666,6 +2702,7 @@ function ReviewMaterialContent({image,title,detail,selected}){
 
 export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuantityChange,onMatchRetry,onMatchSkip}){
   const [,setRevision]=useState(0);
+  const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
@@ -2692,13 +2729,20 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
           .filter(id=>byId.has(id));
         const selectedUses=new Map(chosen.map(item=>[item.assetId,item.uses]));
+        const collapsed=collapsedRecords.has(ri);
+        const allSelected=presented.length>0&&presented.every(id=>selectedUses.has(id));
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
-            <span>✓ 已确认</span></div>
-          <div className="review-record-layout"><div className="review-record-settings">
-            <div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>
-          </div><div className="review-candidates">{presented.map(assetId=>{
+            <div className="review-record-actions">
+              <button type="button" className="review-record-select-all" disabled={!presented.length||!!state.importSaving}
+                onClick={()=>presented.filter(id=>selectedUses.has(id)===allSelected).forEach(id=>onMatchToggle(ri,id))}>
+                {allSelected?'取消全选':'全选'}</button>
+              <button type="button" className="review-record-collapse" aria-expanded={!collapsed}
+                onClick={()=>setCollapsedRecords(old=>{const next=new Set(old);next.has(ri)?next.delete(ri):next.add(ri);return next;})}>
+                {collapsed?'展开':'折叠'}</button>
+            </div></div>
+          {!collapsed?<div className="review-candidates">{presented.map(assetId=>{
             const asset=byId.get(assetId),stock=stockCount(asset,inventoryIndex),selected=selectedUses.has(assetId);
             const uses=selectedUses.get(assetId)||record.matchUseOverrides?.[assetId]||1;
             const shortage=selected&&asset.nonConsumable!==true&&stock<uses;
@@ -2717,7 +2761,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
               {selected?<ImportQuantityStepper label="使用" value={uses} disabled={!!state.importSaving}
                 onChange={quantity=>onMatchQuantityChange(ri,assetId,quantity)}/>:null}
             </div>;
-          })}</div></div>
+          })}</div>:null}
         </div>;
       })}
     </section></>;
@@ -3010,6 +3054,8 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   const intakeOptions=<>{(state.inventoryRecords||[]).filter(row=>row.direction==='intake').map(row=><option key={row.id} value={row.id}>
     {new Date(row.at).toLocaleDateString('zh-CN')} · {row.note||row.purchaseMerchant||`${row.lines.length} 种素材`}
   </option>)}</>;
+  const merchants=useMemo(()=>merchantHistory(state.inventoryRecords||[],state.series||[]),
+    [state.inventoryRecords,state.series]);
   const count=records.reduce((total,record)=>total+(record.selectedCandidates||[])
     .filter(c=>c.selected).reduce((sum,c)=>sum+(c.importQuantity||1),0),0);
   const seriesOptions=(record=false)=><>
@@ -3020,6 +3066,26 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
     {state.series.map(series=><option key={series.id} value={series.id}>{series.title}</option>)}
   </>;
   const action=(name,id,value)=>()=>onAction(name,id,value);
+  const materialCard=(candidate,ri,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
+    data-index={ri} data-candidate={ci} key={`${ri}-${ci}`} tabIndex={0}
+    onContextMenu={event=>openMenu(event,ri,ci)}
+    onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}
+    onPointerDown={event=>pointerDown(event,ri,ci)} onPointerMove={pointerMove}
+    onPointerUp={clearPress} onPointerCancel={clearPress}
+    onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}>
+    <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
+      aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}
+      onClick={action('review-toggle',String(ri),String(ci))}>
+      <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
+        title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
+        detail={<small className="review-material-meta">{candidate.width&&candidate.height?
+          `${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待确认'}
+          {!candidate.selected?' · 不保存':''}</small>}/>
+    </button>
+    {candidate.selected?<ImportQuantityStepper label="导入"
+      value={candidate.importQuantity||1}
+      onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
+  </div>;
   return <><ImportNavigation state={state} onAction={onAction}/>
     {dialog&&records[dialog.ri]?.selectedCandidates?.[dialog.ci]?<ImportCandidateDialog
       key={`${dialog.ri}:${dialog.ci}`} candidate={records[dialog.ri].selectedCandidates[dialog.ci]}
@@ -3029,15 +3095,18 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
     <section className="import-review" data-react-page="importReview" aria-busy={!!state.importSaving}>
       <h1>{snapshot?'确认导入快照':work?'确认导入作品':'确认要保存的素材'}</h1>
       <div className="review-actions">
+        {state.importDirect?<button className="btn" data-act="select-file" data-val="gallery"
+          disabled={!!state.importSaving||records.length>=12}
+          onClick={action('select-file',null,'gallery')}>＋ 继续添加照片</button>:
         <button className="btn" data-act="import-back" data-react-action="true"
-          disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>
+          disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>}
         <button className="btn primary" data-act="confirm-import" data-react-action="true"
           disabled={!!state.importSaving||!snapshot&&!work&&!count} onClick={action('confirm-import')}>
           {state.importSaving?'正在保存…':`保存 ${snapshot?`${records.length} 个快照`:work?`${records.length} 个作品`:`${count} 个素材`}`}
         </button>
       </div>
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
-      <div className="review-batch-settings">{!work&&!snapshot?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
+      <div className="review-batch-settings">{!work&&!snapshot&&!state.importDirect?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
         <select aria-label="本批记录方式" value={intakeBatch.mode==='per-photo'?'per-photo':'batch'}
           onChange={event=>setIntakeBatch({mode:event.target.value==='per-photo'?'per-photo':intakeBatch.lastBatchMode||'new'})}>
           <option value="per-photo">每张照片各一笔</option><option value="batch">整批照片共一笔</option></select>
@@ -3045,16 +3114,22 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
       {!snapshot?<div className="review-default"><strong>本批默认归类</strong>
         <ReviewSeriesSelect value={state.importBatchSeriesID||''} seriesOptions={seriesOptions}
           onSeriesChange={onSeriesChange}/></div>:null}</div>
-      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>整批入库记录</h2>
+      {!work&&!snapshot&&intakeBatch.mode!=='per-photo'?<section className="review-inventory-records review-batch-record"><h2>{state.importDirect?'入库记录':'整批入库记录'}</h2>
         <label>入库记录<select value={intakeBatch.mode} onChange={event=>setIntakeBatch({mode:event.target.value,lastBatchMode:event.target.value})}>
           <option value="new">新建记录</option><option value="existing">关联已有记录</option></select></label>
-        {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}}
+        {intakeBatch.mode==='new'?<InventoryRecordFields value={intakeBatch.fields||{}} merchants={merchants}
           onChange={fields=>setIntakeBatch({fields})} compact/>:null}
         {intakeBatch.mode==='existing'?<label>已有入库记录<select value={intakeBatch.recordId||''}
           onChange={event=>setIntakeBatch({recordId:event.target.value})}>
           <option value="">请选择</option>{intakeOptions}</select></label>:null}
       </section>:null}
-      {records.map((record,ri)=>{
+      {state.importDirect?<section className="review-record review-direct-batch">
+        <div className="review-record-head"><div><h2>本批素材</h2><small>{records.length} 件完整照片 · 默认非消耗品，保存后可修改</small></div></div>
+        <div className="review-candidates">{records.flatMap((record,ri)=>(record.selectedCandidates||[])
+          .map((candidate,ci)=><div className="review-direct-item" key={`${ri}-${ci}`}>
+            {materialCard(candidate,ri,ci)}
+          </div>))}</div>
+      </section>:records.map((record,ri)=>{
         const pattern=record.workPaperPattern||state.importBatchWorkPaperPattern||'plain';
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
         const columns=record.workPaperColumns===true||pattern==='columns';
@@ -3084,7 +3159,6 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             </div>
           </div>
           {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
-          {!snapshot?<div className="review-source-preview"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/></div>:null}
           {!work&&!snapshot?<div className="review-photo-intake">
             {seriesField}
             {intakeBatch.mode==='per-photo'?<>
@@ -3094,7 +3168,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
             {intake.photos?.[ri]?.mode==='existing'?<label>已有入库记录<select value={intake.photos[ri].recordId||''}
               onChange={event=>setIntakePhoto(ri,{recordId:event.target.value})}>
               <option value="">请选择</option>{intakeOptions}</select></label>:
-              <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact
+              <InventoryRecordFields value={intake.photos?.[ri]?.fields||{}} compact merchants={merchants}
                 onChange={fields=>setIntakePhoto(ri,{fields})}/>}
             </>:null}
           </div>:null}
@@ -3119,26 +3193,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                   <input id={`review-background-color-${ri}`} type="color" aria-label="底纸颜色" value={color}
                     onChange={event=>{record.workPaperColor=event.target.value;setRevision(value=>value+1);}}/>
                 </div></div>:null}
-              {candidates.map((candidate,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
-                data-index={ri} data-candidate={ci} key={ci} tabIndex={0}
-                onContextMenu={event=>openMenu(event,ri,ci)}
-                onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}
-                onPointerDown={event=>pointerDown(event,ri,ci)} onPointerMove={pointerMove}
-                onPointerUp={clearPress} onPointerCancel={clearPress}
-                onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}>
-                <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
-                  aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}
-                  onClick={action('review-toggle',String(ri),String(ci))}>
-                  <ReviewMaterialContent image={<img src={candidate.url} alt=""/>}
-                    title={candidate.title||`素材 ${ci+1}`} selected={candidate.selected}
-                    detail={<small className="review-material-meta">{candidate.width&&candidate.height?
-                      `${format(candidate.width)} × ${format(candidate.height)} mm`:'尺寸待确认'}
-                      {!candidate.selected?' · 不保存':''}</small>}/>
-                </button>
-                {candidate.selected?<ImportQuantityStepper label="导入"
-                  value={candidate.importQuantity||1}
-                  onChange={quantity=>onImportQuantityChange(ri,ci,quantity)}/>:null}
-              </div>)}
+              {candidates.map((candidate,ci)=>materialCard(candidate,ri,ci))}
             </>}
           </div></div>:null}
         </div>;

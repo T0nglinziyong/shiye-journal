@@ -7,6 +7,7 @@ import {searchAssets} from './asset-query.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import {SeriesCover} from './react-series-cover.jsx';
 import {seriesCovers} from './library-model.js';
+import {PurchaseMerchantInput,merchantHistory} from './react-purchase-merchant.jsx';
 
 const formatInput=at=>at?new Date(new Date(at).getTime()-new Date(at).getTimezoneOffset()*60000)
   .toISOString().slice(0,16):'';
@@ -38,14 +39,14 @@ function PendingAttachment({file,index,onRemove}){
   </div>;
 }
 
-export function InventoryRecordFields({direction='intake',value,onChange,compact=false}){
+export function InventoryRecordFields({direction='intake',value,onChange,compact=false,merchants=[]}){
   const set=(key,next)=>onChange({...value,[key]:next});
   return <div className={`inventory-record-fields ${compact?'compact':''}`}>
     {direction==='outflow'?<label>消耗原因<select value={value.reason||'使用'} onChange={event=>set('reason',event.target.value)}>
       {outflowReasons.map(reason=><option key={reason}>{reason}</option>)}
     </select></label>:<>
-      <label>购买商家<input value={value.purchaseMerchant||''} maxLength="120" placeholder="选填"
-        onChange={event=>set('purchaseMerchant',event.target.value)}/></label>
+      <label>购买商家<PurchaseMerchantInput value={value.purchaseMerchant||''} history={merchants}
+        onChange={next=>set('purchaseMerchant',next)}/></label>
       <label>购买方式<select value={value.purchaseMethod||''} onChange={event=>set('purchaseMethod',event.target.value)}>
         {purchaseMethods.map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select></label>
@@ -54,7 +55,7 @@ export function InventoryRecordFields({direction='intake',value,onChange,compact
     </>}
     <label>{direction==='intake'?'入库日期':'消耗日期'}<input type="datetime-local" value={value.at||''}
       onChange={event=>set('at',event.target.value)}/></label>
-    <label>备注<input value={value.note||''} maxLength="500" placeholder="选填"
+    <label className="inventory-record-note">备注<input value={value.note||''} maxLength="500" placeholder="选填"
       onChange={event=>set('note',event.target.value)}/></label>
   </div>;
 }
@@ -100,6 +101,10 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const previewRecord=shown.find(record=>record.id===selectedId)||shown[0]||null;
   const available=useMemo(()=>searchAssets(assets.filter(asset=>!asset.hidden&&
     !asset.isProjectInternal&&!asset.isCreativePreset),search,{series}),[assets,search,series]);
+  const merchants=useMemo(()=>merchantHistory(records,series),[records,series]);
+  const visibleSeries=useMemo(()=>series.filter(item=>!search||
+    String(item.title||'').normalize('NFKC').toLocaleLowerCase().includes(
+      String(search).normalize('NFKC').trim().toLocaleLowerCase())),[series,search]);
   const visibleAssets=available.slice(0,assetLimit);
   const rememberScroll=()=>{
     const panel=scrollPanelRef.current;
@@ -253,7 +258,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
           {!selected?<div className="asset-inventory-tabs"><button type="button" className={draft.direction==='intake'?'active':''}
             onClick={()=>setField({direction:'intake'})}>入库</button><button type="button" className={draft.direction==='outflow'?'active':''}
               onClick={()=>setField({direction:'outflow'})}>消耗</button></div>:null}
-          <InventoryRecordFields direction={draft.direction} value={draft} onChange={setField}/>
+          <InventoryRecordFields direction={draft.direction} value={draft} onChange={setField} merchants={merchants}/>
           <div className="inventory-record-lines"><h3>关联素材与数量</h3>
             {draft.lines.map(line=><div className="inventory-record-line" key={line.assetId}>
               {thumb(byId.get(line.assetId))}
@@ -288,16 +293,16 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             onChange={event=>{setSearch(event.target.value);setAssetLimit(60);
               const picker=scrollPanelRef.current?.querySelector('.inventory-record-choices');
               if(picker)picker.scrollTop=0;}}
-            placeholder="搜索素材" aria-label="搜索素材"/></div>
+            placeholder="搜索素材或系列" aria-label="搜索素材或系列"/></div>
           {series.length?<><h4>按系列批量加入</h4><div className="inventory-record-series-choices">
-            {series.map(item=>{const members=seriesMembers.get(item.id)||[];
+            {visibleSeries.map(item=>{const members=seriesMembers.get(item.id)||[];
               const complete=members.length>0&&members.every(asset=>draft.lines.some(line=>line.assetId===asset.id));
               return <button type="button" className={`inventory-record-series-choice${complete?' selected':''}`}
                 key={item.id} aria-pressed={complete} onClick={()=>addSeries(item.id)}>
                 <span className="inventory-record-series-cover"><SeriesCover series={item} assets={assets}
                   seriesCovers={seriesCovers} source={source} account={account}/></span>
                 <strong title={item.title}>{item.title}</strong><small>{members.length} 种素材</small>
-              </button>;})}</div></>:null}
+              </button>;})}{!visibleSeries.length?<p>没有找到系列</p>:null}</div></>:null}
           <h4>素材</h4>
           <div className="inventory-record-choices" onScroll={event=>{
             const list=event.currentTarget;

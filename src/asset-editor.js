@@ -26,6 +26,7 @@ export function assetEditorValue(old,values) {
     reviewStatusSource:old.reviewStatus!==values.reviewStatus||values.reviewStatusTouched?'user':old.reviewStatusSource,
     updatedAt:new Date().toISOString()};
   next.nonConsumable=values.nonConsumable===true;
+  if(next.nonConsumable!==old.nonConsumable)next.nonConsumableSource='user';
   if(typeof values.description==='string'&&values.description.trim()!==(old.description||'')){
     next.description=values.description.trim();
     next.descriptionEvidence={source:'user',confidence:1};

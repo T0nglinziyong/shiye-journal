@@ -22,6 +22,14 @@ test('shared route changes still build and smoke the UI', () => {
   assert.deepEqual(plan.tests, ['tests/main-navigation.test.js', 'tests/ui-render-regression.test.js']);
 });
 
+test('dev UI acceptance and check planner edits stay focused', () => {
+  const plan=planChecks(['src/react-routes.jsx','tests/public-site-ui.mjs',
+    'scripts/plan-checks.mjs'],{testFiles});
+  assert.equal(plan.mode,'focused');
+  assert.equal(plan.ui,true);
+  assert.ok(plan.tests.includes('tests/plan-checks.test.js'));
+});
+
 test('main and infrastructure changes keep the complete gate', () => {
   assert.equal(planChecks(['src/material-inventory.js'], {target: 'main', testFiles}).mode, 'full');
   assert.equal(planChecks(['package-lock.json'], {testFiles}).mode, 'full');

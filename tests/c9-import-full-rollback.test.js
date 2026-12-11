@@ -40,7 +40,10 @@ const expected={
   // pieces and their shared intake records. Recognition and masks are unchanged.
   // Reviewed change: a network-resource intake marks only its imported materials
   // non-consumable in the same atomic transaction. Recognition and masks are unchanged.
-  'import-save.js':'57b8b33ea959a7ef47d2205cab0f0f88512187a0',
+  // Reviewed change: directly imported full photos skip redundant corrected-sheet
+  // storage, and explicit digital material labels default to non-consumable.
+  // The existing atomic import transaction and mask storage remain unchanged.
+  'import-save.js':'07985ef0a5850523eed5ba0780bbf7058ad45987',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){

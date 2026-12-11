@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights} from '../src/inventory-insights.js';
+import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventoryDimensionInsights,pieDimensionItems,niceTrendCeiling,niceTrendFloor} from '../src/inventory-insights.js';
+
+test('trend bounds round the minimum down and maximum up without hiding zero',()=>{
+  assert.equal(niceTrendFloor(16),10);
+  assert.equal(niceTrendFloor(166),100);
+  assert.equal(niceTrendFloor(0),0);
+  assert.equal(niceTrendCeiling(16),20);
+  assert.equal(niceTrendCeiling(166),200);
+});
+
+test('pie only groups categories below two percent and keeps the group last',()=>{
+  const rows=[50,3,2,1,1].map((count,index)=>({id:String(index),name:`类别${index}`,
+    count,assetIDs:[`asset-${index}`]}));
+  const pie=pieDimensionItems(rows);
+  assert.deepEqual(pie.map(item=>item.count),[50,3,2,2]);
+  assert.equal(pie.at(-1).name,'其余2项');
+  assert.deepEqual(pie.at(-1).assetIDs,['asset-3','asset-4']);
+  assert.equal(pieDimensionItems([47,1].map((count,index)=>({id:String(index),count}))).length,2);
+});
 
 test('inventory insights count visible assets, distinct keywords and six months of recorded changes',()=>{
   const assets=[
@@ -73,4 +91,24 @@ test('activity ranges share the same record totals and expose selectable days',(
   const all=inventoryInsights(assets,records,now,'all').activity;
   assert.equal(all.buckets[0].key,'m-2025-10');
   assert.equal(all.totalOutflow,3);
+});
+
+test('spending and purchase dimensions use saved intake records without multiplying amount by material lines',()=>{
+  const assets=[{id:'a',kind:'sticker',kindDetail:'sticker.subject',role:'focal',contentCategories:['plants']},
+    {id:'b',kind:'sticker',kindDetail:'sticker.decoration',role:'accent',contentCategories:['plants']},
+    {id:'hidden',kind:'paper',hidden:true}];
+  const records=[
+    {id:'purchase-1',direction:'intake',at:'2026-12-02T12:00:00Z',purchaseMerchant:'纸铺',purchaseMethod:'taobao',purchaseAmountCents:2800,
+      lines:[{assetId:'a',quantity:2},{assetId:'b',quantity:1}]},
+    {id:'purchase-2',direction:'intake',at:'2026-12-03T12:00:00Z',purchaseMerchant:'纸铺',purchaseMethod:'taobao',purchaseAmountCents:1500,
+      lines:[{assetId:'a',quantity:1}]},
+    {id:'use-1',direction:'outflow',at:'2026-12-04T12:00:00Z',lines:[{assetId:'a',quantity:1}]}
+  ];
+  const activity=inventoryInsights(assets,records,new Date('2026-12-08T12:00:00Z'),'month').activity;
+  assert.equal(activity.totalSpendCents,4300);
+  assert.equal([...activity.days.values()].reduce((sum,day)=>sum+day.spendCents,0),4300);
+  assert.deepEqual(inventoryDimensionInsights(assets,records,'merchant').map(row=>[row.name,row.count,row.assetIDs]),
+    [['纸铺',2,['a','b']]]);
+  assert.deepEqual(inventoryDimensionInsights(assets,records,'content').map(row=>[row.name,row.count]),[['植物',2]]);
+  assert.equal(inventoryDimensionInsights(assets,records,'detail').length,2);
 });
