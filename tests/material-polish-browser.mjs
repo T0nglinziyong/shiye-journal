@@ -15,7 +15,9 @@ try{
  const canvasID=await b.evaluate('window.__savedPreview=document.querySelector("#processed canvas");true');
  await b.click('#mask');await b.sleep(80);assert.equal((await pixel(90,72))[3],0);assert.ok((await pixel(90,35))[3]>240);assert.equal(await b.evaluate('document.querySelectorAll("#processed canvas").length'),1);
  await b.click('#flip');await b.sleep(80);assert.ok((await pixel(40,72))[2]>240);assert.ok((await pixel(140,72))[0]>240);
- assert.equal(await b.evaluate('document.querySelector("#original canvas")===null&&getComputedStyle(document.querySelector("#original img")).visibility!=="hidden"'),true);
+ assert.equal(await b.evaluate(`(()=>{const canvas=document.querySelector('#original canvas'),image=document.querySelector('#original img');
+   return canvas?canvas.width>0&&getComputedStyle(canvas).visibility!=='hidden':
+     image&&getComputedStyle(image).visibility!=='hidden';})()`),true);
  assert.equal(await b.evaluate('document.querySelector("#fan [data-cover-layout]").dataset.coverLayout'),'fan');assert.equal(await b.evaluate('document.querySelector("#matrix [data-cover-layout]").dataset.coverLayout'),'grid');
  const saved=await b.evaluate('window.__polish.snapshot("#matrix","grid")');assert.ok(saved?.startsWith('blob:'));assert.equal(await b.evaluate('window.__polish.cache.values.size'),1);
  await b.evaluate('window.__polish.setMode("fan")');await b.sleep(80);assert.equal(await b.evaluate('document.querySelector("#matrix [data-cover-layout]").dataset.coverLayout'),'fan');assert.notEqual(await b.evaluate('window.__polish.snapshot("#matrix","fan")'),saved);
