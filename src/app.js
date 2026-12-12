@@ -687,6 +687,11 @@ function navigateBack(fallback='series'){
   route(fallback,{back:true,replaceHistory:true});
 }
 let editorOpenSequence=0,editorSessionBaseline=null;
+function preparePhotoImport(){
+  if(typeof Worker==='undefined')return;
+  void prewarmVision().catch(()=>{});
+  void import('./react-browser-scanner.jsx').catch(()=>{});
+}
 function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
   if(materialsOnlySite&&previewOnlyRoutes.has(name))return;
   if(publicSite&&name==='settings'&&state.settingsSection==='AI 与创作')state.settingsSection=null;
@@ -727,7 +732,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
 if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
@@ -4140,6 +4145,7 @@ function openImportGallery(mode){
   if((state.importMode!==importMode||state.importDirect!==direct)&&state.importStep!=='done'&&state.importRecords.length&&
     !confirm('上一批照片尚未保存。开始另一种导入会放弃上一批，继续吗？'))return;
   resetImportBatch();state.importMode=importMode;state.importDirect=direct;state.importReturnRoute=returnRoute;
+  preparePhotoImport();
   if(direct)state.importIntake={batch:{mode:'new',lastBatchMode:'new'},photos:{}};
   route('import');
 }
@@ -5459,6 +5465,7 @@ window.visualViewport?.addEventListener('resize',refitEditor);
 setShellActions({
   navigate:target=>navigateMain(target),
   clearNavigation:clearReturnNavigation,
+  preparePhotoImport,
   unavailable:()=>toast('功能开发中，敬请期待'),
   startImport:mode=>openImportGallery(mode),
   basket:()=>route('matching'),settings:()=>route('settings'),

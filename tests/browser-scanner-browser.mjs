@@ -9,7 +9,15 @@ const b=await browserHarness('shiye-browser-scanner',process.env.SHIYE_TEST_URL|
 try{
   await b.wait('.series-grid');
   await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
-  await b.click('[data-act="import"]','.import-nav');
+  await b.evaluate(`(()=>{window.__scannerWorkerStarts=[];
+    window.Worker=new Proxy(window.Worker,{construct(target,args){
+      window.__scannerWorkerStarts.push(String(args[0]));return Reflect.construct(target,args);
+    }});
+  })()`);
+  await b.click('.main-nav-add','.shell-add-sheet');
+  assert.ok((await b.evaluate('window.__scannerWorkerStarts')).some(url=>url.includes('opencv-worker-browser')),
+    'Opening Add should start the vision worker before the camera page');
+  await b.click('.shell-add-option','.import-nav');
   await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await b.evaluate(`(()=>{const canvas=document.createElement('canvas');canvas.width=480;canvas.height=640;
     const context=canvas.getContext('2d');let frame=0;
