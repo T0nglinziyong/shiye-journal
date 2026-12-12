@@ -79,7 +79,7 @@ export function applyAIClassification(old,result,{minConfidence=.7,allowMigratio
     next.kindDetail=null;
     categoryEvidence.kindDetail={source:'ai',confidence:0,modelVersion:result.modelVersion};
   }
-  if(result.kindDetail===null){
+  if(result.kindDetail===null&&result.kind?.id===next.kind&&result.kind.confidence>=minConfidence){
     if(categoryEvidence.kindDetail?.source!=='user'&&
       (categoryEvidence.kindDetail?.source!=='migration'||allowMigrationOverride)){
       next.kindDetail=null;

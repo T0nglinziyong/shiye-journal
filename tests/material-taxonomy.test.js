@@ -49,6 +49,12 @@ test('V3 AI keeps uncertain subtype empty and low-confidence parent pending revi
  const uncertain=applyAIClassification(prior,{modelVersion:'test',kind:{id:'tape',confidence:.45},
   kindDetail:null,role:{id:'accent',confidence:.8}},{minConfidence:.6});
  assert.equal(uncertain.kind,'other');assert.equal(uncertain.reviewStatus,'pendingReview');
+ const established=applyAIClassification(confident,{modelVersion:'test',
+  kind:{id:'tape',confidence:.95},kindDetail:{id:'tape.washi',confidence:.9}},
+  {minConfidence:.6});
+ const uncertainRetry=applyAIClassification(established,{modelVersion:'test',
+  kind:{id:'sticker',confidence:.3},kindDetail:null},{minConfidence:.6});
+ assert.equal(uncertainRetry.kind,'tape');assert.equal(uncertainRetry.kindDetail,'tape.washi');
 });
 
 test('legacy explicit conversion writes V3 and preserves user tags',()=>{
