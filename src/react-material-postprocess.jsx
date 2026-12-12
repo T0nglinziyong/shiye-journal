@@ -351,7 +351,7 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialSt
    </div>
    {error&&image&&<div className="mp-error" role="alert">{error}</div>}
    <footer className="mp-foot">
-    {step?<button className="mp-prev" disabled={busy} onClick={()=>go(0)}>上一步</button>:<button disabled={busy} onClick={close}>取消</button>}
+    {step?<button className="mp-prev" disabled={busy} onClick={()=>go(0)}>上一步</button>:null}
     {step===1&&tape&&params&&<small>循环 {round(params.end-params.start)} mm</small>}
     <button className="mp-primary" disabled={busy||!ready} onClick={()=>step?save():go(1)}>{busy?'保存中…':step?<><Icon name="check"/>{tape?'保存循环':'保存印迹'}</>:<>下一步<Icon name="next"/></>}</button>
    </footer>

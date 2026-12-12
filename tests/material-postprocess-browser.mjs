@@ -68,6 +68,10 @@ try{
   assert.equal(await evaluate('document.querySelector(".mp-head button")?.textContent'),'取消');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('.mp-head .material-dialog-cancel'),style=getComputedStyle(button);
     return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
+  assert.ok(await evaluate(`(()=>{const button=document.querySelector('.mp-head .material-dialog-cancel');
+    button.focus();return !button.querySelector('svg')&&getComputedStyle(button).outlineStyle==='none'&&
+      document.querySelectorAll('.mp-foot button').length===1&&document.querySelector('.mp-foot .mp-primary')?.textContent.includes('下一步');})()`),
+  'Processing starts with a borderless text cancel in the header and no duplicate footer cancel');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1提取图案');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
@@ -147,7 +151,7 @@ try{
   await writeFile('/tmp/shiye-detail-cover-v4.png',Buffer.from(coverShot.data,'base64'));
   await click('[data-act="detail-edit"]','.material-editor-dialog');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('#asset-dialog-close'),style=getComputedStyle(button);
-    return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
+    return button.textContent==='取消'&&!button.querySelector('svg')&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));
   const editorSize=await evaluate(`(()=>{const r=document.querySelector('.material-editor-dialog').getBoundingClientRect();
     return {width:r.width,height:r.height};})()`);
@@ -157,7 +161,7 @@ try{
   await click('#asset-dialog-close');
   await click('[data-act="detail-similar"]','.similar-assets-dialog');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('.similar-assets-dialog .material-dialog-cancel'),style=getComputedStyle(button);
-    return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
+    return button.textContent==='取消'&&!button.querySelector('svg')&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   const similarSize=await evaluate(`(()=>{const r=document.querySelector('.similar-assets-dialog').getBoundingClientRect();
     return {width:r.width,height:r.height};})()`);
   assert.ok(Math.abs(similarSize.width-editorSize.width)<1&&Math.abs(similarSize.height-editorSize.height)<1,

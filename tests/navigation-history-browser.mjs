@@ -57,10 +57,19 @@ try{
   assert.ok(detailPosition>50,'A material detail has its own scroll position');
   await browser.click('[data-act="detail-similar"]','.mini-assets');
   await browser.wait('.mini-asset');
+  assert.ok(await browser.evaluate(`(()=>{const cards=[...document.querySelectorAll('.similar-assets-dialog .mini-asset')];
+    return cards.length>0&&cards.every(card=>card.getBoundingClientRect().height<230&&
+      card.querySelector('.similar-asset-cover')&&card.querySelector('.similar-asset-title'));})()`),
+  'Similar material cards keep a compact image and title layout');
   await browser.click('.mini-asset','.detail-columns');await browser.sleep(80);
   assert.ok(await browser.evaluate('scrollY')<12,
     'A similar material opens at the top');
   await browser.click('[data-act="detail-back"]','.detail-columns');await browser.sleep(250);
+  await browser.wait('.similar-assets-dialog');
+  await browser.click('.mini-asset','.detail-columns');await browser.sleep(80);
+  assert.equal(await browser.evaluate('!!document.querySelector(".similar-assets-dialog")'),false,
+    'Choosing another similar material does not reopen the previous dialog');
+  await browser.click('[data-act="detail-back"]','.similar-assets-dialog');await browser.sleep(100);
   await browser.click('.cloud-admin-panel .dialog-head button','.detail-columns');
   await browser.sleep(100);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-detailPosition)<12,
