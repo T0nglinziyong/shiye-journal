@@ -113,6 +113,21 @@ function DetailLinkIcon({kind}){
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{lines}</svg></span>;
 }
 
+function DetailCoverIcon({kind}){
+  const paths={
+    down:'M6 9l6 6 6-6',
+    stack:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+    loop:'M3 12a8.9 8.9 0 0 1 15-6l3 3M21 4v5h-5M21 12A8.9 8.9 0 0 1 6 18l-3-3m0 5v-5h5',
+    pic:'M3 4h18v16H3zM4 17l5-5 4 4 3-3 5 5M15 9h1',
+    seal:'M4 18h16v-2c0-4-6-2-6-6 0-2 2-3 1-5a3.3 3.3 0 0 0-6 0c-1 2 1 3 1 5 0 4-6 2-6 6zM5 21h14',
+    check:'M4 12l5 5L20 6',
+    pin:'M15 3l6 6-4 1-3 5v3L6 10h3l5-4zM9 15l-6 6',
+    expand:'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5'
+  };
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]||paths.pic}/></svg>;
+}
+
 function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
   const press=useRef({timer:null,start:null,consumed:false});
   useEffect(()=>()=>clearTimeout(press.current.timer),[]);
@@ -1957,13 +1972,13 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         className={loopZoom===value?'on':''} onClick={()=>setLoopZoom(value)}>{value}×</button>)}</div>:null}
     </div><div className="detail-cover-dock">
       {coverChoices.length?<button type="button" className="detail-cover-picker" aria-label={`切换视图，当前为${coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}`}
-        onClick={()=>setCoverMenuOpen(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={coverView==='stack'?'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5':coverView==='imprint'?'M4 18h16v-2c0-4-6-2-6-6 0-2 2-3 1-5a3 3 0 0 0-6 0c-1 2 1 3 1 5 0 4-6 2-6 6z':'M3 5h18v14H3zM7 15l3-3 2 2 2-3 4 4'}/></svg>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'} <span aria-hidden="true">⌄</span></button>:<span className="detail-cover-sole">原图</span>}
+        onClick={()=>setCoverMenuOpen(true)}><DetailCoverIcon kind={coverView==='imprint'?'seal':coverView==='original'?'pic':coverView}/>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}<DetailCoverIcon kind="down"/></button>:<span className="detail-cover-sole">原图</span>}
       <div className="detail-cover-pager">{coverChoices.map(([mode,label])=><button key={mode} type="button" aria-label={label}
         aria-pressed={coverView===mode} onClick={()=>setCoverView(mode)}><i/></button>)}</div>
       <div className="detail-cover-right">{coverChoices.length?<button type="button" className="detail-cover-pin"
         disabled={coverView===(asset.coverView||'original')}
-        onClick={()=>onAction('detail-cover',asset.id,coverView)}>{coverView===(asset.coverView||'original')?'✓ 封面':'◇ 设为封面'}</button>:null}
-        <button type="button" aria-label="放大查看" onClick={()=>setCoverZoomOpen(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+        onClick={()=>onAction('detail-cover',asset.id,coverView)}><DetailCoverIcon kind={coverView===(asset.coverView||'original')?'check':'pin'}/>{coverView===(asset.coverView||'original')?'封面':'设为封面'}</button>:null}
+        <button type="button" aria-label="放大查看" onClick={()=>setCoverZoomOpen(true)}><DetailCoverIcon kind="expand"/></button></div>
     </div></div><div className="detail-copy"><div className="detail-title-row">
       <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
