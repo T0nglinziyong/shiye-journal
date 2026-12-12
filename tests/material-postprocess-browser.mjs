@@ -41,12 +41,17 @@ try{
     const layout=await evaluate(`(()=>{const panel=document.querySelector('.mp-panel'),r=panel.getBoundingClientRect(),
       body=panel.querySelector('.mp-body'),foot=panel.querySelector('.mp-foot').getBoundingClientRect();
       return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,bodyWidth:body.clientWidth,
-        bodyScroll:body.scrollWidth,footerBottom:foot.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,
+        bodyScroll:body.scrollWidth,bodyHeight:body.clientHeight,contentHeight:body.scrollHeight,
+        footerBottom:foot.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,
         documentWidth:document.documentElement.scrollWidth};})()`);
     assert.ok(layout.left>=-1&&layout.right<=layout.viewportWidth+1&&layout.top>=-1&&
       layout.bottom<=layout.viewportHeight+1&&layout.footerBottom<=layout.viewportHeight+1&&
       layout.bodyScroll<=layout.bodyWidth+1&&layout.documentWidth<=layout.viewportWidth+1,
     JSON.stringify(layout));
+    if(layout.contentHeight>layout.bodyHeight+1){
+      assert.ok(await evaluate(`(()=>{const body=document.querySelector('.mp-body');body.scrollTop=body.scrollHeight;
+        return body.scrollTop>0;})()`),'Material processing content must scroll within the dialog');
+    }
   }
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await wait('.mp-mini canvas');
@@ -73,6 +78,13 @@ try{
   assert.ok(seal.confirmed&&seal.blob>100,JSON.stringify(seal));
   assert.ok(seal.bounds?.left>.3&&seal.bounds?.top>.2,JSON.stringify(seal));
   assert.equal(seal.source,'postprocess-seal');
+  assert.ok(await evaluate('document.querySelector(".detail-cover-controls")?.textContent.includes("印迹")'));
+  await evaluate(`document.querySelector('.detail-cover-controls button:nth-child(2)').click()`);
+  await click('.detail-cover-save');
+  assert.equal(await evaluate(`(async()=>{const request=indexedDB.open('shiye-pwa-full-v1');
+    const db=await new Promise(resolve=>request.onsuccess=()=>resolve(request.result));
+    const row=await new Promise(resolve=>{const r=db.transaction('assets').objectStore('assets').get('postprocess-seal');r.onsuccess=()=>resolve(r.result)});
+    db.close();return row.coverView;})()`),'imprint');
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await click('[data-act="detail-edit"]','.material-editor-dialog');
   assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));

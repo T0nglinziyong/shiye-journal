@@ -94,10 +94,13 @@ import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventor
 import {InventoryKeywordCloud} from './react-inventory-keyword-cloud.jsx';
 import {selectedMatchUses} from './journal-match-uses.js';
 
-function RouteImage({asset,source,priority=false,flattenTape=false}){
-  const src=asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath);
+function RouteImage({asset,source,priority=false,flattenTape=false,viewMode}){
+  const mode=viewMode||asset?.coverView|| (flattenTape?'flat':'original');
+  const blobId=asset?.kind==='seal'&&mode==='imprint'&&asset.imprintProcessing?.blobId
+    ?asset.imprintProcessing.blobId:asset?.blobId;
+  const src=asset&&((blobId?source(blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
-    priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
+    priority={priority} alt={asset.title} flattenTape={flattenTape} viewMode={mode}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
 
 function DetailLinkIcon({kind}){
@@ -1881,6 +1884,12 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
 }
 
 export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
+  const [coverView,setCoverView]=useState(asset.coverView||'original');
+  useEffect(()=>setCoverView(asset.coverView||'original'),[asset.id,asset.coverView]);
+  const coverChoices=asset.kind==='seal'&&asset.imprintProcessing?.blobId
+    ?[['original','原章'],['imprint','印迹']]
+    :asset.kind==='tape'&&asset.tapeProcessing?.confirmed
+      ?[['stack','折行总览'],['loop','循环预览'],['original','原图']]:[];
   const [similarOpen,setSimilarOpen]=useState(false);
   const similarOriginScroll=useRef(0);
   const [inventoryOpen,setInventoryOpen]=useState(null);
@@ -1930,18 +1939,24 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div>
     <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
-      <RouteImage asset={asset} source={source} priority flattenTape/>
+      <RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView}/>
+      {coverChoices.length?<div className="detail-cover-controls" aria-label="封面视图">
+        {coverChoices.map(([mode,label])=><button key={mode} type="button" aria-pressed={coverView===mode}
+          onClick={()=>setCoverView(mode)}>{label}</button>)}
+        <button type="button" className="detail-cover-save" disabled={coverView===(asset.coverView||'original')}
+          onClick={()=>onAction('detail-cover',asset.id,coverView)}>{coverView===(asset.coverView||'original')?'当前封面':'设为封面'}</button>
+      </div>:null}
     </div><div className="detail-copy"><div className="detail-title-row">
       <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
-      </div>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
+      </div><div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
         <div><small>素材类型</small><span>{kindName(asset.kind)}{asset.kind==='other'?'':` · ${materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}`}</span></div>
         <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
-      <div className="detail-dots">● ● ● ●</div><hr/>
+      <hr/>
       {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
         <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
           <button type="button" onClick={()=>setInventoryOpen('new')}>＋ 记一笔</button>
@@ -1953,10 +1968,10 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<div className="mp-actions-v4">
         <button type="button" className="btn" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 20l5-1 12-12-4-4L5 15zM14 6l4 4M13 20h8"/></svg>编辑素材尺寸和标签</button>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 20l5-1 12-12-4-4L5 15zM14 6l4 4M13 20h8"/></svg>编辑素材信息</button>
         <button type="button" className="btn" data-act="detail-process" data-react-action="true" disabled={!['tape','seal'].includes(asset.kind)} onClick={act('detail-process')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>专用素材处理</button>
-      </div>:publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>:
+      </div>:publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材信息</span></button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
@@ -1964,7 +1979,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         {publicSite?<button className="btn" data-act="asset-print-pdf" data-react-action="true" onClick={onExportPrint}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去导出</span></button>:
           <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
       </div>{!publicSite?<div className="detail-small">
-        {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>
+        {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材信息</span></button>
         <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button>
         {materialProcessingEnabled?<button disabled={!['tape','seal'].includes(asset.kind)} data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>专用素材处理</button>:null}</>:null}
         <button type="button" data-act="asset-print-pdf" data-react-action="true"

@@ -1952,7 +1952,13 @@ async function runAppAction(action,id,value){try{
     privateImages.focus(asset(state.detailAssetID)?.blobId||null);
     cancelRouteScroll();render();
     cancelRouteScroll=restoreRouteScroll(view,{top:previous.scrollY});
-  }else navigateBack(state.detailOrigin==='data'?'data':'library');break;case 'detail-add':
+  }else navigateBack(state.detailOrigin==='data'?'data':'library');break;case 'detail-cover':{
+    const a=asset(state.detailAssetID),allowed=a?.kind==='seal'
+      ?['original','imprint']:a?.kind==='tape'?['original','stack','loop']:[];
+    if(!a||!allowed.includes(value))break;
+    const next={...a,coverView:value,updatedAt:new Date().toISOString()};
+    await db.put('assets',next);Object.assign(a,next);render();toast('素材库封面已更新');break;
+  }case 'detail-add':
     addMatchingFromLibrary(state,[state.detailAssetID]);
     void matchingSession.persist().catch(console.warn);
     updateShell({basketCount:state.basket.length});
