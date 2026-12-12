@@ -126,6 +126,11 @@ try{
     JSON.stringify(tapeCover));
   const tapeShot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-detail-tape-cover-v4.png',Buffer.from(tapeShot.data,'base64'));
+  await click('.detail-cover-pager button[aria-label="循环预览"]','.detail-cover-magnify');
+  const loopWidth=await evaluate('document.querySelector(".detail-picture .tape-flat-preview").width');
+  await click('.detail-cover-magnify button:first-of-type');
+  await evaluate('new Promise(resolve=>setTimeout(resolve,160))');
+  assert.ok(await evaluate('document.querySelector(".detail-picture .tape-flat-preview").width')>loopWidth);
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');

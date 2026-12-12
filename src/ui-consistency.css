@@ -41,6 +41,14 @@
 #view .detail-description{margin:-8px 0 20px;color:#52634b;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .detail-gallery{min-width:0;width:100%;max-width:560px;margin-inline:auto;overflow:hidden;border:1px solid #e2e5db;border-radius:12px;background:#eef2e9}
 .detail-gallery .detail-picture{width:100%;max-width:none;margin:0;border:0;border-radius:0;background:transparent}
+.detail-gallery .detail-picture{touch-action:pan-y;user-select:none}
+.detail-gallery[data-view-mode=loop] .tape-flat-preview{touch-action:none;cursor:grab}
+.detail-gallery[data-view-mode=loop] .tape-flat-preview:active{cursor:grabbing}
+.detail-cover-magnify{position:absolute;right:0;bottom:5px;left:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:7px;color:#70816b;font-size:12px;pointer-events:none}
+.detail-cover-magnify button{padding:7px 11px;border:0;border-radius:8px;background:#dee7d9;color:#4d6847;font:500 12px Arial;pointer-events:auto}
+.detail-cover-magnify button.on{background:#fffefa}
+.tape-stack-preview{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:100%;padding:6%;overflow:hidden;pointer-events:none}
+.tape-stack-preview canvas{display:block;width:100%;max-width:100%;max-height:calc((100% - 16px)/3);min-height:0;object-fit:contain}
 .detail-cover-dock{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:2px;min-height:49px;padding:0 10px 7px;background:transparent}
 .detail-cover-dock button{border:0;background:transparent;color:#405a43;cursor:pointer;font:inherit;font-size:13px}
 .detail-cover-picker{display:flex;align-items:center;gap:5px;justify-self:start;min-height:34px;padding:0 9px!important;border-radius:10px;background:#ffffffc4!important;white-space:nowrap;font-weight:500!important}

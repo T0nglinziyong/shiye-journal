@@ -94,13 +94,14 @@ import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventor
 import {InventoryKeywordCloud} from './react-inventory-keyword-cloud.jsx';
 import {selectedMatchUses} from './journal-match-uses.js';
 
-function RouteImage({asset,source,priority=false,flattenTape=false,viewMode}){
+function RouteImage({asset,source,priority=false,flattenTape=false,viewMode,loopZoom}){
   const mode=viewMode||asset?.coverView|| (flattenTape?'flat':'original');
   const blobId=asset?.kind==='seal'&&mode==='imprint'&&asset.imprintProcessing?.blobId
     ?asset.imprintProcessing.blobId:asset?.blobId;
   const src=asset&&((blobId?source(blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
-    priority={priority} alt={asset.title} flattenTape={flattenTape} viewMode={mode}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
+    priority={priority} alt={asset.title} flattenTape={flattenTape} viewMode={mode}
+    loopZoom={loopZoom}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
 
 function DetailLinkIcon({kind}){
@@ -1886,6 +1887,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
 export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [coverView,setCoverView]=useState(asset.coverView||'original');
   useEffect(()=>setCoverView(asset.coverView||'original'),[asset.id,asset.coverView]);
+  const [loopZoom,setLoopZoom]=useState(2);
+  const coverSwipe=useRef(null);
   const [coverMenuOpen,setCoverMenuOpen]=useState(false);
   const [coverZoomOpen,setCoverZoomOpen]=useState(false);
   const coverChoices=asset.kind==='seal'&&asset.imprintProcessing?.blobId
@@ -1940,11 +1943,21 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
   return <div className="detail-page" data-react-page="assetDetail">
     <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div>
-    <section className="detail-columns"><div className="detail-gallery" data-view-mode={coverView}><div className="detail-picture">
-      <RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView}/>
+    <section className="detail-columns"><div className="detail-gallery" data-view-mode={coverView}><div className="detail-picture"
+      onPointerDown={event=>{if(event.target.closest('button')||coverView==='loop')return;
+        coverSwipe.current={x:event.clientX,y:event.clientY};}}
+      onPointerUp={event=>{const start=coverSwipe.current;coverSwipe.current=null;
+        if(!start||coverChoices.length<2)return;
+        const dx=event.clientX-start.x,dy=event.clientY-start.y;
+        if(Math.abs(dx)<=Math.max(36,Math.abs(dy)*1.25))return;
+        const index=coverChoices.findIndex(([mode])=>mode===coverView);
+        setCoverView(coverChoices[(index+(dx<0?1:-1)+coverChoices.length)%coverChoices.length][0]);}}>
+      <RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView} loopZoom={loopZoom}/>
+      {coverView==='loop'?<div className="detail-cover-magnify"><span>左右拖动</span>{[1,2,3].map(value=><button key={value} type="button"
+        className={loopZoom===value?'on':''} onClick={()=>setLoopZoom(value)}>{value}×</button>)}</div>:null}
     </div><div className="detail-cover-dock">
       {coverChoices.length?<button type="button" className="detail-cover-picker" aria-label={`切换视图，当前为${coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}`}
-        onClick={()=>setCoverMenuOpen(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={coverView==='stack'?'M4 7h16M4 12h16M4 17h16':coverView==='imprint'?'M4 18h16v-2c0-4-6-2-6-6 0-2 2-3 1-5a3 3 0 0 0-6 0c-1 2 1 3 1 5 0 4-6 2-6 6z':'M3 5h18v14H3zM7 15l3-3 2 2 2-3 4 4'}/></svg>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'} <span aria-hidden="true">⌄</span></button>:<span className="detail-cover-sole">原图</span>}
+        onClick={()=>setCoverMenuOpen(true)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={coverView==='stack'?'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5':coverView==='imprint'?'M4 18h16v-2c0-4-6-2-6-6 0-2 2-3 1-5a3 3 0 0 0-6 0c-1 2 1 3 1 5 0 4-6 2-6 6z':'M3 5h18v14H3zM7 15l3-3 2 2 2-3 4 4'}/></svg>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'} <span aria-hidden="true">⌄</span></button>:<span className="detail-cover-sole">原图</span>}
       <div className="detail-cover-pager">{coverChoices.map(([mode,label])=><button key={mode} type="button" aria-label={label}
         aria-pressed={coverView===mode} onClick={()=>setCoverView(mode)}><i/></button>)}</div>
       <div className="detail-cover-right">{coverChoices.length?<button type="button" className="detail-cover-pin"
