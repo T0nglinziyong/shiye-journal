@@ -7,6 +7,9 @@ import {validateMaterialClassification} from '../src/material-classification.js'
 const literal=value=>`'${String(value).replaceAll("'","''")}'`;
 const secretId=process.env.TCB_DEPLOY_SECRET_ID?.trim();
 const secretKey=process.env.TCB_DEPLOY_SECRET_KEY?.trim();
+export const taxonomyBackupTableSQL=`CREATE TABLE IF NOT EXISTS public.shiye_material_taxonomy_v2_backup (
+ user_id text NOT NULL,store text NOT NULL,id text NOT NULL,record jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,store,id))`;
 
 async function execute(sql){
  const request=signCloudbaseRequest('ExecutePGSql',{EnvId:TEST_ENV,Sql:sql},secretId,secretKey);
@@ -69,9 +72,7 @@ async function main(){
   }
   batch=[];
  };
- if(apply)await execute(`CREATE TABLE IF NOT EXISTS public.shiye_material_taxonomy_v2_backup (
-  user_id text NOT NULL,store text NOT NULL,id text NOT NULL,record jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,store,id))`);
+ if(apply)await execute(taxonomyBackupTableSQL);
  for(;;){
   const page=selectRows(await execute(`SELECT user_id,store,id,record::text FROM public.shiye_records
    WHERE (user_id,store,id)>(${cursor.map(literal).join(',')})

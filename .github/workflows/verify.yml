@@ -446,6 +446,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
+      - name: Verify migration in isolated PostgreSQL
+        run: node scripts/test-material-taxonomy-db.mjs
       - name: Scan old categories
         env:
           TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
