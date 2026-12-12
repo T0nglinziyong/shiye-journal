@@ -599,7 +599,7 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
     {includeCustom&&!includeNone?<option value="custom">自定义背景尺寸</option>:null}</>;
 }
 
-function ImportPaperSizeAdjuster({width,height,disabled,onChange,onRecalibrate}){
+function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
   const [draft,setDraft]=useState({width:String(width),height:String(height)});
   const [locked,setLocked]=useState(false);
   const ratio=useRef(width>0&&height>0?width/height:1);
@@ -630,9 +630,8 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange,onRecalibrate})
         value={Number(draft[axis])||0} disabled={disabled}
         onChange={event=>commit(axis,event.target.value)}/>
     </div>)}
-    <div className="import-paper-size-foot"><label className="import-paper-size-lock"><input type="checkbox" checked={locked} disabled={disabled}
-      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/> 锁定宽高比</label>
-      {onRecalibrate?<button type="button" className="import-paper-rerun" disabled={disabled} onClick={onRecalibrate}>重新校正识别</button>:null}</div>
+    <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
+      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
   </div>;
 }
 
@@ -2638,7 +2637,7 @@ export function ImportSimplePage({state,onAction}){
       <small>默认设为非消耗品，之后可在素材详情中修改。</small>
     </div>
   </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
-    <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
+    <div className="import-queue"><div><strong>0 张照片</strong></div>
       {button('select-file','打开相机','camera','btn primary')}
       {button('select-file','从相册选择','gallery','btn')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
@@ -2905,7 +2904,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
-      <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
+      <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong></div>
         <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>打开相机</button>
           <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
@@ -2956,12 +2955,13 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
       <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
         {!snapshot&&matching?<><p>校正后对照素材库；漏检时可调整框选，在框内重新分割并查找。</p><hr/></>:null}
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
-          <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
+          <div className="import-paper-size-heading"><label htmlFor="paper-size">{snapshot?'页面规格':'纸张尺寸'}</label>
+            {!snapshot&&!matching?<button type="button" className="import-paper-rerun" disabled={busy} onClick={()=>onAction('import-recalibrate-recognize')}>重新校正识别</button>:null}</div>
+          <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
           <ImportPaperSizeAdjuster key={state.importIndex}
             width={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportWidth)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[0]}
             height={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportHeight)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[1]}
-            disabled={busy} onChange={onSettingChange}
-            onRecalibrate={!snapshot&&!matching?()=>onAction('import-recalibrate-recognize'):null}/>
+            disabled={busy} onChange={onSettingChange}/>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
               <label className="toggle-row">填充素材内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
