@@ -49,7 +49,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
     const detect=async time=>{
       if(!active)return;
       frame=requestAnimationFrame(detect);
-      if(!runningRef.current||detectingRef.current||reviewRef.current||time-lastDetectRef.current<frameInterval||
+      if(!runningRef.current||detectingRef.current||reviewRef.current||busyRef.current||time-lastDetectRef.current<frameInterval||
           !video.videoWidth||!video.videoHeight)return;
       detectingRef.current=true;lastDetectRef.current=time;
       const width=Math.round(sampleSize*Math.min(1,video.videoWidth/video.videoHeight)),
@@ -113,7 +113,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
     busyRef.current=true;autoStateRef.current.locked=automatic||autoRef.current;
     setBusy(true);
     try{
-      let blob;
+      let blob,fromVideoFrame=false;
       const track=streamRef.current?.getVideoTracks()[0];
       if(window.ImageCapture&&track?.readyState==='live'){
         let timer;
@@ -125,11 +125,27 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
         const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
         canvas.getContext('2d').drawImage(video,0,0);
         blob=await captureBlob(canvas);
+        fromVideoFrame=true;
       }
+      let capturedCorners=null;
+      try{
+        const bitmap=await createImageBitmap(blob,{imageOrientation:'from-image',colorSpaceConversion:'none'}),
+          scale=sampleSize/Math.max(bitmap.width,bitmap.height),
+          width=Math.round(bitmap.width*scale),height=Math.round(bitmap.height*scale),
+          sample=document.createElement('canvas');
+        const sameAspect=Math.abs(bitmap.width/bitmap.height-video.videoWidth/video.videoHeight)<.025;
+        sample.width=width;sample.height=height;
+        const context=sample.getContext('2d',{willReadFrequently:true});
+        context.drawImage(bitmap,0,0,width,height);bitmap.close?.();
+        capturedCorners=await visionTask('scanner-live-quad',{pixels:context.getImageData(0,0,width,height).data,
+          width,height,transferInput:true});
+        if(!capturedCorners&&sameAspect)capturedCorners=cornersRef.current;
+      }catch{}
+      if(!capturedCorners&&fromVideoFrame)capturedCorners=cornersRef.current;
       const index=photosRef.current.length+1,format=blob.type==='image/png'?'png':'jpg',
         file=new File([blob],`拾页拍摄-${Date.now()}-${index}.${format}`,{type:blob.type||'image/jpeg'}),
         url=URL.createObjectURL(blob);
-      setPhotoQueue([...photosRef.current,{file,url,corners:cornersRef.current}]);
+      setPhotoQueue([...photosRef.current,{file,url,corners:capturedCorners}]);
       setStatus(`已拍摄 ${index} 张，可继续拍摄`);
     }catch(error){setStatus(cameraMessage(error));}
     finally{busyRef.current=false;setBusy(false);}
@@ -144,7 +160,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
   const finish=async()=>{
     if(busyRef.current||!photosRef.current.length)return;
     busyRef.current=true;setBusy(true);
-    try{await onFinish(photosRef.current.map(item=>item.file));}
+    try{await onFinish(photosRef.current.map(item=>item.file),photosRef.current.map(item=>item.corners));}
     catch(error){setStatus(cameraMessage(error));busyRef.current=false;setBusy(false);}
   };
   return createPortal(<dialog ref={dialogRef} className="browser-scanner" aria-label="浏览器拍摄" tabIndex={-1}>

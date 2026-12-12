@@ -164,6 +164,7 @@ import {applyFreshClassification,classifyCloudAsset,classifyCloudProject} from '
 import {initialMaterialClassification} from './material-classification.js';
 import {resetPaperCorrection} from './paper-ui.js';
 import {rectifyA4Frame,suggestPaperCorners} from './perspective.js';
+import {selectCapturedPaperCorners,validCameraCorners} from './camera-paper-corners.js';
 import {analysisPixels,decodeRecognitionImage,sourcePixels} from './recognition-raster.js';
 import {isUntouchedLegacyExample} from './legacy-builtins.js';
 import {applyToolCalls,validateScenePhysical} from './creative.js';
@@ -1832,7 +1833,7 @@ async function runAppAction(action,id,value){try{
       openOverlay(createElement(BrowserScanner,{
         maxPhotos:Math.max(0,12-state.importRecords.length),onClose:closeOverlay,
         onGallery:()=>{closeOverlay();fileInput.removeAttribute('capture');fileInput.click();},
-        onFinish:async files=>{closeOverlay();await receiveImportPhotos(files);}
+        onFinish:async(files,cameraCorners)=>{closeOverlay();await receiveImportPhotos(files,{cameraCorners});}
       }));
     }else{fileInput.removeAttribute('capture');fileInput.click();}
     break;
@@ -3951,7 +3952,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     const initial=importPaperDimensions({...settings,bitmap,corners:null});
     const suggested=(rec.corners||['none','custom'].includes(settings.paperSize))?null:
       await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null);
-    const detectedCorners=rec.corners||(isUseMaterialsMode(settings.mode)?materialMatchPaperCorners(suggested):suggested);if(!valid())return;
+    const preciseCorners=isUseMaterialsMode(settings.mode)?materialMatchPaperCorners(suggested):suggested;
+    const detectedCorners=rec.corners||selectCapturedPaperCorners(rec.cameraCorners,preciseCorners);if(!valid())return;
     const corners=detectedCorners||(settings.wholePaper&&settings.paperSize!=='none'&&
       !isUseMaterialsMode(settings.mode)?wholePhotoCorners():null);
     mark('paperCornersMs');
@@ -4193,7 +4195,8 @@ async function switchImportRecord(index,skipSave=false){
   const suggested=(rec.corners||rec.autoPaperCorners||['none','custom'].includes(state.paperSize)||
     isUseMaterialsMode(state.importMode)&&rec.prefetchStatus==='ready'&&rec.correctedBitmap)?null:
     await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null);
-  const detectedCorners=rec.corners||rec.autoPaperCorners||(isUseMaterialsMode(state.importMode)?materialMatchPaperCorners(suggested):suggested);if(!isCurrent())return;
+  const preciseCorners=isUseMaterialsMode(state.importMode)?materialMatchPaperCorners(suggested):suggested;
+  const detectedCorners=rec.corners||rec.autoPaperCorners||selectCapturedPaperCorners(rec.cameraCorners,preciseCorners);if(!isCurrent())return;
   state.paperCorners=detectedCorners||(state.wholePaper&&state.paperSize!=='none'&&
     !isUseMaterialsMode(state.importMode)?wholePhotoCorners():null);
   if(rec.processingTimings?.source!=='background')mark('paperCornersMs');
@@ -5118,7 +5121,7 @@ async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
  try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
-async function receiveImportPhotos(files){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{
+async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{
   if(state.importDirect){
     const start=state.importRecords.length;
     for(const [offset,file] of images.entries()){
@@ -5133,7 +5136,8 @@ async function receiveImportPhotos(files){const images=[...files].filter(f=>f.ty
     state.importIndex=start;state.importStep='review';state.route='import';render();window.scrollTo(0,0);
     return;
   }
-  saveActiveImportRecord();const start=state.importRecords.length;for(const file of images)state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
+  saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
+  cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
   // Existing-material use only needs a corrected photo and the indexed library.
   ...(isUseMaterialsMode(state.importMode)?{recognition:'auto',candidateDiscovery:'legacy'}:
     publicSite?{recognition:'fastsam-sam2-small'}:{})});state.importStep='inspect';state.route='import';
