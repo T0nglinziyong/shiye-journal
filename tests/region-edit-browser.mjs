@@ -22,7 +22,7 @@ try{
     samPointsPerSide:24,samCropNLayers:1,samGranularity:'balanced'}))`);
   await command('Page.reload');await wait('.series-grid');
   await evaluate('window.__SHIYE_UI_CLOUD__.state.samExtraCandidate=true;window.__SHIYE_UI_CLOUD__.state.samSubregions=true');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-act="import"]','.import-nav');
   await evaluate(`(async()=>{
     const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=1300;
