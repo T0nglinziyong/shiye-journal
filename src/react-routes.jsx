@@ -2025,8 +2025,8 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
       if(event.target===event.currentTarget)setSimilarOpen(false);}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
-        <div className="dialog-head material-dialog-head"><MaterialBackButton data-act="detail-similar-back"
-          onClick={()=>setSimilarOpen(false)}/><h2>相似素材</h2></div>
+        <div className="dialog-head material-dialog-head"><button type="button" className="material-back" data-act="detail-similar-back"
+          onClick={()=>setSimilarOpen(false)}>取消</button><h2>相似素材</h2></div>
         {!similar.length?<p role="status">{similarStatus}</p>:null}
         <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{

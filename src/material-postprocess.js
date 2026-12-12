@@ -35,7 +35,7 @@ export function imprintContentBounds(alpha,width,height){
     right:Math.min(width,right+pad+1),bottom:Math.min(height,bottom+pad+1)};
 }
 
-export function prepareImprint(image,{mode='auto',threshold=.16,color='#282320',opacity=1,
+export function prepareImprint(image,{mode='auto',threshold=.16,color='#ad493a',opacity=1,
   backgroundRGB,inkRGB,crop={left:0,top:0,right:1,bottom:1},mirror=false}={}){
   const region=normalizeTapeFlatCrop(crop)||{left:0,top:0,right:1,bottom:1};
   const sx=Math.floor(image.width*region.left),sy=Math.floor(image.height*region.top);
