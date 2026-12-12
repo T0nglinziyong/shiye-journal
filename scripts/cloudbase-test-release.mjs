@@ -76,6 +76,7 @@ export function makeReleaseRequest(version, sha, target=SITE_TARGETS.legacy) {
   env.set('VITE_SHIYE_CLOUDBASE_FUNCTION_NAME',
     ['test','dev'].includes(target.branch)?'shiye-api-preview':'shiye-api');
   env.set('VITE_SHIYE_ENABLE_CREATION_PREVIEW',target.creationPreview||'0');
+  env.set('VITE_SHIYE_ENABLE_MATERIAL_PROCESSING',target.branch==='dev'?'1':'0');
   env.set('SHIYE_BUILD_SHA', sha);
   env.set('SHIYE_BUILD_BRANCH', target.branch);
   config.StaticEnv = {Variables: [...env].map(([Key, Value]) => ({Key, Value}))};

@@ -1,7 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {ServiceError} from './errors.mjs';
 import {cloudBaseGateway} from './postgres.mjs';
-import {materialKinds,materialKindDetails,materialRoles,contentCategories,layoutFits,tagGroups} from '../../src/material-taxonomy.js';
+import {materialClassificationPrompt,PROMPT_VERSION} from './prompt-v3.mjs';
+export {materialClassificationPrompt} from './prompt-v3.mjs';
+import {guardClassification} from './guard-v3.mjs';
 import {applyAIClassification} from '../../src/material-classification.js';
 
 const idPattern=/^[A-Za-z0-9_-]{1,100}$/;
@@ -11,26 +13,19 @@ const parse=async response=>{
   if(text.length>350000)throw new ServiceError(502,'CLASSIFICATION_SOURCE_INVALID','素材元数据过大');
   try{return JSON.parse(text);}catch{throw new ServiceError(502,'CLASSIFICATION_SOURCE_INVALID','素材元数据无效');}
 };
-const choices=rows=>rows.map(([id,label])=>`${id}=${label}`).join('、');
 const dataURL=(bytes,type)=>`data:${type};base64,${bytes.toString('base64')}`;
-export function materialClassificationPrompt(){
-  return `你是手帐素材编目员。若提供两张图片，第一张是校正后的整张来源照片，只用于理解素材的拍摄背景、实体边界与相邻物品；第二张是本次需要编目的抠图素材，所有输出只针对第二张，不能把照片中其他物品归入这件素材。若只有一张图片，该图就是本次素材。素材可能已抠图并校正展示方向，直接导入时也可能是一张完整照片。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
-    `类型判断：便签有可书写的留白、横线、格子或填写区；纸张以颜色、纹理或重复花纹为主；卡片已有独立标题、信息或版式；照片呈现摄影场景；文字只有独立文字或字形；贴纸是沿主体轮廓裁切的独立装饰。胶带呈条带或卷状；邮票是可贴附的邮资凭证，印章包含实体印章、印记和邮戳；票据按可见特征判断；其他独立实物选 other。\n`+
-    `素材类型 kind（单选）：${choices(materialKinds)}。具体类型 kindDetail（选所属 kind 下的 ID，不确定填 null）：${choices(materialKindDetails)}。\n`+
-    `画面作用 role（主作用单选，其他适用项放 secondaryRoles）：${choices(materialRoles)}。\n`+
-    `内容类别 contentCategories（可多选）：${choices(contentCategories)}。版面适配 layoutFits（可多选）：${choices(layoutFits)}。\n`+
-    `标签分组：${choices(tagGroups)}。各组只写图像支持的具体词，通常 1–5 个；无证据时留空。内容写可见对象，主题写题材，风格写表现方式，颜色写主要色彩，材质只写能辨认的材质，氛围写观感。\n`+
-    `title 是简短中文名称；description 用一两句描述主体、颜色、图案和布局。templateUseNotes 在 100 字内说明会影响模板替换的可见特征，如完整轮廓、印字区域、可书写留白或连续图案；没有明确特征时填空字符串。\n`+
-    `digitalMaterial 只在画面或素材原名称明确表明这是可重复使用的电子/数字素材时填 true；不能仅凭上传文件是图片或画面看起来像数字绘制就判定。\n`+
-    `输出字段：title、titleConfidence、description、descriptionConfidence、templateUseNotes、templateUseNotesConfidence、digitalMaterial、kind、kindDetail、role、secondaryRoles、contentCategories、layoutFits、contentTags、themeTags、styleTags、colorTags、materialTags、moodTags、tags。digitalMaterial 是布尔值；kind、kindDetail、role 和多选数组中的每项写 {"id":"上述 ID","confidence":0到1}；kindDetail 可为 null。各标签数组中的每项写 {"value":"词","confidence":0到1}。无适用项填 []；所有置信度为 0 到 1。`;
-}
+const imageIdentity=asset=>JSON.stringify([
+  asset.blobId,asset.imageHash,asset.photoBlobId,asset.finalMaskBlobId,
+  asset.candidateFrameBlobId,asset.processingRecord?.displayRotationDegrees,
+  asset.classificationVersion
+]);
 export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fetch,commit}={}){
   const gateway=cloudBaseGateway(envId);
   const modelKey=env.SHIYE_CLASSIFICATION_API_KEY;
   const model=env.SHIYE_CLASSIFICATION_MODEL||'deepseek-flash';
-  const version=env.SHIYE_CLASSIFICATION_MODEL_VERSION||model;
+  const version=(env.SHIYE_CLASSIFICATION_MODEL_VERSION||model)+'/'+PROMPT_VERSION;
   const ready=()=>!!modelKey&&/^[-A-Za-z0-9_.]{1,120}$/.test(model)&&
-    /^[-A-Za-z0-9_.]{1,120}$/.test(version);
+    /^[-A-Za-z0-9_./]{1,180}$/.test(version);
   const record=async(token,userID,store,id)=>{
     const url=new URL(gateway+'/v1/rdb/rest/shiye_records');
     url.searchParams.set('select','record');url.searchParams.set('user_id','eq.'+userID);
@@ -102,14 +97,15 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     let result;
     try{result=JSON.parse(answer.choices?.[0]?.message?.content||'');}
     catch{throw new ServiceError(502,'CLASSIFICATION_MODEL_INVALID','云端模型未返回有效分类');}
-    if(!result?.kind||!result?.role||typeof result.kind.confidence!=='number'||
-      typeof result.role.confidence!=='number')
-      throw new ServiceError(502,'CLASSIFICATION_MODEL_INVALID','云端模型分类字段不完整');
+    try{guardClassification(result);}
+    catch{throw new ServiceError(502,'CLASSIFICATION_MODEL_INVALID','云端模型分类字段不完整或不符合预设字典');}
     const modelReady=performance.now();
     result.modelVersion=version;
     for(let attempt=0;attempt<2;attempt++){
       const head=await revision(token,userID),latest=await record(token,userID,'assets',assetID);
       if(!head||!latest||latest.id!==assetID)throw new ServiceError(409,'CLASSIFICATION_STALE','素材资料已变化');
+      if(imageIdentity(latest)!==imageIdentity(original))
+        throw new ServiceError(409,'CLASSIFICATION_STALE_IMAGE','素材图片已变化，请重新整理');
       let updated;
       try{updated=applyAIClassification(latest,result,{minConfidence:.6,allowMigrationOverride:reclassify});}
       catch{throw new ServiceError(502,'CLASSIFICATION_MODEL_INVALID','云端模型分类不符合预设字典');}

@@ -1457,7 +1457,7 @@ async function cloudMigrationCommit({expectedRevision,changes}){
  if(assetChanges.length){
   const {migrateMaterialV1}=await import('./data-migrations/material-v1-to-v2.js');
   for(const change of assetChanges){
-   if(change.original.classificationVersion===2||
+   if(change.original.classificationVersion===3||
      JSON.stringify(migrateMaterialV1(change.original))!==JSON.stringify(change.converted))
     throw Error('迁移写入目标不安全');
   }

@@ -1,0 +1,2074 @@
+[
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a1",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a1",
+      "kind": "sticker",
+      "kindDetail": "sticker.subject",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t2",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t2",
+      "kind": "asset",
+      "item": {
+        "id": "a2",
+        "kind": "sticker",
+        "kindDetail": "sticker.decoration",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a3",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a3",
+      "kind": "sticker",
+      "kindDetail": "sticker.text",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t4",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t4",
+      "kind": "asset",
+      "item": {
+        "id": "a4",
+        "kind": "sticker",
+        "kindDetail": "sticker.label",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a5",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a5",
+      "kind": "sticker",
+      "kindDetail": "sticker.functional",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t6",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t6",
+      "kind": "asset",
+      "item": {
+        "id": "a6",
+        "kind": "note",
+        "kindDetail": "note.sticky",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a7",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a7",
+      "kind": "note",
+      "kindDetail": "note.paper",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t8",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t8",
+      "kind": "asset",
+      "item": {
+        "id": "a8",
+        "kind": "note",
+        "kindDetail": "note.strip",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a9",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a9",
+      "kind": "note",
+      "kindDetail": "note.card",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t10",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t10",
+      "kind": "asset",
+      "item": {
+        "id": "a10",
+        "kind": "tape",
+        "kindDetail": "tape.washi",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a11",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a11",
+      "kind": "tape",
+      "kindDetail": "tape.transparent",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t12",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t12",
+      "kind": "asset",
+      "item": {
+        "id": "a12",
+        "kind": "tape",
+        "kindDetail": "tape.fabric",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a13",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a13",
+      "kind": "tape",
+      "kindDetail": "tape.decoration",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t14",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t14",
+      "kind": "asset",
+      "item": {
+        "id": "a14",
+        "kind": "tape",
+        "kindDetail": "tape.border",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a15",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a15",
+      "kind": "paper",
+      "kindDetail": "paper.solid",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t16",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t16",
+      "kind": "asset",
+      "item": {
+        "id": "a16",
+        "kind": "paper",
+        "kindDetail": "paper.patterned",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a17",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a17",
+      "kind": "paper",
+      "kindDetail": "paper.letter",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t18",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t18",
+      "kind": "asset",
+      "item": {
+        "id": "a18",
+        "kind": "paper",
+        "kindDetail": "paper.grid",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a19",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a19",
+      "kind": "paper",
+      "kindDetail": "paper.lined",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t20",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t20",
+      "kind": "asset",
+      "item": {
+        "id": "a20",
+        "kind": "paper",
+        "kindDetail": "paper.dot",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a21",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a21",
+      "kind": "paper",
+      "kindDetail": "paper.textured",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t22",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t22",
+      "kind": "asset",
+      "item": {
+        "id": "a22",
+        "kind": "card",
+        "kindDetail": "card.postcard",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a23",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a23",
+      "kind": "card",
+      "kindDetail": "card.greeting",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t24",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t24",
+      "kind": "asset",
+      "item": {
+        "id": "a24",
+        "kind": "card",
+        "kindDetail": "card.photo",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a25",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a25",
+      "kind": "card",
+      "kindDetail": "card.title",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t26",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t26",
+      "kind": "asset",
+      "item": {
+        "id": "a26",
+        "kind": "card",
+        "kindDetail": "card.information",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a27",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a27",
+      "kind": "ticket",
+      "kindDetail": "ticket.train",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t28",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t28",
+      "kind": "asset",
+      "item": {
+        "id": "a28",
+        "kind": "ticket",
+        "kindDetail": "ticket.flight",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a29",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a29",
+      "kind": "ticket",
+      "kindDetail": "ticket.admission",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t30",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t30",
+      "kind": "asset",
+      "item": {
+        "id": "a30",
+        "kind": "ticket",
+        "kindDetail": "ticket.receipt",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a31",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a31",
+      "kind": "ticket",
+      "kindDetail": "ticket.boarding",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t32",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t32",
+      "kind": "asset",
+      "item": {
+        "id": "a32",
+        "kind": "ticket",
+        "kindDetail": "ticket.stub",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a33",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a33",
+      "kind": "photo",
+      "kindDetail": "photo.ordinary",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t34",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t34",
+      "kind": "asset",
+      "item": {
+        "id": "a34",
+        "kind": "photo",
+        "kindDetail": "photo.instant",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a35",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a35",
+      "kind": "photo",
+      "kindDetail": "photo.strip",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t36",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t36",
+      "kind": "asset",
+      "item": {
+        "id": "a36",
+        "kind": "photo",
+        "kindDetail": "photo.screenshot",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a37",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a37",
+      "kind": "photo",
+      "kindDetail": "photo.scan",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t38",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t38",
+      "kind": "asset",
+      "item": {
+        "id": "a38",
+        "kind": "stamp",
+        "kindDetail": "stamp.postage",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a39",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a39",
+      "kind": "seal",
+      "kindDetail": "seal.postmark",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t40",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t40",
+      "kind": "asset",
+      "item": {
+        "id": "a40",
+        "kind": "seal",
+        "kindDetail": "seal.seal",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a41",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a41",
+      "kind": "seal",
+      "kindDetail": "seal.imprint",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t42",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t42",
+      "kind": "asset",
+      "item": {
+        "id": "a42",
+        "kind": "frame",
+        "kindDetail": "frame.photo",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a43",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a43",
+      "kind": "frame",
+      "kindDetail": "frame.decoration",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t44",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t44",
+      "kind": "asset",
+      "item": {
+        "id": "a44",
+        "kind": "frame",
+        "kindDetail": "frame.corner",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a45",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a45",
+      "kind": "frame",
+      "kindDetail": "frame.album",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t46",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t46",
+      "kind": "asset",
+      "item": {
+        "id": "a46",
+        "kind": "text",
+        "kindDetail": "text.title",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a47",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a47",
+      "kind": "text",
+      "kindDetail": "text.letter",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t48",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t48",
+      "kind": "asset",
+      "item": {
+        "id": "a48",
+        "kind": "text",
+        "kindDetail": "text.number",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a49",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a49",
+      "kind": "text",
+      "kindDetail": "text.phrase",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t50",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t50",
+      "kind": "asset",
+      "item": {
+        "id": "a50",
+        "kind": "text",
+        "kindDetail": "text.art",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a51",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a51",
+      "kind": "ornament",
+      "kindDetail": "ornament.paperclip",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t52",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t52",
+      "kind": "asset",
+      "item": {
+        "id": "a52",
+        "kind": "ornament",
+        "kindDetail": "ornament.clip",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a53",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a53",
+      "kind": "ornament",
+      "kindDetail": "ornament.ribbon",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t54",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t54",
+      "kind": "asset",
+      "item": {
+        "id": "a54",
+        "kind": "ornament",
+        "kindDetail": "ornament.dried_flower",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a55",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a55",
+      "kind": "ornament",
+      "kindDetail": "ornament.badge",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t56",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t56",
+      "kind": "asset",
+      "item": {
+        "id": "a56",
+        "kind": "ornament",
+        "kindDetail": "ornament.button",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a57",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a57",
+      "kind": "pattern",
+      "kindDetail": "pattern.paper_texture",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t58",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t58",
+      "kind": "asset",
+      "item": {
+        "id": "a58",
+        "kind": "pattern",
+        "kindDetail": "pattern.fabric_texture",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a59",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a59",
+      "kind": "pattern",
+      "kindDetail": "pattern.repeat",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "trash",
+    "id": "t60",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "t60",
+      "kind": "asset",
+      "item": {
+        "id": "a60",
+        "kind": "pattern",
+        "kindDetail": "pattern.ornamental",
+        "classificationVersion": 2,
+        "role": "focal",
+        "secondaryRoles": [],
+        "contentCategories": [],
+        "layoutFits": [],
+        "contentTags": [],
+        "themeTags": [],
+        "styleTags": [],
+        "colorTags": [],
+        "materialTags": [],
+        "moodTags": [],
+        "tags": [],
+        "categoryEvidence": {
+          "kind": {
+            "source": "user"
+          },
+          "kindDetail": {
+            "source": "user"
+          }
+        }
+      }
+    }
+  },
+  {
+    "user_id": "fixture",
+    "store": "assets",
+    "id": "a61",
+    "revision": "5",
+    "account_epoch": "1",
+    "record": {
+      "id": "a61",
+      "kind": "other",
+      "kindDetail": "other.unclassified",
+      "classificationVersion": 2,
+      "role": "focal",
+      "secondaryRoles": [],
+      "contentCategories": [],
+      "layoutFits": [],
+      "contentTags": [],
+      "themeTags": [],
+      "styleTags": [],
+      "colorTags": [],
+      "materialTags": [],
+      "moodTags": [],
+      "tags": [],
+      "categoryEvidence": {
+        "kind": {
+          "source": "user"
+        },
+        "kindDetail": {
+          "source": "user"
+        }
+      }
+    }
+  }
+]

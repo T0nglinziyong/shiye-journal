@@ -8,7 +8,7 @@ export function ImportCandidateDialog({candidate,recordIndex,candidateIndex,onCl
   const [editing,setEditing]=useState(false);
   const [reviewStatusTouched,setReviewStatusTouched]=useState(false);
   const [draft,setDraft]=useState(()=>({title:candidate.title||'',
-    width:candidate.width??'',height:candidate.height??'',kind:candidate.kind||'sticker',
+    width:candidate.width??'',height:candidate.height??'',kind:candidate.kind||'other',
     role:candidate.role||'focal',titleSource:candidate.titleSource||'default',kindSource:candidate.kindSource||'default',
     roleSource:candidate.roleSource||'default',
     reviewStatus:candidate.reviewStatus||'pendingReview'}));

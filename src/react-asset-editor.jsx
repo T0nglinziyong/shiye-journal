@@ -42,7 +42,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     if(bounds){setVisibleBounds(bounds);setImageRatio(bounds.visibleWidth/bounds.visibleHeight);}
   },[]);
   const set=(key,value)=>setForm(old=>key==='kind'?{...old,kind:value,
-    kindDetail:value==='other'?'other.unclassified':''}:{...old,[key]:value});
+    kindDetail:''}:{...old,[key]:value});
   const setMeasured=(key,value)=>setForm(old=>{
     const ratio=Number(old.width)>0&&Number(old.height)>0?Number(old.width)/Number(old.height):imageRatio;
     const paired=lockRatio&&ratio>0&&Number(value)>0
@@ -127,7 +127,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
             placeholder="例如：人物轮廓应完整保留；右侧有留白可写字；背景为连续纹样，可裁切。"
             value={form.templateUseNotes} onChange={event=>set('templateUseNotes',event.target.value)}/></label>:null}
           {select('素材类型','kind',materialKinds)}
-          {select('具体类型','kindDetail',[['','待细分'],...materialKindDetails.filter(([, ,parent])=>parent===form.kind)])}
+          {form.kind==='other'?null:select('具体类型','kindDetail',[['','待细分'],...materialKindDetails.filter(([, ,parent])=>parent===form.kind)])}
           {multiple('画面作用','roles',materialRoles)}
           {multiple('内容类别','contentCategories',contentCategories)}
           {!publicSite?multiple('版面适配','layoutFits',layoutFitGroups):null}
