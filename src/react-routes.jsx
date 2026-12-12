@@ -22,6 +22,7 @@ import {seriesContentsModel} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
 import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
+import {importPaperDimensions} from './import-save.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
@@ -596,6 +597,43 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
         {preset.name} · {preset.width} × {preset.height} mm
       </option>)}</optgroup>)}
     {includeCustom&&!includeNone?<option value="custom">自定义背景尺寸</option>:null}</>;
+}
+
+function ImportPaperSizeAdjuster({width,height,disabled,onChange,onRecalibrate}){
+  const [draft,setDraft]=useState({width:String(width),height:String(height)});
+  const [locked,setLocked]=useState(false);
+  const ratio=useRef(width>0&&height>0?width/height:1);
+  useEffect(()=>{setDraft({width:String(width),height:String(height)});},[width,height]);
+  const commit=(axis,raw)=>{
+    const value=Math.max(0,Math.min(10000,Number(raw)||0));
+    const next={width:Number(draft.width)||0,height:Number(draft.height)||0,[axis]:value};
+    if(locked){
+      const aspect=ratio.current||1;
+      next[axis==='width'?'height':'width']=value===0?0:
+        Math.round((axis==='width'?value/aspect:value*aspect)*10)/10;
+    }
+    setDraft({width:String(next.width),height:String(next.height)});
+    onChange('customImportSize',next);
+  };
+  return <div className="import-custom-size">
+    {['width','height'].map(axis=><div className="import-paper-size-field" key={axis}>
+      <label htmlFor={`import-paper-${axis}`}>{axis==='width'?'宽':'高'}</label>
+      <span className="import-paper-number"><input id={`import-paper-${axis}`} type="number" min="0" max="10000" step="0.1" value={draft[axis]}
+        disabled={disabled} onChange={event=>{
+          const value=event.target.value;
+          setDraft(current=>({...current,[axis]:value}));
+          if(value!==''&&!value.endsWith('.')&&Number.isFinite(Number(value)))commit(axis,value);
+        }}
+        onBlur={event=>commit(axis,event.target.value)} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/><span>mm</span></span>
+      <input type="range" aria-label={`滑动调整纸张${axis==='width'?'宽度':'高度'}`} min="0"
+        max={Math.max(500,Math.ceil((Number(draft[axis])||0)/100)*100)} step="1"
+        value={Number(draft[axis])||0} disabled={disabled}
+        onChange={event=>commit(axis,event.target.value)}/>
+    </div>)}
+    <div className="import-paper-size-foot"><label className="import-paper-size-lock"><input type="checkbox" checked={locked} disabled={disabled}
+      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/> 锁定宽高比</label>
+      {onRecalibrate?<button type="button" className="import-paper-rerun" disabled={disabled} onClick={onRecalibrate}>重新校正识别</button>:null}</div>
+  </div>;
 }
 
 export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChange,
@@ -2112,8 +2150,6 @@ export function SettingsRecognitionPage({preferences,onAction}){
     <SettingsGroup title="4 · 轮廓后处理" description="在识别后处理 Mask 和最终素材边缘；更改此处无需再次运行分割模型。">
       <SettingsToggle id="setting-postprocess-fill-holes" label="填充素材内部空间" checked={p.recognitionFillMaskHoles!==false}
         help="填满 Mask 内完全封闭的透明区域；外轮廓和与外部相通的缺口保持不变。"/>
-      {!publicSite?<SettingsToggle id="setting-postprocess-apertures" label="重复孔洞恢复" checked={p.recognitionApertures!==false}
-        help="恢复有规律的活页孔；不挖除孤立白点。"/>:null}
     </SettingsGroup>
     <SettingsGroup title="5 · 高清输出与颜色" description="由识别 Mask 提取高清素材；颜色还原不改变数量、边界或实际尺寸。">
       <SettingsSelect id="setting-material-color" label="素材颜色" value={p.materialColorMode==='original'?'original':'auto'}
@@ -2918,17 +2954,19 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         {!snapshot&&matching?<><p>校正后对照素材库；漏检时可调整框选，在框内重新分割并查找。</p><hr/></>:null}
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <label>{snapshot?'页面规格':'纸张尺寸'}<select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select></label>
-          {state.paperSize==='custom'?<div className="import-custom-size"><label>宽 mm<input key={`width-${state.importIndex}`} id="import-paper-width" type="number" min="0" max="10000" defaultValue={state.customImportWidth??0} onBlur={event=>onSettingChange('customImportWidth',event.target.value)}/></label>
-            <label>高 mm<input key={`height-${state.importIndex}`} id="import-paper-height" type="number" min="0" max="10000" defaultValue={state.customImportHeight??0} onBlur={event=>onSettingChange('customImportHeight',event.target.value)}/></label>
-            <small>宽高都填 0 时，素材尺寸待确认。</small></div>:null}
+          <ImportPaperSizeAdjuster key={state.importIndex}
+            width={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportWidth)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[0]}
+            height={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportHeight)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[1]}
+            disabled={busy} onChange={onSettingChange}
+            onRecalibrate={!snapshot&&!matching?()=>onAction('import-recalibrate-recognize'):null}/>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
               <label className="toggle-row">填充素材内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
-              {!publicSite?<label className="toggle-row">恢复重复孔洞<input id="import-apertures" type="checkbox" disabled={busy} checked={state.importApertures!==false} onChange={event=>onRecognitionSettingChange('importApertures',event.target.checked)}/></label>:null}</>:null}
+              </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             </>:null}
-        </div>:null}{matching?<><hr/><h3>使用素材 · {matchView.reliable.length} 处已定位 · {matchView.uncertain.length} 处待确认</h3>
+        </div>:null}{matching?<><h3>使用素材 · {matchView.reliable.length} 处已定位 · {matchView.uncertain.length} 处待确认</h3>
           <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
             activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
             matchInspectionProgress(activeMatch,candidates.length)}</p>
@@ -2973,7 +3011,6 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             {!pickerOptions.length?<p>没有找到素材，请换一个关键词。</p>:null}
           </div>:null}
         </>:!snapshot?<><hr/><h3>候选素材 · {shownCandidates.length}</h3>
-          {!publicSite?button('recognition-diagnostics','导出识别诊断',false,'btn mini'):null}
           <div className="import-candidate-grid">{shownCandidates.map((candidate,index)=>{
             const sourceIndex=manual&&manualBoxes?candidate.sourceIndex:index;
             const data=Number.isInteger(sourceIndex)?state.importCandidateData?.[sourceIndex]:null;

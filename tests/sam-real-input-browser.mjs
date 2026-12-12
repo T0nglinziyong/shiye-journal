@@ -41,7 +41,7 @@ try{
   if(process.env.SHIYE_TEST_POSTPROCESS){
     const baseline=await b.evaluate(`({count:document.querySelectorAll('.import-candidate-tile').length,
       source:document.querySelector('#crop-preview img')?.src,jobs:window.__SHIYE_UI_CLOUD__.state.jobRequests.length})`);
-    for(const selector of ['#import-shape-regularization','#import-apertures','#import-merge-carrier']){
+    for(const selector of ['#import-merge-carrier']){
       await b.click(selector);
       for(let attempt=0;attempt<300;attempt++){
         if(await b.evaluate(`document.querySelector('.import-inspect')?.getAttribute('aria-busy')==='false'`))break;
