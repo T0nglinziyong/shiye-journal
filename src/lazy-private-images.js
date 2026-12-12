@@ -208,9 +208,8 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     img.loading='eager';
     const current=()=>!disposed&&epoch===generation&&itemVersion===version(id);
     const target=fullView(img)?displayTier(img):COVER_EDGE;
-    // Never fetch the original for a grid thumbnail; original fallback is
-    // permitted only in editing views with a failed COS derivative.
-    const full=brokenPreviews.has(id)&&fullView(img);
+    // A cached derivative that cannot decode must not leave its card blank.
+    const full=brokenPreviews.has(id);
     void(async()=>{
       let shown=src;
       let finalShown=false;
@@ -283,11 +282,10 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       const derived=identity(src);
       if(derived&&!derived.full){
         brokenPreviews.add(id);emit({phase:'decoded-failed',tier:derived.tier===COVER_EDGE?'cover':'display',context:focusedID===id?'detail':'visible',reason:'decode'});
-        if(derived.tier){const key=id+':'+derived.tier;variants.delete(derived.tier+':'+id);variantSizes.delete(key);URL.revokeObjectURL(src);notifyImageInvalidation([id]);}
-        else releaseURL(previews,previewSizes,id);
+        if(derived.tier===COVER_EDGE)releaseURL(previews,previewSizes,id);
+        else{const key=id+':'+derived.tier;variants.delete(derived.tier+':'+id);variantSizes.delete(key);URL.revokeObjectURL(src);notifyImageInvalidation([id]);}
         delete img.dataset.privateImageLoading;img.src=placeholder(id);
-        if(fullView(img))resolve(img,id);
-        else{img.dataset.imageError='true';scheduleRetry(id);}
+        resolve(img,id);
         return;
       }
       emit({phase:'decoded-failed',tier:'original',context:focusedID===id?'detail':'visible',reason:'decode'});

@@ -39,6 +39,11 @@
 .material-editor-dialog .material-editor-controls{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:8px}
 .material-editor-dialog #asset-description{width:100%;min-height:72px;resize:vertical}
 #view .detail-description{margin:-8px 0 20px;color:#52634b;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.detail-cover-controls{position:absolute;left:12px;right:12px;bottom:12px;z-index:2;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;padding:6px;border:1px solid #dce5d9;border-radius:14px;background:#fffefaed;box-shadow:0 3px 15px #17302118}
+.detail-cover-controls button{border:0;border-radius:9px;background:transparent;color:#52634b;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer}
+.detail-cover-controls button[aria-pressed=true]{background:#e3ecdf;color:#2f5439;font-weight:600}
+.detail-cover-controls .detail-cover-save{margin-left:auto;background:#45634a;color:white}
+.detail-cover-controls .detail-cover-save:disabled{background:#e8ede5;color:#788776;cursor:default}
 /* Cutout steps follow the fixed preview on both mobile and desktop. */
 @media(min-width:700px){#modal.cutout-dialog .cutout-modal{grid-template-areas:"header header" "compare controls" "preview controls" "steps controls" "hint controls"}}
 @media(max-width:699px){.cloud-admin-panel.material-editor-dialog{height:min(88dvh,850px);max-height:min(88dvh,850px)}.material-editor-dialog .material-editor-preview{width:min(100%,24dvh,210px);height:auto}}
