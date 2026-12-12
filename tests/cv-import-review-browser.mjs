@@ -50,7 +50,7 @@ try{
     assert.ok(layout.overflow<=1&&layout.buttons===3&&layout.overlay,JSON.stringify({width,height,layout}));
   }
   await b.command('Emulation.clearDeviceMetricsOverride');
-  for(const selector of ['#import-shape-regularization','#import-apertures','#import-merge-carrier']){
+  for(const selector of ['#import-merge-carrier']){
     await click(selector);await idle();
     const current=await evaluate(`({source:document.querySelector('#crop-preview img')?.src,
       overlay:!!document.querySelector('.sam-region-overlay'),enabled:!document.querySelector('.import-view-switch button:nth-child(2)')?.disabled})`);

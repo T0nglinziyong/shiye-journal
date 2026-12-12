@@ -40,7 +40,7 @@ function extractMaskFromFrame(values,frameWidth,frameHeight,width,height,placeme
 export async function showCutoutEditor({
   body,modal,original,saved,recognition=saved,candidateFrame=original,title,processing={},
   finalMaskBlob=null,onLoadInitialMask=null,isCancelled=()=>false,onPhase=()=>{},
-  editPixels=CUTOUT_EDIT_EDGE,
+  editPixels=CUTOUT_EDIT_EDGE,loadBackground=async()=>null,loadFullFrame=async()=>null,
   onApply,onRerecognize,onPostprocess,recognitionUI={},toast
 }) {
   // New records read only the canonical corrected candidate RGB + final
@@ -93,27 +93,32 @@ export async function showCutoutEditor({
     return;
   }
   onPhase('正在初始化原图像素与画笔…');
-  const w=source.width,h=source.height,canvas=document.createElement('canvas');
-  canvas.width=w;canvas.height=h;
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(source,0,0);
-  const sourcePixels=ctx.getImageData(0,0,w,h),
-    sourceAlpha=Uint8ClampedArray.from({length:w*h},(_,i)=>sourcePixels.data[i*4+3]),
+  const cropWidth=source.width,cropHeight=source.height,
     rawPlacement=processing.candidateFramePlacement,
-    placement=rawPlacement
+    cropPlacement=rawPlacement
       ?scaleFramePlacement(rawPlacement,rawPlacement.frameWidth,rawPlacement.frameHeight,frame.width,frame.height)
-      :{x:0,y:0,width:frame.width,height:frame.height};
+      :{x:0,y:0,width:frame.width,height:frame.height},
+    expandToFrame=!!rawPlacement&&Math.abs(processing.displayRotationDegrees||0)<.01&&
+      (cropPlacement.x>0||cropPlacement.y>0||cropPlacement.width<frame.width||cropPlacement.height<frame.height),
+    w=expandToFrame?frame.width:cropWidth,h=expandToFrame?frame.height:cropHeight,
+    placement=expandToFrame?{x:0,y:0,width:frame.width,height:frame.height}:cropPlacement,
+    alphaCanvas=document.createElement('canvas');
+  alphaCanvas.width=cropWidth;alphaCanvas.height=cropHeight;
+  const alphaCtx=alphaCanvas.getContext('2d',{willReadFrequently:true});
 
   const alphaFrom=(bitmap,angle=0)=>{
-    ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);ctx.rotate(-angle*Math.PI/180);
-    ctx.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);ctx.restore();
-    const pixels=ctx.getImageData(0,0,w,h).data;
-    return Uint8ClampedArray.from({length:w*h},(_,i)=>pixels[i*4+3]);
+    alphaCtx.clearRect(0,0,cropWidth,cropHeight);alphaCtx.save();
+    alphaCtx.translate(cropWidth/2,cropHeight/2);alphaCtx.rotate(-angle*Math.PI/180);
+    alphaCtx.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);alphaCtx.restore();
+    const pixels=alphaCtx.getImageData(0,0,cropWidth,cropHeight).data;
+    return Uint8ClampedArray.from({length:cropWidth*cropHeight},(_,i)=>pixels[i*4+3]);
   };
 
   const initialRotation=processing.displayRotationDegrees||0,
-    initialMask=loadedFinalMask||alphaFrom(initial,initialRotation),
-    recognitionMask=loadedFinalMask||alphaFrom(recognized,processing.recognitionRotationDegrees||0),
+    initialCropMask=loadedFinalMask||alphaFrom(initial,initialRotation),
+    recognitionCropMask=loadedFinalMask||alphaFrom(recognized,processing.recognitionRotationDegrees||0),
+    initialMask=expandToFrame?placeMaskOnFrame(initialCropMask,cropWidth,cropHeight,frame.width,frame.height,cropPlacement):initialCropMask,
+    recognitionMask=expandToFrame?placeMaskOnFrame(recognitionCropMask,cropWidth,cropHeight,frame.width,frame.height,cropPlacement):recognitionCropMask,
     steps=[['rough','修补轮廓'],['recognition','边缘优化'],['final','调整外观']],
     methodList=recognitionUI.methods||[],
     pixelList=recognitionUI.pixels||[[900,'900 px'],[1200,'1200 px'],[1600,'1600 px']],
@@ -121,6 +126,11 @@ export async function showCutoutEditor({
     savedPost=processing.autoPostprocess||savedRecognition.postprocess||{},
     defaultPre={illumination:false,denoise:false,localContrast:false,chromaEdges:true,...recognitionUI.preprocess,...savedRecognition.preprocess},
     defaultPost={fillMaskHoles:true,shapeRegularization:true,apertures:true,...recognitionUI.postprocess,...savedPost};
+  const sourceCanvas=document.createElement('canvas');sourceCanvas.width=w;sourceCanvas.height=h;
+  const sourceContext=sourceCanvas.getContext('2d',{willReadFrequently:true});
+  sourceContext.drawImage(expandToFrame?frame:source,0,0,w,h);
+  const sourcePixels=sourceContext.getImageData(0,0,w,h),
+    sourceAlpha=Uint8ClampedArray.from({length:w*h},(_,i)=>sourcePixels.data[i*4+3]);
 
   // Masks are immutable: paintMask/refineMaskStroke allocate new arrays.
   // Stage baselines can initially share their Uint8 storage. Six eager 4K
@@ -158,7 +168,9 @@ export async function showCutoutEditor({
   modal.classList.add('cutout-dialog','material-editor-dialog');
   body.replaceChildren();
   const cutoutRoot=createRoot(body);
-  let preview=null,previewHost=null,note='';
+  let preview=null,previewHost=null,note='',backgroundBitmap=null,backgroundRequested=false,
+    highFrame=null,
+    cutoutTransform=null;
   flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
     state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,history:false,lastStroke:false,busy:true,
       recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
@@ -221,6 +233,26 @@ export async function showCutoutEditor({
   previewCut.width=displayCutWidth;previewCut.height=displayCutHeight;
   const previewCtx=previewCut.getContext('2d',{willReadFrequently:true});
   const previewBuffer=previewCtx.createImageData(displayCutWidth,displayCutHeight);
+  const highMask=document.createElement('canvas');highMask.width=w;highMask.height=h;
+  const highMaskContext=highMask.getContext('2d',{willReadFrequently:true});
+  const highMaskPixels=highMaskContext.createImageData(w,h);
+  function paintHighResolution(alpha){
+    const pixels=highMaskPixels.data,rgba=sourcePixels.data;
+    for(let i=0;i<alpha.length;i++){
+      const p=i*4;
+      pixels[p+3]=Math.min(rgba[p+3],alpha[i]);
+    }
+    highMaskContext.putImageData(highMaskPixels,0,0);
+    const sx=highFrame.width/frame.width,sy=highFrame.height/frame.height,
+      pw=placement.width*sx,ph=placement.height*sy,
+      cx=(placement.x+placement.width/2)*sx,cy=(placement.y+placement.height/2)*sy;
+    pctx.save();pctx.translate(cx,cy);
+    if(comparison!=='initial')pctx.rotate(rotation*Math.PI/180);
+    pctx.drawImage(highFrame,placement.x*sx,placement.y*sy,pw,ph,-pw/2,-ph/2,pw,ph);
+    pctx.globalCompositeOperation='destination-in';
+    pctx.drawImage(highMask,-pw/2,-ph/2,pw,ph);
+    pctx.restore();
+  }
   function paintCutout(alpha){
     const pixels=previewBuffer.data,rgba=sourcePixels.data;
     for(let y=0;y<displayCutHeight;y++){
@@ -243,24 +275,29 @@ export async function showCutoutEditor({
   }
   function draw(){
     if(!preview.isConnected)return;
-    if(preview.width!==displayWidth)preview.width=displayWidth;
-    if(preview.height!==displayHeight)preview.height=displayHeight;
-    pctx.clearRect(0,0,displayWidth,displayHeight);
+    const showingBackground=view==='background'&&comparison!=='initial',
+      image=backgroundBitmap||frame,
+      targetWidth=showingBackground?image.width:(highFrame?.width||displayWidth),
+      targetHeight=showingBackground?image.height:(highFrame?.height||displayHeight);
+    if(preview.width!==targetWidth)preview.width=targetWidth;
+    if(preview.height!==targetHeight)preview.height=targetHeight;
+    pctx.clearRect(0,0,targetWidth,targetHeight);
+    if(showingBackground){pctx.drawImage(image,0,0,targetWidth,targetHeight);fit();return;}
     if(comparison==='original'){
-      pctx.drawImage(frame,0,0,displayWidth,displayHeight);fit();return;
-    }
-    if(view==='overlay'){
-      pctx.save();pctx.globalAlpha=.64;
-      pctx.drawImage(frame,0,0,displayWidth,displayHeight);pctx.restore();
+      pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);fit();return;
     }
     const shownMask=comparison==='initial'?initialMask:suggestion?suggestion.mask:mask;
+    if(highFrame&&!stroke&&view!=='mask'){
+      paintHighResolution(shownMask);fit();return;
+    }
     if(view==='mask'){
       const maskPixels=previewBuffer.data;
       paintCutout(shownMask);
       for(let i=0;i<maskPixels.length;i+=4){maskPixels[i]=68;maskPixels[i+1]=100;maskPixels[i+2]=78;}
       previewCtx.putImageData(previewBuffer,0,0);
     }else paintCutout(shownMask);
-    pctx.save();pctx.translate(displayX,displayY);
+    pctx.save();pctx.scale(targetWidth/displayWidth,targetHeight/displayHeight);
+    pctx.translate(displayX,displayY);
     if(comparison!=='initial')pctx.rotate(rotation*Math.PI/180);
     pctx.drawImage(previewCut,-displayCutWidth/2,-displayCutHeight/2);
     pctx.restore();fit();
@@ -296,7 +333,34 @@ export async function showCutoutEditor({
   const actions={
     cancel:()=>{if(!busy)modal.close();},apply:()=>void apply(),
     compare:value=>{comparison=value;draw();},
-    view:value=>{view=value;panel();draw();},
+    view:value=>{
+      if(value==='background'){
+        cutoutTransform={zoom,panX,panY};
+        zoom=1;panX=0;panY=0;
+        view=value;panel();draw();
+        if(!backgroundRequested){
+          backgroundRequested=true;
+          void loadBackground().then(async blob=>{
+            if(!(blob instanceof Blob)){
+              note='此素材没有保存整张来源照片，当前显示候选框背景。';
+              if(preview.isConnected&&view==='background')panel();
+              return;
+            }
+            const image=await decodeImageBlob(blob);
+            if(!preview.isConnected){image.close?.();return;}
+            backgroundBitmap=image;
+            if(view==='background')draw();
+          }).catch(error=>{
+            note='背景照片未能加载：'+error.message;
+            if(preview.isConnected&&view==='background')panel();
+          });
+        }
+      }else{
+        view=value;
+        if(cutoutTransform){({zoom,panX,panY}=cutoutTransform);cutoutTransform=null;}
+        panel();draw();
+      }
+    },
     fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
     tool:value=>{if(busy||suggestion)return;tool=value;restore=tool!=='erase';panel();},
     repair:value=>{restore=value;panel();},ratio:value=>{ratio=value;panel();},
@@ -427,12 +491,12 @@ export async function showCutoutEditor({
     if(pointers.size===2){
       if(stroke){mask=history.pop();stroke=null;draw();panel();}
       pendingTouch=null;
-      if(tool!=='move')return;
+      if(tool!=='move'&&view!=='background')return;
       const [a,b]=pointerPair();gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y)||1,
         centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,zoom,panX,panY};return;
     }
     const target=point(e);
-    if(tool==='move'){
+    if(tool==='move'||view==='background'){
       gesture={kind:'pan',x:e.clientX,y:e.clientY,panX,panY};return;
     }
     if(target.x<0||target.x>1||target.y<0||target.y>1)return;
@@ -442,7 +506,7 @@ export async function showCutoutEditor({
   previewHost.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;e.preventDefault();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(tool==='move'&&gesture?.kind==='pinch'&&pointers.size>=2){
+    if((tool==='move'||view==='background')&&gesture?.kind==='pinch'&&pointers.size>=2){
       const [a,b]=pointerPair(),next=limitZoom(gesture.zoom*Math.hypot(a.x-b.x,a.y-b.y)/gesture.distance),
         cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,host=preview.parentElement.getBoundingClientRect(),
         originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;
@@ -465,12 +529,12 @@ export async function showCutoutEditor({
     if(pendingTouch?.id===e.pointerId){if(!cancel)startStroke(e);pendingTouch=null;}
     if(stroke?.id===e.pointerId){
       if(cancel){mask=history.pop();draw();}else lastStroke=stroke;
-      stroke=null;panel();
+      stroke=null;panel();draw();
     }
   };
   previewHost.onpointerup=e=>endPointer(e);
   previewHost.onpointercancel=e=>endPointer(e,true);
-  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();if(tool!=='move')return;
+  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();if(tool!=='move'&&view!=='background')return;
     zoomAround(limitZoom(zoom*Math.exp(-e.deltaY*.0015)),e.clientX,e.clientY);};
   previewHost.addEventListener('wheel',onWheel,{passive:false});
 
@@ -487,7 +551,11 @@ export async function showCutoutEditor({
         displayRotationSource:autoStraighten?'geometry':'user',
         recognitionRotationDegrees:processing.recognitionRotationDegrees||0,
         sourcePixelWidth:w,sourcePixelHeight:h,recognitionPixels:editPixels,
-        candidateFramePlacement:processing.candidateFramePlacement||null,
+        candidateFramePlacement:expandToFrame?null:processing.candidateFramePlacement||null,
+        sourceWidthMM:expandToFrame&&processing.sourceWidthMM
+          ?processing.sourceWidthMM*frame.width/cropPlacement.width:processing.sourceWidthMM,
+        sourceHeightMM:expandToFrame&&processing.sourceHeightMM
+          ?processing.sourceHeightMM*frame.height/cropPlacement.height:processing.sourceHeightMM,
         rerecognition:lastRecognition,autoPostprocess:lastPostprocess,manualBoundaryEdited:manualTouched
       },recognition,encodeAlphaMask(mask,w,h));
       modal.close();
@@ -499,7 +567,7 @@ export async function showCutoutEditor({
   onDialogClosed(modal,()=>{
     resize.disconnect();previewHost?.removeEventListener('wheel',onWheel);
     cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
-    for(const image of new Set([source,initial,recognized,frame]))image?.close?.();
+    for(const image of new Set([source,initial,recognized,frame,backgroundBitmap,highFrame]))image?.close?.();
   });
   // The tool layout should be presented while the native dialog remains
   // open, before any expensive preview paint. Do not close and showModal again.
@@ -509,4 +577,11 @@ export async function showCutoutEditor({
   await new Promise(resolve=>requestAnimationFrame(resolve));
   if(isCancelled()||!modal.open)return;
   panel();draw();
+  void loadFullFrame().then(async blob=>{
+    if(!(blob instanceof Blob)||!preview.isConnected)return;
+    const image=await decodeImageBlob(blob);
+    if(!preview.isConnected){image.close?.();return;}
+    highFrame=image;
+    draw();
+  }).catch(()=>{});
 }

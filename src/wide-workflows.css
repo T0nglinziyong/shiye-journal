@@ -8,7 +8,20 @@
 .review-direct-batch .review-direct-item{min-width:0}
 .review-direct-batch .review-direct-item>.review-candidate{height:auto}
 .review-direct-batch .review-candidates{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
-.import-custom-size>small{grid-column:1/-1;color:#6d806d;line-height:1.4}
+#view .import-inspect .import-custom-size{grid-template-columns:minmax(0,1fr);gap:6px}
+.import-custom-size .import-paper-size-field{display:grid;grid-template-columns:28px 96px minmax(0,1fr);align-items:center;gap:7px;min-width:0}
+.import-custom-size .import-paper-size-field label{display:block;margin:0;font-size:13px}
+.import-custom-size .import-paper-number{position:relative;display:block;min-width:0}
+.import-custom-size .import-paper-number>span{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#7d8d7b;font-size:12px;pointer-events:none}
+.import-custom-size .import-paper-number input[type=number]{box-sizing:border-box;min-height:34px;padding:5px 30px 5px 7px;font-variant-numeric:tabular-nums}
+.import-custom-size .import-paper-number input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+.import-custom-size .import-paper-number input[type=number]{appearance:textfield}
+.import-custom-size .import-paper-size-field input[type=range]{box-sizing:border-box;min-height:24px;width:100%;padding:0;border:0;background:transparent;accent-color:#52634b}
+.import-custom-size .import-paper-size-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.import-custom-size .import-paper-rerun{border:0;background:transparent;color:#52634b;font-size:12px;white-space:nowrap;padding:4px 0;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.import-custom-size .import-paper-rerun:disabled{opacity:.5;cursor:default}
+.import-custom-size .import-paper-size-lock{display:flex;flex-direction:row;align-items:center;gap:7px;font-size:13px}
+.import-custom-size .import-paper-size-lock input{flex:none}
 #view .import-review .review-photo-intake-head{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
 #view .import-review .review-photo-intake-head:has(> :only-child){grid-template-columns:minmax(0,1fr)}
 #view .import-review .review-photo-intake-head>label{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;margin:0}
