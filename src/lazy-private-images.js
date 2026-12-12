@@ -249,7 +249,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     scrollFrame=null;
     if(disposed)return;
     for(const img of root.querySelectorAll('img')){
-      if(!img.getAttribute('src')?.includes('#shiye-image=')||!onScreen(img))continue;
+      if(!img.getAttribute('src')?.includes('#shiye-image=')||img.dataset.imageError||!onScreen(img))continue;
       observer?.unobserve(img);
       resolve(img,img.dataset.privateImageId);
     }
@@ -281,11 +281,15 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       loadPolicy.report({decodeFailed:true});
       const derived=identity(src);
       if(derived&&!derived.full){
-        brokenPreviews.add(id);emit({phase:'decoded-failed',tier:derived.tier===COVER_EDGE?'cover':'display',context:focusedID===id?'detail':'visible',reason:'decode'});
+        const detail=fullView(img);
+        if(detail)brokenPreviews.add(id);
+        emit({phase:'decoded-failed',tier:derived.tier===COVER_EDGE?'cover':'display',context:focusedID===id?'detail':'visible',reason:'decode'});
         if(derived.tier===COVER_EDGE)releaseURL(previews,previewSizes,id);
         else{const key=id+':'+derived.tier;variants.delete(derived.tier+':'+id);variantSizes.delete(key);URL.revokeObjectURL(src);notifyImageInvalidation([id]);}
-        delete img.dataset.privateImageLoading;img.src=placeholder(id);
-        resolve(img,id);
+        delete img.dataset.privateImageLoading;
+        img.src=placeholder(id);
+        if(detail)resolve(img,id);
+        else{img.dataset.imageError='true';scheduleRetry(id);}
         return;
       }
       emit({phase:'decoded-failed',tier:'original',context:focusedID===id?'detail':'visible',reason:'decode'});
@@ -298,7 +302,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     if(known)img.dataset.privateImageId=known.id;
     // Warm list thumbnails need no async pass. Editor entry upgrades them.
     const desired=fullView(img)?displayTier(img):COVER_EDGE;
-    if(src.includes('#shiye-image=')){if(onScreen(img)||!observer)ready.push([img,known?.id]);else observer.observe(img);}
+    if(src.includes('#shiye-image=')&&!img.dataset.imageError){if(onScreen(img)||!observer)ready.push([img,known?.id]);else observer.observe(img);}
     else if(known&&!known.full&&desired>(known.tier||COVER_EDGE))scheduleUpgrade(img);
   }
     ready.sort(([a],[b])=>{
