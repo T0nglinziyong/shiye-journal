@@ -1,8 +1,8 @@
 // Route roots are rebuilt on navigation. A saved window position may be
 // clamped while the next route is still laying out its cards and images.
-export function restoreRouteScroll(view,{top=0,left=0}={}){
+export function restoreRouteScroll(view,{top=0,left=0,settleForMs=0}={}){
   const target=Math.max(0,top),start=performance.now();
-  if(!target){window.scrollTo(left,0);return ()=>{};}
+  if(!target&&!settleForMs){window.scrollTo(left,0);return ()=>{};}
   let frame=0,stopped=false,observer,settled=0;
   const stop=()=>{stopped=true;cancelAnimationFrame(frame);observer?.disconnect();
     window.removeEventListener('pointerdown',stop,true);
@@ -13,10 +13,10 @@ export function restoreRouteScroll(view,{top=0,left=0}={}){
     if(stopped)return;
     window.scrollTo(left,target);
     settled=Math.abs(window.scrollY-target)<2?settled+1:0;
-    if(settled>=4||performance.now()-start>2500){stop();return;}
+    if((target>0&&settled>=4)||performance.now()-start>(target>0?2500:settleForMs)){stop();return;}
     if(!frame)frame=requestAnimationFrame(()=>{frame=0;attempt();});
   };
-  if(target>0){
+  if(target>0||settleForMs){
     window.addEventListener('pointerdown',stop,true);
     window.addEventListener('wheel',stop,true);
     window.addEventListener('touchstart',stop,true);

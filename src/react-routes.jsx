@@ -1951,9 +1951,13 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
-      {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>:
+      {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<div className="mp-actions-v4">
+        <button type="button" className="btn" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 20l5-1 12-12-4-4L5 15zM14 6l4 4M13 20h8"/></svg>编辑素材尺寸和标签</button>
+        <button type="button" className="btn" data-act="detail-process" data-react-action="true" disabled={!['tape','seal'].includes(asset.kind)} onClick={act('detail-process')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>专用素材处理</button>
+      </div>:publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
-      {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<button className="btn detail-add" data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>素材处理</button>:null}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
         <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>{similarOriginScroll.current=window.scrollY;setSimilarOpen(true);}}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
@@ -1962,7 +1966,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
       </div>{!publicSite?<div className="detail-small">
         {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>
         <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button>
-        {materialProcessingEnabled?<button data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>素材处理</button>:null}</>:null}
+        {materialProcessingEnabled?<button disabled={!['tape','seal'].includes(asset.kind)} data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>专用素材处理</button>:null}</>:null}
         <button type="button" data-act="asset-print-pdf" data-react-action="true"
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}

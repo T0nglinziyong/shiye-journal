@@ -32,24 +32,38 @@ try{
   await click('[data-route="library"]','.swift-tabs');
   await click('.swift-tabs button:nth-child(2)','.asset-grid');
   await click('[data-id="postprocess-seal"][data-act="detail"]','.detail-page');
-  await click('[data-act="detail-process"]','.material-postprocess');
-  assert.equal(await evaluate('document.querySelector(".postprocess-tabs [aria-selected=true]").textContent'),'印章图案');
+  await click('[data-act="detail-process"]','.material-postprocess-v4');
+  assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1提取图案');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
-  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  assert.ok(await evaluate(`(()=>{const panel=document.querySelector('.material-postprocess').getBoundingClientRect();
-    return panel.left>=0&&panel.right<=innerWidth+1&&Math.abs(panel.width-370)<1&&
-      document.documentElement.scrollWidth<=innerWidth+1;})()`));
+  for(const [width,height] of [[320,568],[390,844],[1024,600]]){
+    await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<760});
+    const layout=await evaluate(`(()=>{const panel=document.querySelector('.mp-panel'),r=panel.getBoundingClientRect(),
+      body=panel.querySelector('.mp-body'),foot=panel.querySelector('.mp-foot').getBoundingClientRect();
+      return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,bodyWidth:body.clientWidth,
+        bodyScroll:body.scrollWidth,footerBottom:foot.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,
+        documentWidth:document.documentElement.scrollWidth};})()`);
+    assert.ok(layout.left>=-1&&layout.right<=layout.viewportWidth+1&&layout.top>=-1&&
+      layout.bottom<=layout.viewportHeight+1&&layout.footerBottom<=layout.viewportHeight+1&&
+      layout.bodyScroll<=layout.bodyWidth+1&&layout.documentWidth<=layout.viewportWidth+1,
+    JSON.stringify(layout));
+  }
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
-  await wait('.postprocess-image img');
+  await wait('.mp-mini canvas');
   await evaluate(`new Promise(resolve=>setTimeout(resolve,400))`);
-  assert.ok(await evaluate('document.querySelector(".postprocess-image img").naturalWidth>0'));
-  assert.ok(await evaluate(`(()=>{const image=document.querySelector('.postprocess-image img');
-    return image.naturalWidth<120&&image.naturalHeight<100;})()`),
+  assert.ok(await evaluate('document.querySelector(".mp-mini canvas").width>0'));
+  assert.ok(await evaluate(`(()=>{const image=document.querySelector('.mp-mini canvas');
+    return image.width<120&&image.height<100;})()`),
     'Preview should crop excess transparent space around an off-center imprint');
-  await click('.postprocess-actions .primary');
-  await wait('.detail-page');
-  assert.equal(await evaluate('document.querySelector(".postprocess-error")?.textContent||""'),'');
+  await click('.mp-primary');
+  await wait('.mp-steps button:nth-child(2)[aria-pressed=true]');
+  await click('.mp-primary');
+  await evaluate(`new Promise((resolve,reject)=>{const start=performance.now(),poll=()=>{
+    if(!document.querySelector('.material-postprocess-v4'))resolve();
+    else if(performance.now()-start>5000)reject(Error(document.querySelector('.mp-error')?.textContent||'保存未结束'));
+    else setTimeout(poll,30);};poll();})`);
+  assert.equal(await evaluate('document.querySelector(".mp-error")?.textContent||""'),'');
+  assert.equal(await evaluate('!!document.querySelector(".material-postprocess-v4")'),false);
   const seal=await evaluate(`(async()=>{const db=await new Promise(resolve=>{const request=indexedDB.open('shiye-pwa-full-v1');request.onsuccess=()=>resolve(request.result)});
     const asset=await new Promise(resolve=>{const tx=db.transaction('assets');const r=tx.objectStore('assets').get('postprocess-seal');r.onsuccess=()=>resolve(r.result)});
     const blob=await new Promise(resolve=>{const tx=db.transaction('blobs');const r=tx.objectStore('blobs').get(asset.imprintProcessing?.blobId);r.onsuccess=()=>resolve(r.result)});
@@ -66,16 +80,22 @@ try{
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-act="detail-back"]');
   await click('[data-id="postprocess-tape"][data-act="detail"]','.detail-page');
-  await click('[data-act="detail-process"]','.material-postprocess');
-  assert.equal(await evaluate('document.querySelector(".postprocess-tabs [aria-selected=true]").textContent'),'平铺胶带');
-  await click('.postprocess-actions .primary');
-  await wait('.detail-page');
-  assert.equal(await evaluate('document.querySelector(".postprocess-error")?.textContent||""'),'');
+  await click('[data-act="detail-process"]','.material-postprocess-v4');
+  assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1校正范围');
+  await click('.mp-primary');
+  await wait('.mp-steps button:nth-child(2)[aria-pressed=true]');
+  await click('.mp-primary');
+  await evaluate(`new Promise((resolve,reject)=>{const start=performance.now(),poll=()=>{
+    if(!document.querySelector('.material-postprocess-v4'))resolve();
+    else if(performance.now()-start>5000)reject(Error(document.querySelector('.mp-error')?.textContent||'保存未结束'));
+    else setTimeout(poll,30);};poll();})`);
+  assert.equal(await evaluate('document.querySelector(".mp-error")?.textContent||""'),'');
+  assert.equal(await evaluate('!!document.querySelector(".material-postprocess-v4")'),false);
   const tape=await evaluate(`(async()=>{const db=await new Promise(resolve=>{const request=indexedDB.open('shiye-pwa-full-v1');request.onsuccess=()=>resolve(request.result)});
     const asset=await new Promise(resolve=>{const tx=db.transaction('assets');const r=tx.objectStore('assets').get('postprocess-tape');r.onsuccess=()=>resolve(r.result)});
     db.close();return {mode:asset.tapeRepeatMode,confirmed:asset.tapeProcessing?.confirmed,source:asset.blobId};})()`);
   assert.ok(tape.confirmed,JSON.stringify(tape));
-  assert.equal(tape.mode,'singleStrip');
+  assert.equal(tape.mode,'repeatablePattern');
   assert.equal(tape.source,'postprocess-tape');
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');

@@ -21,6 +21,9 @@ async function snapshot(){
       ?Array.from(canvas.getContext('2d').getImageData(
           Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1).data)
       :[0,0,0,0];
+    const paintAlpha=canvas.width&&canvas.height
+      ?canvas.getContext('2d').getImageData(Math.floor(canvas.width/3),Math.floor(canvas.height/3),1,1).data[3]
+      :0;
     const target=document.elementFromPoint(
       Math.min(screen.width-1,Math.max(0,c.left+c.width/2)),
       Math.min(screen.height-1,Math.max(0,c.top+c.height/2)));
@@ -30,7 +33,7 @@ async function snapshot(){
       mode:getComputedStyle(editor).display,
       dialog:{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height},
       canvas:{width:c.width,height:c.height,pixels:[canvas.width,canvas.height],
-        centerAlpha:rgba[3],hitTest:dialog.contains(target)},
+        centerAlpha:rgba[3],paintAlpha,hitTest:dialog.contains(target)},
       screen,phases:window.__cutoutDialogPhases||[]
     };
   })()`);
@@ -39,7 +42,7 @@ async function painted(){
   let result;
   for(let i=0;i<100;i++){
     result=await snapshot();
-    if(result?.canvas.centerAlpha>0&&result.canvas.height>10)return result;
+    if(result?.canvas.paintAlpha>0&&result.canvas.height>10)return result;
     await sleep(50);
   }
   throw Error('Cutout editor did not paint: '+JSON.stringify(result));
@@ -54,7 +57,7 @@ function assertVisible(x,expect){
   assert.ok(x.dialog.right<=x.screen.width+2,JSON.stringify(x));
   assert.ok(x.dialog.bottom<=x.screen.height+2,JSON.stringify(x));
   assert.ok(x.canvas.width>=65&&x.canvas.height>=65,JSON.stringify(x));
-  assert.ok(x.canvas.pixels.every(n=>n>0)&&x.canvas.centerAlpha>0,
+  assert.ok(x.canvas.pixels.every(n=>n>0)&&x.canvas.paintAlpha>0,
     'Canvas must contain actual painted pixels: '+JSON.stringify(x));
   assert.equal(x.canvas.hitTest,true,'modal/preview must not be hidden behind backdrop');
   assert.ok(x.phases.some(row=>row.loading&&row.open&&row.topLayer),
@@ -230,7 +233,7 @@ try{
       const first=await maskState();
       assert.notEqual(first.id,first.initial,'a corrected mask must have a distinct immutable ID');
       assert.equal(first.center,0,'the eraser stroke must persist in the saved alpha mask');
-      await click('[data-act="detail-check"]');await painted();
+      await click('[data-act="detail-check"]');await wait('#cutout-apply:not([disabled])');
       await click('#cutout-apply');
       for(let i=0;i<100&&await evaluate('document.querySelector("#modal").open');i++)await sleep(50);
       const second=await maskState();

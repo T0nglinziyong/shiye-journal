@@ -1,233 +1,331 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {analyzeTape,materialProcessingSource,prepareImprint,MATERIAL_POSTPROCESS_VERSION} from './material-postprocess.js';
 import {tapeDimensions} from './tape-strip.js';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
-import {rotateForAnalysis} from './postprocess/flat-tape.js';
+import {detectTapeRepeat} from './tape-repeat-detection.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
+import {clamp,round,frame,turn,dragBox,full} from './postprocess/editor-geometry.js';
 import './material-postprocess.css';
 
-const full={left:0,top:0,right:1,bottom:1};
-const cropFields=[['left','左边'],['right','右边'],['top','上边'],['bottom','下边']];
-const percent=value=>Math.round(value*100);
+const paths={
+ close:'M5 5L19 19M5 19L19 5',next:'M4 12H20M13 5L20 12L13 19',
+ check:'M4 12l5 5 11-11',rotate:'M20 10a8 8 0 1 0-2 8M20 4v6h-6',
+ spark:'M9 3Q10 11 17 12Q10 13 9 21Q8 13 2 12Q8 11 9 3M19 2v6m-3-3h6',
+ drag:'M2 12h20M6 8l-4 4 4 4m12-8 4 4-4 4',mirror:'M3 6l6-3v18l-6-3zM21 6l-6-3v18l6-3zM12 2v20',
+ drop:'M5 15L16 4q4-3 5 2L9 19l-6 2zM11 6l7 7'
+};
+function Icon({name}){return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;}
+function canvasOf(image,max){
+ const c=document.createElement('canvas'),s=Math.min(1,max/Math.max(image.width,image.height));
+ c.width=Math.max(1,Math.round(image.width*s));c.height=Math.max(1,Math.round(image.height*s));
+ c.getContext('2d').drawImage(image,0,0,c.width,c.height);return c;
+}
+function pointer(event,onMove){
+ if(!event.isPrimary||event.button!==0)return;
+ const el=event.currentTarget,{clientX:x,clientY:y,pointerId:id}=event;
+ el.setPointerCapture(id);
+ el.onpointermove=e=>{if(e.pointerId===id)onMove(e.clientX-x,e.clientY-y,e);};
+ el.onlostpointercapture=()=>{el.onpointermove=null;};
+}
+function useViewport(ref){
+ useLayoutEffect(()=>{
+   const el=ref.current,v=window.visualViewport,body=document.body,prev=body.style.overflow;
+   const fit=()=>{
+     const h=v?.height||innerHeight,w=v?.width||innerWidth;
+     Object.assign(el.style,{width:w+'px',height:h+'px',left:(v?.offsetLeft||0)+'px',top:(v?.offsetTop||0)+'px'});
+     el.dataset.compact=h<735?'yes':'no';el.dataset.short=h<510?'yes':'no';
+     if(el.contains(document.activeElement)&&document.activeElement.matches('input[type=text]'))
+       requestAnimationFrame(()=>document.activeElement?.scrollIntoView({block:'nearest'}));
+   };
+   el.showModal();body.style.overflow='hidden';fit();
+   v?.addEventListener('resize',fit);v?.addEventListener('scroll',fit);window.addEventListener('resize',fit);
+   return ()=>{el.close();body.style.overflow=prev;window.removeEventListener('resize',fit);
+     v?.removeEventListener('resize',fit);v?.removeEventListener('scroll',fit);};
+ },[ref]);
+}
+function NumberField({label,value,min,max,onChange,unit='mm',step=.1}){
+ const [draft,set]=useState(null);
+ const apply=x=>onChange(round(clamp(x,min,max)));
+ function done(e){
+   const raw=e.target.value.trim().replace(',','.');
+   if(raw&&Number.isFinite(+raw))apply(+raw);
+   set(null);
+ }
+ return <div className="mp-number">
+   <button title={'左右拖动调整'+label} aria-label={'拖动调整'+label}
+    onPointerDown={e=>pointer(e,dx=>apply(value+Math.round(dx/3)*step))}
+    onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key))apply(value+(e.key==='ArrowRight'?step:-step));}}>
+     <Icon name="drag"/>{label}</button>
+   <input aria-label={label} inputMode="decimal" type="text" enterKeyHint="done" value={draft??String(round(value))}
+    onFocus={e=>e.target.select()} onBlur={done} onChange={e=>set(e.target.value)}
+    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/>
+   <small>{unit}</small>
+ </div>;
+}
+function Track({label,value,min,max,onChange}){
+ return <div className="mp-track"><span>{label}</span><input type="range" aria-label={label+'滑杆'} min={min} max={max} step="1" value={value} onChange={e=>onChange(+e.target.value)}/>
+  <NumberField {...{label,value,min,max,onChange}} step={1} unit="%"/></div>;
+}
+function Bitmap({image}){
+ const ref=useRef(null);
+ useLayoutEffect(()=>{if(!image)return;const el=ref.current;el.width=image.width;el.height=image.height;el.getContext('2d').drawImage(image,0,0);},[image]);
+ return image?<canvas ref={ref}/>:null;
+}
 
-export function MaterialPostprocessDialog({asset,source,onClose,onSave}){
-  const initialTool=asset.imprintProcessing?.confirmed?'imprint':
-    asset.kind==='tape'?'tape':'imprint';
-  const defaultStampMode=asset.kind==='seal'&&asset.kindDetail==='imprint'?'alpha':'auto';
-  const [tool,setTool]=useState(initialTool);
-  const [stamp,setStamp]=useState(()=>({mode:defaultStampMode,threshold:.16,color:'#282320',opacity:1,
-    crop:full,mirror:false,...asset.imprintProcessing?.params}));
-  const [tape,setTape]=useState(()=>({axis:asset.tapeAxis||
-    (Number(asset.physicalWidthMM)>=Number(asset.physicalHeightMM)?'x':'y'),
-    crop:asset.tapeFlatCrop||full,manual:!!asset.tapeFlatCrop,
-    rotationRad:asset.tapeStraightenRad??null,
-    effectiveLengthMM:asset.tapeEffectiveLengthMM??null,
-    mode:asset.tapeRepeatMode==='repeatablePattern'?'repeat':
-      asset.tapeRepeatMode==='stretch'?'stretch':'sample',
-    start:asset.tapeRepeatStartMM??0,
-    end:asset.tapeRepeatEndMM??asset.tapeRepeatPeriodMM??'',
-    checked:asset.tapeRepeatMode==='repeatablePattern'}));
-  const [view,setView]=useState('result'),[pick,setPick]=useState(null);
-  const [syncKind,setSyncKind]=useState(false);
-  const [preview,setPreview]=useState(''),[suggestion,setSuggestion]=useState(null);
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [sourceImage,setSourceImage]=useState(null),[previewStatus,setPreviewStatus]=useState('');
-  const run=useRef(0),imageRef=useRef(null),sourceRevision=useRef(materialProcessingSource(asset));
-  const dirty=JSON.stringify(stamp)!==JSON.stringify({mode:defaultStampMode,threshold:.16,color:'#282320',opacity:1,
-    crop:full,mirror:false,...asset.imprintProcessing?.params})||
-    JSON.stringify(tape)!==JSON.stringify({axis:asset.tapeAxis||
-      (Number(asset.physicalWidthMM)>=Number(asset.physicalHeightMM)?'x':'y'),
-      crop:asset.tapeFlatCrop||full,manual:!!asset.tapeFlatCrop,
-      rotationRad:asset.tapeStraightenRad??null,effectiveLengthMM:asset.tapeEffectiveLengthMM??null,
-      mode:asset.tapeRepeatMode==='repeatablePattern'?'repeat':asset.tapeRepeatMode==='stretch'?'stretch':'sample',
-      start:asset.tapeRepeatStartMM??0,end:asset.tapeRepeatEndMM??asset.tapeRepeatPeriodMM??'',
-      checked:asset.tapeRepeatMode==='repeatablePattern'});
-  useUnsavedInput('素材处理',dirty);
-  useEffect(()=>{const image=new Image();image.src=source;
-    image.decode().then(()=>{setSourceImage(image);
-      if(asset.kind==='tape'&&!asset.tapeFlatCrop&&!asset.tapeProcessing){
-        try{const result=analyzeTape(image,tape.axis,null);
-          if(result)setTape(old=>({...old,crop:result.crop,manual:true,
-            rotationRad:result.rotationRad}));}
-        catch{/* The user can still keep the photographed segment. */}
-      }
-    }).catch(()=>setError('素材原图无法解码'));
-    return ()=>{run.current++;};},[source]);
-  const originalLength=(()=>{try{return tapeDimensions({...asset,tapeAxis:tape.axis}).lengthMM;}catch{return 0;}})();
-  const effectiveLength=Number(tape.effectiveLengthMM)||originalLength;
-  useEffect(()=>{
-    if(!sourceImage)return;
-    const current=++run.current;
-    setPreviewStatus('正在准备预览…');
-    const timer=setTimeout(()=>{if(run.current!==current)return;
-      try{
-        if(tool==='imprint'){
-          const sample=document.createElement('canvas'),scale=Math.min(1,720/Math.max(sourceImage.width,sourceImage.height));
-          sample.width=Math.max(8,Math.round(sourceImage.width*scale));
-          sample.height=Math.max(8,Math.round(sourceImage.height*scale));
-          sample.getContext('2d').drawImage(sourceImage,0,0,sample.width,sample.height);
-          const result=prepareImprint(sample,stamp);
-          setPreview(result?.canvas.toDataURL('image/png')||'');
-          setPreviewStatus(result?`已提取${percent(result.coverage/1)}% 的图案区域`:'未找到可靠图案，请收紧范围或手动取色');
-        }else{
-          let canvas;
-          if(tape.rotationRad===null&&tape.manual){
-            const legacy=tapeFlatCanvas(sourceImage,tape.axis,tape.crop,
-              {maxSize:720,fillEdges:false})?.canvas;
-            canvas=tape.axis==='y'&&legacy?rotateForAnalysis(legacy,-Math.PI/2):legacy;
-          }else{
-            const result=tape.rotationRad===null&&!tape.manual?
-              analyzeTape(sourceImage,tape.axis,null):
-              tapeFlatCanvas(sourceImage,'x',tape.manual?tape.crop:null,
-                {maxSize:720,rotationRad:tape.rotationRad??0,fillEdges:false});
-            canvas=result?.canvas;
-          }
-          setPreview(canvas?.toDataURL('image/png')||'');
-          setPreviewStatus(canvas?`有效纹理 ${canvas.width} × ${canvas.height} px`:'无法读取胶带纹理');
-        }
-      }catch(cause){setPreview('');setPreviewStatus(cause.message||'预览失败');}
-    },100);
-    return ()=>{clearTimeout(timer);};
-  },[sourceImage,tool,stamp,tape.axis,tape.crop,tape.manual,tape.rotationRad]);
-  const reset=()=>{setError('');setView('result');setPick(null);
-    if(tool==='imprint')setStamp({mode:defaultStampMode,threshold:.16,color:'#282320',opacity:1,crop:full,mirror:false});
-    else setTape({axis:tape.axis,crop:full,manual:false,rotationRad:null,
-      effectiveLengthMM:originalLength,mode:'sample',start:0,end:'',checked:false});};
-  const setCrop=(value,key,n)=>{
-    const raw=Math.min(100,Math.max(0,Number(n)))/100;
-    const next={...value.crop,[key]:raw};
-    if(next.right-next.left<.02||next.bottom-next.top<.02)return value;
-    return {...value,crop:next,manual:true};
-  };
-  const cropControls=(value,setValue)=><div className="postprocess-crop-grid">
-    {cropFields.map(([key,label])=><label key={key}>{label}<input type="range" min="0" max="100"
-      value={percent(value.crop[key])} onChange={event=>setValue(old=>setCrop(old,key,event.target.value))}/>
-      <output>{percent(value.crop[key])}%</output></label>)}
-  </div>;
-  const sampleAt=event=>{
-    if(!pick||!sourceImage)return;
-    const rect=event.currentTarget.getBoundingClientRect(),w=sourceImage.width,h=sourceImage.height,
-      scale=Math.min(rect.width/w,rect.height/h),left=(rect.width-w*scale)/2,top=(rect.height-h*scale)/2,
-      x=Math.floor((event.clientX-rect.left-left)/scale),y=Math.floor((event.clientY-rect.top-top)/scale);
-    if(x<0||y<0||x>=w||y>=h)return;
-    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(sourceImage,0,0);
-    const values=[[],[],[]];
-    for(let py=Math.max(0,y-2);py<=Math.min(h-1,y+2);py++)for(let px=Math.max(0,x-2);px<=Math.min(w-1,x+2);px++){
-      const data=ctx.getImageData(px,py,1,1).data;if(data[3]<128)continue;
-      for(let c=0;c<3;c++)values[c].push(data[c]);}
-    if(!values[0].length){setError('透明区域不能取色');return;}
-    const rgb=values.map(channel=>channel.sort((a,b)=>a-b)[Math.floor(channel.length/2)]);
-    setStamp(old=>({...old,mode:'sample',[pick]:rgb}));setPick(null);setError('');
-  };
-  const recognize=()=>{
-    if(!sourceImage)return;
-    try{const result=analyzeTape(sourceImage,tape.axis,null);
-      if(!result){setError('胶带边缘不连续，请手动保留实拍段');return;}
-      setTape(old=>({...old,rotationRad:result.rotationRad,crop:result.crop,manual:true}));
-      setSuggestion(result.repeat?{...result.repeat,width:result.canvas.width}:null);
-      setError(result.repeat?'请检查接缝，再采用周期建议':'未找到可靠的重复纹样，可只用实拍段');
-    }catch(cause){setError(cause.message||'纹样识别失败');}
-  };
-  const acceptSuggestion=()=>{if(!suggestion||!(effectiveLength>0))return;
-    const end=effectiveLength*suggestion.periodPx/suggestion.width;
-    setTape(old=>({...old,mode:'repeat',start:0,end:Number(end.toFixed(2)),checked:true}));
-    setError('请对照预览检查接缝，再确认保存');};
-  const confirm=async()=>{if(busy)return;setBusy(true);setError('');
-    try{
-      if(!sourceImage)throw Error('素材原图尚未准备好');
-      if(tool==='imprint'){
-        const result=prepareImprint(sourceImage,stamp);
-        if(!result)throw Error('无法从当前范围可靠提取印迹，请调整范围或取色');
-        const blob=await new Promise((resolve,reject)=>result.canvas.toBlob(
-          value=>value?.size?resolve(value):reject(Error('印迹图片生成失败')),'image/png'));
-        await onSave({type:'imprint',source:sourceRevision.current,blob,
-          value:{version:MATERIAL_POSTPROCESS_VERSION,source:sourceRevision.current,
-            params:stamp,coverage:result.coverage,mode:result.mode,contentBounds:result.contentBounds,confirmed:true,
-            confirmedAt:new Date().toISOString()}});
-      }else{
-        if(!(effectiveLength>0))throw Error('请先在素材信息中确认胶带尺寸');
-        if(tape.mode==='repeat'&&!tape.checked)throw Error('请先确认图案确实可以重复');
-        const start=Number(tape.start),end=Number(tape.end);
-        if(tape.mode==='repeat'&&(!Number.isFinite(start)||!Number.isFinite(end)||
-          start<0||end<=start||end>effectiveLength))throw Error('重复区间须在有效纹理长度内');
-        await onSave({type:'tape',source:sourceRevision.current,value:{
-          tapeAxis:tape.axis,tapeStraightenRad:tape.rotationRad,
-          tapeFlatCrop:tape.manual?tape.crop:null,tapeEffectiveLengthMM:effectiveLength,
-          tapeRepeatMode:tape.mode==='repeat'?'repeatablePattern':
-            tape.mode==='stretch'?'stretch':'singleStrip',
-          tapeRepeatStartMM:tape.mode==='repeat'?start:null,
-          tapeRepeatEndMM:tape.mode==='repeat'?end:null,
-          tapeRepeatPeriodMM:tape.mode==='repeat'?end-start:null,
-          syncKind,
-          tapeProcessing:{version:MATERIAL_POSTPROCESS_VERSION,source:sourceRevision.current,
-            confirmed:true,confirmedAt:new Date().toISOString()}}});
-      }
-      onClose();
-    }catch(cause){setError(cause.message||'处理结果未保存');}
-    finally{setBusy(false);}
-  };
-  return <div className="cloud-admin-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <section className="cloud-admin-panel material-postprocess" role="dialog" aria-modal="true" aria-label="素材处理">
-      <header className="postprocess-head"><h2>素材处理</h2><span>{asset.title}</span></header>
-      <div className="postprocess-body"><div className="postprocess-visual">
-        <div className="postprocess-image" role="img" aria-label={tool==='imprint'?'印迹预览':'平铺纹理预览'}
-          onClick={sampleAt} style={{cursor:pick?'crosshair':undefined}}>
-          <img ref={imageRef} src={tool==='imprint'&&(view==='source'||pick)?source:preview||source} alt=""/>
-        </div><div className="postprocess-view-tools">
-          {tool==='imprint'?<><button type="button" aria-pressed={view==='result'} onClick={()=>setView('result')}>印迹</button>
-            <button type="button" aria-pressed={view==='source'} onClick={()=>setView('source')}>原素材</button></>:null}
-          <small role="status">{pick?'在原素材上点选颜色':previewStatus}</small>
-        </div>
-      </div><div className="postprocess-settings">
-        <div className="postprocess-tabs" role="tablist" aria-label="处理工具">
-          <button type="button" role="tab" aria-selected={tool==='imprint'} onClick={()=>{setTool('imprint');setView('result');}}>印章图案</button>
-          <button type="button" role="tab" aria-selected={tool==='tape'} onClick={()=>setTool('tape')}>平铺胶带</button>
-        </div>
-        {tool==='imprint'?<div className="postprocess-fields">
-          <label>图案识别<select value={stamp.mode} onChange={event=>setStamp(old=>({...old,mode:event.target.value}))}>
-            <option value="auto">自动</option><option value="dark">深色图案</option>
-            <option value="light">浅色图案</option><option value="color">按颜色区分</option>
-            <option value="sample">手动取色</option><option value="alpha">直接使用透明区域</option></select></label>
-          {stamp.mode==='sample'?<div className="postprocess-pick"><button type="button" onClick={()=>setPick('backgroundRGB')}>点选底色</button>
-            <button type="button" onClick={()=>setPick('inkRGB')}>点选图案色</button></div>:null}
-          <label>底纹抑制 <output>{percent(stamp.threshold)}%</output><input type="range" min=".03" max=".45" step=".01"
-            value={stamp.threshold} onChange={event=>setStamp(old=>({...old,threshold:Number(event.target.value)}))}/></label>
-          <label>印泥颜色<input type="color" value={stamp.color} onChange={event=>setStamp(old=>({...old,color:event.target.value}))}/></label>
-          <label>浓淡 <output>{percent(stamp.opacity)}%</output><input type="range" min=".1" max="1" step=".05"
-            value={stamp.opacity} onChange={event=>setStamp(old=>({...old,opacity:Number(event.target.value)}))}/></label>
-          <label className="postprocess-check">镜像图案<input type="checkbox" checked={stamp.mirror}
-            onChange={event=>setStamp(old=>({...old,mirror:event.target.checked}))}/></label>
-          <details><summary>裁去图案外的区域</summary>{cropControls(stamp,setStamp)}</details>
-        </div>:<div className="postprocess-fields">
-          {asset.kind!=='tape'?<label className="postprocess-check">同时将素材类型设为胶带
-            <input type="checkbox" checked={syncKind} onChange={event=>setSyncKind(event.target.checked)}/></label>:null}
-          <label>长度方向<select value={tape.axis} onChange={event=>{setTape(old=>({...old,axis:event.target.value,
-            rotationRad:null,crop:full,manual:false}));setSuggestion(null);}}>
-            <option value="x">横向</option><option value="y">纵向</option></select></label>
-          <button type="button" className="btn" onClick={recognize}>重新识别方向与重复区域</button>
-          <details><summary>有效纹理范围</summary>{cropControls(tape,setTape)}</details>
-          <label>有效实拍长度（mm）<input type="number" min=".1" step=".1" value={tape.effectiveLengthMM??originalLength}
-            onChange={event=>setTape(old=>({...old,effectiveLengthMM:event.target.value}))}/></label>
-          <label>铺贴方式<select value={tape.mode} onChange={event=>setTape(old=>({...old,mode:event.target.value,
-            checked:event.target.value==='repeat'?old.checked:false}))}>
-            <option value="sample">仅用实拍段</option><option value="repeat">重复图案</option>
-            <option value="stretch">拉伸图案</option></select></label>
-          {suggestion?<button type="button" className="btn" onClick={acceptSuggestion}>
-            采用建议周期 · {Math.round(suggestion.confidence*100)}%</button>:null}
-          {tape.mode==='repeat'?<><label className="postprocess-check">确认纹样可重复<input type="checkbox"
-            checked={tape.checked} onChange={event=>setTape(old=>({...old,checked:event.target.checked}))}/></label>
-            <div className="postprocess-repeat"><label>起点（mm）<input type="number" min="0" max={effectiveLength} step=".1"
-              value={tape.start} onChange={event=>setTape(old=>({...old,start:event.target.value}))}/></label>
-              <label>终点（mm）<input type="number" min=".1" max={effectiveLength} step=".1"
-                value={tape.end} onChange={event=>setTape(old=>({...old,end:event.target.value}))}/></label></div></>:null}
-        </div>}
-        {error?<p className="postprocess-error" role="alert">{error}</p>:null}
-      </div></div>
-      <footer className="postprocess-actions"><button type="button" className="btn" onClick={onClose}>取消</button>
-        <button type="button" className="btn" onClick={reset}>重置</button>
-        <button type="button" className="btn primary" disabled={busy||!sourceImage} onClick={()=>void confirm()}>
-          {busy?'正在保存…':'确认处理'}</button></footer>
-    </section>
-  </div>;
+function CropStage({image,box,onChange,tape,pick,onSample,resetKey}){
+ const ref=useRef(null),[size,setSize]=useState([300,208]);
+ const [zoom,Z]=useState(1),[pan,P]=useState([0,0]);
+ useLayoutEffect(()=>{const el=ref.current,ro=new ResizeObserver(()=>setSize([el.clientWidth,el.clientHeight]));
+   ro.observe(el);return ()=>ro.disconnect();},[]);
+ useEffect(()=>{P([0,0]);Z(1);},[resetKey]);
+ const [w,h]=size,f=frame(image,box),scale=Math.max(.0001,Math.min((w-44)/image.width,(h-38)/image.height))*zoom;
+ const cx=w/2+pan[0],cy=h/2+pan[1],x=cx+f.x*scale,y=cy+f.y*scale;
+ function start(e){
+   if(e.target.closest('button:not([data-edge])'))return;
+   const rect=ref.current.getBoundingClientRect(),key=e.target.closest('[data-edge]')?.dataset.edge;
+   if(pick){onSample((e.clientX-rect.left-cx)/scale+image.width/2,(e.clientY-rect.top-cy)/scale+image.height/2);return;}
+   const angle=ev=>Math.atan2(ev.clientY-rect.top-y,ev.clientX-rect.left-x),a=angle(e);
+   pointer(e,(dx,dy,m)=>{
+    if(!key){P([clamp(pan[0]+dx,-image.width*scale/2,image.width*scale/2),clamp(pan[1]+dy,-image.height*scale/2,image.height*scale/2)]);return;}
+    if(key==='rotate'){
+     const rad=box.rad+Math.atan2(Math.sin(a-angle(m)),Math.cos(a-angle(m)));
+     onChange(turn(image,box,rad));return;
+    }
+    onChange(dragBox(image,box,key,dx/scale,dy/scale));
+   });
+ }
+ const knobX=x-Math.sin(box.rad)*(f.height*scale/2+33);
+ const knobY=y-Math.cos(box.rad)*(f.height*scale/2+33);
+ const inset=knobX<18||knobX>w-18||knobY<18||knobY>h-18;
+ const changeZoom=z=>{Z(z);P(z===1?[0,0]:[pan[0]*z/zoom,pan[1]*z/zoom]);};
+ return <div className="mp-stage mp-grid" ref={ref} onPointerDown={start} data-pick={!!pick}>
+  <div className="mp-source" style={{width:image.width*scale,height:image.height*scale,left:cx,top:cy}}><Bitmap image={image}/></div>
+  {!pick&&<div className="mp-box" data-edge="move" style={{left:x,top:y,width:f.width*scale,height:f.height*scale,transform:'translate(-50%,-50%) rotate('+(-box.rad)+'rad)'}}>
+   {['lt','rt','lb','rb','l','r','t','b'].map(k=><i key={k} data-edge={k} className={'mp-dot mp-'+k} style={{left:k.includes('l')?0:k.includes('r')?'100%':'50%',top:k.includes('t')?0:k.includes('b')?'100%':'50%',display:k.length===1&&(k==='l'||k==='r'?f.height:f.width)*scale<80?'none':''}}/>)}
+   {tape&&<button className="mp-rotate" data-inset={inset} data-edge="rotate" aria-label="旋转选框" onKeyDown={e=>{if(e.key.startsWith('Arrow'))onChange(turn(image,box,box.rad+(e.key==='ArrowLeft'?1:-1)*Math.PI/1800));}}><Icon name="rotate"/></button>}
+  </div>}
+  <div className="mp-zoom"><button onClick={()=>changeZoom(Math.max(1,zoom-1))} aria-label="缩小">−</button>
+    <button onClick={()=>changeZoom(1)} aria-label="适应画面">{zoom}×</button><button onClick={()=>changeZoom(Math.min(6,zoom+1))} aria-label="放大">＋</button></div>
+  {tape&&<span className="mp-angle" title="左右拖动微调角度" onPointerDown={e=>{e.stopPropagation();pointer(e,dx=>onChange(turn(image,box,box.rad-dx*Math.PI/3600)));}}>{round(Math.atan2(-Math.sin(box.rad),Math.cos(box.rad))*180/Math.PI)}°</span>}
+ </div>;
+}
+
+function Strip({image,period,show=true}){
+ const ref=useRef(null),offset=useRef(0);
+ useLayoutEffect(()=>{
+  const el=ref.current,canvas=el.firstChild;
+  function paint(){
+   const w=canvas.width=Math.max(1,el.clientWidth*2),h=canvas.height=Math.max(1,el.clientHeight*2);
+   const g=canvas.getContext('2d'),s=Math.min(.78*h/image.height,period?w*.67/((period[1]-period[0])*image.width):Infinity);
+   const y=(h-image.height*s)/2;
+   if(!period){
+     const width=s*image.width,x=(w-width)*clamp(.5-offset.current/Math.max(1,width-w),0,1);
+     g.drawImage(image,width<w?(w-width)/2:x,y,width,image.height*s);return;
+   }
+   const a=period[0]*image.width,b=period[1]*image.width,d=Math.max(2,(b-a)*s);
+   let left=(w/2-d/2+offset.current)%d;if(left>0)left-=d;
+   for(let x=left;x<w;x+=d)g.drawImage(image,a,0,b-a,image.height,Math.round(x),y,Math.round(x+d)-Math.round(x),image.height*s);
+   if(show)for(let x=left;x<w;x+=d){
+     g.strokeStyle='#406849';g.lineWidth=2;g.setLineDash([5,4]);g.beginPath();g.moveTo(x,10);g.lineTo(x,h-10);g.stroke();
+     g.fillStyle='#406849';for(const edge of [1,-1]){const top=edge===1?8:h-8;g.beginPath();g.moveTo(x-7,top);g.lineTo(x+7,top);g.lineTo(x,top+edge*12);g.fill();}
+   }
+  }
+  const ro=new ResizeObserver(paint);ro.observe(el);paint();
+  el.onpointerdown=e=>{const old=offset.current;pointer(e,dx=>{const limit=Math.max(0,.78*canvas.height*image.width/image.height-canvas.width)/2;
+   offset.current=period?old+dx*2:clamp(old+dx*2,-limit,limit);paint();});};
+  return ()=>{ro.disconnect();el.onpointerdown=null;};
+ },[image,period,show]);
+ return <div className="mp-strip mp-grid" ref={ref}><canvas/></div>;
+}
+function Cycle({image,length,start,end,change}){
+ const [mark,M]=useState(true),[zoom,Z]=useState(end-start<length*.86),[notice,N]=useState('');
+ const gap=Math.min(length,Math.max(.01,Math.ceil(100*length/image.width)/100));
+ const [windowRange,W]=useState(null);
+ const span=windowRange?.span??(zoom?Math.min(length,Math.max(end-start+length*.12,length*.42)):length);
+ const left=windowRange?.left??clamp((start+end-span)/2,0,length-span);
+ const x=val=>(val-left)*100/span+'%';
+ function down(e){
+  const delta=span/(e.currentTarget.clientWidth-28),edge=e.target.dataset.end;
+  const el=e.currentTarget;
+  W({span,left});el.addEventListener('lostpointercapture',()=>W(null),{once:true});
+  pointer(e,dx=>{
+   const d=round(dx*delta);
+   if(edge==='a')change({start:round(clamp(start+d,0,end-gap))});
+   else if(edge==='b')change({end:round(clamp(end+d,start+gap,length))});
+   else{const a=clamp(d,-start,length-end);change({start:round(start+a),end:round(end+a)});}
+  });
+ }
+ function detect(){
+   const hit=detectTapeRepeat(image.getContext('2d').getImageData(0,0,image.width,image.height).data,image.width,image.height,'x');
+   if(!hit){N('未找到稳定循环，请手动调整。');return;}
+   const period=round(hit.periodPx/image.width*length),a=Math.min(start,length-period);
+   if(period<gap){N('循环过短，请手动调整。');return;}
+   change({start:round(a),end:round(a+period)});N('已选取建议周期，请检查接缝。');
+ }
+ return <>
+  <div className="mp-group">
+   <div className="mp-row"><h3>选取一个循环</h3><button className="mp-soft" onClick={detect}><Icon name="spark"/>自动识别</button></div>
+   <div className="mp-select mp-grid" onPointerDown={down}>
+    <div className="mp-scale"/>
+    <div className="mp-band" style={{'--ratio':image.width/image.height}}><div style={{width:length/span*100+'%',left:-left/span*100+'%'}}><Bitmap image={image}/></div>
+     <div className="mp-region" style={{left:x(start),width:(end-start)*100/span+'%'}}>
+      <i data-end="a"/><i data-end="b"/>
+     </div>
+    </div>
+    <div className="mp-ticks">{[0,1,2,3,4].map(i=><span key={i}>{round(left+i*span/4)}</span>)}</div>
+   </div>
+   <div className="mp-ends"><NumberField label="起点" value={start} min={0} max={end-gap} onChange={start=>change({start})}/>
+    <Icon name="next"/><NumberField label="终点" value={end} min={start+gap} max={length} onChange={end=>change({end})}/></div>
+   <div className="mp-row"><small>拖动两端或点数字输入</small><button onClick={()=>Z(!zoom)}>{zoom?'查看全段':'放大选区'}</button></div>
+  </div>
+  <div className="mp-group">
+   <div className="mp-row"><h3>连续预览</h3><button className="mp-switch" aria-pressed={mark} onClick={()=>M(!mark)}>标记接缝<i/></button></div>
+   <Strip image={image} period={[start/length,end/length]} show={mark}/>
+   <small role="status">{notice||'左右拖动，检查接缝处的图案是否连贯。'}</small>
+  </div>
+ </>;
+}
+const modes={auto:'自动识别',dark:'深色图案',light:'浅色图案',color:'按颜色区分',sample:'手动取色',alpha:'使用透明通道'};
+const colors=['#ad493a','#282320','#885f47','#426950','#395d85','#76547a'];
+function StampFinish({image,stamp,change,result,reason}){
+ const [original,O]=useState(false);
+ return <>
+ <div className="mp-group">
+  <div className="mp-row"><h3>印迹预览</h3><div className="mp-seg">{['印迹','原章'].map((s,i)=><button key={s} aria-pressed={original===!!i} onClick={()=>O(!!i)}>{s}</button>)}</div></div>
+  <div className="mp-print mp-grid">{original?<Bitmap image={image}/>:result?<Bitmap image={result.canvas}/>:<small>{reason}</small>}</div>
+  <div className="mp-row"><small>{result?'图案占比 '+Math.round(result.coverage*100)+'%':'请返回上一步检查选区'}</small>
+   <button className="mp-switch" aria-pressed={stamp.mirror} onClick={()=>change({mirror:!stamp.mirror})}><Icon name="mirror"/>镜像<i/></button></div>
+ </div>
+ <div className="mp-group">
+  <div className="mp-row"><h3>印泥颜色</h3><small>{stamp.color.toUpperCase()}</small></div>
+  <div className="mp-colors">{colors.map(c=><button key={c} aria-label={'印泥 '+c} aria-pressed={stamp.color===c} style={{background:c}} onClick={()=>change({color:c})}>{stamp.color===c&&<Icon name="check"/>}</button>)}
+    <label><Icon name="drop"/><input type="color" aria-label="自定义印泥" value={stamp.color} onChange={e=>change({color:e.target.value})}/></label></div>
+  <Track label="印泥浓淡" min={10} max={100} value={Math.round(stamp.opacity*100)} onChange={v=>change({opacity:Math.round(v)/100})}/>
+  {stamp.mode!=='alpha'&&<Track label="底纹抑制" min={3} max={45} value={Math.round(stamp.threshold*100)} onChange={v=>change({threshold:Math.round(v)/100})}/>}
+ </div></>;
+}
+function initial(image,asset,isTape){
+ if(!isTape)return {mode:['imprint','seal.imprint'].includes(asset.kindDetail)?'alpha':'auto',crop:full,mirror:false,threshold:.16,opacity:1,color:colors[0],...asset.imprintProcessing?.params};
+ const axis=asset.tapeAxis||(asset.physicalWidthMM&&asset.physicalHeightMM?(Number(asset.physicalWidthMM)>=Number(asset.physicalHeightMM)?'x':'y'):(image.width>=image.height?'x':'y'));
+ let length=+asset.tapeEffectiveLengthMM;
+ if(!(length>0))try{length=tapeDimensions({...asset,tapeAxis:axis}).lengthMM;}catch{length=0;}
+ let crop=asset.tapeFlatCrop,rad=asset.tapeStraightenRad??(axis==='y'?-Math.PI/2:0);
+ if(!crop){try{const a=analyzeTape(image,axis,null,{maxSize:1440});if(a){crop=a.crop;rad=a.rotationRad;}}catch{}}
+ else if(asset.tapeStraightenRad==null&&axis==='y')crop={left:crop.top,top:1-crop.right,right:crop.bottom,bottom:1-crop.left};
+ let start=Number(asset.tapeRepeatStartMM||0),end=Number(asset.tapeRepeatEndMM??(start+Number(asset.tapeRepeatPeriodMM)));
+ if(!(round(end)>round(start)&&start>=0&&end<=length)){start=0;end=length;}
+ return {axis,crop:crop||full,rad,length:round(length),start:round(start),end:round(end)};
+}
+function repeatLength(value,length){
+ const ratio=length/(value.length||length);
+ const start=round(value.start*ratio),end=round(value.end*ratio);
+ return end>start?{length,start,end}:{length,start:0,end:length};
+}
+function getColor(image,x,y){
+ if(x<0||y<0||x>=image.width||y>=image.height)return null;
+ const sx=clamp(Math.floor(x)-2,0,Math.max(0,image.width-5)),
+   sy=clamp(Math.floor(y)-2,0,Math.max(0,image.height-5));
+ const data=image.getContext('2d').getImageData(sx,sy,Math.min(5,image.width),Math.min(5,image.height)).data;
+ const rgb=[[],[],[]];for(let i=0;i<data.length;i+=4)if(data[i+3]>=128)rgb.forEach((a,k)=>a.push(data[i+k]));
+ return rgb[0].length?rgb.map(a=>a.sort((x,y)=>x-y)[a.length>>1]):null;
+}
+export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialStep=0}){
+ const dialog=useRef(null),body=useRef(null),revision=useRef(materialProcessingSource(asset)),base=useRef(null),raw=useRef(null);
+ const tape=asset.kind==='tape',steps=tape?['校正范围','循环设置']:['提取图案','调整印迹'];
+ const [image,I]=useState(null),[params,S]=useState(null),[step,T]=useState(initialStep),[pick,K]=useState(null);
+ const [key,R]=useState(0),[busy,B]=useState(false),[error,E]=useState(''),[preview,V]=useState({});
+ useViewport(dialog);
+ const dirty=JSON.stringify(params)!==JSON.stringify(base.current);
+ useUnsavedInput('素材处理',dirty);
+ function change(p){S(old=>({...old,...p}));E('');}
+ function close(){if(!busy&&(!dirty||window.confirm('放弃本次调整？')))onClose();}
+ useEffect(()=>{
+   let active=true;const src=new Image();src.src=source;
+   src.decode().then(()=>{
+    if(!active)return;
+    raw.current=src;const img=canvasOf(src,tape?1440:720);
+    base.current=initial(img,asset,tape);I(img);S(base.current);
+   }).catch(()=>{if(active)E('素材原图无法解码');});
+   return ()=>{active=false;};
+ },[source]);
+ const flat=useMemo(()=>image&&tape?tapeFlatCanvas(image,'x',params.crop,{maxSize:1440,fillEdges:false,rotationRad:params.rad})?.canvas:null,[image,tape,params?.rad,params?.crop]);
+ useEffect(()=>{
+  if(!image||tape)return;
+  const id=setTimeout(()=>{
+   try{const result=prepareImprint(image,params);V({params,result,reason:result?'':'请收紧范围或手动取色'});}
+   catch(e){V({params,reason:e.message});}
+  },65);return ()=>clearTimeout(id);
+ },[params,image,tape]);
+ const {result,reason}=preview;
+ const ready=!!image&&(tape?!!flat&&params.length>0&&params.end>params.start:!!result&&preview.params===params);
+ function sample(x,y){
+   const c=getColor(image,x,y);if(!c){E('透明区域不能取色');return;}
+   change({[pick]:c});K(pick==='backgroundRGB'&&!params.inkRGB?'inkRGB':null);
+ }
+ function auto(){
+  try{const r=analyzeTape(image,params.axis,null,{maxSize:1440});
+   if(!r?.angleReliable){E('未识别到稳定长边，请拖动选框。');return;}
+   change({crop:r.crop,rad:r.rotationRad});R(key+1);
+  }catch(e){E(e.message);}
+ }
+ function go(i){T(i);K(null);E('');body.current.scrollTop=0;}
+ async function save(){
+  if(!ready||busy)return;
+  B(true);E('');
+  try{
+   const meta={version:MATERIAL_POSTPROCESS_VERSION,source:revision.current,confirmed:true,confirmedAt:new Date().toISOString()};
+   if(tape){
+    const {axis,rad,crop,length,start,end}=params;
+    if(!(length>0&&start>=0&&end>start&&end<=length))throw Error('请检查循环区间');
+    const g=flat.getContext('2d'),test=g.getImageData(0,0,flat.width,flat.height).data;
+    if(!test.some((v,i)=>i%4===3&&v>32))throw Error('选区没有图案，请重新校正');
+    await onSave({type:'tape',source:meta.source,value:{tapeAxis:axis,tapeStraightenRad:rad,tapeFlatCrop:crop,
+      tapeEffectiveLengthMM:length,tapeRepeatMode:'repeatablePattern',tapeRepeatStartMM:start,
+      tapeRepeatEndMM:end,tapeRepeatPeriodMM:round(end-start),tapeProcessing:meta}});
+   }else{
+    const out=prepareImprint(raw.current,params);if(!out)throw Error('原图未提取到印迹，请调整范围');
+    const blob=await new Promise((resolve,reject)=>out.canvas.toBlob(v=>v?.size?resolve(v):reject(Error('生成印迹失败')),'image/png'));
+    await onSave({type:'imprint',source:meta.source,blob,value:{...meta,params,coverage:out.coverage,mode:out.mode,contentBounds:out.contentBounds}});
+   }
+   onClose();
+  }catch(e){E(e.message||'保存失败');B(false);}
+ }
+ const reset=()=>{S(base.current);K(null);E('');R(key+1);};
+ return <dialog className="material-postprocess-v4" ref={dialog} onCancel={e=>{e.preventDefault();close();}} aria-label={tape?'胶带处理':'印章处理'}>
+  <section className="mp-panel" aria-busy={busy}>
+   <header className="mp-head"><button aria-label="关闭" onClick={close}><Icon name="close"/></button><h2>{tape?'胶带处理':'印章处理'}</h2><button disabled={busy} onClick={reset}>重置</button></header>
+   <nav className="mp-steps">{steps.map((label,i)=><button key={label} disabled={busy||(!step&&!!i&&!ready)} aria-pressed={step===i} onClick={()=>go(i)}><b>{i+1}</b>{label}</button>)}</nav>
+   <div className="mp-body" ref={body} inert={busy}>
+    {!image?<p>{error||'正在读取素材…'}</p>:<div className="mp-page" key={step}>
+     {step===0?<>
+      <div className="mp-group">
+       <div className="mp-row"><h3>{tape?'调整胶带边缘':'选取图案范围'}</h3>
+        {tape?<button className="mp-soft" onClick={auto}><Icon name="spark"/>自动校正</button>:
+        <select aria-label="图案识别" value={params.mode} onChange={e=>{const mode=e.target.value;change({mode});K(mode==='sample'?'backgroundRGB':null);}}>
+          {Object.entries(modes).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}
+       </div>
+       <CropStage image={image} box={{crop:params.crop,rad:params.rad||0}} onChange={b=>change(tape?b:{crop:b.crop})} tape={tape} pick={pick} onSample={sample} resetKey={key}/>
+       <div className="mp-row"><small>{pick?'在原图上点选'+(pick==='inkRGB'?'图案色':'底色'):tape?'拖动框内移动，拖圆柄旋转':'拖动四角，避开印章外沿'}</small>
+         {tape?<button onClick={()=>{change({...turn(image,params,params.rad+Math.PI),start:round(params.length-params.end),end:round(params.length-params.start)});R(key+1);}}><Icon name="rotate"/>调转 180°</button>:
+          <button onClick={()=>{K(null);change({crop:full});R(key+1);}}>选取全图</button>}
+       </div>
+       {!tape&&params.mode==='sample'&&<div className="mp-picks">{['backgroundRGB','inkRGB'].map((k,i)=><button aria-pressed={pick===k} key={k} onClick={()=>K(pick===k?null:k)}><i style={{background:params[k]?'rgb('+params[k].join(',')+')':'transparent'}}/>{i?'点选图案色':'点选底色'}</button>)}</div>}
+      </div>
+      {tape?<div className="mp-group"><div className="mp-row"><h3>校正预览</h3><small>{params.length?'左右滑动检查边缘':'请填写下方有效长度'}</small></div>
+       <Strip image={flat}/><NumberField label="有效长度" value={params.length} min={.1} max={99999} onChange={v=>change(repeatLength(params,v))}/>
+      </div>:<div className="mp-group"><div className="mp-row"><h3>提取预览</h3><small>{result?modes[result.mode]+' · 占比 '+Math.round(result.coverage*100)+'%':''}</small></div>
+       <div className="mp-mini mp-grid">{result?<Bitmap image={result.canvas}/>:<small>{reason||'正在识别…'}</small>}</div>
+       {params.mode!=='alpha'&&<Track label="底纹抑制" min={3} max={45} value={Math.round(params.threshold*100)} onChange={v=>change({threshold:Math.round(v)/100})}/>}
+      </div>}
+     </>:tape?<Cycle image={flat} {...params} change={change}/>:<StampFinish image={image} stamp={params} {...{change,result,reason}}/>}
+    </div>}
+   </div>
+   {error&&image&&<div className="mp-error" role="alert">{error}</div>}
+   <footer className="mp-foot">
+    {step?<button className="mp-prev" disabled={busy} onClick={()=>go(0)}>上一步</button>:<button disabled={busy} onClick={close}>取消</button>}
+    {step===1&&tape&&params&&<small>循环 {round(params.end-params.start)} mm</small>}
+    <button className="mp-primary" disabled={busy||!ready} onClick={()=>step?save():go(1)}>{busy?'保存中…':step?<><Icon name="check"/>{tape?'保存循环':'保存印迹'}</>:<>下一步<Icon name="next"/></>}</button>
+   </footer>
+  </section>
+ </dialog>;
 }
