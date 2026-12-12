@@ -25,7 +25,7 @@ try{
     const pageContext=page.getContext('2d');pageContext.fillStyle='#c44d44';pageContext.fillRect(0,0,360,280);
     pageContext.drawImage(await createImageBitmap(frame),90,70,180,140);
     const photo=await new Promise(r=>page.toBlob(r,'image/png')),
-      asset={id:'cutout-flow-asset',title:'检查抠图流程测试',blobId:'cutout-flow-cut',originalBlobId:'cutout-flow-source',originalCutoutBlobId:'cutout-flow-recognition',candidateFrameBlobId:'cutout-flow-frame',photoBlobId:'cutout-flow-photo',kind:'paper',role:'support',reviewStatus:'ready',createdAt:now,physicalWidthMM:40,physicalHeightMM:30,supply:{quantity:1},processingRecord:{candidateFramePlacement:{x:105,y:105,width:1050,height:770,frameWidth:1260,frameHeight:980}}};
+      asset={id:'cutout-flow-asset',title:'检查抠图流程测试',blobId:'cutout-flow-cut',originalBlobId:'cutout-flow-source',originalCutoutBlobId:'cutout-flow-recognition',candidateFrameBlobId:'cutout-flow-frame',photoBlobId:'cutout-flow-photo',kind:'paper',role:'support',reviewStatus:'ready',createdAt:now,physicalWidthMM:40,physicalHeightMM:30,supply:{quantity:1},processingRecord:{candidateFramePlacement:{x:105,y:105,width:1050,height:770,frameWidth:1260,frameHeight:980},backgroundCrop:{x:.25,y:.25,width:.5,height:.5,cropWidth:1260,cropHeight:980,frameWidth:1260,frameHeight:980,rotation:0}}};
     await new Promise((r,j)=>{const tx=db.transaction(['assets','blobs'],'readwrite');tx.objectStore('assets').put(asset);for(const [id,data] of [['cutout-flow-cut',cut],['cutout-flow-source',source],['cutout-flow-recognition',cut],['cutout-flow-frame',frame],['cutout-flow-photo',photo]])tx.objectStore('blobs').put({id,data});tx.oncomplete=r;tx.onerror=()=>j(tx.error);});db.close();
   })()`);
   await b.command('Page.reload');await wait('.series-grid');
@@ -52,12 +52,22 @@ try{
   assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").textContent'),'显示背景');
   await wait('#cutout-canvas[width="360"]');
   assert.deepEqual(await evaluate('(()=>{const p=document.querySelector("#cutout-canvas").getContext("2d").getImageData(0,0,1,1).data;return [...p]})()'),[196,77,68,255]);
+  await click('[data-repair="restore"]');
+  assert.equal(await evaluate('document.querySelector(".cutout-v2-preview").dataset.tool'),'restore');
+  const backgroundPoint=await evaluate(`(()=>{const r=document.querySelector('#cutout-canvas').getBoundingClientRect();
+    return {x:r.left+r.width*(90+50*180/1260)/360,y:r.top+r.height*(70+490*140/980)/280};})()`);
+  await b.command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...backgroundPoint});
+  await b.command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...backgroundPoint});
   await click('.cutout-v2-canvasbar button:first-child');
   assert.equal(await evaluate('document.querySelector("#cutout-canvas").width'),1260);
   const outside=await evaluate(`(()=>{const r=document.querySelector('#cutout-canvas').getBoundingClientRect();
     return {x:r.left+r.width*50/1260,y:r.top+r.height*490/980};})()`);
   const outsideAlpha=()=>evaluate(`(()=>{const c=document.querySelector('#cutout-canvas');
     return c.getContext('2d').getImageData(50,490,1,1).data[3];})()`);
+  assert.ok(await outsideAlpha()>0,'Painting on the full background photo must change the candidate mask');
+  await click('[data-repair="erase"]');
+  await b.command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...outside});
+  await b.command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...outside});
   assert.equal(await outsideAlpha(),0);
   await click('[data-repair="restore"]');
   await b.command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...outside});
