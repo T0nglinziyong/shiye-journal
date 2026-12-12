@@ -1055,6 +1055,7 @@ function render(){
         loadInventoryPhoto:id=>privateImages.load(id,false,{background:true}),
         onSelectSimilar:(id,originScrollY)=>{
           state.similarReturnStack.push({id:state.detailAssetID,scrollY:Number.isFinite(originScrollY)?originScrollY:window.scrollY});
+          state.similarReturnToken=0;
           state.detailAssetID=id;privateImages.focus(asset(id)?.blobId||null);
           cancelRouteScroll();render();
           cancelRouteScroll=restoreRouteScroll(view,{top:0});
@@ -1062,8 +1063,9 @@ function render(){
             if(state.route==='assetDetail'&&state.detailAssetID===id)window.scrollTo(0,0);
           });
         },
+        onCloseSimilar:()=>{state.similarReturnToken=0;},
         onFindSimilar:findImageSimilar,fromSimilar:state.similarReturnStack.length>0,
-        reopenSimilarToken:state.similarReturnToken,
+        reopenSimilarToken:state.similarReturnToken,reopenSimilarScrollY:state.similarReturnScrollY,
         onExportPrint:()=>exportMaterials({db,asset,download},[state.detailAssetID])})
     :state.route==='projectPreview'&&state.projects.find(p=>p.id===state.previewProjectID)
       ?ProjectPreviewPage({project:state.projects.find(p=>p.id===state.previewProjectID),source:image,
@@ -1948,7 +1950,7 @@ async function runAppAction(action,id,value){try{
   case 'choose-candidate':await chooseCandidate(Number(id));break;
   case 'detail':openLibraryAsset(id);break;case 'detail-back':if(state.similarReturnStack.length){
     const previous=state.similarReturnStack.pop();
-    state.detailAssetID=previous.id;state.similarReturnToken++;
+    state.detailAssetID=previous.id;state.similarReturnScrollY=previous.scrollY;state.similarReturnToken++;
     privateImages.focus(asset(state.detailAssetID)?.blobId||null);
     cancelRouteScroll();render();
     cancelRouteScroll=restoreRouteScroll(view,{top:previous.scrollY});

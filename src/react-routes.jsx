@@ -1899,7 +1899,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onCloseSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,reopenSimilarScrollY=0,account='browser'}){
   const defaultCoverView=asset.coverView||(asset.kind==='tape'?'stack':'original');
   const [coverView,setCoverView]=useState(defaultCoverView);
   useEffect(()=>setCoverView(defaultCoverView),[asset.id,asset.coverView,asset.kind]);
@@ -1911,13 +1911,14 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
     :asset.kind==='tape'
       ?[['stack','折行总览'],['loop','循环预览'],['original','原图']]:[];
   const [similarOpen,setSimilarOpen]=useState(false);
+  const closeSimilar=()=>{setSimilarOpen(false);onCloseSimilar?.();};
   const similarOriginScroll=useRef(0);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
   const [,refresh]=useState(0);
   useEffect(()=>{const update=()=>refresh(value=>value+1);window.addEventListener('shiye-asset-refresh',update);return ()=>window.removeEventListener('shiye-asset-refresh',update);},[]);
-  useEffect(()=>{if(reopenSimilarToken)setSimilarOpen(true);},[reopenSimilarToken]);
+  useEffect(()=>{if(reopenSimilarToken){similarOriginScroll.current=reopenSimilarScrollY;setSimilarOpen(true);}},[reopenSimilarToken]);
   useEffect(()=>{
     if(!similarOpen)return;
     let active=true;
@@ -2023,15 +2024,16 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
       loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
-      if(event.target===event.currentTarget)setSimilarOpen(false);}}>
+      if(event.target===event.currentTarget)closeSimilar();}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
-        <div className="dialog-head material-dialog-head"><button type="button" className="material-dialog-cancel" data-act="detail-similar-back"
-          onClick={()=>setSimilarOpen(false)}>取消</button><h2>相似素材</h2></div>
+        <div className="dialog-head material-dialog-head"><button type="button" className="material-dialog-cancel"
+          onClick={closeSimilar}>取消</button><h2>相似素材</h2></div>
         {!similar.length?<p role="status">{similarStatus}</p>:null}
         <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{
             setSimilarOpen(false);onSelectSimilar(entry.id,similarOriginScroll.current);}}>
-          <RouteImage asset={entry} source={source}/><span>{entry.title}</span>
+          <div className="similar-asset-cover"><RouteImage asset={entry} source={source}/></div>
+          <span className="similar-asset-title">{entry.title}</span>
         </button>)}</div>
       </section></div>,document.body):null}
   </div>;
