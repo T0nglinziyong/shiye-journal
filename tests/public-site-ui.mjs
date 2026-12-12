@@ -115,6 +115,7 @@ assert.ok($('.asset-inventory-dialog select'));
 $('.asset-inventory-head button:first-of-type').click();
 assert.equal($('[data-act="detail-check"]'),null);
 assert.equal($('[data-act="detail-match"]'),null);
+assert.ok($('[data-act="detail-process"]'));
 assert.equal($('[data-act="asset-print-pdf"]')?.textContent,'去导出');
 $('[data-act="detail-edit"]').click();
 await waitFor(()=>!!$('#asset-title'));
