@@ -182,7 +182,7 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
           sampled.height=Math.max(1,Math.round(original.naturalHeight*scale));
           sampled.getContext('2d').drawImage(original,0,0,sampled.width,sampled.height);
           result=prepareImprint(sampled)?.canvas;
-        }else result=visibleCanvas(original,priority?1440:480);
+        }else result=visibleCanvas(original,priority?Infinity:480);
         if(cancelled||!result||!processed.current)return;
         processed.current.width=result.width;processed.current.height=result.height;
         processed.current.getContext('2d').drawImage(result,0,0);
