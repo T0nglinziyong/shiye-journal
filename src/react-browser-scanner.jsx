@@ -114,9 +114,9 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
     [next[index],next[other]]=[next[other],next[index]];setPhotoQueue(next);};
   const finish=async()=>{
     if(busyRef.current||!photosRef.current.length)return;
-    setBusy(true);
+    busyRef.current=true;setBusy(true);
     try{await onFinish(photosRef.current.map(item=>item.file));}
-    catch(error){setStatus(cameraMessage(error));setBusy(false);}
+    catch(error){setStatus(cameraMessage(error));busyRef.current=false;setBusy(false);}
   };
   return createPortal(<dialog ref={dialogRef} className="browser-scanner" aria-label="浏览器拍摄">
     <div className="browser-scanner-shell">
