@@ -44,18 +44,23 @@ try{
   const wideShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-browser-scanner-desktop.png',Buffer.from(wideShot.data,'base64'));
   await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await b.click('.browser-scanner-options input');
-  await b.wait('.browser-scanner-controls img');
+  await b.click('.browser-scanner-header-actions button:first-child');
+  await b.wait('.browser-scanner-queue-peek img');
   await b.sleep(1500);
-  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-controls>button:first-child span").textContent'),'1',
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-queue-peek span").textContent'),'1',
     'A stationary sheet must trigger one automatic shot, not repeated duplicates');
-  await b.click('.browser-scanner-options input');
+  await b.click('.browser-scanner-header-actions button:first-child');
   assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),0);
   assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),0);
   await b.click('.browser-scanner-shutter');
-  await b.click('.browser-scanner-controls>button:first-child');
-  await b.wait('.browser-scanner-review>div:nth-child(2)');
-  await b.click('.browser-scanner-review>div:nth-child(2) button:last-child');
+  const secondShotStarted=Date.now();
+  while(await b.evaluate('document.querySelector(".browser-scanner-queue-peek span")?.textContent')!=='2'){
+    if(Date.now()-secondShotStarted>10000)throw Error('Second camera shot was not saved');
+    await b.sleep(50);
+  }
+  await b.click('.browser-scanner-queue-peek');
+  await b.wait('.browser-scanner-review>div:nth-of-type(2)');
+  await b.click('.browser-scanner-review>div:nth-of-type(2) button:last-child');
   assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),1);
   await b.click('.browser-scanner-finish','.import-inspector');
   assert.equal(await b.evaluate('document.querySelectorAll(".queue-card").length'),1);
