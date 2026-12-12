@@ -12,9 +12,9 @@ test('organization waits for cloud ACK, runs three requests at once, and settles
   gates.a.reject(Error('offline'));await new Promise(r=>setImmediate(r));assert.equal(activity.status('a'),'failed');assert.equal(activity.status('c'),'running');
   gates.c.resolve();gates.d.resolve();await task;assert.equal(activity.status('c'),undefined);assert.equal(activity.status('d'),undefined);assert.equal(errors,1);
 });
-test('large background batch warms the shared prompt before parallel requests',async()=>{
+test('background batch warms a shared corrected photo before its parallel requests',async()=>{
   const activity=createAssetOrganization(),first=gate(),ids='abcdefgh'.split(''),started=[];
-  const task=activity.run(ids.map(id=>({id})),{queue:createClassificationQueue(4),organize:async record=>{
+  const task=activity.run(ids.map(id=>({id,photoBlobId:'photo-1'})),{queue:createClassificationQueue(4),organize:async record=>{
     started.push(record.id);
     if(record.id==='a')await first.promise;
   }});
@@ -24,6 +24,23 @@ test('large background batch warms the shared prompt before parallel requests',a
   first.resolve();await task;
   assert.deepEqual(started,ids);
   assert.ok(ids.every(id=>activity.status(id)===undefined));
+});
+test('each corrected photo warms independently while unrelated photos can run',async()=>{
+  const activity=createAssetOrganization(),first=gate(),second=gate(),started=[];
+  const records=[{id:'a',photoBlobId:'photo-1'},{id:'b',photoBlobId:'photo-1'},
+    {id:'c',photoBlobId:'photo-2'},{id:'d',photoBlobId:'photo-2'},
+    {id:'e',photoBlobId:'photo-3'}];
+  const task=activity.run(records,{queue:createClassificationQueue(5),organize:async record=>{
+    started.push(record.id);
+    if(record.id==='a')await first.promise;
+    if(record.id==='c')await second.promise;
+  }});
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(started,['a','c','e']);
+  first.resolve();await new Promise(r=>setImmediate(r));
+  assert.deepEqual(started,['a','c','e','b']);
+  second.resolve();await task;
+  assert.deepEqual(started,['a','c','e','b','d']);
 });
 test('manual classifications take the next free slot ahead of queued background calls',async()=>{
   const queue=createClassificationQueue(1),first=gate(),order=[];
@@ -52,4 +69,16 @@ test('clearing organization during save prevents later model requests',async()=>
   const task=activity.run([{id:'a'}],{waitForSave:()=>saved.promise,organize:async()=>{calls++;}});
   activity.clear();saved.resolve();await task;
   assert.equal(calls,0);assert.equal(activity.status('a'),undefined);
+});
+test('a completed classification only updates the affected asset badge',async()=>{
+  const activity=createAssetOrganization(),gateA=gate(),gateB=gate(),notified=[];
+  activity.subscribe(()=>notified.push('a'),'a');
+  activity.subscribe(()=>notified.push('b'),'b');
+  const task=activity.run([{id:'a'},{id:'b'}],{organize:record=>
+    record.id==='a'?gateA.promise:gateB.promise});
+  await new Promise(r=>setImmediate(r));notified.length=0;
+  gateA.resolve();await new Promise(r=>setImmediate(r));
+  assert.deepEqual(notified,['a']);
+  gateB.resolve();await task;
+  assert.deepEqual(notified,['a','b']);
 });

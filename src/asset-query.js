@@ -4,6 +4,7 @@
 import {materialKindName,materialRoleName,materialKindDetails,contentCategories,layoutFits,tagGroups} from './material-taxonomy.js';
 import {materialUsageCount,stockCount,inventoryCountIndex} from './material-inventory.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
+import {materialReviewStatus} from './material-classification.js';
 const normalized=value=>String(value??'').normalize('NFKC').toLocaleLowerCase();
 export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(Boolean);
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
@@ -43,8 +44,8 @@ export function queryAssets(assets,{query='',kind='all',status='all',seriesID='a
   const choices=value=>String(value||'all').split('|').filter(Boolean);
   const statusMatch=(asset,value)=>{
     switch(value){
-      case 'ready':return asset.reviewStatus==='ready'&&!asset.isCreativePreset;
-      case 'pendingReview':case 'unready':return asset.reviewStatus!=='ready'&&!asset.isCreativePreset;
+      case 'ready':return materialReviewStatus(asset)==='ready'&&!asset.isCreativePreset;
+      case 'pendingReview':case 'unready':return materialReviewStatus(asset)!=='ready'&&!asset.isCreativePreset;
       case 'used':return usageByCount?materialUsageCount(asset,projects,inventoryRecords,inventoryIndex)>0:asset.usageStatus==='used';
       case 'unused':return (usageByCount?materialUsageCount(asset,projects,inventoryRecords,inventoryIndex)===0:asset.usageStatus!=='used')&&!asset.isCreativePreset;
       case 'consumable':return asset.nonConsumable!==true&&!asset.isCreativePreset;

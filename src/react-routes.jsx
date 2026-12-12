@@ -20,6 +20,7 @@ import {cloudbaseEnabled} from './cloud-session.js';
 import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
 import {seriesContentsModel} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
+import {materialReviewStatus} from './material-classification.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
 import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
 import {importPaperDimensions} from './import-save.js';
@@ -713,7 +714,7 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
           <div className="card-body"><h3 className={!publicSite&&state.basket.includes(asset.id)?'in-matching-basket':''}>{asset.title}
             {!publicSite&&state.basket.includes(asset.id)?<span className="basket-card-check" aria-label="已加入搭配素材篮">✓</span>:null}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
             <p className="asset-card-meta"><span>{kindName(asset.kind)} · {asset.physicalWidthMM?`${Math.round(asset.physicalWidthMM)} × ${Math.round(asset.physicalHeightMM)} mm`:'尺寸待确认'}</span><span className="asset-card-stock">余量 {stockCount(asset,inventoryIndex)}</span></p>
-            <span className={`chip ${asset.reviewStatus==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':asset.reviewStatus==='ready'?'已整理':'待检查'}</span>
+            <span className={`chip ${materialReviewStatus(asset)==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':materialReviewStatus(asset)==='ready'?'已整理':'待检查'}</span>
           </div>
         </PressCard>;
       })}
@@ -1030,7 +1031,7 @@ export function SeriesContentsPage({state,source,kindName,format,onAction,select
             {selection.selected.has(asset.id)?'☑':'□'}</span>:null}</div>
         <div className="card-body"><h3>{asset.title}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
           <p>{kindName(asset.kind)} · {asset.physicalWidthMM?`${format(asset.physicalWidthMM)} × ${format(asset.physicalHeightMM)} mm`:'尺寸待确认'}</p>
-          <span className={`chip ${asset.reviewStatus==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':asset.reviewStatus==='ready'?'已整理':'待检查'}</span>
+          <span className={`chip ${materialReviewStatus(asset)==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':materialReviewStatus(asset)==='ready'?'已整理':'待检查'}</span>
         </div>
       </PressCard>)}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
