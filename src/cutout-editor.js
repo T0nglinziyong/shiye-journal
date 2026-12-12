@@ -288,6 +288,12 @@ export async function showCutoutEditor({
     if(comparison==='original'){
       pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);fit();return;
     }
+    if(showingBackground){
+      pctx.fillStyle='#fafbf7';pctx.fillRect(0,0,targetWidth,targetHeight);
+      pctx.globalAlpha=.2;
+      pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);
+      pctx.globalAlpha=1;
+    }
     const shownMask=comparison==='initial'?initialMask:suggestion?suggestion.mask:mask;
     if(highFrame&&!stroke&&view!=='mask'&&!showingBackground){
       paintHighResolution(shownMask);fit();return;

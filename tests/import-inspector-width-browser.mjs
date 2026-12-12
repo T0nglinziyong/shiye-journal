@@ -33,7 +33,7 @@ try{
       return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12),size:{width:size.clientWidth,scroll:size.scrollWidth,fields}};})()`);
     assert.ok(metrics.scroll<=metrics.panel+2,JSON.stringify(metrics));
     assert.ok(metrics.size.scroll<=metrics.size.width+2,JSON.stringify(metrics));
-    assert.equal(metrics.size.fields[0].y,metrics.size.fields[1].y,JSON.stringify(metrics));
+    assert.ok(metrics.size.fields[1].y>metrics.size.fields[0].y,JSON.stringify(metrics));
     assert.ok(metrics.size.fields.every(field=>field.scroll<=field.width+2),JSON.stringify(metrics));
     assert.deepEqual(metrics.bad,[],JSON.stringify(metrics));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".inspector-scroll")).overflowX'),'hidden');

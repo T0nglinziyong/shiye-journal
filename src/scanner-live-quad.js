@@ -64,7 +64,7 @@ export function detectScannerLiveQuad(cv,{pixels,width,height,focusPoint},own){
     cv.dilate(edges,edges,kernel,new cv.Point(-1,-1),2);
     const contours=new cv.MatVector(),hierarchy=new cv.Mat();
     try{
-      cv.findContours(edges,contours,hierarchy,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+      cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
       for(let index=0;index<contours.size();index++){
         const contour=contours.get(index);
         try{

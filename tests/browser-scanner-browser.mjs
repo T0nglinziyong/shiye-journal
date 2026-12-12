@@ -61,35 +61,21 @@ try{
   await b.click('.browser-scanner-close');
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner")'),null);
   await b.click('[data-val="camera"]','.browser-scanner');
-  await b.wait('.browser-scanner-review>div');
-  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),1,
-    'The scanner should restore photos after closing and reopening');
-  await b.click('.browser-scanner-review header button');
-  await b.click('.browser-scanner-header-actions button:first-child');
-  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),0);
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),0,
+    'Reopening the scanner must start with a fresh session');
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-queue-peek")'),null);
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-header-actions").textContent.includes("相册")'),false);
   assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),0);
+  await b.wait('.browser-scanner-shutter:not([disabled])');
   await b.click('.browser-scanner-shutter');
   const secondShotStarted=Date.now();
-  while(await b.evaluate('document.querySelector(".browser-scanner-queue-peek span")?.textContent')!=='2'){
+  while(await b.evaluate('document.querySelector(".browser-scanner-queue-peek span")?.textContent')!=='1'){
     if(Date.now()-secondShotStarted>10000)throw Error('Second camera shot was not saved');
     await b.sleep(50);
   }
-  await b.click('.browser-scanner-queue-peek');
-  await b.wait('.browser-scanner-review>div:nth-of-type(2)');
-  await b.click('.browser-scanner-review>div:nth-of-type(2) button:last-child');
-  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),1);
   await b.click('.browser-scanner-finish','.import-inspector');
   assert.equal(await b.evaluate('document.querySelectorAll(".queue-card").length'),1);
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner")'),null);
   assert.equal(await b.evaluate('window.__scannerFakeStream.getVideoTracks()[0].readyState'),'ended');
-  const draftClearingStarted=Date.now();
-  while(await b.evaluate(`new Promise((resolve,reject)=>{
-    const request=indexedDB.open('shiye-scanner-drafts');request.onerror=()=>reject(request.error);
-    request.onsuccess=()=>{const tx=request.result.transaction('batches','readonly');
-      const get=tx.objectStore('batches').getAll();get.onsuccess=()=>resolve(get.result.length);get.onerror=()=>reject(get.error);};
-  })`)){
-    if(Date.now()-draftClearingStarted>30000)throw Error('A completed import did not clear its camera draft');
-    await b.sleep(100);
-  }
   assert.deepEqual(b.errors,[]);
 }finally{await b.close();}

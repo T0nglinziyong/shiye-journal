@@ -1836,8 +1836,7 @@ async function runAppAction(action,id,value){try{
     if(value==='camera'){
       const {BrowserScanner}=await import('./react-browser-scanner.jsx');
       openOverlay(createElement(BrowserScanner,{
-        maxPhotos:Math.max(0,12-state.importRecords.length),accountId:state.accountId,onClose:closeOverlay,
-        onGallery:()=>{closeOverlay();fileInput.removeAttribute('capture');fileInput.click();},
+        maxPhotos:Math.max(0,12-state.importRecords.length),onClose:closeOverlay,
         onFinish:async(files,cameraCorners)=>{closeOverlay();return receiveImportPhotos(files,{cameraCorners});}
       }));
     }else{fileInput.removeAttribute('capture');fileInput.click();}

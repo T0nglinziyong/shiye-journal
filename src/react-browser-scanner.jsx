@@ -2,10 +2,9 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {lockPageForDialog} from './modal-page-scroll.js';
 import {visionTask} from './vision-runtime.js';
-import {clearScannerDraft,loadScannerDraft,saveScannerDraft} from './scanner-drafts.js';
 
 const sampleSize=480;
-const frameInterval=260;
+const frameInterval=160;
 const focusDuration=8000;
 // Stable-frame auto capture adapted from MeredyddKJones/scanner (author-authorized).
 const stableQuad=(current,previous)=>current?.length===4&&previous?.length===4&&
@@ -28,41 +27,24 @@ const focusOnStage=(point,video,stage)=>{
     top:(stage.height-video.height*scale)/2+point.y*video.height*scale};
 };
 
-export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGallery}){
+export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
   const dialogRef=useRef(null),videoRef=useRef(null),stageRef=useRef(null),streamRef=useRef(null),runningRef=useRef(false),
     detectingRef=useRef(false),lastDetectRef=useRef(0),cornersRef=useRef(null),photosRef=useRef([]),
     reviewRef=useRef(false),autoRef=useRef(false),shootRef=useRef(null),busyRef=useRef(false),
     autoStateRef=useRef({stableCount:0,stableCorners:null,locked:false,missing:0}),
-    focusRef=useRef(null),focusTimerRef=useRef(null),draftWritesRef=useRef(Promise.resolve());
+    focusRef=useRef(null),focusTimerRef=useRef(null);
   const [status,setStatus]=useState('正在打开相机…'),[photos,setPhotos]=useState([]),
     [corners,setCorners]=useState(null),[videoSize,setVideoSize]=useState({width:1,height:1}),
     [stageSize,setStageSize]=useState({width:1,height:1}),
     [busy,setBusy]=useState(false),[review,setReview]=useState(false),[automatic,setAutomatic]=useState(false),
     [autoProgress,setAutoProgress]=useState(0),[focus,setFocus]=useState(null),
-    [torchSupported,setTorchSupported]=useState(false),[torchOn,setTorchOn]=useState(false),
-    [draftReady,setDraftReady]=useState(false),[draftIssue,setDraftIssue]=useState('');
-  const setPhotoQueue=(next,{persist=true}={})=>{
-    photosRef.current=next;setPhotos(next);
-    if(!persist)return Promise.resolve();
-    const write=draftWritesRef.current.catch(()=>{}).then(()=>saveScannerDraft(accountId,next));
-    draftWritesRef.current=write;
-    return write.catch(()=>{setDraftIssue('照片草稿未保存，请保持页面打开并完成导入');});
-  };
+    [torchSupported,setTorchSupported]=useState(false),[torchOn,setTorchOn]=useState(false);
+  const setPhotoQueue=next=>{photosRef.current=next;setPhotos(next);};
 
   useEffect(()=>{
-    let active=true;
-    void loadScannerDraft(accountId).then(rows=>{
-      if(!active||photosRef.current.length||!rows.length)return;
-      const restored=rows.slice(0,maxPhotos).map(row=>{
-        const file=new File([row.blob],row.name||'拾页拍摄.jpg',
-          {type:row.type||'image/jpeg',lastModified:row.lastModified||Date.now()});
-        return {id:row.id,file,url:URL.createObjectURL(file),corners:row.corners};
-      });
-      setPhotoQueue(restored,{persist:false});reviewRef.current=true;setReview(true);
-    }).catch(()=>{if(active)setDraftIssue('无法读取上次拍摄的草稿');})
-      .finally(()=>{if(active)setDraftReady(true);});
-    return ()=>{active=false;clearTimeout(focusTimerRef.current);};
-  },[accountId,maxPhotos]);
+    try{indexedDB.deleteDatabase('shiye-scanner-drafts');}catch{}
+    return ()=>clearTimeout(focusTimerRef.current);
+  },[]);
 
   useEffect(()=>{
     const stage=stageRef.current;
@@ -78,6 +60,7 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
     const dialog=dialogRef.current,video=videoRef.current;
     dialog.showModal();dialog.focus();lockPageForDialog(dialog);
     let active=true,frame=0;
+    const sampleCanvas=document.createElement('canvas'),sampleContext=sampleCanvas.getContext('2d',{willReadFrequently:true});
     const detect=async time=>{
       if(!active)return;
       frame=requestAnimationFrame(detect);
@@ -85,15 +68,14 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
           !video.videoWidth||!video.videoHeight)return;
       detectingRef.current=true;lastDetectRef.current=time;
       const width=Math.round(sampleSize*Math.min(1,video.videoWidth/video.videoHeight)),
-        height=Math.round(sampleSize*Math.min(1,video.videoHeight/video.videoWidth)),
-        canvas=document.createElement('canvas');
-      canvas.width=width;canvas.height=height;
-      const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      ctx.drawImage(video,0,0,width,height);
+        height=Math.round(sampleSize*Math.min(1,video.videoHeight/video.videoWidth));
+      if(sampleCanvas.width!==width)sampleCanvas.width=width;
+      if(sampleCanvas.height!==height)sampleCanvas.height=height;
+      sampleContext.drawImage(video,0,0,width,height);
       try{
         const activeFocus=focusRef.current&&Date.now()-focusRef.current.at<focusDuration?
           focusRef.current:null;
-        const result=await visionTask('scanner-live-quad',{pixels:ctx.getImageData(0,0,width,height).data,
+        const result=await visionTask('scanner-live-quad',{pixels:sampleContext.getImageData(0,0,width,height).data,
           width,height,focusPoint:activeFocus,transferInput:true});
         if(!active)return;
         // Smooth only nearby proposals; a new sheet can enter the view at any time.
@@ -101,7 +83,7 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
         const distance=prior&&result?.length===4?Math.max(...result.map((p,i)=>
           Math.hypot(p.x-prior[i].x,p.y-prior[i].y))):1;
         const next=result?.length===4?distance<.12?
-          result.map((point,i)=>({x:prior[i].x*.7+point.x*.3,y:prior[i].y*.7+point.y*.3})):result:null;
+          result.map((point,i)=>({x:prior[i].x*.45+point.x*.55,y:prior[i].y*.45+point.y*.55})):result:null;
         cornersRef.current=next;setCorners(next);
         const auto=autoStateRef.current;
         if(!next){
@@ -151,6 +133,7 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
     setBusy(true);
     try{
       let blob,fromVideoFrame=false;
+      const previewCorners=cornersRef.current?.map(point=>({...point}))||null;
       const track=streamRef.current?.getVideoTracks()[0];
       if(window.ImageCapture&&track?.readyState==='live'){
         let timer;
@@ -164,27 +147,19 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
         blob=await captureBlob(canvas);
         fromVideoFrame=true;
       }
-      let capturedCorners=null;
-      try{
-        const bitmap=await createImageBitmap(blob,{imageOrientation:'from-image',colorSpaceConversion:'none'}),
-          scale=sampleSize/Math.max(bitmap.width,bitmap.height),
-          width=Math.round(bitmap.width*scale),height=Math.round(bitmap.height*scale),
-          sample=document.createElement('canvas');
-        const sameAspect=Math.abs(bitmap.width/bitmap.height-video.videoWidth/video.videoHeight)<.025;
-        sample.width=width;sample.height=height;
-        const context=sample.getContext('2d',{willReadFrequently:true});
-        context.drawImage(bitmap,0,0,width,height);bitmap.close?.();
-        const activeFocus=focusRef.current&&Date.now()-focusRef.current.at<focusDuration?
-          focusRef.current:null;
-        capturedCorners=await visionTask('scanner-live-quad',{pixels:context.getImageData(0,0,width,height).data,
-          width,height,focusPoint:sameAspect?activeFocus:null,transferInput:true});
-        if(!capturedCorners&&sameAspect)capturedCorners=cornersRef.current;
-      }catch{}
-      if(!capturedCorners&&fromVideoFrame)capturedCorners=cornersRef.current;
+      let capturedCorners=fromVideoFrame?previewCorners:null;
+      if(!fromVideoFrame&&previewCorners){
+        try{
+          const bitmap=await createImageBitmap(blob,{imageOrientation:'from-image'});
+          if(Math.abs(bitmap.width/bitmap.height-video.videoWidth/video.videoHeight)<.025)
+            capturedCorners=previewCorners;
+          bitmap.close?.();
+        }catch{}
+      }
       const index=photosRef.current.length+1,format=blob.type==='image/png'?'png':'jpg',
         file=new File([blob],`拾页拍摄-${Date.now()}-${index}.${format}`,{type:blob.type||'image/jpeg'}),
         url=URL.createObjectURL(blob);
-      await setPhotoQueue([...photosRef.current,{id:crypto.randomUUID(),file,url,corners:capturedCorners}]);
+      setPhotoQueue([...photosRef.current,{id:crypto.randomUUID(),file,url,corners:capturedCorners}]);
       setStatus(`已拍摄 ${index} 张，可继续拍摄`);
     }catch(error){setStatus(cameraMessage(error));}
     finally{busyRef.current=false;setBusy(false);}
@@ -199,8 +174,7 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
   const finish=async()=>{
     if(busyRef.current||!photosRef.current.length)return;
     busyRef.current=true;setBusy(true);
-    try{const accepted=await onFinish(photosRef.current.map(item=>item.file),photosRef.current.map(item=>item.corners));
-      if(accepted!==false)await draftWritesRef.current.catch(()=>{}).then(()=>clearScannerDraft(accountId));}
+    try{await onFinish(photosRef.current.map(item=>item.file),photosRef.current.map(item=>item.corners));}
     catch(error){setStatus(cameraMessage(error));busyRef.current=false;setBusy(false);}
   };
   const selectFocus=event=>{
@@ -229,7 +203,7 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
           <button type="button" className={automatic?'active':''} aria-pressed={automatic} onClick={()=>{
             autoRef.current=!automatic;setAutomatic(!automatic);
           }}>自动抓拍</button>
-          <button type="button" onClick={onGallery}>相册</button></div></header>
+          </div></header>
       <div className="browser-scanner-stage" ref={stageRef} onPointerDown={selectFocus}>
         <video ref={videoRef} autoPlay playsInline muted aria-label="实时相机画面"/>
         {corners&&!review?<svg className="browser-scanner-outline" viewBox={`0 0 ${stageSize.width} ${stageSize.height}`}
@@ -239,7 +213,6 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
           {automatic&&corners?<div className="browser-scanner-auto-progress" role="progressbar"
             aria-label="自动拍摄稳定进度" aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={Math.round(autoProgress*100)}><span style={{width:`${autoProgress*100}%`}}/></div>:null}
-          {draftIssue?<p className="browser-scanner-draft-issue" role="alert">{draftIssue}</p>:null}
           {photos.length?<button type="button" className="browser-scanner-queue-peek" onClick={()=>{
             reviewRef.current=true;setReview(true);
           }} aria-label={`查看已拍的 ${photos.length} 张照片`}><img src={photos.at(-1).url} alt=""/>
@@ -255,9 +228,9 @@ export function BrowserScanner({maxPhotos=12,accountId,onClose,onFinish,onGaller
       </div>
       <footer><div className="browser-scanner-mode"><i/>扫描</div><div className="browser-scanner-controls">
         <button type="button" className="browser-scanner-undo" onClick={undoLast} disabled={!photos.length}
-          aria-label="撤销上一张拍摄">↶</button>
+          aria-label="撤销上一张拍摄">撤销上张</button>
         <button type="button" className="browser-scanner-shutter" onClick={shoot}
-          disabled={busy||review||!draftReady||photos.length>=maxPhotos||!runningRef.current} aria-label="拍摄照片"/>
+          disabled={busy||review||photos.length>=maxPhotos||!runningRef.current} aria-label="拍摄照片"/>
         <button type="button" className="browser-scanner-finish" onClick={finish}
           disabled={busy||!photos.length}>完成{photos.length?` ${photos.length}`:''}</button></div></footer>
     </div>
