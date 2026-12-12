@@ -3831,14 +3831,12 @@ async function openMaterialProcessing(id){
 function openSeriesEditor(id,folderID=null){
   const existing=state.series.find(item=>item.id===id);
   const members=existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
-  openOverlay(createElement(SeriesEditorDialog,{series:existing,members,assets:state.assets,
-    merchantRecords:state.inventoryRecords,allSeries:state.series,
+  openOverlay(createElement(SeriesEditorDialog,{series:existing,members,
     defaultCoverLayout:state.preferences.seriesCoverLayout,
-    source:image,onClose:closeOverlay,onError:toast,onSave:async values=>{
+    source:image,onClose:closeOverlay,onSave:async values=>{
       const next={folderID,...existing,id:existing?.id||uid(),
         createdAt:existing?.createdAt||new Date().toISOString(),
         title:values.title,introduction:values.introduction,
-        purchaseMerchant:values.purchaseMerchant,purchaseMethod:values.purchaseMethod,
         styleTags:parseTags(values.styleTags),semanticTags:parseTags(values.semanticTags),
         coverAssetIDs:values.coverAssetIDs,coverAssetID:values.coverAssetID,coverLayout:values.coverLayout,
         updatedAt:new Date().toISOString()};

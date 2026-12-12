@@ -62,13 +62,39 @@ function validateName(index,item,ignore=new Set()){
   if((index.children.get(item.folderID)||[]).some(x=>isFolder(x)&&x.id!==item.id&&!ignore.has(x.id)&&x.title===item.title))
     throw Error('该位置已存在同名文件夹');
 }
-export function editFolder(index,{id,title,introduction='',folderID=null}){
+export const folderLayouts=[['grid','拼贴'],['single','单图'],['plain','素色']];
+export const folderLayout=value=>folderLayouts.some(([key])=>key===value)?value:'grid';
+
+// Give each series a slot before filling the remaining spaces with its other samples.
+export function folderSamples({members,groups,parent,path,materials}){
+  const folders=new Map();
+  for(const [id,items] of members){
+    if(!id||!parent.get(id))continue;
+    const preferred=(groups.get(id).coverAssetIDs||[]).slice(0,4)
+      .map(key=>materials.get(key)).filter(x=>x?.seriesID===id);
+    const samples=[...new Set([...preferred,...items.slice(0,4)])].slice(0,4);
+    for(const ancestor of path(parent.get(id))){
+      if(!folders.has(ancestor))folders.set(ancestor,[]);
+      const sets=folders.get(ancestor);
+      if(sets.length<4)sets.push(samples);
+    }
+  }
+  for(const [id,sets] of folders){
+    const result=[];
+    for(let n=0;n<4;n++)for(const items of sets)if(items[n]&&result.length<4)result.push(items[n]);
+    folders.set(id,result);
+  }
+  return folders;
+}
+
+export function editFolder(index,{id,title,introduction='',folderID=null,coverLayout}){
   const existing=index.groups.get(id);
   if(id&&!isFolder(existing))throw Error('该文件夹已移除');
   if(folderID&&!isFolder(index.groups.get(folderID)))throw Error('上级文件夹已移除');
   const now=new Date().toISOString();
   const item={id:'library-folder:'+crypto.randomUUID(),kind:'libraryFolder',createdAt:now,folderID,
-    ...existing,title:title.trim(),introduction:introduction.trim(),updatedAt:now};
+    ...existing,title:title.trim(),introduction:introduction.trim(),
+    coverLayout:folderLayout(coverLayout??existing?.coverLayout),updatedAt:now};
   validateName(index,item);
   return item;
 }
