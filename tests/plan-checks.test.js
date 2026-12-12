@@ -22,6 +22,12 @@ test('shared route changes still build and smoke the UI', () => {
   assert.deepEqual(plan.tests, ['tests/main-navigation.test.js', 'tests/ui-render-regression.test.js']);
 });
 
+test('deleted test files are not scheduled for focused checks', () => {
+  const plan = planChecks(['tests/cutout-background-geometry.test.js', 'src/cutout-editor.js'], {testFiles});
+  assert.equal(plan.mode, 'focused');
+  assert.deepEqual(plan.tests, ['tests/main-navigation.test.js', 'tests/ui-render-regression.test.js']);
+});
+
 test('dev UI acceptance and check planner edits stay focused', () => {
   const plan=planChecks(['src/react-routes.jsx','tests/public-site-ui.mjs',
     'scripts/plan-checks.mjs'],{testFiles});

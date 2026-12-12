@@ -26,8 +26,11 @@ try{
         .map(({el,rect})=>({tag:el.tagName,cls:el.className,over:Math.round(rect.right-r.right),width:Math.round(rect.width)}));
       const scrollers=[root,...root.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+2)
         .map(el=>({tag:el.tagName,cls:String(el.className).slice(0,60),scroll:el.scrollWidth,client:el.clientWidth}));
-      return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12)};})()`);
+      const size=document.querySelector('.import-custom-size');
+      return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12),size:{width:size.clientWidth,scroll:size.scrollWidth}};})()`);
     assert.ok(metrics.scroll<=metrics.panel+2,JSON.stringify(metrics));
+    assert.ok(metrics.size.scroll<=metrics.size.width+2,JSON.stringify(metrics));
+    assert.deepEqual(metrics.bad,[],JSON.stringify(metrics));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".inspector-scroll")).overflowX'),'hidden');
     assert.equal(await b.evaluate('document.querySelector(".inspector-scroll").scrollLeft'),0);
   }
