@@ -59,7 +59,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       ctx.drawImage(video,0,0,width,height);
       try{
-        const result=await visionTask('quad',{pixels:ctx.getImageData(0,0,width,height).data,
+        const result=await visionTask('scanner-live-quad',{pixels:ctx.getImageData(0,0,width,height).data,
           width,height,transferInput:true});
         if(!active)return;
         // Smooth only nearby proposals; a new sheet can enter the view at any time.

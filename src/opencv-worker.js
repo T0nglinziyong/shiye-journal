@@ -10,6 +10,7 @@ import {segmentUnifiedMaterials} from './material-unified-segmentation.js';
 import {discoverResidualCarriers} from './material-residual-recovery.js';
 import {restoreRepeatedApertures} from './repeated-apertures.js';
 import {detectPaperQuadOptimized} from './paper-quad-optimized.js';
+import {detectScannerLiveQuad} from './scanner-live-quad.js';
 import {warpResearchPixels} from './recognition-perspective-warp.js';
 export async function processVision(cv,operation,p){
   const resources=[],own=mat=>(resources.push(mat),mat);
@@ -46,6 +47,7 @@ export async function processVision(cv,operation,p){
       return {pixels,width:p.width,height:p.height,applied:options};
     }
     if(operation==='quad')return detectPaperQuadOptimized(cv,p,own);
+    if(operation==='scanner-live-quad')return detectScannerLiveQuad(cv,p,own);
     if(operation==='alignment'){
       const src=own(cv.matFromArray(p.height,p.width,cv.CV_8UC1,p.alpha)),binary=own(new cv.Mat()),contours=own(new cv.MatVector()),hierarchy=own(new cv.Mat());
       cv.threshold(src,binary,127,255,cv.THRESH_BINARY);cv.findContours(binary,contours,hierarchy,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
