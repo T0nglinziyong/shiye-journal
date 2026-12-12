@@ -4,6 +4,8 @@
 .import-direct-intro-card h1{margin:0 0 16px;color:#304833;font-size:clamp(26px,3vw,34px)}
 .import-direct-intro-card p{line-height:1.7;color:#667867}
 .import-direct-intro-card .btn{margin:20px 0 12px}
+.import-direct-intro-card .import-photo-add{justify-content:flex-start;margin:20px 0 12px}
+.import-direct-intro-card .import-photo-add .btn{margin:0}
 .import-direct-intro-card small{display:block;color:#7c897c}
 .review-direct-batch .review-direct-item{min-width:0}
 .review-direct-batch .review-direct-item>.review-candidate{height:auto}
@@ -16,8 +18,9 @@
 .import-inspect .inspector-settings>*{min-width:0;max-width:100%}
 .import-inspect .candidate-choice{min-width:0;max-width:100%}
 .import-inspect>.import-queue{flex-wrap:wrap;gap:8px 12px}
-.import-photo-add{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.import-photo-add{display:flex;gap:8px;flex-wrap:nowrap;justify-content:flex-end;margin-left:auto}
 .import-photo-add .btn{white-space:nowrap}
+.import-photo-add button[data-val="camera"]>.shiye-icon,.import-direct-intro button[data-val="camera"]>.shiye-icon{transform:translateY(-2px)}
 .import-paper-size-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .import-inspect .inspector-settings .import-paper-size-heading label{display:block;min-width:0}
 .import-inspect .inspector-settings>.import-paper-size-heading+select{box-sizing:border-box;width:100%}
@@ -31,7 +34,7 @@
 .import-custom-size .import-paper-size-field input[type=range]{box-sizing:border-box;min-width:0;min-height:24px;width:calc(100% - 6px);margin-inline:3px;padding:0;border:0;background:transparent;accent-color:#52634b}
 .import-paper-size-heading .import-paper-rerun{border:0;background:transparent;color:#52634b;font-size:12px;white-space:nowrap;padding:4px 0;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .import-paper-size-heading .import-paper-rerun:disabled{opacity:.5;cursor:default}
-.import-inspect .inspector-settings .import-custom-size .import-paper-size-lock{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:7px;font-size:13px}
+.import-inspect .inspector-settings .import-custom-size .import-paper-size-lock{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:7px;font-size:14px}
 .import-custom-size .import-paper-size-lock input{flex:none;width:18px;height:18px;margin:0}
 #view .import-review .review-photo-intake-head{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
 #view .import-review .review-photo-intake-head:has(> :only-child){grid-template-columns:minmax(0,1fr)}
