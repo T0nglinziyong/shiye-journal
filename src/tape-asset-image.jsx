@@ -152,8 +152,8 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
     const frame=requestAnimationFrame(()=>{try{
       const reused=mode==='loop'?null:getFlatView(key);
       if(reused){paint(reused);return;}
-      const flat=tapeFlatCanvas(original,straighten===null?axis:'x',asset.tapeFlatCrop,
-        {maxSize,rotationRad:straighten??0});
+      const flat=tapeFlatCanvas(original,'x',asset.tapeFlatCrop,
+        {maxSize,rotationRad:straighten??(axis==='y'?-Math.PI/2:0)});
       if(!flat)return;
       if(mode==='loop')loopFlat.current=flat.canvas;
       const displayed=tapeCoverCanvas(flat.canvas,asset,mode,loopZoom,loopOffset.current);

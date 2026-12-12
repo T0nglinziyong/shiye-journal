@@ -20,6 +20,11 @@ try{
     offset.getContext('2d').fillRect(82,28,28,42);
     const offsetBlob=await new Promise(resolve=>offset.toBlob(resolve,'image/png'));
     const tape=await (await fetch('/samples/demo-repeat-tape.png')).blob();
+    const tapeImage=await createImageBitmap(tape);
+    const vertical=document.createElement('canvas');vertical.width=tapeImage.height;vertical.height=tapeImage.width;
+    const verticalContext=vertical.getContext('2d');verticalContext.translate(vertical.width,0);
+    verticalContext.rotate(Math.PI/2);verticalContext.drawImage(tapeImage,0,0);
+    const verticalTape=await new Promise(resolve=>vertical.toBlob(resolve,'image/png'));
     await new Promise((resolve,reject)=>{const tx=db.transaction(['assets','blobs'],'readwrite');
       tx.objectStore('assets').put({id:'postprocess-seal',blobId:'postprocess-seal',
         title:'印章处理测试',...initialMaterialClassification({kind:'seal'}),
@@ -31,9 +36,13 @@ try{
       tx.objectStore('assets').put({id:'postprocess-offset',blobId:'postprocess-offset',
         title:'偏心抠图测试',...initialMaterialClassification({kind:'sticker'}),
         physicalWidthMM:20,physicalHeightMM:30,createdAt:new Date().toISOString()});
+      tx.objectStore('assets').put({id:'postprocess-vertical-tape',blobId:'postprocess-vertical-tape',
+        title:'竖向胶带测试',...initialMaterialClassification({kind:'tape'}),
+        physicalWidthMM:16,physicalHeightMM:120,tapeAxis:'y',createdAt:new Date().toISOString()});
       tx.objectStore('blobs').put({id:'postprocess-seal',data:blob});
       tx.objectStore('blobs').put({id:'postprocess-tape',data:tape});
       tx.objectStore('blobs').put({id:'postprocess-offset',data:offsetBlob});
+      tx.objectStore('blobs').put({id:'postprocess-vertical-tape',data:verticalTape});
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });db.close();
   })()`);
@@ -153,6 +162,13 @@ try{
   assert.ok(tape.confirmed,JSON.stringify(tape));
   assert.equal(tape.mode,'repeatablePattern');
   assert.equal(tape.source,'postprocess-tape');
+  await click('[data-act="detail-back"]');
+  await click('[data-id="postprocess-vertical-tape"][data-act="detail"]','.detail-page');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
+    const rows=[...document.querySelectorAll('.detail-picture .tape-stack-preview canvas')];
+    if(rows.length===3&&rows.every(row=>row.width>row.height&&row.width>1))return true;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`),
+  'Vertical tape rotates to a horizontal repeated gallery automatically');
   await click('[data-act="detail-back"]');
   await click('[data-id="postprocess-offset"][data-act="detail"]','.detail-page');
   assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
