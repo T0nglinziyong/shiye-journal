@@ -61,6 +61,15 @@ try{
     return cards.length>0&&cards.every(card=>card.getBoundingClientRect().height<230&&
       card.querySelector('.similar-asset-cover')&&card.querySelector('.similar-asset-title'));})()`),
   'Similar material cards keep a compact image and title layout');
+  for(const width of [320,390]){
+    await browser.command('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+    await browser.sleep(50);
+    assert.ok(await browser.evaluate(`(()=>{const cards=[...document.querySelectorAll('.similar-assets-dialog .mini-asset')];
+      const y=cards.slice(0,4).map(card=>card.getBoundingClientRect().top);
+      return cards.length>=4&&Math.abs(y[0]-y[1])<1&&Math.abs(y[1]-y[2])<1&&y[3]>y[2];})()`),
+    `Similar materials keep three columns at ${width}px`);
+  }
+  await browser.command('Emulation.clearDeviceMetricsOverride');
   await browser.click('.mini-asset','.detail-columns');await browser.sleep(80);
   assert.ok(await browser.evaluate('scrollY')<12,
     'A similar material opens at the top');
