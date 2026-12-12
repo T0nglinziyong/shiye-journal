@@ -2633,12 +2633,14 @@ export function ImportSimplePage({state,onAction}){
   </div></section>:state.importDirect?<section className="import-intro import-direct-intro" data-react-page="importDirect">
     <div className="import-direct-intro-card"><h1>直接导入素材</h1>
       <p>每张照片保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
-      {button('select-file','＋ 选择照片','gallery','btn primary')}
+      {button('select-file','打开相机','camera','btn primary')}
+      {button('select-file','从相册选择','gallery','btn')}
       <small>默认设为非消耗品，之后可在素材详情中修改。</small>
     </div>
   </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong> <small>0 张已确认</small></div>
-      {button('select-file','＋ 添加照片','gallery','btn primary')}</div>
+      {button('select-file','打开相机','camera','btn primary')}
+      {button('select-file','从相册选择','gallery','btn')}</div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
         <div className="photo-preview import-demo-preview"><img
@@ -2904,7 +2906,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong> <small>{state.importRecords.filter(record=>record.confirmed).length} 张已确认</small></div>
-        <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div>
+        <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>打开相机</button>
+          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>＋ 添加照片</button></div></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}

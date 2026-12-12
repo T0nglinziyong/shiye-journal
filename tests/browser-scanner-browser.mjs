@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {browserHarness} from './browser-harness.mjs';
+import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
+
+const b=await browserHarness('shiye-browser-scanner',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5201',
+  async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
+    {source:`(${installUiCloudBase.toString()})(window);`}));
+try{
+  await b.wait('.series-grid');
+  await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await b.click('[data-act="import"]','.import-nav');
+  await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await b.evaluate(`(()=>{const canvas=document.createElement('canvas');canvas.width=480;canvas.height=640;
+    const context=canvas.getContext('2d');let frame=0;
+    const paint=()=>{context.fillStyle='#454c47';context.fillRect(0,0,480,640);
+      context.fillStyle='#f9f7e9';context.fillRect(72+(frame%2),80,340,480);
+      context.strokeStyle='#252c24';context.lineWidth=5;context.strokeRect(72+(frame%2),80,340,480);frame++;};
+    paint();window.__scannerFakeTimer=setInterval(paint,80);
+    const stream=canvas.captureStream(12);window.__scannerFakeStream=stream;
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>stream}});
+  })()`);
+  await b.click('[data-val="camera"]','.browser-scanner');
+  await b.wait('.browser-scanner video');
+  await b.wait('.browser-scanner video:not([data-pending])');
+  const started=Date.now();
+  while(!(await b.evaluate('document.querySelector(".browser-scanner video").videoWidth'))){
+    if(Date.now()-started>10000)throw Error('Fake camera did not produce a frame');
+    await b.sleep(50);
+  }
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner").matches(":modal")'),true);
+  assert.equal(await b.evaluate('getComputedStyle(document.body).position'),'fixed');
+  await b.sleep(3000);
+  assert.equal(await b.evaluate('!!document.querySelector(".browser-scanner-outline")'),true);
+  const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  await writeFile('/tmp/shiye-browser-scanner-mobile.png',Buffer.from(shot.data,'base64'));
+  await b.command('Emulation.setDeviceMetricsOverride',{width:1024,height:768,deviceScaleFactor:1,mobile:false});
+  const wide=await b.evaluate(`(()=>{const dialog=document.querySelector('.browser-scanner').getBoundingClientRect(),
+    controls=[...document.querySelectorAll('.browser-scanner-controls button')].map(el=>el.getBoundingClientRect());
+    return {dialog:{left:dialog.left,right:dialog.right,bottom:dialog.bottom},
+      controls:controls.map(rect=>({left:rect.left,right:rect.right,bottom:rect.bottom}))};})()`);
+  assert.ok(wide.controls.every(rect=>rect.left>=wide.dialog.left&&rect.right<=wide.dialog.right&&
+    rect.bottom<=wide.dialog.bottom),JSON.stringify(wide));
+  const wideShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  await writeFile('/tmp/shiye-browser-scanner-desktop.png',Buffer.from(wideShot.data,'base64'));
+  await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await b.click('.browser-scanner-shutter');
+  await b.wait('.browser-scanner-controls img');
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),0);
+  assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),0);
+  await b.click('.browser-scanner-shutter');
+  await b.click('.browser-scanner-controls>button:first-child');
+  await b.wait('.browser-scanner-review>div:nth-child(2)');
+  await b.click('.browser-scanner-review>div:nth-child(2) button:last-child');
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),1);
+  await b.click('.browser-scanner-finish','.import-inspector');
+  assert.equal(await b.evaluate('document.querySelectorAll(".queue-card").length'),1);
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner")'),null);
+  assert.equal(await b.evaluate('window.__scannerFakeStream.getVideoTracks()[0].readyState'),'ended');
+  assert.deepEqual(b.errors,[]);
+}finally{await b.close();}

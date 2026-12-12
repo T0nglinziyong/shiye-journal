@@ -80,6 +80,7 @@ import './work-pages.css';
 import './work-cover-design.css';
 import './catalog-navigation.css';
 import './wide-workflows.css';
+import './browser-scanner.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -1824,7 +1825,19 @@ async function runAppAction(action,id,value){try{
     if(!decision.discard)route(returnToMatching?'matching':'works',{back:true,replaceHistory:true});
     break;
   }
-  case 'select-file':if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}if(value==='camera')fileInput.setAttribute('capture','environment');else fileInput.removeAttribute('capture');fileInput.click();break;case 'preview-crop':if(state.editingPaperCorners)await previewCorrection();else{state.paperAdjustmentOriginalCorners=state.paperCorners?structuredClone(state.paperCorners):null;state.editingPaperCorners=true;render();}break;case 'confirm-import':{
+  case 'select-file':{
+    if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}
+    if(value==='camera'){
+      const {BrowserScanner}=await import('./react-browser-scanner.jsx');
+      openOverlay(createElement(BrowserScanner,{
+        maxPhotos:Math.max(0,12-state.importRecords.length),onClose:closeOverlay,
+        onGallery:()=>{closeOverlay();fileInput.removeAttribute('capture');fileInput.click();},
+        onFinish:async files=>{closeOverlay();await receiveImportPhotos(files);}
+      }));
+    }else{fileInput.removeAttribute('capture');fileInput.click();}
+    break;
+  }
+  case 'preview-crop':if(state.editingPaperCorners)await previewCorrection();else{state.paperAdjustmentOriginalCorners=state.paperCorners?structuredClone(state.paperCorners):null;state.editingPaperCorners=true;render();}break;case 'confirm-import':{
     const highRes=createHighResCandidateResolver();
     try{await saveImportBatch({state,db,urls,render,onSaved:(records,context)=>{
       // The imported cutouts are already held by this account's local URLs.
@@ -3530,17 +3543,6 @@ async function openCutoutCheck(id,candidate=null){
     record.candidateData?.includes(candidate)||record.selectedCandidates?.includes(candidate)||
     record.candidateData?.some(item=>item.region===candidate.region)||
     record.selectedCandidates?.some(item=>item.region===candidate.region)):null;
-  const loadBackground=async()=>{
-    if(sourceRecord){
-      if(sourceRecord.correctedURL||sourceRecord.url){
-        const response=await fetch(sourceRecord.correctedURL||sourceRecord.url);
-        if(!response.ok)throw Error('背景照片未能读取');
-        return response.blob();
-      }
-      return sourceRecord.file||null;
-    }
-    return a.photoBlobId?(await readTimeout(db.get('blobs',a.photoBlobId)))?.data:null;
-  };
   const loadFullFrame=async()=>{
     if(candidate?.previewOnly&&sourceRecord?.file){
       let task=cutoutFullFrameJobs.get(candidate);
@@ -3562,7 +3564,7 @@ async function openCutoutCheck(id,candidate=null){
   };
   const openEditor=()=>{if(cancelled)return Promise.resolve();releaseLoading();return showCutoutEditor({
     body,modal,original,saved,recognition,candidateFrame,finalMaskBlob,title:a.title,processing,toast,
-    editPixels,loadBackground,loadFullFrame,
+    editPixels,loadFullFrame,
     isCancelled:()=>cancelled,
     onPhase:phase,
     onLoadInitialMask:compact?async()=>{

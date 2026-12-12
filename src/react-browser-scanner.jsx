@@ -1,0 +1,127 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {lockPageForDialog} from './modal-page-scroll.js';
+import {visionTask} from './vision-runtime.js';
+
+const sampleSize=480;
+const frameInterval=550;
+const captureBlob=canvas=>new Promise((resolve,reject)=>
+  canvas.toBlob(blob=>blob?resolve(blob):reject(Error('拍摄失败，请重试')),'image/jpeg',.92));
+const cameraMessage=error=>error?.name==='NotAllowedError'?'没有相机权限，请在浏览器设置中允许访问相机。':
+  error?.name==='NotFoundError'?'没有找到可用相机，请改用选择照片。':
+  error?.name==='NotReadableError'?'相机正被其他应用占用，请关闭后重试。':
+  error?.message||'相机暂时无法打开，请改用选择照片。';
+const outline=(points,size)=>points?.length===4?points.map(({x,y})=>
+  `${x*size.width},${y*size.height}`).join(' '):'';
+
+export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
+  const dialogRef=useRef(null),videoRef=useRef(null),streamRef=useRef(null),runningRef=useRef(false),
+    detectingRef=useRef(false),lastDetectRef=useRef(0),cornersRef=useRef(null),photosRef=useRef([]),
+    reviewRef=useRef(false);
+  const [status,setStatus]=useState('正在打开相机…'),[photos,setPhotos]=useState([]),
+    [corners,setCorners]=useState(null),[videoSize,setVideoSize]=useState({width:1,height:1}),
+    [busy,setBusy]=useState(false),[review,setReview]=useState(false);
+  const setPhotoQueue=next=>{photosRef.current=next;setPhotos(next);};
+
+  useEffect(()=>{
+    const dialog=dialogRef.current,video=videoRef.current;
+    dialog.showModal();lockPageForDialog(dialog);
+    let active=true,frame=0;
+    const detect=async time=>{
+      if(!active)return;
+      frame=requestAnimationFrame(detect);
+      if(!runningRef.current||detectingRef.current||reviewRef.current||time-lastDetectRef.current<frameInterval||
+          !video.videoWidth||!video.videoHeight)return;
+      detectingRef.current=true;lastDetectRef.current=time;
+      const width=Math.round(sampleSize*Math.min(1,video.videoWidth/video.videoHeight)),
+        height=Math.round(sampleSize*Math.min(1,video.videoHeight/video.videoWidth)),
+        canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(video,0,0,width,height);
+      try{
+        const result=await visionTask('quad',{pixels:ctx.getImageData(0,0,width,height).data,
+          width,height,transferInput:true});
+        if(!active)return;
+        // Smooth only nearby proposals; a new sheet can enter the view at any time.
+        const prior=cornersRef.current;
+        const distance=prior&&result?.length===4?Math.max(...result.map((p,i)=>
+          Math.hypot(p.x-prior[i].x,p.y-prior[i].y))):1;
+        const next=result?.length===4?distance<.12?
+          result.map((point,i)=>({x:prior[i].x*.7+point.x*.3,y:prior[i].y*.7+point.y*.3})):result:null;
+        cornersRef.current=next;setCorners(next);
+        setStatus(next?'已识别页面边缘，可拍摄':'请让纸张完整进入画面');
+      }catch(error){
+        if(active){cornersRef.current=null;setCorners(null);setStatus('边缘检测暂不可用，仍可手动拍摄');}
+      }finally{detectingRef.current=false;}
+    };
+    const start=async()=>{
+      try{
+        if(!navigator.mediaDevices?.getUserMedia)throw Error('当前浏览器不支持网页相机');
+        const stream=await navigator.mediaDevices.getUserMedia({audio:false,
+          video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+        if(!active){stream.getTracks().forEach(track=>track.stop());return;}
+        streamRef.current=stream;video.srcObject=stream;
+        await video.play();
+        setVideoSize({width:video.videoWidth,height:video.videoHeight});
+        runningRef.current=true;setStatus('请让纸张完整进入画面');
+        frame=requestAnimationFrame(detect);
+      }catch(error){if(active)setStatus(cameraMessage(error));}
+    };
+    void start();
+    return ()=>{active=false;runningRef.current=false;cancelAnimationFrame(frame);
+      streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;
+      video.srcObject=null;
+      for(const item of photosRef.current)URL.revokeObjectURL(item.url);
+      if(dialog.open)dialog.close();};
+  },[]);
+
+  const shoot=async()=>{
+    const video=videoRef.current;if(busy||photosRef.current.length>=maxPhotos||!video?.videoWidth)return;
+    setBusy(true);
+    try{
+      const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+      canvas.getContext('2d').drawImage(video,0,0);
+      const blob=await captureBlob(canvas),index=photosRef.current.length+1,
+        file=new File([blob],`拾页拍摄-${Date.now()}-${index}.jpg`,{type:'image/jpeg'}),
+        url=URL.createObjectURL(blob);
+      setPhotoQueue([...photosRef.current,{file,url,corners:cornersRef.current}]);
+      setStatus(`已拍摄 ${index} 张，可继续拍摄`);
+    }catch(error){setStatus(cameraMessage(error));}
+    finally{setBusy(false);}
+  };
+  const remove=index=>{const next=photosRef.current.slice(),[item]=next.splice(index,1);
+    URL.revokeObjectURL(item.url);setPhotoQueue(next);};
+  const move=(index,delta)=>{const next=photosRef.current.slice(),other=index+delta;
+    if(other<0||other>=next.length)return;
+    [next[index],next[other]]=[next[other],next[index]];setPhotoQueue(next);};
+  const finish=async()=>{
+    if(busy||!photosRef.current.length)return;
+    setBusy(true);
+    try{await onFinish(photosRef.current.map(item=>item.file));}
+    catch(error){setStatus(cameraMessage(error));setBusy(false);}
+  };
+  return createPortal(<dialog ref={dialogRef} className="browser-scanner" aria-label="浏览器拍摄">
+    <div className="browser-scanner-shell">
+      <header><button type="button" onClick={onClose} aria-label="关闭相机">×</button>
+        <strong>拍摄照片</strong><button type="button" onClick={onGallery}>从相册选择</button></header>
+      <div className="browser-scanner-stage">
+        <video ref={videoRef} autoPlay playsInline muted aria-label="实时相机画面"/>
+        {corners&&!review?<svg className="browser-scanner-outline" viewBox={`0 0 ${videoSize.width} ${videoSize.height}`}
+          preserveAspectRatio="xMidYMid meet" aria-hidden="true"><polygon points={outline(corners,videoSize)}/></svg>:null}
+        {review?<div className="browser-scanner-review" aria-label="已拍照片">
+          {photos.map((item,index)=><div key={item.url}><img src={item.url} alt={`照片 ${index+1}`}/>
+            <div><span>照片 {index+1}</span><button type="button" onClick={()=>move(index,-1)} disabled={index===0}>前移</button>
+              <button type="button" onClick={()=>move(index,1)} disabled={index===photos.length-1}>后移</button>
+              <button type="button" onClick={()=>remove(index)}>删除</button></div></div>)}</div>:null}
+      </div>
+      <footer><p role="status">{status}</p><div className="browser-scanner-controls">
+        <button type="button" onClick={()=>{reviewRef.current=!review;setReview(!review);}} disabled={!photos.length}>
+          {photos.length?<><img src={photos.at(-1).url} alt=""/><span>{photos.length}</span></>:'已拍 0 张'}</button>
+        <button type="button" className="browser-scanner-shutter" onClick={shoot}
+          disabled={busy||review||photos.length>=maxPhotos||!runningRef.current} aria-label="拍摄照片"/>
+        <button type="button" className="browser-scanner-finish" onClick={finish}
+          disabled={busy||!photos.length}>完成</button></div></footer>
+    </div>
+  </dialog>,document.body);
+}

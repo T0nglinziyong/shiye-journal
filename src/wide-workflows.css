@@ -9,6 +9,13 @@
 .review-direct-batch .review-direct-item>.review-candidate{height:auto}
 .review-direct-batch .review-candidates{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 #view .import-inspect .import-custom-size{grid-template-columns:minmax(0,1fr);gap:6px}
+.import-inspect .inspect-columns,.import-inspect .import-inspector,
+.import-inspect .inspector-scroll,.import-inspect .inspector-settings,
+.import-inspect .import-candidate-grid{min-width:0;max-width:100%}
+.import-inspect .inspector-scroll{overflow-x:hidden;touch-action:pan-y}
+.import-inspect .inspector-settings>*{min-width:0;max-width:100%}
+.import-inspect .candidate-choice{min-width:0;max-width:100%}
+.import-photo-add{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .import-custom-size .import-paper-size-field{display:grid;grid-template-columns:28px 96px minmax(0,1fr);align-items:center;gap:7px;min-width:0}
 .import-custom-size .import-paper-size-field label{display:block;margin:0;font-size:13px}
 .import-custom-size .import-paper-number{position:relative;display:block;min-width:0}
