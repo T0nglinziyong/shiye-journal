@@ -14,7 +14,10 @@ export function mergeMaterialProcessing(asset,type,result,expectedSource){
   if(materialProcessingSource(asset)!==expectedSource)throw Error('素材抠图已改变，请重新打开素材处理');
   const next={...asset,updatedAt:new Date().toISOString()};
   if(type==='imprint')next.imprintProcessing=result;
-  else if(type==='tape')Object.assign(next,result);
+  else if(type==='tape'){
+    Object.assign(next,result);
+    if(!asset.tapeProcessing?.confirmed&&!asset.coverView)next.coverView='stack';
+  }
   else throw Error('未知素材处理方式');
   return next;
 }
@@ -32,7 +35,7 @@ export function imprintContentBounds(alpha,width,height){
     right:Math.min(width,right+pad+1),bottom:Math.min(height,bottom+pad+1)};
 }
 
-export function prepareImprint(image,{mode='auto',threshold=.16,color='#282320',opacity=1,
+export function prepareImprint(image,{mode='auto',threshold=.16,color='#ad493a',opacity=1,
   backgroundRGB,inkRGB,crop={left:0,top:0,right:1,bottom:1},mirror=false}={}){
   const region=normalizeTapeFlatCrop(crop)||{left:0,top:0,right:1,bottom:1};
   const sx=Math.floor(image.width*region.left),sy=Math.floor(image.height*region.top);

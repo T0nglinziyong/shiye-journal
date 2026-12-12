@@ -38,7 +38,7 @@ export function lockPageForDialog(dialog){
 
 export function observeModalPageScroll(){
   if(observer)return;
-  const selector='dialog[open],.cloud-admin-backdrop:not([hidden]),.shell-add-backdrop:not([hidden]),.import-leave-dialog:not([hidden]),.creative-live-view:not([hidden])';
+  const selector='dialog[open],.cloud-admin-backdrop:not([hidden]),.import-leave-dialog:not([hidden]),.creative-live-view:not([hidden])';
   const sync=()=>{
     if(document.querySelector(selector))acquire(observedOwner);
     else release(observedOwner);

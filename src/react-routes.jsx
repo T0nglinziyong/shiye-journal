@@ -94,10 +94,14 @@ import {assetInsightKeywords,inventoryInsights,inventoryKeywordInsights,inventor
 import {InventoryKeywordCloud} from './react-inventory-keyword-cloud.jsx';
 import {selectedMatchUses} from './journal-match-uses.js';
 
-function RouteImage({asset,source,priority=false,flattenTape=false}){
-  const src=asset&&((asset.blobId?source(asset.blobId):'')||asset.staticPath);
+function RouteImage({asset,source,priority=false,flattenTape=false,viewMode,loopZoom}){
+  const mode=viewMode||asset?.coverView|| (flattenTape?'flat':'original');
+  const blobId=asset?.kind==='seal'&&mode==='imprint'&&asset.imprintProcessing?.blobId
+    ?asset.imprintProcessing.blobId:asset?.blobId;
+  const src=asset&&((blobId?source(blobId):'')||asset.staticPath);
   return src?<><TapeAssetImage asset={asset} src={src} loading={priority?'eager':'lazy'}
-    priority={priority} alt={asset.title} flattenTape={flattenTape}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
+    priority={priority} alt={asset.title} flattenTape={flattenTape} viewMode={mode}
+    loopZoom={loopZoom}/><OrganizationBadge id={asset.id} asset={asset}/></>:<span>无预览</span>;
 }
 
 function DetailLinkIcon({kind}){
@@ -107,6 +111,21 @@ function DetailLinkIcon({kind}){
   return <span className="detail-link-icon"><svg className="shiye-icon" viewBox="0 0 24 24"
     width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{lines}</svg></span>;
+}
+
+function DetailCoverIcon({kind}){
+  const paths={
+    down:'M6 9l6 6 6-6',
+    stack:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+    loop:'M3 12a8.9 8.9 0 0 1 15-6l3 3M21 4v5h-5M21 12A8.9 8.9 0 0 1 6 18l-3-3m0 5v-5h5',
+    pic:'M3 4h18v16H3zM4 17l5-5 4 4 3-3 5 5M15 9h1',
+    seal:'M4 18h16v-2c0-4-6-2-6-6 0-2 2-3 1-5a3.3 3.3 0 0 0-6 0c-1 2 1 3 1 5 0 4-6 2-6 6zM5 21h14',
+    check:'M4 12l5 5L20 6',
+    pin:'M15 3l6 6-4 1-3 5v3L6 10h3l5-4zM9 15l-6 6',
+    expand:'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5'
+  };
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]||paths.pic}/></svg>;
 }
 
 function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
@@ -1880,15 +1899,26 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
+export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onCloseSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,reopenSimilarScrollY=0,account='browser'}){
+  const defaultCoverView=asset.coverView||(asset.kind==='tape'?'stack':'original');
+  const [coverView,setCoverView]=useState(defaultCoverView);
+  useEffect(()=>setCoverView(defaultCoverView),[asset.id,asset.coverView,asset.kind]);
+  const [loopZoom,setLoopZoom]=useState(2);
+  const coverSwipe=useRef(null);
+  const [coverMenuOpen,setCoverMenuOpen]=useState(false);
+  const coverChoices=asset.kind==='seal'
+    ?[['original','原章'],['imprint','印迹']]
+    :asset.kind==='tape'
+      ?[['stack','折行总览'],['loop','循环预览'],['original','原图']]:[];
   const [similarOpen,setSimilarOpen]=useState(false);
+  const closeSimilar=()=>{setSimilarOpen(false);onCloseSimilar?.();};
   const similarOriginScroll=useRef(0);
   const [inventoryOpen,setInventoryOpen]=useState(null);
   const [similarResults,setSimilarResults]=useState([]);
   const [similarStatus,setSimilarStatus]=useState('');
   const [,refresh]=useState(0);
   useEffect(()=>{const update=()=>refresh(value=>value+1);window.addEventListener('shiye-asset-refresh',update);return ()=>window.removeEventListener('shiye-asset-refresh',update);},[]);
-  useEffect(()=>{if(reopenSimilarToken)setSimilarOpen(true);},[reopenSimilarToken]);
+  useEffect(()=>{if(reopenSimilarToken){similarOriginScroll.current=reopenSimilarScrollY;setSimilarOpen(true);}},[reopenSimilarToken]);
   useEffect(()=>{
     if(!similarOpen)return;
     let active=true;
@@ -1929,19 +1959,37 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
   return <div className="detail-page" data-react-page="assetDetail">
     <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div>
-    <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
-      <RouteImage asset={asset} source={source} priority flattenTape/>
-    </div><div className="detail-copy"><div className="detail-title-row">
+    <section className="detail-columns"><div className="detail-gallery" data-view-mode={coverView}><div className="detail-picture"
+      onPointerDown={event=>{if(event.target.closest('button')||coverView==='loop')return;
+        coverSwipe.current={x:event.clientX,y:event.clientY};}}
+      onPointerUp={event=>{const start=coverSwipe.current;coverSwipe.current=null;
+        if(!start||coverChoices.length<2)return;
+        const dx=event.clientX-start.x,dy=event.clientY-start.y;
+        if(Math.abs(dx)<=Math.max(36,Math.abs(dy)*1.25))return;
+        const index=coverChoices.findIndex(([mode])=>mode===coverView);
+        setCoverView(coverChoices[(index+(dx<0?1:-1)+coverChoices.length)%coverChoices.length][0]);}}>
+      <RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView} loopZoom={loopZoom}/>
+      {coverView==='loop'?<div className="detail-cover-magnify"><span>左右拖动</span>{[1,2,3].map(value=><button key={value} type="button"
+        className={loopZoom===value?'on':''} onClick={()=>setLoopZoom(value)}>{value}×</button>)}</div>:null}
+    </div><div className="detail-cover-dock">
+      {coverChoices.length?<button type="button" className="detail-cover-picker" aria-label={`切换视图，当前为${coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}`}
+        onClick={()=>setCoverMenuOpen(true)}><DetailCoverIcon kind={coverView==='imprint'?'seal':coverView==='original'?'pic':coverView}/>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}<DetailCoverIcon kind="down"/></button>:<span className="detail-cover-sole">原图</span>}
+      <div className="detail-cover-pager">{coverChoices.map(([mode,label])=><button key={mode} type="button" aria-label={label}
+        aria-pressed={coverView===mode} onClick={()=>setCoverView(mode)}><i/></button>)}</div>
+      <div className="detail-cover-right">{coverChoices.length?<button type="button" className="detail-cover-pin"
+        disabled={coverView===defaultCoverView}
+        onClick={()=>onAction('detail-cover',asset.id,coverView)}><DetailCoverIcon kind={coverView===defaultCoverView?'check':'pin'}/>{coverView===defaultCoverView?'封面':'设为封面'}</button>:null}</div>
+    </div></div><div className="detail-copy"><div className="detail-title-row">
       <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
-      </div>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
+      </div><div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
         <div><small>素材类型</small><span>{kindName(asset.kind)}{asset.kind==='other'?'':` · ${materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}`}</span></div>
         <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
-      <div className="detail-dots">● ● ● ●</div><hr/>
+      <hr/>
       {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
         <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
           <button type="button" onClick={()=>setInventoryOpen('new')}>＋ 记一笔</button>
@@ -1951,35 +1999,41 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
-      {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>:
+      {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<div className="mp-actions-v4">
+        <button type="button" className="btn" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 20l5-1 12-12-4-4L5 15zM14 6l4 4M13 20h8"/></svg>编辑素材信息</button>
+        <button type="button" className="btn" data-act="detail-process" data-react-action="true" disabled={!['tape','seal'].includes(asset.kind)} onClick={act('detail-process')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>专用素材处理</button>
+      </div>:publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材信息</span></button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
-      {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<button className="btn detail-add" data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>素材处理</button>:null}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
         <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>{similarOriginScroll.current=window.scrollY;setSimilarOpen(true);}}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
         {publicSite?<button className="btn" data-act="asset-print-pdf" data-react-action="true" onClick={onExportPrint}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去导出</span></button>:
           <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
       </div>{!publicSite?<div className="detail-small">
-        {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>
+        {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材信息</span></button>
         <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button>
-        {materialProcessingEnabled?<button data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>素材处理</button>:null}</>:null}
+        {materialProcessingEnabled?<button disabled={!['tape','seal'].includes(asset.kind)} data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>专用素材处理</button>:null}</>:null}
         <button type="button" data-act="asset-print-pdf" data-react-action="true"
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
+    {coverMenuOpen?createPortal(<div className="detail-cover-backdrop" onClick={()=>setCoverMenuOpen(false)}><section className="detail-cover-menu" role="dialog" aria-modal="true" aria-label="切换视图" onClick={event=>event.stopPropagation()}><header><h2>切换视图</h2><button type="button" aria-label="关闭" onClick={()=>setCoverMenuOpen(false)}>×</button></header>{coverChoices.map(([mode,label])=><button key={mode} type="button" className="detail-cover-option" aria-current={coverView===mode?'true':undefined} onClick={()=>{setCoverView(mode);setCoverMenuOpen(false);}}><span className="detail-cover-option-preview"><RouteImage asset={asset} source={source} viewMode={mode} flattenTape/></span><span><strong>{label}</strong><small>{mode===defaultCoverView?'当前封面':mode==='stack'?'分三行查看整条胶带':mode==='loop'?'检查连续纹样':mode==='imprint'?'查看提取出的图案':'查看素材原图'}</small></span>{coverView===mode?<b>✓</b>:null}</button>)}</section></div>,document.body):null}
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
       loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}
     {similarOpen?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
-      if(event.target===event.currentTarget)setSimilarOpen(false);}}>
+      if(event.target===event.currentTarget)closeSimilar();}}>
       <section className="cloud-admin-panel similar-assets-dialog" role="dialog" aria-modal="true" aria-label="相似素材">
-        <div className="dialog-head material-dialog-head"><MaterialBackButton data-act="detail-similar-back"
-          onClick={()=>setSimilarOpen(false)}/><h2>相似素材</h2></div>
+        <div className="dialog-head material-dialog-head"><button type="button" className="material-dialog-cancel"
+          onClick={closeSimilar}>取消</button><h2>相似素材</h2></div>
         {!similar.length?<p role="status">{similarStatus}</p>:null}
         <div className="mini-assets">{similar.map(entry=><button type="button"
           className="mini-asset" key={entry.id} data-similar={entry.id} onClick={()=>{
             setSimilarOpen(false);onSelectSimilar(entry.id,similarOriginScroll.current);}}>
-          <RouteImage asset={entry} source={source}/><span>{entry.title}</span>
+          <div className="similar-asset-cover"><RouteImage asset={entry} source={source}/></div>
+          <span className="similar-asset-title">{entry.title}</span>
         </button>)}</div>
       </section></div>,document.body):null}
   </div>;
@@ -2739,8 +2793,8 @@ function ReviewMaterialContent({image,title,detail,selected}){
 }
 
 export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuantityChange,onMatchRetry,onMatchSkip}){
-  const [,setRevision]=useState(0);
   const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
+  const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
@@ -2767,8 +2821,8 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
           .filter(id=>byId.has(id));
         const selectedUses=new Map(chosen.map(item=>[item.assetId,item.uses]));
-        const collapsed=collapsedRecords.has(ri);
         const allSelected=presented.length>0&&presented.every(id=>selectedUses.has(id));
+        const collapsed=collapsedRecords.has(ri);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
@@ -3061,7 +3115,6 @@ function ReviewSeriesSelect({value='',recordIndex=null,seriesOptions,onSeriesCha
 export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTitleChange,
   onEditCandidate,onImportQuantityChange,onCheckCandidate,onError}){
   const [dialog,setDialog]=useState(null);
-  const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
   const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
@@ -3177,7 +3230,6 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
         const columns=record.workPaperColumns===true||pattern==='columns';
         const candidates=record.selectedCandidates||[];
-        const collapsed=collapsedRecords.has(ri);
         const allSelected=candidates.length>0&&candidates.every(candidate=>candidate.selected);
         const seriesField=!snapshot?<label className="record-series-label">所属系列
           <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
@@ -3192,16 +3244,22 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><rect x="2.75" y="2.75" width="14.5" height="14.5" rx="4" stroke="currentColor" strokeWidth="1.5"/>
                   {allSelected?<path d="m6.4 10 2.35 2.4 4.85-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>:null}</svg>
                 {allSelected?'取消全选':'全选'}</button>:null}
-              <button type="button" className="review-record-collapse" aria-expanded={!collapsed}
-                aria-label={`${collapsed?'展开':'折叠'}照片 ${ri+1}`}
-                onClick={()=>setCollapsedRecords(current=>{
-                  const next=new Set(current);next.has(ri)?next.delete(ri):next.add(ri);return next;
-                })}>{collapsed?'展开':'折叠'}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
-                  <path d={collapsed?'m5.5 7.5 4.5 4.5 4.5-4.5':'m5.5 12.5 4.5-4.5 4.5 4.5'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+              <button type="button" className="review-record-collapse" aria-expanded="true"
+                aria-label={`折叠照片 ${ri+1}`}
+                onClick={event=>{
+                  const button=event.currentTarget,body=button.closest('.review-record')?.querySelector('.review-record-layout');
+                  if(!body)return;
+                  body.hidden=!body.hidden;
+                  button.setAttribute('aria-expanded',String(!body.hidden));
+                  button.setAttribute('aria-label',`${body.hidden?'展开':'折叠'}照片 ${ri+1}`);
+                  button.querySelector('span').textContent=body.hidden?'展开':'折叠';
+                  button.querySelector('path').setAttribute('d',body.hidden?'m5.5 7.5 4.5 4.5 4.5-4.5':'m5.5 12.5 4.5-4.5 4.5 4.5');
+                }}><span>折叠</span><svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                  <path d="m5.5 12.5 4.5-4.5 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg></button>
             </div>
           </div>
-          {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
+          <div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
           {!work&&!snapshot?<div className="review-photo-intake">
             <div className="review-photo-intake-head">{seriesField}
             {intakeBatch.mode==='per-photo'?<label>入库方式<select value={intake.photos?.[ri]?.mode||'new'}
@@ -3238,7 +3296,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 </div></div>:null}
               {candidates.map((candidate,ci)=>materialCard(candidate,ri,ci))}
             </>}
-          </div></div>:null}
+          </div></div>
         </div>;
       })}
     </section>

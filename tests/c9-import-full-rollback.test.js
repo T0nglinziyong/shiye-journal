@@ -12,7 +12,7 @@ const expected={
   // Reviewed change: React owns catalog controls, import queue, candidate controls and review menus;
   // recognition and segmentation code remains unchanged.
   'styles.css':'c6b7945ba3ffeb4373dbe38f97bc96dbfd9e5178',
-  'responsive.css':'329716a481556a81e62912d2adeb8930d1368b47',
+  'responsive.css':'207ce161bab800ed6847e3fd1bff1d0b42622a68',
   // Reviewed change: editable work keeps candidate frames without the redundant full photo;
   // library materials no longer copy sourceRegion; import sheets keep explicit batch/page/item ordering.
   // Recognition and segmentation are unchanged. Imported work and snapshot

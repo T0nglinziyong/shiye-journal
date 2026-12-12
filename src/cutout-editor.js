@@ -212,7 +212,7 @@ export async function showCutoutEditor({
   const updateTransform=()=>{preview.style.transform=`translate(${panX}px, ${panY}px) scale(${zoom})`;};
   const fit=()=>{
     const host=preview.parentElement,r=host.getBoundingClientRect(),
-      box=containBox(highFrame?.width||displayWidth,highFrame?.height||displayHeight,r.width,r.height),
+      box=containBox(displayWidth,displayHeight,r.width,r.height),
       scene=showScene(),width=scene?box.width*backgroundWidth/displayWidth:box.width,
       height=scene?box.height*backgroundHeight/displayHeight:box.height;
     Object.assign(preview.style,{width:width+'px',height:height+'px',left:(r.width-width)/2+'px',top:(r.height-height)/2+'px'});
@@ -281,8 +281,10 @@ export async function showCutoutEditor({
       width=backgroundCrop.width*backgroundPhoto.width,
       height=backgroundCrop.height*backgroundPhoto.height;
     if(!(width>0&&height>0))return;
-    const sx=backgroundCrop.cropWidth*previewScale/width,
-      sy=backgroundCrop.cropHeight*previewScale/height,
+    const sx=(backgroundCrop.cropWidth||width)*displayWidth/
+        (backgroundCrop.frameWidth||frame.width)/width,
+      sy=(backgroundCrop.cropHeight||height)*displayHeight/
+        (backgroundCrop.frameHeight||frame.height)/height,
       angle=(Number(backgroundCrop.rotation)||0)*Math.PI/180;
     pctx.save();pctx.globalAlpha=.62;
     pctx.translate(backgroundWidth/2,backgroundHeight/2);

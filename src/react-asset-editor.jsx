@@ -4,6 +4,7 @@ import {materialRoles,materialKindDetails,materialKinds,contentCategories,
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {materialReviewStatus} from './material-classification.js';
 import {visibleImageBounds,materialPreviewGeometry} from './material-preview-geometry.js';
+import {MaterialDialogHeader} from './react-material-dialog-header.jsx';
 
 const tabNames=['基本信息','尺寸与角度','分类与标签'];
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
@@ -87,12 +88,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   return <div className="cloud-admin-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();}}>
     <section className="cloud-admin-panel material-editor-dialog" role="dialog" aria-modal="true" aria-label="编辑素材">
-      <div className="dialog-head asset-edit-head">
-        <button type="button" id="asset-dialog-close" aria-label="取消编辑" onClick={onClose}>取消</button>
-        <h2>编辑素材</h2>
-        <button type="button" className="btn primary" id="save-asset" disabled={busy}
-          onClick={()=>void submit()}>应用</button>
-      </div>
+      <MaterialDialogHeader title="编辑素材" cancelId="asset-dialog-close" applyId="save-asset"
+        onCancel={onClose} onApply={()=>void submit()} applyDisabled={busy}/>
       <div className="material-editor"><div className="material-editor-preview asset-size-preview" ref={previewRef}>
         <div className="asset-size-preview-art" style={{
           width:geometry?.visibleWidth,height:geometry?.visibleHeight,

@@ -12,15 +12,15 @@ test('classification prompt provides current taxonomy and concise output contrac
  assert.match(prompt,/多个素材平铺在一张纸或背景板上拍摄/);
  assert.match(prompt,/素材直接拍摄，画面中没有纸张/);
  assert.match(prompt,/两种拍摄场景都适用同一套素材分类/);
- assert.match(prompt,/每组通常 1–5 项/);
+ assert.match(prompt,/每组可写 0–8 项/);
  assert.match(prompt,/可移便签选 note/);
  assert.match(prompt,/纸张、卡片/);
  assert.match(prompt,/独立贴片选 sticker/);
  assert.match(prompt,/secondaryRoles/);
  assert.match(prompt,/paper\.background=背景纸/);
  assert.match(prompt,/point\.free=自由摆放/);
- assert.match(prompt,/descriptionConfidence/);
- assert.match(prompt,/templateUseNotesConfidence/);
+ assert.doesNotMatch(prompt,/descriptionConfidence/);
+ assert.doesNotMatch(prompt,/templateUseNotesConfidence/);
  assert.match(prompt,/digitalMaterial/);
  assert.doesNotMatch(prompt,/"cutout":/);
  assert.doesNotMatch(prompt,/orientation\.deltaDegrees/);
@@ -45,15 +45,15 @@ test('cloud classification reads account-owned images and commits a user-safe re
   if(address.hostname==='api.deepseek.com'){
    const payload=JSON.parse(options.body);
    assert.deepEqual(payload.thinking,{type:'disabled'});
-   assert.equal(payload.max_tokens,2000);
+   assert.equal(payload.max_tokens,2600);
    assert.deepEqual(payload.messages[0].content.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),['original']);
    assert.match(payload.messages[0].content[0].text,/paper\.background=背景纸/);
    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({
-    ...sample,title:'布片',titleConfidence:.99,description:'画面中有一张方形纸片，纸片上有浅色格纹。',descriptionConfidence:.91,
-    templateUseNotes:'完整格纹主体，边缘无书写留白。',templateUseNotesConfidence:.9,
-    digitalMaterial:true,kind:{id:'paper',confidence:.99},
-    kindDetail:{id:'paper.basic',confidence:.96},role:{id:'accent',confidence:.95},
-    contentTags:[{value:'布纹',confidence:.96}],materialTags:[{value:'布料',confidence:.4}]
+    ...sample,title:'布片',description:'画面中有一张方形纸片，纸片上有浅色格纹。',
+    templateUseNotes:'完整格纹主体，边缘无书写留白。',
+    digitalMaterial:true,kind:'paper',
+    kindDetail:'paper.basic',role:'accent',
+    contentTags:['布纹'],materialTags:['布料']
    })}}]}),{headers:{'content-type':'application/json'}});
   }
   assert.equal(options.headers.Authorization,'Bearer test-token');
@@ -78,13 +78,14 @@ test('cloud classification reads account-owned images and commits a user-safe re
     return {revision:13};}});
  const result=await classify('test-token',userID,asset.id);
  assert.equal(classify.configured,true);assert.equal(result.revision,13);
- assert.equal(committed.kind,'sticker');assert.equal(committed.title,'我的布纹贴纸');
+ assert.equal(committed.kind,'paper');assert.equal(committed.title,'布片');
  assert.equal(committed.reviewStatus,'ready');
  assert.equal(committed.description,'一张方形纸片，纸片上有浅色格纹。');
  assert.equal(committed.descriptionEvidence.source,'ai');
  assert.equal(committed.nonConsumable,true);
  assert.equal(committed.templateUseNotes,'完整格纹主体，边缘无书写留白。');
- assert.deepEqual(committed.contentTags,['布纹']);assert.deepEqual(committed.materialTags,[]);
+ assert.deepEqual(committed.contentTags,['布纹']);assert.deepEqual(committed.materialTags,['布料']);
+ assert.equal(committed.tagGroupEvidence.contentTags.source,'ai');
  assert.equal(Object.hasOwn(result,'orientation'),false);
  assert.equal(committed.processingRecord?.displayRotationDegrees,undefined);
  assert.ok(seen.some(url=>url.includes('/v1/storages/object/')));
@@ -103,7 +104,7 @@ test('the same corrected photo precedes each full-resolution material and forms 
   const address=new URL(String(url));
   if(address.hostname==='api.deepseek.com'){
    payloads.push(JSON.parse(options.body));
-   return Response.json({choices:[{message:{content:JSON.stringify({...sample,kind:{id:'sticker',confidence:.9},kindDetail:null,role:{id:'accent',confidence:.9}})}}]});
+   return Response.json({choices:[{message:{content:JSON.stringify({...sample,kind:'sticker',kindDetail:null,role:'accent'})}}]});
   }
   if(address.pathname.endsWith('/shiye_revisions'))return Response.json([{revision:1,account_epoch:'epoch'}]);
   if(address.pathname.endsWith('/shiye_records')){

@@ -16,7 +16,10 @@ try{
     const diagnostic=await evaluate('(async()=>{let vision=[];try{vision=(await import("/src/vision-runtime.js")).visionStatus();}catch{}return {vision,processing:document.querySelector(".import-processing")?.textContent||"",route:document.querySelector("#view")?.className||"",busy:document.querySelector(".import-inspect")?.getAttribute("aria-busy")};})()');
     console.log('Recognition diagnostic after 30s',JSON.stringify(diagnostic));
   }
-  await wait('.import-inspect[aria-busy="false"]',300000);await wait('.import-candidate-tile');await click('[data-act=import-confirm-photo]','.review-candidates');await click('[data-act=confirm-import]','.import-done');
+  await wait('.import-inspect[aria-busy="false"]',300000);await wait('.import-candidate-tile');await click('[data-act=import-confirm-photo]','.review-candidates');
+  const collapse=await evaluate(`(()=>{const button=document.querySelector('.review-record-collapse'),body=document.querySelector('.review-record-layout'),card=body.querySelector('.review-candidate');const started=performance.now();button.click();const folded=body.hidden&&button.getAttribute('aria-expanded')==='false';button.click();return {folded,unfolded:!body.hidden&&body.querySelector('.review-candidate')===card,elapsed:performance.now()-started};})()`);
+  assert.ok(collapse.folded&&collapse.unfolded&&collapse.elapsed<100,JSON.stringify(collapse));
+  await click('[data-act=confirm-import]','.import-done');
   for(const [w,h] of [[320,640],[360,740],[390,844],[430,932],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});
     const metrics=await evaluate(`(()=>{
@@ -56,7 +59,7 @@ try{
     await capture('saved',w,h);
   }
   await click('[data-act=import-continue]','[data-act=select-file]');assert.equal(await evaluate('document.querySelectorAll(".import-candidate-tile").length'),0);
-  await evaluate(`(async()=>{const db=await import('/src/store.js'),{hiddenAssetCopy}=await import('/src/asset-retention.js');const a=(await db.all('assets')).find(a=>a.title==='素材 1');if(!a)throw Error('Saved material missing');await db.transaction(['assets','trash'],tx=>{tx.objectStore('assets').put(hiddenAssetCopy(a));tx.objectStore('trash').put({id:'synthetic-trash',kind:'asset',item:a,date:new Date().toISOString()});});})()`);
+  await evaluate(`(async()=>{const db=await import('/src/store.js'),{hiddenAssetCopy}=await import('/src/asset-retention.js');const a=(await db.all('assets')).find(a=>a.blobId&&!a.isProjectInternal);if(!a)throw Error('Saved material missing');await db.transaction(['assets','trash'],tx=>{tx.objectStore('assets').put(hiddenAssetCopy(a));tx.objectStore('trash').put({id:'synthetic-trash',kind:'asset',item:a,date:new Date().toISOString()});});})()`);
   await command('Page.reload');await wait('.series-grid');await click('.swift-tabs button:nth-child(4)','.recently-deleted-grid');
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});

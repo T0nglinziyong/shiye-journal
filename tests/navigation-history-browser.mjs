@@ -57,10 +57,28 @@ try{
   assert.ok(detailPosition>50,'A material detail has its own scroll position');
   await browser.click('[data-act="detail-similar"]','.mini-assets');
   await browser.wait('.mini-asset');
+  assert.ok(await browser.evaluate(`(()=>{const cards=[...document.querySelectorAll('.similar-assets-dialog .mini-asset')];
+    return cards.length>0&&cards.every(card=>card.getBoundingClientRect().height<230&&
+      card.querySelector('.similar-asset-cover')&&card.querySelector('.similar-asset-title'));})()`),
+  'Similar material cards keep a compact image and title layout');
+  for(const width of [320,390]){
+    await browser.command('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+    await browser.sleep(50);
+    assert.ok(await browser.evaluate(`(()=>{const cards=[...document.querySelectorAll('.similar-assets-dialog .mini-asset')];
+      const y=cards.slice(0,4).map(card=>card.getBoundingClientRect().top);
+      return cards.length>=4&&Math.abs(y[0]-y[1])<1&&Math.abs(y[1]-y[2])<1&&y[3]>y[2];})()`),
+    `Similar materials keep three columns at ${width}px`);
+  }
+  await browser.command('Emulation.clearDeviceMetricsOverride');
   await browser.click('.mini-asset','.detail-columns');await browser.sleep(80);
   assert.ok(await browser.evaluate('scrollY')<12,
     'A similar material opens at the top');
   await browser.click('[data-act="detail-back"]','.detail-columns');await browser.sleep(250);
+  await browser.wait('.similar-assets-dialog');
+  await browser.click('.mini-asset','.detail-columns');await browser.sleep(80);
+  assert.equal(await browser.evaluate('!!document.querySelector(".similar-assets-dialog")'),false,
+    'Choosing another similar material does not reopen the previous dialog');
+  await browser.click('[data-act="detail-back"]','.similar-assets-dialog');await browser.sleep(100);
   await browser.click('.cloud-admin-panel .dialog-head button','.detail-columns');
   await browser.sleep(100);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-detailPosition)<12,
@@ -103,8 +121,28 @@ try{
     'A former Data detail must not reappear after switching to Library');
   await browser.click('[data-route="data"]','.inventory-data-page');
   await browser.click('.inventory-insight-asset','.detail-columns');
+  await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await browser.sleep(80);
+  await browser.evaluate('scrollTo(0,300)');
+  await browser.sleep(80);
+  const addScrollBefore=await browser.evaluate('scrollY');
   await browser.click('.main-nav-add','.shell-add-sheet');
+  const addScrollAfter=await browser.evaluate('scrollY');
+  assert.ok(Math.abs(addScrollAfter-addScrollBefore)<2,
+    `Opening Add keeps the underlying page at the same scroll position: ${addScrollBefore} → ${addScrollAfter}`);
+  await browser.command('Input.dispatchMouseEvent',{type:'mouseWheel',x:190,y:190,deltaX:0,deltaY:240});
+  await browser.sleep(80);
+  assert.ok(Math.abs(await browser.evaluate('scrollY')-addScrollBefore)<2,
+    'Scrolling the open Add backdrop does not move the page');
+  assert.ok(await browser.evaluate(`(()=>{const header=document.querySelector('#app>.topbar'),
+    nav=document.querySelector('body>.main-nav');return header.getBoundingClientRect().height>0&&
+    header.getBoundingClientRect().top>=-1&&getComputedStyle(header).position==='sticky'&&
+    nav.getBoundingClientRect().height>0&&Number(getComputedStyle(nav).zIndex)>Number(getComputedStyle(document.querySelector('.shell-add-backdrop')).zIndex);})()`),
+  'Opening Add keeps the header and mobile navigation visible');
   await browser.click('.shell-add-heading button','.detail-columns');
+  assert.ok(Math.abs(await browser.evaluate('scrollY')-addScrollBefore)<2,
+    'Closing Add restores the same page position');
+  await browser.command('Emulation.clearDeviceMetricsOverride');
   await browser.click('[data-act="detail-back"]','.series-grid');
   assert.equal(await browser.evaluate('!!document.querySelector(".inventory-data-page")'),false,
     'Opening Add clears the previous detail return chain');

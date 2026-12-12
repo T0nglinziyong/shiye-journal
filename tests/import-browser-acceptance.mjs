@@ -125,8 +125,8 @@ try {
   assert.equal(await evaluate(`!!document.querySelector('.review-batch-record')`),false);
   assert.equal(await evaluate(`document.querySelector('.review-photo-intake-head>label:not(.record-series-label)')?.firstChild?.textContent.trim()`),'入库方式');
   await click('.review-record-collapse');
-  assert.equal(await evaluate('document.querySelectorAll(".review-record .review-candidate").length'),0);
-  assert.equal(await evaluate('document.querySelectorAll(".review-record .record-series-label").length'),0);
+  assert.equal(await evaluate('document.querySelector(".review-record-layout").hidden'),true);
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".review-record-layout")).display'),'none');
   assert.equal(await evaluate('document.querySelector(".review-record-collapse").getAttribute("aria-expanded")'),'false');
   await click('.review-record-select-all');
   assert.equal(await evaluate('document.querySelector(".review-record-collapse").getAttribute("aria-expanded")'),'false');

@@ -64,76 +64,59 @@ export function userMaterialClassification(old,changes,{confirm=false}={}){
   }
   return {...next,categoryEvidence,tagEvidence,tagGroupEvidence};
 }
-const candidate=(value,isValid)=>value&&typeof value==='object'&&isValid(value.id)&&
-  typeof value.confidence==='number'&&value.confidence>=0&&value.confidence<=1;
-export function applyAIClassification(old,result,{minConfidence=.7,allowMigrationOverride=false}={}){
+const candidate=(value,isValid)=>typeof value==='string'&&isValid(value);
+export function applyAIClassification(old,result){
   validateMaterialClassification(old);
   if(!result||typeof result!=='object'||typeof result.modelVersion!=='string'||!result.modelVersion)
     throw Error('AI 素材分类结果缺少模型版本');
-  const next={...old},categoryEvidence={...old.categoryEvidence},tagEvidence={...old.tagEvidence};
+  const next={...old},categoryEvidence={...old.categoryEvidence},tagEvidence={...old.tagEvidence},
+    tagGroupEvidence={...old.tagGroupEvidence};
   const set=(key,value,valid)=>{
-    if(!candidate(value,valid)||value.confidence<minConfidence||categoryEvidence[key]?.source==='user'||
-      categoryEvidence[key]?.source==='migration'&&!allowMigrationOverride)return;
-    if(key==='kind'&&value.id!==old.kind&&categoryEvidence.kindDetail?.source==='user')return;
-    next[key]=value.id;categoryEvidence[key]={source:'ai',confidence:value.confidence,modelVersion:result.modelVersion};
+    if(!candidate(value,valid))return;
+    next[key]=value;categoryEvidence[key]={source:'ai',modelVersion:result.modelVersion};
   };
   set('kind',result.kind,isMaterialKind);
   if(next.kind!==old.kind&&next.kindDetail!=null&&!isMaterialKindDetail(next.kindDetail,next.kind)){
     next.kindDetail=null;
-    categoryEvidence.kindDetail={source:'ai',confidence:0,modelVersion:result.modelVersion};
+    categoryEvidence.kindDetail={source:'ai',modelVersion:result.modelVersion};
   }
-  if(result.kindDetail===null&&result.kind?.id===next.kind&&result.kind.confidence>=minConfidence){
-    if(categoryEvidence.kindDetail?.source!=='user'&&
-      (categoryEvidence.kindDetail?.source!=='migration'||allowMigrationOverride)){
-      next.kindDetail=null;
-      categoryEvidence.kindDetail={source:'ai',confidence:0,modelVersion:result.modelVersion};
-    }
-  }else if(result.kind?.id===next.kind){
+  if(result.kindDetail===null&&result.kind===next.kind){
+    next.kindDetail=null;
+    categoryEvidence.kindDetail={source:'ai',modelVersion:result.modelVersion};
+  }else if(result.kind===next.kind){
     set('kindDetail',result.kindDetail,id=>isMaterialKindDetail(id,next.kind));
   }
   set('role',result.role,isMaterialRole);
   for(const [key,valid] of [['secondaryRoles',isMaterialRole],['contentCategories',isContentCategory],['layoutFits',isLayoutFit]]){
-    if(categoryEvidence[key]?.source==='user'||categoryEvidence[key]?.source==='migration'&&!allowMigrationOverride)continue;
     if(!Array.isArray(result[key]))continue;
-    const values=result[key].filter(item=>candidate(item,valid)&&item.confidence>=minConfidence);
-    next[key]=unique(values.map(item=>item.id).filter(id=>key!=='secondaryRoles'||id!==next.role));
-    categoryEvidence[key]={source:'ai',confidence:values.length?Math.min(...values.map(item=>item.confidence)):0,
-      modelVersion:result.modelVersion,items:Object.fromEntries(values.map(item=>[item.id,{confidence:item.confidence}]))};
+    const values=result[key].filter(item=>candidate(item,valid));
+    next[key]=unique(values.filter(id=>key!=='secondaryRoles'||id!==next.role));
+    categoryEvidence[key]={source:'ai',modelVersion:result.modelVersion};
   }
   for(const key of TAG_FIELDS){
-    if(old.tagGroupEvidence?.[key]?.source==='user')continue;
     if(!Array.isArray(result[key]))continue;
-    const incoming=result[key].filter(item=>item&&typeof item.value==='string'&&
-      item.value.trim()&&item.value.length<=80&&Number.isFinite(item.confidence)&&item.confidence>=minConfidence&&item.confidence<=1);
-    const prior=tagEvidence[key]||{},kept=next[key].filter(value=>prior[value]?.source!=='ai');
-    next[key]=boundedTags([...kept,...incoming.map(item=>item.value)]);
-    tagEvidence[key]={...Object.fromEntries(kept.map(value=>[value,prior[value]||{source:'user',confidence:1}])),
-      ...Object.fromEntries(incoming.map(item=>[item.value.trim(),{source:'ai',confidence:item.confidence,modelVersion:result.modelVersion}]))};
+    const incoming=result[key].filter(item=>typeof item==='string'&&item.trim()&&item.length<=80);
+    next[key]=boundedTags(incoming);
+    tagEvidence[key]=Object.fromEntries(next[key].map(value=>[value,{source:'ai',modelVersion:result.modelVersion}]));
+    tagGroupEvidence[key]={source:'ai',modelVersion:result.modelVersion};
   }
-  if(typeof result.title==='string'&&result.title.trim()&&result.title.length<=80&&
-    result.titleConfidence>=minConfidence&&old.titleEvidence?.source!=='user'){
-    next.title=result.title.trim();next.titleEvidence={source:'ai',confidence:result.titleConfidence,modelVersion:result.modelVersion};
+  if(typeof result.title==='string'&&result.title.trim()&&result.title.length<=80){
+    next.title=result.title.trim();next.titleEvidence={source:'ai',modelVersion:result.modelVersion};
   }
   const description=typeof result.description==='string'?directMaterialDescription(result.description):'';
-  if(description&&result.description.length<=500&&
-    Number.isFinite(result.descriptionConfidence)&&result.descriptionConfidence>=minConfidence&&
-    result.descriptionConfidence<=1&&old.descriptionEvidence?.source!=='user'){
+  if(description&&result.description.length<=500){
     next.description=description;
-    next.descriptionEvidence={source:'ai',confidence:result.descriptionConfidence,modelVersion:result.modelVersion};
+    next.descriptionEvidence={source:'ai',modelVersion:result.modelVersion};
   }
-  if(typeof result.templateUseNotes==='string'&&result.templateUseNotes.length<=300&&
-    old.templateUseNotesEvidence?.source!=='user'){
-    const note=result.templateUseNotes.trim(),confidence=result.templateUseNotesConfidence;
-    if(!note||Number.isFinite(confidence)&&confidence>=minConfidence&&confidence<=1){
-      next.templateUseNotes=note;
-      next.templateUseNotesEvidence={source:'ai',confidence:note?confidence:0,
-        modelVersion:result.modelVersion};
-    }
+  if(typeof result.templateUseNotes==='string'&&result.templateUseNotes.length<=300){
+    next.templateUseNotes=result.templateUseNotes.trim();
+    next.templateUseNotesEvidence={source:'ai',modelVersion:result.modelVersion};
   }
   next.categoryEvidence=categoryEvidence;next.tagEvidence=tagEvidence;
+  next.tagGroupEvidence=tagGroupEvidence;
   next.autoOrganized=true;
-  next.reviewStatus=old.reviewStatusSource==='user'&&old.reviewStatus==='pendingReview'
-    ?'pendingReview':'ready';
+  next.reviewStatus='ready';
+  next.reviewStatusSource='ai';
   if(old.reclassificationPendingAt)delete next.reclassificationPendingAt;
   if(old.autoOrganizationPendingAt)delete next.autoOrganizationPendingAt;
   if(old.autoOrganizationAttempts)delete next.autoOrganizationAttempts;
