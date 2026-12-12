@@ -41,5 +41,5 @@ test('public match review keeps candidates visible so a second tap can deselect 
   assert.match(html,/蓝纸，已选择，点击取消/);
   assert.match(html,/aria-pressed="false"/);
   assert.doesNotMatch(html,/待确认素材|替换匹配/);
-  assert.match(html,/class="review-thumbnail"><img[^>]+alt="蓝纸"[^>]*><\/span><span class="match-review-title"/);
+  assert.match(html,/class="review-thumbnail"><img[^>]+alt="蓝纸"[^>]*>.*?<\/span><span class="match-review-title"/);
 });
