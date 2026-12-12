@@ -312,7 +312,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
           <div className="inventory-record-choices" onScroll={event=>{
             const list=event.currentTarget;
             if(list.scrollHeight-list.scrollTop-list.clientHeight<180)
-              setAssetLimit(limit=>Math.min(limit+60,available.length));
+              setAssetLimit(Math.min(assetLimit+60,available.length));
           }}>
             {visibleAssets.map(asset=>{const chosen=draft.lines.some(line=>line.assetId===asset.id);
               return <button type="button" className={`inventory-record-choice ${chosen?'selected':''}`}

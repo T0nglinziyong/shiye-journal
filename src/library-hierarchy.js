@@ -1,3 +1,4 @@
+import {seriesCoverModes} from './series-cover-layout.js';
 // Folders are independent account metadata, like books. A missing parent
 // means the library root. Existing series need no conversion.
 export const folderRecords=rows=>(rows||[]).filter(r=>r.kind==='libraryFolder'&&r.id?.startsWith('library-folder:'));
@@ -62,26 +63,31 @@ function validateName(index,item,ignore=new Set()){
   if((index.children.get(item.folderID)||[]).some(x=>isFolder(x)&&x.id!==item.id&&!ignore.has(x.id)&&x.title===item.title))
     throw Error('该位置已存在同名文件夹');
 }
-export const folderLayouts=[['grid','拼贴'],['single','单图'],['plain','素色']];
-export const folderLayout=value=>folderLayouts.some(([key])=>key===value)?value:'grid';
+export function folderCountLabel(folders,series){
+  return [folders&&folders+' 个文件夹',(series||!folders)&&series+' 个系列'].filter(Boolean).join('，');
+}
+export const folderLayouts=[...seriesCoverModes,['single','单图'],['plain','素色']];
+export const folderLayout=value=>folderLayouts.some(([key])=>key===value)?value:'auto';
 
-// Give each series a slot before filling the remaining spaces with its other samples.
+// Alternate series so grid and single covers favor representative assets.
 export function folderSamples({members,groups,parent,path,materials}){
   const folders=new Map();
   for(const [id,items] of members){
     if(!id||!parent.get(id))continue;
-    const preferred=(groups.get(id).coverAssetIDs||[]).slice(0,4)
-      .map(key=>materials.get(key)).filter(x=>x?.seriesID===id);
-    const samples=[...new Set([...preferred,...items.slice(0,4)])].slice(0,4);
+    const preferred=(groups.get(id).coverAssetIDs||[]).map(key=>materials.get(key)).filter(x=>x?.seriesID===id);
+    const samples=[...new Set([...preferred,...items])];
     for(const ancestor of path(parent.get(id))){
       if(!folders.has(ancestor))folders.set(ancestor,[]);
-      const sets=folders.get(ancestor);
-      if(sets.length<4)sets.push(samples);
+      folders.get(ancestor).push(samples);
     }
   }
   for(const [id,sets] of folders){
     const result=[];
-    for(let n=0;n<4;n++)for(const items of sets)if(items[n]&&result.length<4)result.push(items[n]);
+    let active=sets;
+    for(let n=0;active.length;n++){
+      for(const items of active)result.push(items[n]);
+      active=active.filter(items=>items.length>n+1);
+    }
     folders.set(id,result);
   }
   return folders;

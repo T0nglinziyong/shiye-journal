@@ -63,7 +63,7 @@ html:has(.shell-add-backdrop){overflow:hidden}
 #view .import-review .review-candidate{display:flex;flex-direction:column}
 #view .import-review .review-candidate .review-thumbnail{display:block;position:relative;flex:0 0 130px;width:100%;height:130px;min-height:130px;overflow:hidden}
 #view .import-review .review-candidate .review-thumbnail>img:not([aria-hidden="true"]),
-#view .import-review .review-candidate .review-thumbnail>.tape-flat-preview{
+#view .import-review .review-candidate .review-thumbnail>:is(.centered-material-preview,.tape-flat-preview){
   position:absolute;inset:8px;display:block;width:calc(100% - 16px);height:calc(100% - 16px);
   max-width:none;max-height:none;margin:0;object-fit:contain;object-position:center
 }

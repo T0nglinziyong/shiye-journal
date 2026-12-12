@@ -47,8 +47,7 @@ try{
     });db.close();
   })()`);
   await command('Page.reload');await wait('.series-grid');
-  await click('[data-route="library"]','.swift-tabs');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view="flat"]','.asset-grid');
   assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
     const canvas=document.querySelector('[data-id="postprocess-offset"] .centered-material-preview');
     if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden')
