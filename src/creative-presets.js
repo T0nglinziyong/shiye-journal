@@ -24,15 +24,15 @@ const definitions=[
   {key:'coffee-cup',title:'咖啡时刻贴纸',kind:'sticker',role:'annotation',texture:'贴纸纸',width:32,height:32,tags:['咖啡','日常','暖色'],colors:['咖啡棕']},
   {key:'tiny-moon',title:'弯月晚安贴纸',kind:'sticker',role:'accent',texture:'贴纸纸',width:30,height:31,tags:['月亮','夜晚','蓝色'],colors:['雾蓝']},
   {key:'paperclip',title:'黄铜回形针',kind:'sticker',role:'connector',texture:'黄铜金属',width:16,height:40,tags:['回形针','文具','金色'],colors:['黄铜金']},
-  {key:'day-postmark',title:'今日圆形印章',kind:'stamp',role:'annotation',texture:'印刷纸',width:32,height:32,tags:['印章','圆形','日期'],colors:['砖红']},
-  {key:'archive-mark',title:'拾页档案印章',kind:'stamp',role:'information',texture:'印刷纸',width:41,height:24,tags:['印章','档案','文字'],colors:['深蓝']},
-  {key:'flower-seal',title:'小花线描印章',kind:'stamp',role:'accent',texture:'印刷纸',width:30,height:30,tags:['印章','花朵','线描'],colors:['豆沙粉']}
-  ,{key:'travel-postmark',title:'旅途邮戳印章',kind:'stamp',role:'annotation',texture:'印刷纸',width:39,height:28,tags:['印章','邮戳','旅行'],colors:['湖蓝']}
-  ,{key:'coffee-seal',title:'咖啡印章',kind:'stamp',role:'accent',texture:'印刷纸',width:31,height:31,tags:['印章','咖啡','日常'],colors:['咖啡棕']}
-  ,{key:'night-seal',title:'晚安月相印章',kind:'stamp',role:'accent',texture:'印刷纸',width:31,height:31,tags:['印章','月亮','夜晚'],colors:['雾紫']}
-  ,{key:'library-date',title:'阅读日期印章',kind:'stamp',role:'information',texture:'印刷纸',width:39,height:24,tags:['印章','日期','阅读'],colors:['墨绿']}
-  ,{key:'ticket-seal',title:'今日入场印章',kind:'stamp',role:'annotation',texture:'印刷纸',width:40,height:25,tags:['印章','票根','活动'],colors:['砖红']}
-  ,{key:'field-note-seal',title:'野外笔记印章',kind:'stamp',role:'information',texture:'印刷纸',width:39,height:26,tags:['印章','植物','观察'],colors:['橄榄绿']}
+  {key:'day-postmark',title:'今日圆形印章',kind:'seal',role:'annotation',texture:'印刷纸',width:32,height:32,tags:['印章','圆形','日期'],colors:['砖红']},
+  {key:'archive-mark',title:'拾页档案印章',kind:'seal',role:'information',texture:'印刷纸',width:41,height:24,tags:['印章','档案','文字'],colors:['深蓝']},
+  {key:'flower-seal',title:'小花线描印章',kind:'seal',role:'accent',texture:'印刷纸',width:30,height:30,tags:['印章','花朵','线描'],colors:['豆沙粉']}
+  ,{key:'travel-postmark',title:'旅途邮戳印章',kind:'seal',role:'annotation',texture:'印刷纸',width:39,height:28,tags:['印章','邮戳','旅行'],colors:['湖蓝']}
+  ,{key:'coffee-seal',title:'咖啡印章',kind:'seal',role:'accent',texture:'印刷纸',width:31,height:31,tags:['印章','咖啡','日常'],colors:['咖啡棕']}
+  ,{key:'night-seal',title:'晚安月相印章',kind:'seal',role:'accent',texture:'印刷纸',width:31,height:31,tags:['印章','月亮','夜晚'],colors:['雾紫']}
+  ,{key:'library-date',title:'阅读日期印章',kind:'seal',role:'information',texture:'印刷纸',width:39,height:24,tags:['印章','日期','阅读'],colors:['墨绿']}
+  ,{key:'ticket-seal',title:'今日入场印章',kind:'seal',role:'annotation',texture:'印刷纸',width:40,height:25,tags:['印章','票根','活动'],colors:['砖红']}
+  ,{key:'field-note-seal',title:'野外笔记印章',kind:'seal',role:'information',texture:'印刷纸',width:39,height:26,tags:['印章','植物','观察'],colors:['橄榄绿']}
 ];
 export const creativePresetAssets=Object.freeze(definitions.map(({key,width,height,colors,tags,tape,
   kind,role,texture,...rest})=>Object.freeze({

@@ -13,12 +13,12 @@ export function CutoutPanel({state,actions,canvasRef,previewRef}){
       <div className="cutout-v2-head-actions"><button id="cutout-apply" className="btn primary" disabled={state.busy||state.suggestion} onClick={actions.apply}>应用</button></div></header>
     <div className="cutout-v2-workspace">
       <div className="material-editor-preview cutout-preview cutout-v2-preview" ref={previewRef} data-tool={state.tool}
-        aria-label="抠图画布，直接拖动以移动，双指缩放">
+        aria-label={state.view==='background'?'浅色背景，可移动、补回或擦除':'抠图画布，可移动、补回或擦除'}>
         <canvas id="cutout-canvas" ref={canvasRef}/>
         {state.busy?<span className="cutout-v2-busy" role="status">正在细化边缘…</span>:null}</div>
     </div>
-    <div className="cutout-v2-canvasbar"><div className="cutout-v2-compare-actions"><button type="button" disabled={state.busy} className={state.view==='overlay'?'active':''}
-      aria-pressed={state.view==='overlay'} onClick={()=>actions.view(state.view==='overlay'?'cutout':'overlay')}>边缘对照</button>
+    <div className="cutout-v2-canvasbar"><div className="cutout-v2-compare-actions"><button type="button" disabled={state.busy} className={state.view==='background'?'active':''}
+      aria-pressed={state.view==='background'} onClick={()=>actions.view(state.view==='background'?'cutout':'background')}>显示背景</button>
       {compare}</div>
       <div className="cutout-v2-zoom-actions"><button id="cutout-zoom-value" type="button" disabled={state.busy}
         aria-label="适合画面" title="适合画面" onClick={actions.fit}>{Math.round(state.zoom*100)}%</button>

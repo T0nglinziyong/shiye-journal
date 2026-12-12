@@ -12,7 +12,7 @@ const expected={
   // Reviewed change: React owns catalog controls, import queue, candidate controls and review menus;
   // recognition and segmentation code remains unchanged.
   'styles.css':'c6b7945ba3ffeb4373dbe38f97bc96dbfd9e5178',
-  'responsive.css':'3daab9b366125aeda84ed7e78bf2ac72132c8981',
+  'responsive.css':'329716a481556a81e62912d2adeb8930d1368b47',
   // Reviewed change: editable work keeps candidate frames without the redundant full photo;
   // library materials no longer copy sourceRegion; import sheets keep explicit batch/page/item ordering.
   // Recognition and segmentation are unchanged. Imported work and snapshot
@@ -84,7 +84,7 @@ test('import page uses stable automatic paper and manual cutout controls',async(
   assert.match(app,/boxes:\[manualRegion\]/);
   assert.match(app,/if\(!candidate\?\.mask\?\.alpha\?\.length\|\|candidate\.segmentationFailed\)/);
   assert.match(app,/await detectPaperCandidates\(source,b,6/);
-  assert.match(app,/async function receiveImportPhotos\(files\)\{const images=\[\.\.\.files\]\.filter\(f=>f\.type\.startsWith\('image\/'\)\)/);
+  assert.match(app,/async function receiveImportPhotos\(files,\{cameraCorners=\[\]\}=\{\}\)\{const images=\[\.\.\.files\]\.filter\(f=>f\.type\.startsWith\('image\/'\)\)/);
   assert.match(page,/export function ImportInspectionPage/);
   assert.match(page,/manual-import-box/);
   assert.match(page,/import-confirm-photo/);

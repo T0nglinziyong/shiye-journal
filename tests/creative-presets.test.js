@@ -24,7 +24,7 @@ const imageBytes=asset=>readFile(join('public',asset.staticPath));
 
 test('27 bundled supplies join the ordinary library as read-only preset status',async()=>{
   assert.equal(creativePresetAssets.length,27);
-  assert.deepEqual(['tape','sticker','stamp'].map(kind=>creativePresetAssets.filter(asset=>asset.kind===kind).length),[9,9,9]);
+  assert.deepEqual(['tape','sticker','seal'].map(kind=>creativePresetAssets.filter(asset=>asset.kind===kind).length),[9,9,9]);
   assert.equal(new Set(creativePresetAssets.map(asset=>asset.id)).size,27);
   const personal={id:'personal',title:'我的素材',kind:'sticker',usageStatus:'unused'};
   const library=withCreativePresetAssets([personal]);

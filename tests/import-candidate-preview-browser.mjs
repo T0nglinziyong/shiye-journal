@@ -69,7 +69,7 @@ try{
         JSON.stringify({width,controls}));
     }
     assert.equal(await b.evaluate('document.querySelector("[data-repair=move]").getAttribute("aria-pressed")'),'true');
-    assert.ok(await b.evaluate('document.querySelector("#compare-initial").previousElementSibling.textContent.includes("边缘对照")'));
+    assert.ok(await b.evaluate('document.querySelector("#compare-initial").previousElementSibling.textContent.includes("显示背景")'));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector("#compare-initial")).userSelect'),'none');
     const center=await b.evaluate('(()=>{const r=document.querySelector(".cutout-v2-preview").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
     const initialLeft=await b.evaluate('document.querySelector("#cutout-canvas").getBoundingClientRect().left');
@@ -174,5 +174,15 @@ try{
   await b.evaluate(`(()=>{const select=document.querySelector('#paper-size');select.value='custom';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   assert.equal(await b.evaluate('document.querySelector("#import-paper-width").value'),'0');
   assert.ok(await b.evaluate('[...document.querySelectorAll(".candidate-choice small")].some(node=>node.textContent.includes("尺寸待检查"))'));
+  const beforeRerun=await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length');
+  for(const [axis,value] of [['width','180'],['height','240']]){
+    await b.evaluate(`(()=>{const input=document.querySelector('#import-paper-${axis}');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'${value}');
+      input.dispatchEvent(new Event('input',{bubbles:true}));input.blur();})()`);
+  }
+  assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),beforeRerun,
+    'Changing paper dimensions alone must not rerun segmentation');
+  assert.equal(await b.evaluate('document.querySelector(".import-paper-number span").textContent'),'mm');
+  assert.ok(await b.evaluate('!!document.querySelector(".import-paper-rerun:not([disabled])")'));
   console.log('Focused cutout dialog browser verification passed:',output);
 }finally{await b.close();}

@@ -113,9 +113,25 @@ try{
   assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile').length`),3,
     'saved child masks should split a merged material without a new model job');
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),beforeSplitJobs);
-  await click('[data-act="recognition-diagnostics"]');
-  assert.ok(await evaluate(`document.querySelector('#toast')?.textContent.includes('已导出')`),
-    'server segmentation must export diagnostics after recognition');
+  assert.equal(await evaluate(`!!document.querySelector('[data-act="recognition-diagnostics"]')`),false);
+  assert.equal(await evaluate(`!!document.querySelector('#import-apertures')`),false);
+
+  const beforeRecalibration=await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length');
+  for(const [axis,value] of [['width','300'],['height','200']]){
+    await evaluate(`(()=>{const input=document.querySelector('#import-paper-${axis}');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'${value}');
+      input.dispatchEvent(new Event('input',{bubbles:true}));input.blur();})()`);
+  }
+  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),beforeRecalibration,
+    'Paper dimensions update without restarting SAM');
+  await click('.import-paper-rerun');
+  for(let attempt=0;attempt<300;attempt++){
+    if(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length')>beforeRecalibration)break;
+    await sleep(100);
+  }
+  assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),beforeRecalibration+1,
+    'Explicit recalibration submits exactly one new SAM job');
+  await waitImportIdle();
 
   await click('.import-primary-tools button:nth-child(1)');
   await click('[data-act="manual-import-box"]','.multi-box-editor');
