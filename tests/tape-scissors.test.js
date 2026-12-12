@@ -64,11 +64,11 @@ test('confirmed repeating tape creates independent editable strips at real width
   assert.ok(Math.abs(ledger.rolls[0].pieces[0].lengthMM-first.tapeStrip.pathLengthMM)<1e-8);
 });
 
-test('photographic tape stretches by default but explicit finite sampling stays bounded',()=>{
+test('photographic tape uses its finite sample unless stretching is explicit',()=>{
   const tape={id:'single',title:'实拍胶带',kind:'tape',physicalWidthMM:40,physicalHeightMM:12};
   const draft=project('胶带').drafts[0];
-  assert.equal(createTapeStrip(tape,draft,[[0,0],[400,0]]).tapeStrip.textureMode,'stretch');
-  assert.throws(()=>createTapeStrip(tape,draft,[[0,0],[400,0]],10,{textureMode:'sample'}),/只拍到/);
+  assert.throws(()=>createTapeStrip(tape,draft,[[0,0],[400,0]]),/只拍到/);
+  assert.equal(createTapeStrip(tape,draft,[[0,0],[400,0]],10,{textureMode:'stretch'}).tapeStrip.textureMode,'stretch');
 });
 test('tape flattening crops segmentation hairs without replacing the original PNG',()=>{
   const width=100,height=24,pixels=new Uint8Array(width*height*4);
@@ -79,15 +79,17 @@ test('tape flattening crops segmentation hairs without replacing the original PN
   assert.ok(crop.left>=.11&&crop.right<=.89,JSON.stringify(crop));
   assert.ok(crop.top>=.2&&crop.bottom<=.8,JSON.stringify(crop));
   assert.throws(()=>normalizeTapeFlatCrop({left:.8,right:.2,top:0,bottom:1}),/修平边界/);
-  const old={id:'t',title:'花纹',...initialMaterialClassification({kind:'sticker',role:'support'}),
-    physicalWidthMM:100,physicalHeightMM:16,blobId:'original-png'};
+  const old={id:'t',title:'花纹',...initialMaterialClassification({kind:'tape',role:'support'}),
+    physicalWidthMM:100,physicalHeightMM:16,blobId:'original-png',
+    tapeAxis:'x',tapeFlatCrop:{left:.12,top:.2,right:.88,bottom:.8},
+    tapeRepeatMode:'singleStrip'};
   const values={title:old.title,kind:'tape',role:old.role,texture:old.texture,
     width:'100',height:'16',tags:'',contentTags:'',styleTags:'',materialTags:'',
     seriesID:'',reviewStatus:'ready',usageStatus:'unused',tapeAxis:'x',repeatable:false,
     flatCropMode:'manual',flatLeft:'12',flatTop:'20',flatRight:'88',flatBottom:'80'};
   const tape=assetEditorValue(old,values);
   assert.equal(tape.blobId,old.blobId);
-  assert.deepEqual(tape.tapeFlatCrop,{left:.12,top:.2,right:.88,bottom:.8});
+  assert.deepEqual(tape.tapeFlatCrop,old.tapeFlatCrop);
   const node=createTapeStrip(tape,project('修平').drafts[0],[[10,20],[110,20]]);
   assert.deepEqual(node.tapeStrip.flatCrop,tape.tapeFlatCrop);
   const restored=assetEditorValue(tape,{...values,kind:'sticker'});

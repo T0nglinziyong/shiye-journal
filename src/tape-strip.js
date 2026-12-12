@@ -32,16 +32,17 @@ export function processTapeAsset(asset,{repeatable=false,periodMM=null,repeatSta
 }
 const capStyles=new Set(['square','angled','torn']);
 function sourceOptions(asset,pathLengthMM,options={}){
-  const {lengthMM}=tapeDimensions(asset),repeatRangeMM=
+  const measured=tapeDimensions(asset).lengthMM,
+    lengthMM=Number(asset.tapeEffectiveLengthMM)||measured,repeatRangeMM=
     Object.hasOwn(options,'repeatRangeMM')?options.repeatRangeMM:tapeRepeatRange(asset);
   if(repeatRangeMM&&(!Array.isArray(repeatRangeMM)||repeatRangeMM.length!==2||
     !(repeatRangeMM[0]>=0)||!(repeatRangeMM[1]>repeatRangeMM[0])||repeatRangeMM[1]>lengthMM))
     throw Error('胶带重复区间超出实拍样段');
-  const textureMode=options.textureMode|| (repeatRangeMM?'repeat':'stretch');
+  const textureMode=options.textureMode|| (repeatRangeMM?'repeat':asset.tapeRepeatMode==='stretch'?'stretch':'sample');
   if(!['sample','repeat','stretch'].includes(textureMode)||textureMode==='repeat'&&!repeatRangeMM)
     throw Error('胶带纹样模式无效；重复模式需要已确认的纹样区间');
   if(textureMode==='sample'&&pathLengthMM>lengthMM+.1)
-    throw Error(`这张胶带只拍到 ${lengthMM.toFixed(1)} mm；请在“编辑素材尺寸和标签 → 尺寸与角度”确认纹样区间后再画更长`);
+    throw Error(`这张胶带只拍到 ${lengthMM.toFixed(1)} mm；请在“素材处理”中确认纹样区间后再画更长`);
   const offset=Number(options.sourceOffsetMM??0),window=Number(options.sourceWindowMM??(lengthMM-offset)),
     available=textureMode==='repeat'?repeatRangeMM[1]-repeatRangeMM[0]:
       textureMode==='stretch'?lengthMM: lengthMM-pathLengthMM;
@@ -80,7 +81,8 @@ export function createTapeStrip(asset,draft,rawPoints,zIndex=10,options={}){
   const x=left+width/2,y=top+height/2,
     item=itemFromAsset(asset,draft,x,y,zIndex);
   item.x=x;item.y=y;item.width=width;item.height=height;item.rotation=0;
-  item.tapeStrip={version:2,axis,points:path.map(p=>[(p[0]-left)/width,(p[1]-top)/height]),
+  item.tapeStrip={version:2,axis,straightenRad:asset.tapeStraightenRad??null,
+    points:path.map(p=>[(p[0]-left)/width,(p[1]-top)/height]),
     physicalWidthMM:widthMM,bandWidthScene,baseWidth:width,baseHeight:height,pathLengthMM,
     flatCrop:normalizeTapeFlatCrop(options.flatCrop??asset.tapeFlatCrop),...source};
   item.generationBaseline={...item.generationBaseline,x,y,width,height,rotation:0};
@@ -96,7 +98,8 @@ export function reshapeTapeStrip(node,asset,draft,points,options={}){
       width:changed.width,height:changed.height,rotation:0}};
 }
 export function validateTapeStrip(strip,asset){
-  const {axis,widthMM,lengthMM}=tapeDimensions({...asset,tapeAxis:strip?.axis});
+  const {axis,widthMM,lengthMM:measuredLength}=tapeDimensions({...asset,tapeAxis:strip?.axis});
+  const lengthMM=Number(asset.tapeEffectiveLengthMM)||measuredLength;
   if(![1,2].includes(strip?.version)||strip.axis!==axis||!Array.isArray(strip.points)||
     strip.points.length<2||strip.points.length>512||strip.points.some(p=>
       !Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||v<0||v>1))||
@@ -154,15 +157,17 @@ function renderPath(points,band){
   };
   return points.length>2?simplify(0,points.length-1):points;
 }
-function orientedImage(image,axis,flatCrop=null,createCanvas=()=>document.createElement('canvas')){
-  const key=JSON.stringify([axis,flatCrop]);
+function orientedImage(image,axis,flatCrop=null,straightenRad=null,
+  createCanvas=()=>document.createElement('canvas')){
+  const key=JSON.stringify([axis,flatCrop,straightenRad]);
   let variants=preparedImages.get(image);if(!variants){variants=new Map();preparedImages.set(image,variants);}
   let prepared=variants.get(key);if(!prepared){
-    prepared={x:tapeFlatCanvas(image,axis,flatCrop,{createCanvas})?.canvas};
+    prepared={x:tapeFlatCanvas(image,straightenRad===null?axis:'x',flatCrop,
+      {createCanvas,rotationRad:straightenRad??0})?.canvas};
     if(!prepared.x)return image;
     variants.set(key,prepared);
   }
-  if(axis==='x')return prepared.x;
+  if(axis==='x'||straightenRad!==null)return prepared.x;
   if(!prepared.y){const source=prepared.x,rotated=createCanvas();
     rotated.width=source.height;rotated.height=source.width;
     const ctx=rotated.getContext('2d');ctx.translate(0,source.width);
@@ -173,7 +178,7 @@ function orientedImage(image,axis,flatCrop=null,createCanvas=()=>document.create
 export function paintTapeStrip(ctx,node,image,{createCanvas}={}){
   const strip=node.tapeStrip;if(!strip)return false;
   if(strip.version===2)return paintRibbon(ctx,node,image,{createCanvas});
-  const texture=orientedImage(image,strip.axis,strip.flatCrop,createCanvas),w=texture.width,h=texture.height;
+  const texture=orientedImage(image,strip.axis,strip.flatCrop,strip.straightenRad??null,createCanvas),w=texture.width,h=texture.height;
   const sx=node.width/strip.baseWidth,sy=node.height/strip.baseHeight,
     band=strip.bandWidthScene*Math.sqrt(sx*sy),points=renderPath(strip.points.map(([u,v])=>
       [(u-.5)*node.width,(v-.5)*node.height]),band);
@@ -269,7 +274,8 @@ function paintStraightRibbon(ctx,strip,texture,start,end){
   ctx.restore();return true;
 }
 function paintRibbon(ctx,node,image,{createCanvas}={}){
-  const strip=node.tapeStrip,texture=orientedImage(image,strip.axis,strip.flatCrop,createCanvas);
+  const strip=node.tapeStrip,texture=orientedImage(image,strip.axis,strip.flatCrop,
+    strip.straightenRad??null,createCanvas);
   const raw=strip.points.map(([u,v])=>[(u-.5)*node.width,(v-.5)*node.height]);
   if(raw.length<2||!texture.width||!texture.height)return false;
   if(raw.length===2)return paintStraightRibbon(ctx,strip,texture,raw[0],raw[1]);

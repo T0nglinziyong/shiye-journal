@@ -1,23 +1,20 @@
-const sealName=/(?:印章|印戳|邮戳|印鉴|图章|戳记)/u;
+import {resolveV2} from './material-taxonomy-v3-mappings.js';
+import {validateMaterialClassification} from './material-classification.js';
 
 export function convertMaterialTaxonomyV2(record){
-  if(!record||typeof record!=='object')throw Error('素材记录无效');
-  const {kind,kindDetail}=record;
-  let nextKind=kind,nextDetail=kindDetail;
-  if(kind==='background'){
-    nextKind='paper';nextDetail=null;
-  }else if(kind==='stamp'){
-    if(kindDetail==='stamp.postmark'||kindDetail==='stamp.seal'||kindDetail==='stamp.imprint'){
-      nextKind='seal';nextDetail=`seal.${kindDetail.slice(6)}`;
-    }else if(kindDetail==null&&sealName.test(`${record.title||''} ${(record.tags||[]).join(' ')}`)){
-      nextKind='seal';nextDetail=null;
-    }
-  }
-  if(nextKind===kind&&nextDetail===kindDetail)return null;
+  if(!record||typeof record!=='object'||record.classificationVersion!==2||typeof record.id!=='string'||!record.id)
+    throw Error('仅支持完整的 V2 素材记录');
+  const mapped=resolveV2(record.kind,record.kindDetail);
+  if(record.categoryEvidence!=null&&(typeof record.categoryEvidence!=='object'||Array.isArray(record.categoryEvidence)))
+    throw Error('分类证据结构异常');
   const categoryEvidence={...record.categoryEvidence};
-  if(nextKind!==kind)categoryEvidence.kind={...categoryEvidence.kind,
-    source:categoryEvidence.kind?.source==='user'?'user':'migration',originalId:kind};
-  if(nextDetail!==kindDetail)categoryEvidence.kindDetail={...categoryEvidence.kindDetail,
-    source:categoryEvidence.kindDetail?.source==='user'?'user':'migration',originalId:kindDetail??null};
-  return {...record,kind:nextKind,kindDetail:nextDetail,categoryEvidence};
+  for(const key of ['kind','kindDetail']){
+    const original=record[key]??null;
+    if(original===mapped[key])continue;
+    const prior=categoryEvidence[key]??{};
+    if(typeof prior!=='object'||prior===null||Array.isArray(prior))throw Error('分类证据字段异常');
+    categoryEvidence[key]={source:prior.source==='user'?'user':'migration',originalId:original,priorEvidence:prior};
+  }
+  return validateMaterialClassification({...record,kind:mapped.kind,kindDetail:mapped.kindDetail,
+    classificationVersion:3,categoryEvidence});
 }

@@ -39,6 +39,7 @@ import {FabricPageViewport} from './fabric-page-viewport.jsx';
 import {iconMarkup} from './icons.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_PREVIEW!=='1';
+const materialProcessingEnabled=!publicSite||import.meta.env?.VITE_SHIYE_ENABLE_MATERIAL_PROCESSING==='1';
 import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
 import {selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
@@ -1935,7 +1936,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
       </div>{asset.description?<p className="detail-description">{asset.description}</p>:null}<div className="detail-facts">
         <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
-        <div><small>素材类型</small><span>{kindName(asset.kind)} · {materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}</span></div>
+        <div><small>素材类型</small><span>{kindName(asset.kind)}{asset.kind==='other'?'':` · ${materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}`}</span></div>
         <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
       </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
@@ -1951,6 +1952,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite?<button className="btn primary detail-add" data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>:
         <button className="btn primary detail-add" data-act="detail-add" data-react-action="true" onClick={act('detail-add')}>＋　加入本次创作</button>}
+      {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<button className="btn detail-add" data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>素材处理</button>:null}
       <div className="detail-links">
         {!asset.isCreativePreset?<button className="btn" data-act="detail-series" data-react-action="true" onClick={act('detail-series')}><DetailLinkIcon kind="folder"/><span className="detail-link-label">同系列</span></button>:null}
         <button className="btn" data-act="detail-similar" data-react-action="true" onClick={()=>{similarOriginScroll.current=window.scrollY;setSimilarOpen(true);}}><DetailLinkIcon kind="search"/><span className="detail-link-label">找相似</span></button>
@@ -1958,7 +1960,8 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <button className="btn" data-act="detail-match" data-react-action="true" onClick={act('detail-match')}><DetailLinkIcon kind="sparkles"/><span className="detail-link-label">去搭配</span></button>}
       </div>{!publicSite?<div className="detail-small">
         {!asset.isCreativePreset?<><button data-act="detail-edit" data-react-action="true" onClick={act('detail-edit')}><span className="detail-edit-label">✎　编辑素材尺寸和标签</span></button>
-        <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button></>:null}
+        <button data-act="detail-check" data-react-action="true" onClick={act('detail-check')}>□　检查抠图</button>
+        {materialProcessingEnabled?<button data-act="detail-process" data-react-action="true" onClick={act('detail-process')}>素材处理</button>:null}</>:null}
         <button type="button" data-act="asset-print-pdf" data-react-action="true"
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}

@@ -2,10 +2,6 @@ import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react
 import {materialRoles,materialKindDetails,materialKinds,contentCategories,
   layoutFitGroups} from './material-taxonomy.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
-import {TapeAssetImage} from './tape-asset-image.jsx';
-import {tapeFlatCanvas} from './tape-flat-crop.js';
-import {detectTapeRepeat} from './tape-repeat-detection.js';
-import {scheduleForegroundIdle} from './foreground-idle.js';
 import {visibleImageBounds,materialPreviewGeometry} from './material-preview-geometry.js';
 
 const tabNames=['基本信息','尺寸与角度','分类与标签'];
@@ -14,17 +10,11 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
   const [tab,setTab]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [reviewStatusTouched,setReviewStatusTouched]=useState(false);
-  const [autoCrop,setAutoCrop]=useState(null);
   const [imageRatio,setImageRatio]=useState(null);
   const previewRef=useRef(null),[previewSize,setPreviewSize]=useState({width:0,height:0});
   const controlsRef=useRef(null);
   const [visibleBounds,setVisibleBounds]=useState(null);
   const [lockRatio,setLockRatio]=useState(true);
-  const tapeGuideRef=useRef(null);
-  const [tapeGuideSize,setTapeGuideSize]=useState({width:0,height:0});
-  const sourceImage=useRef(null),[sourceSize,setSourceSize]=useState(null);
-  const [sourceLoaded,setSourceLoaded]=useState(0);
-  const [repeatSuggestion,setRepeatSuggestion]=useState('');
   const [form,setForm]=useState({title:asset.title,description:asset.description||'',
     nonConsumable:asset.nonConsumable===true,
     templateUseNotes:asset.templateUseNotes||'',kind:asset.kind,kindDetail:asset.kindDetail||'',
@@ -36,17 +26,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     materialTags:(asset.materialTags||[]).join('、'),moodTags:(asset.moodTags||[]).join('、'),
     tags:(asset.tags||[]).join('、'),
     seriesID:asset.seriesID||'',reviewStatus:asset.reviewStatus||'pendingReview',
-    usageStatus:used?'used':'unused',tapeAxis:asset.tapeAxis||
-      (Number(asset.physicalWidthMM)>=Number(asset.physicalHeightMM)?'x':'y'),
-    repeatable:asset.tapeRepeatMode==='repeatablePattern',
-    repeatStart:asset.tapeRepeatStartMM??0,
-    repeatEnd:asset.tapeRepeatEndMM??asset.tapeRepeatPeriodMM??
-      (asset.tapeAxis==='y'?asset.physicalHeightMM:asset.physicalWidthMM)??'',
-    flatCropMode:asset.tapeFlatCrop?'manual':'auto',
-    flatLeft:Math.round((asset.tapeFlatCrop?.left??0)*100),
-    flatTop:Math.round((asset.tapeFlatCrop?.top??0)*100),
-    flatRight:Math.round((asset.tapeFlatCrop?.right??1)*100),
-    flatBottom:Math.round((asset.tapeFlatCrop?.bottom??1)*100)});
+    usageStatus:used?'used':'unused'});
   const initial=useRef(JSON.stringify(form));
   useUnsavedInput('素材信息',JSON.stringify(form)!==initial.current);
   useLayoutEffect(()=>{if(controlsRef.current)controlsRef.current.scrollTop=0;},[tab]);
@@ -61,47 +41,14 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     const bounds=visibleImageBounds(element);
     if(bounds){setVisibleBounds(bounds);setImageRatio(bounds.visibleWidth/bounds.visibleHeight);}
   },[]);
-  useEffect(()=>{
-    if(tab!==1||form.kind!=='tape')return;
-    const element=tapeGuideRef.current;if(!element)return;
-    const update=()=>setTapeGuideSize({width:element.clientWidth,height:element.clientHeight});
-    update();const observer=new ResizeObserver(update);observer.observe(element);
-    return ()=>observer.disconnect();
-  },[tab,form.kind]);
-  useEffect(()=>{
-    if(tab!==1||form.kind!=='tape'||!sourceLoaded)return;
-    const image=sourceImage.current;
-    if(!image?.naturalWidth)return;
-    setAutoCrop(null);
-    // Detect the automatic crop once per source/axis, after input settles.
-    // Slider changes only move DOM guides and never enter this pixel path.
-    return scheduleForegroundIdle(()=>{try{
-      const flat=tapeFlatCanvas(image,form.tapeAxis,null,{maxSize:480});
-      if(flat)setAutoCrop(flat.crop);
-    }catch{/* The visible source and manual guides remain available. */}},
-    {minIdleMs:250});
-  },[tab,src,form.kind,form.tapeAxis,sourceLoaded]);
   const set=(key,value)=>setForm(old=>key==='kind'?{...old,kind:value,
-    kindDetail:value==='other'?'other.unclassified':''}:
-    key==='repeatable'&&value&&old.repeatEnd===''?
-    {...old,[key]:value,repeatEnd:old.tapeAxis==='y'?old.height:old.width}:
-    key==='flatCropMode'&&value==='manual'&&autoCrop?
-    {...old,[key]:value,flatLeft:Math.round(autoCrop.left*100),
-      flatTop:Math.round(autoCrop.top*100),flatRight:Math.round(autoCrop.right*100),
-      flatBottom:Math.round(autoCrop.bottom*100)}:{...old,[key]:value});
+    kindDetail:''}:{...old,[key]:value});
   const setMeasured=(key,value)=>setForm(old=>{
     const ratio=Number(old.width)>0&&Number(old.height)>0?Number(old.width)/Number(old.height):imageRatio;
     const paired=lockRatio&&ratio>0&&Number(value)>0
       ?String(Math.round((key==='width'?Number(value)/ratio:Number(value)*ratio)*10)/10):null;
     return {...old,[key]:value,...(paired?{[key==='width'?'height':'width']:paired}:{})};
   });
-  const previewCrop=form.flatCropMode==='manual'?{
-    left:Number(form.flatLeft)/100,top:Number(form.flatTop)/100,
-    right:Number(form.flatRight)/100,bottom:Number(form.flatBottom)/100}:null;
-  const previewAsset={...asset,kind:form.kind,tapeAxis:form.tapeAxis,
-    tapeFlatCrop:previewCrop&&Object.values(previewCrop).every(Number.isFinite)&&
-      previewCrop.right-previewCrop.left>=.02&&previewCrop.bottom-previewCrop.top>=.02?
-      previewCrop:null};
   const previewRotation=Number(form.rotation)-(Number(asset.processingRecord?.displayRotationDegrees)||0);
   const geometry=materialPreviewGeometry(visibleBounds,previewSize.width,previewSize.height,
     Number.isFinite(previewRotation)?previewRotation:0,form.width,form.height);
@@ -127,43 +74,6 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
           return {...old,layoutFits:event.target.checked?[...kept,id]:kept};
         }):set(key,event.target.checked?[...form[key],id]:form[key].filter(value=>value!==id))}/>{name}</label>)}
     </div></details>;
-  };
-  const lengthMM=Number(form.tapeAxis==='y'?form.height:form.width);
-  const number=(value,fallback=0)=>Number.isFinite(Number(value))&&value!==''?Number(value):fallback;
-  const slider=(label,key,{min=0,max=100,step=1,suffix='%' }={})=><label
-    className="tape-range-field" key={key} htmlFor={`asset-${key}`}>
-    <span>{label}<output>{number(form[key],max).toFixed(step<1?1:0)}{suffix}</output></span>
-    <input id={`asset-${key}`} type="range" min={min} max={Math.max(min,max)} step={step}
-      value={Math.min(Math.max(number(form[key],max),min),Math.max(min,max))}
-      onChange={event=>set(key,event.target.value)}/>
-  </label>;
-  const guideCrop=form.flatCropMode==='manual'?previewCrop:
-    autoCrop||{left:0,top:0,right:1,bottom:1};
-  const guideBox=sourceSize&&tapeGuideSize.width&&tapeGuideSize.height?(()=>{
-    const scale=Math.min(tapeGuideSize.width/sourceSize.width,tapeGuideSize.height/sourceSize.height);
-    const width=sourceSize.width*scale,height=sourceSize.height*scale;
-    return {left:(tapeGuideSize.width-width)/2,top:(tapeGuideSize.height-height)/2,width,height};
-  })():null;
-  const guideFraction=value=>Math.min(1,Math.max(0,value));
-  const suggestRepeat=()=>{
-    const image=sourceImage.current;
-    if(!image?.naturalWidth||!(lengthMM>0)){
-      setRepeatSuggestion('请先确认胶带实物尺寸，再识别重复纹样。');return;
-    }
-    try{
-      const flat=tapeFlatCanvas(image,form.tapeAxis,form.flatCropMode==='manual'?previewCrop:null,{maxSize:512});
-      const pixels=flat.canvas.getContext('2d',{willReadFrequently:true})
-        .getImageData(0,0,flat.canvas.width,flat.canvas.height);
-      const repeat=detectTapeRepeat(pixels.data,pixels.width,pixels.height,form.tapeAxis);
-      if(!repeat){setRepeatSuggestion('没有找到足够可靠的重复区域；可继续手动设置。');return;}
-      const crop=flat.crop,startFraction=form.tapeAxis==='y'?crop.top:crop.left,
-        spanFraction=form.tapeAxis==='y'?crop.bottom-crop.top:crop.right-crop.left,
-        croppedLength=form.tapeAxis==='y'?pixels.height:pixels.width,
-        start=Math.round(startFraction*lengthMM*10)/10,
-        end=Math.round((startFraction+spanFraction*repeat.periodPx/croppedLength)*lengthMM*10)/10;
-      setForm(old=>({...old,repeatable:true,repeatStart:String(start),repeatEnd:String(end)}));
-      setRepeatSuggestion(`建议重复区间 ${start}–${end} mm（相似度 ${Math.round(repeat.confidence*100)}%），请检查接缝后应用。`);
-    }catch{setRepeatSuggestion('暂时无法分析这张胶带，可继续手动设置。');}
   };
   const submit=async()=>{
     if(busy)return;setBusy(true);setError('');
@@ -192,10 +102,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
           '--image-left':`${geometry?.imageLeft||0}px`,
           '--image-top':`${geometry?.imageTop||0}px`,
           transform:`translate(-50%, -50%) rotate(${Number.isFinite(previewRotation)?previewRotation:0}deg)`}}>
-        {src?<TapeAssetImage asset={previewAsset} src={src} alt={asset.title} priority flattenTape
-          onDisplayReady={displayReady}
-          onFlatCrop={crop=>{if(form.flatCropMode==='auto')setAutoCrop(old=>
-            JSON.stringify(old)===JSON.stringify(crop)?old:crop);}}/>:<span>无预览</span>}
+        {src?<img src={src} alt={asset.title} onLoad={event=>displayReady(event.currentTarget)}/>:<span>无预览</span>}
         </div>
         <div className="asset-size-ruler-x" aria-hidden={tab!==1||!geometry} style={geometry?{
           left:geometry.rulerX.left,top:geometry.rulerX.top,width:geometry.rulerX.width,
@@ -220,7 +127,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
             placeholder="例如：人物轮廓应完整保留；右侧有留白可写字；背景为连续纹样，可裁切。"
             value={form.templateUseNotes} onChange={event=>set('templateUseNotes',event.target.value)}/></label>:null}
           {select('素材类型','kind',materialKinds)}
-          {select('具体类型','kindDetail',[['','待细分'],...materialKindDetails.filter(([, ,parent])=>parent===form.kind)])}
+          {form.kind==='other'?null:select('具体类型','kindDetail',[['','待细分'],...materialKindDetails.filter(([, ,parent])=>parent===form.kind)])}
           {multiple('画面作用','roles',materialRoles)}
           {multiple('内容类别','contentCategories',contentCategories)}
           {!publicSite?multiple('版面适配','layoutFits',layoutFitGroups):null}
@@ -246,40 +153,6 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
             <label className="material-size-ratio"><input type="checkbox" checked={lockRatio}
               onChange={event=>setLockRatio(event.target.checked)}/> 锁定宽高比</label>
           </div>
-          <section id="tape-pattern" hidden={form.kind!=='tape'}><h3>胶带图案</h3>
-            {form.kind==='tape'&&src?<div className="tape-source-guide" ref={tapeGuideRef} aria-label="原图取样边界预览">
-              <div className="tape-guide-image-box" style={guideBox||{inset:0}}>
-                <img ref={sourceImage} src={src} alt="" onLoad={event=>{
-                  setSourceSize({width:event.currentTarget.naturalWidth,height:event.currentTarget.naturalHeight});
-                  setSourceLoaded(value=>value+1);}}/>
-                {guideBox&&guideCrop?<div className="tape-guide-crop" style={{left:`${guideCrop.left*100}%`,top:`${guideCrop.top*100}%`,
-                  width:`${(guideCrop.right-guideCrop.left)*100}%`,height:`${(guideCrop.bottom-guideCrop.top)*100}%`}}/>:null}
-                {guideBox&&form.repeatable&&lengthMM>0&&guideCrop?['repeatStart','repeatEnd'].map((key,index)=>{
-                  const fraction=guideFraction(number(form[key],index?lengthMM:0)/lengthMM);
-                  const position=(form.tapeAxis==='y'?guideCrop.top:guideCrop.left)+
-                    fraction*(form.tapeAxis==='y'?guideCrop.bottom-guideCrop.top:guideCrop.right-guideCrop.left);
-                  return <span key={key} className={`tape-guide-repeat ${form.tapeAxis==='y'?'horizontal':''}`}
-                    style={form.tapeAxis==='y'?{top:`${position*100}%`}:{left:`${position*100}%`}}><b>{index?'终':'起'}</b></span>;
-                }):null}
-              </div>
-            </div>:null}
-            {select('胶带长度方向','tapeAxis',[['x','图片横向'],['y','图片纵向']])}
-            {select('端边修平','flatCropMode',[['auto','根据原图自动修平'],['manual','手动调整原图取样区域']])}
-            {form.flatCropMode==='manual'?<div className="tape-flat-fields">
-              {slider('左边界','flatLeft',{max:Math.max(0,number(form.flatRight,100)-2)})}
-              {slider('右边界','flatRight',{min:Math.min(100,number(form.flatLeft)+2)})}
-              {slider('上边界','flatTop',{max:Math.max(0,number(form.flatBottom,100)-2)})}
-              {slider('下边界','flatBottom',{min:Math.min(100,number(form.flatTop)+2)})}
-            </div>:null}
-            <label className="toggle-row">已确认重复纹样<input id="asset-repeatable" type="checkbox"
-              checked={form.repeatable} onChange={event=>set('repeatable',event.target.checked)}/></label>
-            <button type="button" className="btn" onClick={suggestRepeat}>自动寻找重复区域</button>
-            {repeatSuggestion?<small role="status">{repeatSuggestion}</small>:null}
-            {form.repeatable?<div className="tape-flat-fields">
-              {slider('纹样起点','repeatStart',{max:Math.max(0,number(form.repeatEnd,lengthMM)-.1),step:.1,suffix:' mm'})}
-              {slider('纹样终点','repeatEnd',{min:Math.min(lengthMM,number(form.repeatStart)+.1),max:lengthMM,step:.1,suffix:' mm'})}
-            </div>:null}
-          </section>
         </div>
         <div className="stack material-info-panel" hidden={tab!==2}>
           <div className="material-tag-fields">

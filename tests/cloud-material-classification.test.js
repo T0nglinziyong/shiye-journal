@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import {PNG} from 'pngjs';
 import {createCloudMaterialClassifier,materialClassificationPrompt} from '../server/cloudbase/classification.mjs';
 import {initialMaterialClassification} from '../src/material-classification.js';
+import {sample} from '../server/cloudbase/prompt-v3.mjs';
 
 test('classification prompt provides current taxonomy and concise output contract',()=>{
  const prompt=materialClassificationPrompt();
  assert.match(prompt,/第二张是本次需要编目的抠图素材/);
- assert.match(prompt,/便签有可书写的留白、横线、格子或填写区/);
- assert.match(prompt,/卡片已有独立标题、信息或版式/);
- assert.match(prompt,/贴纸是沿主体轮廓裁切的独立装饰/);
+ assert.match(prompt,/可移便签选 note/);
+ assert.match(prompt,/纸张、卡片/);
+ assert.match(prompt,/独立贴片选 sticker/);
  assert.match(prompt,/secondaryRoles/);
- assert.match(prompt,/paper\.patterned=花纹纸/);
+ assert.match(prompt,/paper\.background=背景纸/);
  assert.match(prompt,/point\.free=自由摆放/);
  assert.match(prompt,/descriptionConfidence/);
  assert.match(prompt,/templateUseNotesConfidence/);
@@ -41,14 +42,13 @@ test('cloud classification reads account-owned images and commits a user-safe re
    assert.deepEqual(payload.thinking,{type:'disabled'});
    assert.equal(payload.max_tokens,1400);
    assert.deepEqual(payload.messages[0].content.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),['original']);
-   assert.match(payload.messages[0].content[0].text,/paper\.patterned=花纹纸/);
+   assert.match(payload.messages[0].content[0].text,/paper\.background=背景纸/);
    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({
-    title:'布片',titleConfidence:.99,description:'画面中有一张方形纸片，纸片上有浅色格纹。',descriptionConfidence:.91,
+    ...sample,title:'布片',titleConfidence:.99,description:'画面中有一张方形纸片，纸片上有浅色格纹。',descriptionConfidence:.91,
     templateUseNotes:'完整格纹主体，边缘无书写留白。',templateUseNotesConfidence:.9,
     digitalMaterial:true,kind:{id:'paper',confidence:.99},
-    kindDetail:{id:'paper.textured',confidence:.99},role:{id:'accent',confidence:.95},
-    contentTags:[{value:'布纹',confidence:.96}],materialTags:[{value:'布料',confidence:.4}],
-    orientation:{deltaDegrees:90,confidence:.9}
+    kindDetail:{id:'paper.basic',confidence:.96},role:{id:'accent',confidence:.95},
+    contentTags:[{value:'布纹',confidence:.96}],materialTags:[{value:'布料',confidence:.4}]
    })}}]}),{headers:{'content-type':'application/json'}});
   }
   assert.equal(options.headers.Authorization,'Bearer test-token');
@@ -96,8 +96,7 @@ test('the same corrected photo precedes each full-resolution material and forms 
   const address=new URL(String(url));
   if(address.hostname==='api.deepseek.com'){
    payloads.push(JSON.parse(options.body));
-   return Response.json({choices:[{message:{content:JSON.stringify({
-    kind:{id:'sticker',confidence:.9},role:{id:'accent',confidence:.9}})}}]});
+   return Response.json({choices:[{message:{content:JSON.stringify({...sample,kind:{id:'sticker',confidence:.9},kindDetail:null,role:{id:'accent',confidence:.9}})}}]});
   }
   if(address.pathname.endsWith('/shiye_revisions'))return Response.json([{revision:1,account_epoch:'epoch'}]);
   if(address.pathname.endsWith('/shiye_records')){
@@ -169,4 +168,44 @@ test('cloud project organization uses the server model without rewriting its sto
  const result=await classify.project('test-token','owner-1','project-1');
  assert.deepEqual(result,{title:'春日手帐',tags:['春日','植物']});
  assert.equal(modelCalled,true);assert.equal(committed,false);
+});
+
+test('changed source image discards the model answer before any commit',async()=>{
+ const userID='owner-1',asset={id:'asset-1',title:'测试',blobId:'blob-1',imageHash:'old',
+  ...initialMaterialClassification({kind:'other'})};
+ let assetReads=0,commits=0;
+ const classify=createCloudMaterialClassifier({envId:'test-env',
+  env:{SHIYE_CLASSIFICATION_API_KEY:'server-only'},
+  fetcher:async(url)=>{
+   const address=new URL(String(url));
+   if(address.hostname==='api.deepseek.com')return Response.json({choices:[{message:{content:JSON.stringify(sample)}}]});
+   if(address.pathname.endsWith('/shiye_revisions'))return Response.json([{revision:1,account_epoch:'epoch'}]);
+   if(address.pathname.endsWith('/shiye_records')){
+    const id=address.searchParams.get('id')?.slice(3);
+    if(id==='asset-1')return Response.json([{record:{...asset,imageHash:++assetReads===1?'old':'new'}}]);
+    return Response.json([{record:{storageProvider:'cloudbase',storagePath:userID+'/'+id}}]);
+   }
+   return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/png'}});
+  },commit:async()=>{commits++;return {revision:2}}});
+ await assert.rejects(()=>classify('token',userID,'asset-1'),error=>error.code==='CLASSIFICATION_STALE_IMAGE');
+ assert.equal(commits,0);
+});
+
+test('invalid model structure keeps the original record pending',async()=>{
+ const userID='owner-1',asset={id:'asset-1',title:'测试',blobId:'blob-1',
+  ...initialMaterialClassification({kind:'other'})};
+ let commits=0;
+ const classify=createCloudMaterialClassifier({envId:'test-env',
+  env:{SHIYE_CLASSIFICATION_API_KEY:'server-only'},
+  fetcher:async(url)=>{
+   const address=new URL(String(url));
+   if(address.hostname==='api.deepseek.com')return Response.json({choices:[{message:{content:JSON.stringify({...sample,kindDetail:{id:'paper.basic',confidence:.9}})}}]});
+   if(address.pathname.endsWith('/shiye_records')){
+    const id=address.searchParams.get('id')?.slice(3);
+    return Response.json([{record:id==='asset-1'?asset:{storageProvider:'cloudbase',storagePath:userID+'/'+id}}]);
+   }
+   return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'image/png'}});
+  },commit:async()=>{commits++;return {revision:2}}});
+ await assert.rejects(()=>classify('token',userID,'asset-1'),error=>error.code==='CLASSIFICATION_MODEL_INVALID');
+ assert.equal(commits,0);
 });

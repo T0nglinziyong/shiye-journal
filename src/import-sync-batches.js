@@ -1,5 +1,6 @@
 export const assetBlobIDs=asset=>[asset?.blobId,asset?.originalCutoutBlobId,asset?.originalBlobId,
   asset?.candidateFrameBlobId,asset?.initialMaskBlobId,asset?.finalMaskBlobId,asset?.photoBlobId,
+  asset?.imprintProcessing?.blobId,
   ...(asset?.inventoryMatchUses||[]).map(use=>use.correctedPhotoBlobId),
   ...(asset?.inventoryLedger||[]).map(entry=>entry.photoBlobId)]
   .filter(Boolean);
@@ -121,6 +122,7 @@ export async function reconcileInterruptedAssetImport(batch,readRemote){
     const remote=await readRemote('assets',asset.id);
     if(!remote){operations.push({store:'assets',action:'put',item:asset});continue;}
     if(imageFields.some(key=>(asset[key]??null)!==(remote[key]??null))||
+      (asset.imprintProcessing?.blobId??null)!==(remote.imprintProcessing?.blobId??null)||
       asset.imageHash&&remote.imageHash&&asset.imageHash!==remote.imageHash)
       return null;
   }

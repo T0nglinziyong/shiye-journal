@@ -46,7 +46,7 @@ const expected={
   // Reviewed change: custom backgrounds with zero dimensions keep imported
   // materials unmeasured; positive dimensions still calibrate every cutout.
   // Saved image bytes and the atomic import transaction remain unchanged.
-  'import-save.js':'3dd83faa795fb299aa54cb2a4a42ef341e3b457e',
+  'import-save.js':'5bf2cd1b2c8098a2e3976cd60f24e8af1de4ad1b',
   'vision-runtime.js':'3817687ab32df7fb19c308c83902a6b123aabee1'
 };
 for(const [name,sha] of Object.entries(expected)){
