@@ -17,10 +17,11 @@ const outline=(points,size)=>points?.length===4?points.map(({x,y})=>
 export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
   const dialogRef=useRef(null),videoRef=useRef(null),streamRef=useRef(null),runningRef=useRef(false),
     detectingRef=useRef(false),lastDetectRef=useRef(0),cornersRef=useRef(null),photosRef=useRef([]),
-    reviewRef=useRef(false);
+    reviewRef=useRef(false),autoRef=useRef(false),shootRef=useRef(null),busyRef=useRef(false),
+    autoStateRef=useRef({stableSince:0,stableCorners:null,locked:false,missing:0});
   const [status,setStatus]=useState('正在打开相机…'),[photos,setPhotos]=useState([]),
     [corners,setCorners]=useState(null),[videoSize,setVideoSize]=useState({width:1,height:1}),
-    [busy,setBusy]=useState(false),[review,setReview]=useState(false);
+    [busy,setBusy]=useState(false),[review,setReview]=useState(false),[automatic,setAutomatic]=useState(false);
   const setPhotoQueue=next=>{photosRef.current=next;setPhotos(next);};
 
   useEffect(()=>{
@@ -50,6 +51,20 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
         const next=result?.length===4?distance<.12?
           result.map((point,i)=>({x:prior[i].x*.7+point.x*.3,y:prior[i].y*.7+point.y*.3})):result:null;
         cornersRef.current=next;setCorners(next);
+        const auto=autoStateRef.current,now=performance.now();
+        if(!next){
+          auto.stableSince=0;auto.stableCorners=null;auto.missing++;
+          if(auto.missing>=2)auto.locked=false;
+        }else{
+          auto.missing=0;
+          const drift=auto.stableCorners?Math.max(...next.map((point,i)=>
+            Math.hypot(point.x-auto.stableCorners[i].x,point.y-auto.stableCorners[i].y))):1;
+          if(drift>.025||!auto.stableSince){auto.stableSince=now;auto.stableCorners=next;}
+          if(autoRef.current&&!auto.locked&&now-auto.stableSince>=800&&
+              !busyRef.current&&photosRef.current.length<maxPhotos){
+            auto.locked=true;void shootRef.current?.();
+          }
+        }
         setStatus(next?'已识别页面边缘，可拍摄':'请让纸张完整进入画面');
       }catch(error){
         if(active){cornersRef.current=null;setCorners(null);setStatus('边缘检测暂不可用，仍可手动拍摄');}
@@ -77,7 +92,8 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
   },[]);
 
   const shoot=async()=>{
-    const video=videoRef.current;if(busy||photosRef.current.length>=maxPhotos||!video?.videoWidth)return;
+    const video=videoRef.current;if(busyRef.current||photosRef.current.length>=maxPhotos||!video?.videoWidth)return;
+    busyRef.current=true;autoStateRef.current.locked=automatic||autoRef.current;
     setBusy(true);
     try{
       const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
@@ -88,15 +104,16 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
       setPhotoQueue([...photosRef.current,{file,url,corners:cornersRef.current}]);
       setStatus(`已拍摄 ${index} 张，可继续拍摄`);
     }catch(error){setStatus(cameraMessage(error));}
-    finally{setBusy(false);}
+    finally{busyRef.current=false;setBusy(false);}
   };
+  shootRef.current=shoot;
   const remove=index=>{const next=photosRef.current.slice(),[item]=next.splice(index,1);
     URL.revokeObjectURL(item.url);setPhotoQueue(next);};
   const move=(index,delta)=>{const next=photosRef.current.slice(),other=index+delta;
     if(other<0||other>=next.length)return;
     [next[index],next[other]]=[next[other],next[index]];setPhotoQueue(next);};
   const finish=async()=>{
-    if(busy||!photosRef.current.length)return;
+    if(busyRef.current||!photosRef.current.length)return;
     setBusy(true);
     try{await onFinish(photosRef.current.map(item=>item.file));}
     catch(error){setStatus(cameraMessage(error));setBusy(false);}
@@ -115,7 +132,10 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish,onGallery}){
               <button type="button" onClick={()=>move(index,1)} disabled={index===photos.length-1}>后移</button>
               <button type="button" onClick={()=>remove(index)}>删除</button></div></div>)}</div>:null}
       </div>
-      <footer><p role="status">{status}</p><div className="browser-scanner-controls">
+      <footer><div className="browser-scanner-options"><p role="status">{status}</p>
+        <label><input type="checkbox" checked={automatic} onChange={event=>{
+          const enabled=event.target.checked;autoRef.current=enabled;setAutomatic(enabled);
+        }}/>自动抓拍</label></div><div className="browser-scanner-controls">
         <button type="button" onClick={()=>{reviewRef.current=!review;setReview(!review);}} disabled={!photos.length}>
           {photos.length?<><img src={photos.at(-1).url} alt=""/><span>{photos.length}</span></>:'已拍 0 张'}</button>
         <button type="button" className="browser-scanner-shutter" onClick={shoot}

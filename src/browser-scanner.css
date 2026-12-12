@@ -11,7 +11,10 @@
 .browser-scanner-outline{pointer-events:none;overflow:visible}
 .browser-scanner-outline polygon{fill:#3acb8c26;stroke:#36d5a0;stroke-width:4;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .browser-scanner footer{padding:8px 18px 18px;text-align:center}
-.browser-scanner footer p{min-height:22px;margin:3px 0 10px;color:#b9d1c2;font-size:13px}
+.browser-scanner-options{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:470px;margin:0 auto 10px}
+.browser-scanner footer p{min-height:22px;margin:3px 0;color:#b9d1c2;font-size:13px;text-align:left}
+.browser-scanner-options label{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:400;color:#b9d1c2}
+.browser-scanner-options input{accent-color:#2cb989}
 .browser-scanner-controls{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:12px;max-width:470px;margin:auto}
 .browser-scanner-controls>button:first-child{justify-self:start;position:relative;display:flex;align-items:center;justify-content:center;min-width:62px;min-height:58px;font-size:12px}
 .browser-scanner-controls>button:first-child img{width:54px;height:54px;object-fit:cover;border:1px solid #a7c8b5;border-radius:8px}

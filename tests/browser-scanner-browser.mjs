@@ -44,8 +44,12 @@ try{
   const wideShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-browser-scanner-desktop.png',Buffer.from(wideShot.data,'base64'));
   await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await b.click('.browser-scanner-shutter');
+  await b.click('.browser-scanner-options input');
   await b.wait('.browser-scanner-controls img');
+  await b.sleep(1500);
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-controls>button:first-child span").textContent'),'1',
+    'A stationary sheet must trigger one automatic shot, not repeated duplicates');
+  await b.click('.browser-scanner-options input');
   assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),0);
   assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),0);
   await b.click('.browser-scanner-shutter');
