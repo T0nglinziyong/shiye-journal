@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {ddl,buildSql} from './db-plan.mjs';
 const name='shiye-v3-'+randomUUID().slice(0,10);
 function docker(args,input,fail=false){
- const r=spawnSync('docker',args,{input,encoding:'utf8',timeout:45000});
+ const r=spawnSync('docker',args,{input,encoding:'utf8',timeout:args[0]==='run'?120000:45000});
  if(r.error||r.status==null)throw r.error||Error('docker unavailable');
  if(fail){assert.notEqual(r.status,0);return r.stderr}
  if(r.status!==0)throw Error(r.stderr);return r.stdout.trim()
@@ -17,7 +17,7 @@ const epoch='00000000-0000-4000-8000-000000000001';
 const data=JSON.parse(readFileSync(new URL('./sample-v2.json',import.meta.url)))
  .map(row=>({...row,revision:'5',account_epoch:epoch}));
 const {batches}=buildSql(data,'smoke');
-docker(['run','--pull=never','-d','--rm','--name',name,'--network','none','--tmpfs','/var/lib/postgresql/data','-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:16-alpine']);
+docker(['run',`--pull=${process.env.CI?'missing':'never'}`,'-d','--rm','--name',name,'--network','none','--tmpfs','/var/lib/postgresql/data','-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:16-alpine']);
 try{
  for(let n=0;n<80;n++){try{if(sql('select 1;')==='1')break}catch{}await delay(250)}
  sql(`create role anon; create role authenticated;
