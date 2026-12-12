@@ -8,7 +8,6 @@ import {readAlphaMask,encodeAlphaMask} from './alpha-mask-blob.js';
 import {shrinkEditorBitmap,resampleMask,scaleFramePlacement,CUTOUT_EDIT_EDGE} from './cutout-edit-resolution.js';
 import {containBox} from './preview-geometry.js';
 import {onDialogClosed} from './dialog-lifecycle.js';
-import {backgroundCropGeometry} from './cutout-background-geometry.js';
 
 const wrap=a=>((a+180)%360+360)%360-180;
 const png=c=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('图像处理失败')),'image/png'));
@@ -41,7 +40,7 @@ function extractMaskFromFrame(values,frameWidth,frameHeight,width,height,placeme
 export async function showCutoutEditor({
   body,modal,original,saved,recognition=saved,candidateFrame=original,title,processing={},
   finalMaskBlob=null,onLoadInitialMask=null,isCancelled=()=>false,onPhase=()=>{},
-  editPixels=CUTOUT_EDIT_EDGE,loadBackground=async()=>null,loadFullFrame=async()=>null,
+  editPixels=CUTOUT_EDIT_EDGE,loadFullFrame=async()=>null,
   onApply,onRerecognize,onPostprocess,recognitionUI={},toast
 }) {
   // New records read only the canonical corrected candidate RGB + final
@@ -169,9 +168,7 @@ export async function showCutoutEditor({
   modal.classList.add('cutout-dialog','material-editor-dialog');
   body.replaceChildren();
   const cutoutRoot=createRoot(body);
-  let preview=null,previewHost=null,note='',backgroundBitmap=null,backgroundRequested=false,
-    highFrame=null,
-    cutoutTransform=null;
+  let preview=null,previewHost=null,note='',highFrame=null;
   flushSync(()=>cutoutRoot.render(createElement(CutoutPanel,{
     state:{mode:'rough',restore,ratio,tool,view,zoom,suggestion,history:false,lastStroke:false,busy:true,
       recognition:recognitionState,post:postState,methods:methodList,pixels:pixelList,
@@ -237,19 +234,6 @@ export async function showCutoutEditor({
   const highMask=document.createElement('canvas');highMask.width=w;highMask.height=h;
   const highMaskContext=highMask.getContext('2d',{willReadFrequently:true});
   const highMaskPixels=highMaskContext.createImageData(w,h);
-  const backgroundGeometry=()=>backgroundBitmap?backgroundCropGeometry(
-    processing.backgroundCrop,backgroundBitmap.width,backgroundBitmap.height,frame.width,frame.height):null;
-  function paintBackgroundMask(alpha,geometry){
-    const pixels=highMaskPixels.data;
-    for(let i=0;i<alpha.length;i++){
-      const p=i*4;pixels[p]=70;pixels[p+1]=108;pixels[p+2]=78;
-      pixels[p+3]=Math.min(sourceAlpha[i],alpha[i]);
-    }
-    highMaskContext.putImageData(highMaskPixels,0,0);
-    pctx.save();pctx.globalAlpha=.33;
-    geometry.drawFrame(pctx,()=>pctx.drawImage(highMask,placement.x,placement.y,placement.width,placement.height));
-    pctx.restore();
-  }
   function paintHighResolution(alpha){
     const pixels=highMaskPixels.data,rgba=sourcePixels.data;
     for(let i=0;i<alpha.length;i++){
@@ -267,7 +251,7 @@ export async function showCutoutEditor({
     pctx.drawImage(highMask,-pw/2,-ph/2,pw,ph);
     pctx.restore();
   }
-  function paintCutout(alpha){
+  function paintCutout(alpha,showBackground=false){
     const pixels=previewBuffer.data,rgba=sourcePixels.data;
     for(let y=0;y<displayCutHeight;y++){
       const sy=Math.min(h-1,Math.floor((y+.5)*h/displayCutHeight)),srcRow=sy*w;
@@ -281,8 +265,14 @@ export async function showCutoutEditor({
             :(v-luma)*(1+.3*intensity)+luma+(luma-128)*.18*intensity;
           red=correction(red);green=correction(green);blue=correction(blue);
         }
-        pixels[out]=red;pixels[out+1]=green;pixels[out+2]=blue;
-        pixels[out+3]=Math.min(rgba[src+3],alpha[si]);
+        const opacity=Math.min(rgba[src+3],alpha[si]);
+        // The background view keeps the same candidate coordinates. Only
+        // pixels outside the current mask receive a pale source-image tint.
+        const fade=showBackground?(1-opacity/255)*.82:0;
+        pixels[out]=red*(1-fade)+250*fade;
+        pixels[out+1]=green*(1-fade)+251*fade;
+        pixels[out+2]=blue*(1-fade)+247*fade;
+        pixels[out+3]=showBackground?255:opacity;
       }
     }
     previewCtx.putImageData(previewBuffer,0,0);
@@ -290,28 +280,16 @@ export async function showCutoutEditor({
   function draw(){
     if(!preview.isConnected)return;
     const showingBackground=view==='background'&&comparison!=='initial',
-      geometry=showingBackground?backgroundGeometry():null,
-      image=geometry?backgroundBitmap:frame,
-      targetWidth=showingBackground?image.width:(highFrame?.width||displayWidth),
-      targetHeight=showingBackground?image.height:(highFrame?.height||displayHeight);
+      targetWidth=highFrame?.width||displayWidth,
+      targetHeight=highFrame?.height||displayHeight;
     if(preview.width!==targetWidth)preview.width=targetWidth;
     if(preview.height!==targetHeight)preview.height=targetHeight;
     pctx.clearRect(0,0,targetWidth,targetHeight);
-    if(showingBackground){
-      pctx.drawImage(image,0,0,targetWidth,targetHeight);
-      if(geometry){
-        paintBackgroundMask(suggestion?.mask||mask,geometry);
-        pctx.save();pctx.strokeStyle='#385642';pctx.lineWidth=Math.max(2,targetWidth/1200);
-        pctx.setLineDash([Math.max(6,targetWidth/250),Math.max(4,targetWidth/400)]);
-        pctx.strokeRect(geometry.x,geometry.y,geometry.width,geometry.height);pctx.restore();
-      }
-      fit();return;
-    }
     if(comparison==='original'){
       pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);fit();return;
     }
     const shownMask=comparison==='initial'?initialMask:suggestion?suggestion.mask:mask;
-    if(highFrame&&!stroke&&view!=='mask'){
+    if(highFrame&&!stroke&&view!=='mask'&&!showingBackground){
       paintHighResolution(shownMask);fit();return;
     }
     if(view==='mask'){
@@ -319,7 +297,7 @@ export async function showCutoutEditor({
       paintCutout(shownMask);
       for(let i=0;i<maskPixels.length;i+=4){maskPixels[i]=68;maskPixels[i+1]=100;maskPixels[i+2]=78;}
       previewCtx.putImageData(previewBuffer,0,0);
-    }else paintCutout(shownMask);
+    }else paintCutout(shownMask,showingBackground);
     pctx.save();pctx.scale(targetWidth/displayWidth,targetHeight/displayHeight);
     pctx.translate(displayX,displayY);
     if(comparison!=='initial')pctx.rotate(rotation*Math.PI/180);
@@ -357,38 +335,7 @@ export async function showCutoutEditor({
   const actions={
     cancel:()=>{if(!busy)modal.close();},apply:()=>void apply(),
     compare:value=>{comparison=value;draw();},
-    view:value=>{
-      if(value==='background'){
-        cutoutTransform={zoom,panX,panY};
-        zoom=1;panX=0;panY=0;
-        view=value;panel();draw();
-        if(!backgroundRequested){
-          backgroundRequested=true;
-          void loadBackground().then(async blob=>{
-            if(!(blob instanceof Blob)){
-              note='此素材没有保存整张来源照片，当前显示候选框背景。';
-              if(preview.isConnected&&view==='background')panel();
-              return;
-            }
-            const image=await decodeImageBlob(blob);
-            if(!preview.isConnected){image.close?.();return;}
-            backgroundBitmap=image;
-            if(!backgroundGeometry()){
-              note='旧素材没有整张照片的候选坐标，当前显示可涂抹的候选框背景。';
-              panel();
-            }
-            if(view==='background')draw();
-          }).catch(error=>{
-            note='背景照片未能加载：'+error.message;
-            if(preview.isConnected&&view==='background')panel();
-          });
-        }
-      }else{
-        view=value;
-        if(cutoutTransform){({zoom,panX,panY}=cutoutTransform);cutoutTransform=null;}
-        panel();draw();
-      }
-    },
+    view:value=>{view=value;panel();draw();},
     fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
     tool:value=>{if(busy||suggestion)return;tool=value;restore=tool!=='erase';panel();},
     repair:value=>{restore=value;panel();},ratio:value=>{ratio=value;panel();},
@@ -485,12 +432,10 @@ export async function showCutoutEditor({
   const point=e=>{
     const r=preview.getBoundingClientRect(),canvasX=(e.clientX-r.left)/r.width*preview.width,
       canvasY=(e.clientY-r.top)/r.height*preview.height,
-      background=view==='background'?backgroundGeometry():null,
-      located=background?background.toFrame(canvasX,canvasY):
-        {x:canvasX*frame.width/preview.width,y:canvasY*frame.height/preview.height},
+      located={x:canvasX*frame.width/preview.width,y:canvasY*frame.height/preview.height},
       nx=located.x,ny=located.y;
     const cx=placement.x+placement.width/2,cy=placement.y+placement.height/2,
-      rad=(view==='background'?0:rotation)*Math.PI/180,dx=nx-cx,dy=ny-cy,
+      rad=rotation*Math.PI/180,dx=nx-cx,dy=ny-cy,
       originalX=cx+dx*Math.cos(rad)+dy*Math.sin(rad),
       originalY=cy-dx*Math.sin(rad)+dy*Math.cos(rad);
     return {x:(originalX-placement.x)/placement.width,y:(originalY-placement.y)/placement.height};
@@ -598,7 +543,7 @@ export async function showCutoutEditor({
   onDialogClosed(modal,()=>{
     resize.disconnect();previewHost?.removeEventListener('wheel',onWheel);
     cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
-    for(const image of new Set([source,initial,recognized,frame,backgroundBitmap,highFrame]))image?.close?.();
+    for(const image of new Set([source,initial,recognized,frame,highFrame]))image?.close?.();
   });
   // The tool layout should be presented while the native dialog remains
   // open, before any expensive preview paint. Do not close and showModal again.

@@ -66,7 +66,10 @@ function AppShell(){
     else shellActions.navigate?.(route);
   };
   const startImport=mode=>{setAddOpen(false);shellActions.startImport?.(mode);};
-  const toggleAdd=()=>{if(!addOpen)shellActions.clearNavigation?.();setAddOpen(!addOpen);};
+  const toggleAdd=()=>{
+    if(!addOpen){shellActions.clearNavigation?.();shellActions.preparePhotoImport?.();}
+    setAddOpen(!addOpen);
+  };
   const navigation=<nav className="main-nav" aria-label="主导航">
       <button type="button" data-route="library" className={active('library')?'active':''} onClick={()=>navigate('library')}><Icon name="folder"/><span>素材</span></button>
       <button type="button" data-route="works" className={active('works')?'active':''} onClick={()=>navigate('works')}><Icon name="book"/><span>作品</span></button>

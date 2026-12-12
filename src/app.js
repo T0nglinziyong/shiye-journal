@@ -80,6 +80,7 @@ import './work-pages.css';
 import './work-cover-design.css';
 import './catalog-navigation.css';
 import './wide-workflows.css';
+import './browser-scanner.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -163,6 +164,7 @@ import {applyFreshClassification,classifyCloudAsset,classifyCloudProject} from '
 import {initialMaterialClassification} from './material-classification.js';
 import {resetPaperCorrection} from './paper-ui.js';
 import {rectifyA4Frame,suggestPaperCorners} from './perspective.js';
+import {selectCapturedPaperCorners,validCameraCorners} from './camera-paper-corners.js';
 import {analysisPixels,decodeRecognitionImage,sourcePixels} from './recognition-raster.js';
 import {isUntouchedLegacyExample} from './legacy-builtins.js';
 import {applyToolCalls,validateScenePhysical} from './creative.js';
@@ -685,6 +687,11 @@ function navigateBack(fallback='series'){
   route(fallback,{back:true,replaceHistory:true});
 }
 let editorOpenSequence=0,editorSessionBaseline=null;
+function preparePhotoImport(){
+  if(typeof Worker==='undefined')return;
+  void prewarmVision().catch(()=>{});
+  void import('./react-browser-scanner.jsx').catch(()=>{});
+}
 function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
   if(materialsOnlySite&&previewOnlyRoutes.has(name))return;
   if(publicSite&&name==='settings'&&state.settingsSection==='AI 与创作')state.settingsSection=null;
@@ -725,7 +732,7 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot'&&typeof Worker!=='undefined')void prewarmVision().catch(()=>{});if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
 if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
@@ -1824,7 +1831,19 @@ async function runAppAction(action,id,value){try{
     if(!decision.discard)route(returnToMatching?'matching':'works',{back:true,replaceHistory:true});
     break;
   }
-  case 'select-file':if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}if(value==='camera')fileInput.setAttribute('capture','environment');else fileInput.removeAttribute('capture');fileInput.click();break;case 'preview-crop':if(state.editingPaperCorners)await previewCorrection();else{state.paperAdjustmentOriginalCorners=state.paperCorners?structuredClone(state.paperCorners):null;state.editingPaperCorners=true;render();}break;case 'confirm-import':{
+  case 'select-file':{
+    if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}
+    if(value==='camera'){
+      const {BrowserScanner}=await import('./react-browser-scanner.jsx');
+      openOverlay(createElement(BrowserScanner,{
+        maxPhotos:Math.max(0,12-state.importRecords.length),accountId:state.accountId,onClose:closeOverlay,
+        onGallery:()=>{closeOverlay();fileInput.removeAttribute('capture');fileInput.click();},
+        onFinish:async(files,cameraCorners)=>{closeOverlay();return receiveImportPhotos(files,{cameraCorners});}
+      }));
+    }else{fileInput.removeAttribute('capture');fileInput.click();}
+    break;
+  }
+  case 'preview-crop':if(state.editingPaperCorners)await previewCorrection();else{state.paperAdjustmentOriginalCorners=state.paperCorners?structuredClone(state.paperCorners):null;state.editingPaperCorners=true;render();}break;case 'confirm-import':{
     const highRes=createHighResCandidateResolver();
     try{await saveImportBatch({state,db,urls,render,onSaved:(records,context)=>{
       // The imported cutouts are already held by this account's local URLs.
@@ -3530,17 +3549,6 @@ async function openCutoutCheck(id,candidate=null){
     record.candidateData?.includes(candidate)||record.selectedCandidates?.includes(candidate)||
     record.candidateData?.some(item=>item.region===candidate.region)||
     record.selectedCandidates?.some(item=>item.region===candidate.region)):null;
-  const loadBackground=async()=>{
-    if(sourceRecord){
-      if(sourceRecord.correctedURL||sourceRecord.url){
-        const response=await fetch(sourceRecord.correctedURL||sourceRecord.url);
-        if(!response.ok)throw Error('背景照片未能读取');
-        return response.blob();
-      }
-      return sourceRecord.file||null;
-    }
-    return a.photoBlobId?(await readTimeout(db.get('blobs',a.photoBlobId)))?.data:null;
-  };
   const loadFullFrame=async()=>{
     if(candidate?.previewOnly&&sourceRecord?.file){
       let task=cutoutFullFrameJobs.get(candidate);
@@ -3562,7 +3570,7 @@ async function openCutoutCheck(id,candidate=null){
   };
   const openEditor=()=>{if(cancelled)return Promise.resolve();releaseLoading();return showCutoutEditor({
     body,modal,original,saved,recognition,candidateFrame,finalMaskBlob,title:a.title,processing,toast,
-    editPixels,loadBackground,loadFullFrame,
+    editPixels,loadFullFrame,
     isCancelled:()=>cancelled,
     onPhase:phase,
     onLoadInitialMask:compact?async()=>{
@@ -3949,7 +3957,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     const initial=importPaperDimensions({...settings,bitmap,corners:null});
     const suggested=(rec.corners||['none','custom'].includes(settings.paperSize))?null:
       await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null);
-    const detectedCorners=rec.corners||(isUseMaterialsMode(settings.mode)?materialMatchPaperCorners(suggested):suggested);if(!valid())return;
+    const preciseCorners=isUseMaterialsMode(settings.mode)?materialMatchPaperCorners(suggested):suggested;
+    const detectedCorners=rec.corners||selectCapturedPaperCorners(rec.cameraCorners,preciseCorners);if(!valid())return;
     const corners=detectedCorners||(settings.wholePaper&&settings.paperSize!=='none'&&
       !isUseMaterialsMode(settings.mode)?wholePhotoCorners():null);
     mark('paperCornersMs');
@@ -4136,6 +4145,7 @@ function openImportGallery(mode){
   if((state.importMode!==importMode||state.importDirect!==direct)&&state.importStep!=='done'&&state.importRecords.length&&
     !confirm('上一批照片尚未保存。开始另一种导入会放弃上一批，继续吗？'))return;
   resetImportBatch();state.importMode=importMode;state.importDirect=direct;state.importReturnRoute=returnRoute;
+  preparePhotoImport();
   if(direct)state.importIntake={batch:{mode:'new',lastBatchMode:'new'},photos:{}};
   route('import');
 }
@@ -4191,7 +4201,8 @@ async function switchImportRecord(index,skipSave=false){
   const suggested=(rec.corners||rec.autoPaperCorners||['none','custom'].includes(state.paperSize)||
     isUseMaterialsMode(state.importMode)&&rec.prefetchStatus==='ready'&&rec.correctedBitmap)?null:
     await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null);
-  const detectedCorners=rec.corners||rec.autoPaperCorners||(isUseMaterialsMode(state.importMode)?materialMatchPaperCorners(suggested):suggested);if(!isCurrent())return;
+  const preciseCorners=isUseMaterialsMode(state.importMode)?materialMatchPaperCorners(suggested):suggested;
+  const detectedCorners=rec.corners||rec.autoPaperCorners||selectCapturedPaperCorners(rec.cameraCorners,preciseCorners);if(!isCurrent())return;
   state.paperCorners=detectedCorners||(state.wholePaper&&state.paperSize!=='none'&&
     !isUseMaterialsMode(state.importMode)?wholePhotoCorners():null);
   if(rec.processingTimings?.source!=='background')mark('paperCornersMs');
@@ -5116,7 +5127,7 @@ async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
  try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
-async function receiveImportPhotos(files){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{
+async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
   if(state.importDirect){
     const start=state.importRecords.length;
     for(const [offset,file] of images.entries()){
@@ -5129,9 +5140,10 @@ async function receiveImportPhotos(files){const images=[...files].filter(f=>f.ty
         selection:[0],candidates:[],candidateData:[candidate],candidateURLs:[]});
     }
     state.importIndex=start;state.importStep='review';state.route='import';render();window.scrollTo(0,0);
-    return;
+    return true;
   }
-  saveActiveImportRecord();const start=state.importRecords.length;for(const file of images)state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
+  saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
+  cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
   // Existing-material use only needs a corrected photo and the indexed library.
   ...(isUseMaterialsMode(state.importMode)?{recognition:'auto',candidateDiscovery:'legacy'}:
     publicSite?{recognition:'fastsam-sam2-small'}:{})});state.importStep='inspect';state.route='import';
@@ -5139,7 +5151,7 @@ async function receiveImportPhotos(files){const images=[...files].filter(f=>f.ty
   // decoded and corrected. Matching waits for it before ranking assets.
   if(state.importMode==='match')void prepareImportMatchIndex(state.importRecords[start])
     .catch(error=>console.warn('素材特征预热待匹配时重试',error));
-  await switchImportRecord(start,true);}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));}}
+  await switchImportRecord(start,true);return true;}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));return false;}}
 fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveImportPhotos(files);};
 workFileInput.onchange=async()=>{const file=workFileInput.files?.[0];workFileInput.value='';if(!file)return;if(file.type.startsWith('image/')){await receiveImportPhotos([file]);return;}
   try{await importEditableFile(file);}
@@ -5453,6 +5465,7 @@ window.visualViewport?.addEventListener('resize',refitEditor);
 setShellActions({
   navigate:target=>navigateMain(target),
   clearNavigation:clearReturnNavigation,
+  preparePhotoImport,
   unavailable:()=>toast('功能开发中，敬请期待'),
   startImport:mode=>openImportGallery(mode),
   basket:()=>route('matching'),settings:()=>route('settings'),

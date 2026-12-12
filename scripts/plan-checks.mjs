@@ -21,7 +21,9 @@ export function planChecks(paths, {target = 'dev', testFiles = []} = {}) {
     return {mode: 'full', ui: true, tests: [], deploy, reason: 'Build, infrastructure or unknown path changed'};
 
   const changedSource = changed.filter(path => path.startsWith('src/'));
-  const selected = new Set(changed.filter(path => /^tests\/[^/]+\.test\.js$/.test(path)));
+  const availableTests = new Set(testFiles);
+  const selected = new Set(changed.filter(path =>
+    /^tests\/[^/]+\.test\.js$/.test(path) && availableTests.has(path)));
   if(changed.includes('scripts/plan-checks.mjs'))selected.add('tests/plan-checks.test.js');
   for (const source of changedSource) {
     const stem = source.split('/').at(-1).replace(/\.[^.]+$/, '');
