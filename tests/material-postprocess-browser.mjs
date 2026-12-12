@@ -66,6 +66,8 @@ try{
   await click('.detail-cover-pager button[aria-label="原章"]');
   await click('[data-act="detail-process"]','.material-postprocess-v4');
   assert.equal(await evaluate('document.querySelector(".mp-head button")?.textContent'),'取消');
+  assert.ok(await evaluate(`(()=>{const button=document.querySelector('.mp-head .material-dialog-cancel'),style=getComputedStyle(button);
+    return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1提取图案');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
@@ -92,6 +94,21 @@ try{
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await wait('.mp-mini canvas');
   await evaluate(`new Promise(resolve=>setTimeout(resolve,400))`);
+  const stampGesture=await evaluate(`(()=>{const stage=document.querySelector('.mp-stage').getBoundingClientRect();
+    const source=document.querySelector('.mp-source').getBoundingClientRect();
+    return {x:stage.left+stage.width/2,y:stage.top+stage.height/2,
+      sourceX:source.left+source.width/2,sourceY:source.top+source.height/2};})()`);
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+    {x:stampGesture.x-30,y:stampGesture.y,id:11},{x:stampGesture.x+30,y:stampGesture.y,id:12}]});
+  await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[
+    {x:stampGesture.x-60,y:stampGesture.y,id:11},{x:stampGesture.x+60,y:stampGesture.y,id:12}]});
+  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const stampAfter=await evaluate(`(()=>{const source=document.querySelector('.mp-source').getBoundingClientRect();
+    return {x:source.left+source.width/2,y:source.top+source.height/2};})()`);
+  assert.ok(Math.abs(stampAfter.x-stampGesture.sourceX)<2&&Math.abs(stampAfter.y-stampGesture.sourceY)<2,
+    'Stamp pinch should keep the image centered under the stationary gesture');
+  assert.ok(await evaluate('Number.parseInt(document.querySelector(".mp-zoom button")?.textContent)>100'));
+  await click('.mp-zoom button');
   assert.ok(await evaluate('document.querySelector(".mp-mini canvas").width>0'));
   assert.ok(await evaluate(`(()=>{const image=document.querySelector('.mp-mini canvas');
     return image.width<120&&image.height<100;})()`),
@@ -129,6 +146,8 @@ try{
   const coverShot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-detail-cover-v4.png',Buffer.from(coverShot.data,'base64'));
   await click('[data-act="detail-edit"]','.material-editor-dialog');
+  assert.ok(await evaluate(`(()=>{const button=document.querySelector('#asset-dialog-close'),style=getComputedStyle(button);
+    return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));
   const editorSize=await evaluate(`(()=>{const r=document.querySelector('.material-editor-dialog').getBoundingClientRect();
     return {width:r.width,height:r.height};})()`);
@@ -137,12 +156,13 @@ try{
   'Material editor and processing dialog share one size');
   await click('#asset-dialog-close');
   await click('[data-act="detail-similar"]','.similar-assets-dialog');
-  assert.equal(await evaluate('document.querySelector(".similar-assets-dialog .material-back")?.textContent'),'取消');
+  assert.ok(await evaluate(`(()=>{const button=document.querySelector('.similar-assets-dialog .material-dialog-cancel'),style=getComputedStyle(button);
+    return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   const similarSize=await evaluate(`(()=>{const r=document.querySelector('.similar-assets-dialog').getBoundingClientRect();
     return {width:r.width,height:r.height};})()`);
   assert.ok(Math.abs(similarSize.width-editorSize.width)<1&&Math.abs(similarSize.height-editorSize.height)<1,
   'Similar materials dialog shares the same size');
-  await click('.similar-assets-dialog .material-back');
+  await click('.similar-assets-dialog .material-dialog-cancel');
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-act="detail-back"]');
   await click('[data-id="postprocess-tape"][data-act="detail"]','.detail-page');
@@ -154,6 +174,7 @@ try{
   assert.equal(await evaluate('!!document.querySelector(".detail-cover-right [aria-label=放大查看]")'),false);
   await click('[data-act="detail-process"]','.material-postprocess-v4');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1校正范围');
+  await wait('.mp-zoom button');
   assert.equal(await evaluate('document.querySelector(".mp-zoom button")?.textContent'),'100%');
   const pinchCenter=await evaluate(`(()=>{const r=document.querySelector('.mp-stage').getBoundingClientRect();
     return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);

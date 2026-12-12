@@ -88,7 +88,8 @@ function CropStage({image,box,onChange,tape,pick,onSample,resetKey}){
      ref.current.setPointerCapture(e.pointerId);
      if(contacts.current.size===2){
        ref.current.onpointermove=null;
-       const points=[...contacts.current.values()],mid=[(points[0][0]+points[1][0])/2,(points[0][1]+points[1][1])/2];
+       const points=[...contacts.current.values()],rect=ref.current.getBoundingClientRect();
+       const mid=[(points[0][0]+points[1][0])/2-rect.left,(points[0][1]+points[1][1])/2-rect.top];
        pinch.current={mid,distance:Math.hypot(points[0][0]-points[1][0],points[0][1]-points[1][1]),zoom,pan};
        return;
      }
@@ -111,7 +112,8 @@ function CropStage({image,box,onChange,tape,pick,onSample,resetKey}){
    if(!contacts.current.has(e.pointerId))return;
    contacts.current.set(e.pointerId,[e.clientX,e.clientY]);
    if(!pinch.current||contacts.current.size!==2)return;
-   const points=[...contacts.current.values()],mid=[(points[0][0]+points[1][0])/2,(points[0][1]+points[1][1])/2];
+   const points=[...contacts.current.values()],rect=ref.current.getBoundingClientRect();
+   const mid=[(points[0][0]+points[1][0])/2-rect.left,(points[0][1]+points[1][1])/2-rect.top];
    const distance=Math.hypot(points[0][0]-points[1][0],points[0][1]-points[1][1]);
    const origin=pinch.current,ratio=clamp(origin.zoom*distance/Math.max(1,origin.distance),.5,6)/origin.zoom;
    Z(origin.zoom*ratio);
@@ -320,7 +322,7 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialSt
  const reset=()=>{S(base.current);K(null);E('');R(key+1);};
  return <dialog className="material-postprocess-v4" ref={dialog} onCancel={e=>{e.preventDefault();close();}} aria-label={tape?'胶带处理':'印章处理'}>
   <section className="mp-panel" aria-busy={busy}>
-   <header className="mp-head"><button aria-label="取消" onClick={close}>取消</button><h2>{tape?'胶带处理':'印章处理'}</h2><button disabled={busy} onClick={reset}>重置</button></header>
+   <header className="mp-head"><button className="material-dialog-cancel" aria-label="取消" onClick={close}>取消</button><h2>{tape?'胶带处理':'印章处理'}</h2><button disabled={busy} onClick={reset}>重置</button></header>
    <nav className="mp-steps">{steps.map((label,i)=><button key={label} disabled={busy||(!step&&!!i&&!ready)} aria-pressed={step===i} onClick={()=>go(i)}><b>{i+1}</b>{label}</button>)}</nav>
    <div className="mp-body" ref={body} inert={busy}>
     {!image?<p>{error||'正在读取素材…'}</p>:<div className="mp-page" key={step}>

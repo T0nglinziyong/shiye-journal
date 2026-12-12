@@ -101,6 +101,14 @@
   color:#334c39;font-size:14px;line-height:1.2;white-space:nowrap;
 }
 .cloud-admin-panel .cloud-admin-heading>button{flex:none;white-space:nowrap}
+.material-editor-dialog .asset-edit-head > button.material-dialog-cancel,
+.similar-assets-dialog .material-dialog-head > button.material-dialog-cancel,
+.mp-panel .mp-head > button.material-dialog-cancel:first-child{
+  display:inline-flex;align-items:center;justify-content:flex-start;flex:none;
+  min-width:44px;min-height:38px;padding:6px 0;border:0;border-radius:0;
+  background:transparent;box-shadow:none;color:#52634b;
+  font-size:14px;font-weight:500;line-height:1.2;white-space:nowrap;
+}
 @media(max-width:600px){
   .cloud-admin-panel .dialog-head:not(.asset-edit-head)>h2,
   #modal .dialog-head>h2{font-size:20px}
