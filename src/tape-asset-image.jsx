@@ -26,9 +26,20 @@ function tapeCoverCanvas(flat,asset,mode){
   if(mode!=='stack'&&mode!=='loop')return flat;
   const output=document.createElement('canvas'),ctx=output.getContext('2d');
   if(mode==='stack'){
-    const segment=Math.ceil(flat.width/3);
-    output.width=segment;output.height=flat.height*3;
-    for(let i=0;i<3;i++)ctx.drawImage(flat,i*segment,0,segment,flat.height,0,i*flat.height,segment,flat.height);
+    const rowWidth=Math.min(1200,Math.max(1,Math.round(flat.height*4.25)));
+    const gap=Math.max(5,Math.round(flat.height*.13));
+    output.width=rowWidth;
+    output.height=flat.height*3+gap*2;
+    for(let row=0;row<3;row++){
+      let sourceX=(row*rowWidth)%flat.width,destinationX=0;
+      while(destinationX<rowWidth){
+        const piece=Math.min(flat.width-sourceX,rowWidth-destinationX);
+        ctx.drawImage(flat,sourceX,0,piece,flat.height,
+          destinationX,row*(flat.height+gap),piece,flat.height);
+        destinationX+=piece;
+        sourceX=0;
+      }
+    }
     return output;
   }
   const length=Number(asset.tapeEffectiveLengthMM),start=Number(asset.tapeRepeatStartMM),

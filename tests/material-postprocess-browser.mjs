@@ -115,6 +115,18 @@ try{
   assert.ok(tape.confirmed,JSON.stringify(tape));
   assert.equal(tape.mode,'repeatablePattern');
   assert.equal(tape.source,'postprocess-tape');
+  await click('.detail-cover-picker','.detail-cover-menu');
+  await click('.detail-cover-option:first-of-type');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await evaluate('new Promise(resolve=>setTimeout(resolve,250))');
+  const tapeCover=await evaluate(`(()=>{const picture=document.querySelector('.detail-picture'),
+    canvas=picture?.querySelector('.tape-flat-preview');return {width:canvas?.width||0,
+      height:canvas?.height||0,visible:canvas&&getComputedStyle(canvas).visibility!=='hidden'};})()`);
+  assert.ok(tapeCover.visible&&tapeCover.width>tapeCover.height,
+    JSON.stringify(tapeCover));
+  const tapeShot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  await writeFile('/tmp/shiye-detail-tape-cover-v4.png',Buffer.from(tapeShot.data,'base64'));
+  await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
   await click('#blank-create-confirm','#canvas-page');
