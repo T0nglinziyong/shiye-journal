@@ -57,11 +57,13 @@ export function LibraryPath({index,id,special,detail,jump,back,seriesBack=false}
   }
   const go=x=>{setOpen(false);if(x!==last)jump(x.id);};
   return <nav className="path7" ref={anchor} aria-label="当前位置">
-    <button type="button" className={'slot8 '+(root?'root7':'sy-parent')+(detail?' detail-back':'')}
+    {root?<span className="slot8" aria-hidden="true"/>:
+    <button type="button" className={'slot8 sy-parent'+(detail?' detail-back':'')}
       id={seriesBack?'series-return':undefined} data-act={detail?'detail-back':undefined} data-react-action="true"
-      aria-label={root?'素材库首页':'上一级'} onClick={root?()=>window.scrollTo(0,0):back||(()=>go(pages.at(-2)))}>
-      <Mark name={root?'home':'back11'}/></button>
-    <button className="base8" onClick={()=>go(base)}>素材库</button>
+      aria-label="上一级" onClick={back||(()=>go(pages.at(-2)))}>
+      <span className="detail-link-icon"><Mark name="back11"/></span></button>}
+    <button type="button" className="base8" aria-label="素材库首页" aria-current={root?'page':undefined}
+      onClick={root?()=>window.scrollTo(0,0):()=>go(base)}><Mark name="home" size={22}/><span>素材库</span></button>
     {!root&&<Icon name="right"/>}
     <div className="crumb7" ref={track}>
       {visible.map((x,i)=><React.Fragment key={x.id}>
@@ -92,15 +94,15 @@ export function LibraryHeader({browser,children}){
   useDismiss(ref,menu,()=>setMenu(false));
   const special=pending?'待整理':review?'已选':null;
   const jump=target=>review?browser.leaveReview():enter(target);
-  return <div className={'atlas stable'+(selection.selectionMode?' picking':'')}>
+  return <div className={'material-topbar atlas stable'+(selection.selectionMode?' picking':'')}>
     <LibraryPath index={index} id={id} special={special} jump={jump} seriesBack={series&&view==='group'&&!special}/>
     {!pending&&<div className="views7" role="group" aria-label="切换视图">
       {opts.map(([key,label])=><button type="button" key={key} data-view={key} disabled={!!choosing&&key==='tree'} title={label} aria-label={label}
-        aria-pressed={view===key} onClick={()=>changeView(key)}><Mark name={key} size={19}/><span>{label}</span></button>)}
+        aria-pressed={view===key} onClick={()=>changeView(key)}><Mark name={key} size={22}/><span>{label}</span></button>)}
     </div>}
     <div className="tools7" ref={ref}>
       {!choosing&&!special&&<button className="more-btn" aria-label="更多操作" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Mark name="more"/></button>}
-      {children}
+      <div className="material-topbar-select">{children}</div>
       {menu&&!special&&<div role="group" aria-label="当前位置操作" className="atlas-pop context11" onClick={()=>setMenu(false)}>
         {!cur?<><button onClick={()=>enter(null,'pending')}><Mark name="inbox"/>待整理<small>{[...index.materials.values()].filter(a=>materialReviewStatus(a)==='pendingReview').length}</small></button>
           <button onClick={()=>enter(null,'trash')}><Mark name="trash"/>最近删除<small>{state.trash.filter(x=>x.kind==='asset'||isGroupTrash(x)).length}</small></button></>:

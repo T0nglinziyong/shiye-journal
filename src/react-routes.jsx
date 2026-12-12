@@ -260,7 +260,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
       onClick={()=>{setChoosing(value=>!value);setSelected(new Set());}}>
       {choosing?'完成':'选择'}
     </button>;
-  return <><div className="catalog-toolbar material-catalog-toolbar"><div className={kind==='asset'?'atlas stable':'material-topbar'}>
+  return <><div className="catalog-toolbar material-catalog-toolbar"><div className={kind==='asset'?'material-topbar atlas stable':'material-topbar'}>
     {kind==='asset'?<LibraryPath special="最近删除" jump={()=>onTabChange('series')}/>:<CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}/>}
     <div className="material-topbar-select">{selectAction}</div></div>
     <div className="filters deleted-toolbar"><span className="catalog-total">{records.length} 项</span></div></div>
@@ -948,7 +948,9 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
     if(!terms.every(t=>text.includes(t)))return false;
     score.set(x.id,terms.reduce((n,t)=>n+(x.title.toLowerCase().includes(t)?10:1),0));return true;
   }
-  const order=rows=>rows.slice().sort((a,b)=>Number(isFolder(b))-Number(isFolder(a))||compare(a,b));
+  // The direction applies only within a type, including flattened search hits.
+  const priority={folder:0,series:1,asset:2};
+  const order=(a,b)=>priority[kind(a)]-priority[kind(b)]||compare(a,b);
   const selectedTree=new Map();
   if(review&&tree){
     for(const x of [...plan.objects,...[...plan.included].map(k=>materials.get(k))]){
@@ -962,16 +964,18 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
     [...children.get(id)||[],...tree&&!id?members.get(null)||[]:[]];
   const rows=[];
   function visit(entries,depth){
-    const matched=entries.filter(matches);
-    if(filtering&&tree){
-      for(const x of entries)if(groups.has(x.id))visit(next(x.id),0);
-    }
-    for(const x of order(matched)){
+    for(const x of entries.filter(matches).sort(order)){
       rows.push({x,depth});
-      if(tree&&!filtering&&opened.has(x.id))visit(next(x.id),depth+1);
+      if(tree&&opened.has(x.id))visit(next(x.id),depth+1);
     }
   }
-  visit(rootRows,0);
+  if(filtering&&tree){
+    const candidates=rootRows.slice();
+    for(const x of candidates)if(groups.has(x.id)){
+      for(const child of next(x.id))candidates.push(child);
+    }
+    for(const x of candidates.filter(matches).sort(order))rows.push({x,depth:0});
+  }else visit(rootRows,0);
   const reveal=useCatalogReveal([state.accountId,view,id,query,type,sort,ascending,review].join(':'),rows.length);
   const visible=rows.slice(0,reveal.count);
   const selectionBrush=useCatalogSelectionBrush(active&&!tree,visible.map(r=>r.x),selection);
@@ -1994,10 +1998,15 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
   const tags=tagGroups.flatMap(([key])=>asset[key]||[])
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const act=name=>()=>onAction(name);
-  return <div className="detail-page" data-react-page="assetDetail">
-    {onNavigate&&!fromSimilar?<div className="detail-topline atlas stable"><LibraryPath
+  const libraryDetail=onNavigate&&!fromSimilar;
+  return <>
+    {libraryDetail&&<div className="catalog-toolbar material-catalog-toolbar">
+      <div className="material-topbar detail-topline atlas stable"><LibraryPath
       index={libraryIndex({folders:libraryFolders,series:seriesList})} id={series?.id} detail={asset}
-      jump={key=>onNavigate('group',key)} back={act('detail-back')}/></div>:<><div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
+      jump={key=>onNavigate('group',key)} back={act('detail-back')}/></div>
+    </div>}
+    <div className="detail-page" data-react-page="assetDetail">
+    {!libraryDetail&&<><div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div> </>}
     <section className="detail-columns"><div className="detail-gallery" data-view-mode={coverView}><div className="detail-picture"
       onPointerDown={event=>{if(event.target.closest('button')||coverView==='loop')return;
@@ -2076,7 +2085,7 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
           <span className="similar-asset-title">{entry.title}</span>
         </button>)}</div>
       </section></div>,document.body):null}
-  </div>;
+  </div></>;
 }
 
 export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCover,cloudEnabled,onAction}){
