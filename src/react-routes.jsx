@@ -1900,15 +1900,15 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
 }
 
 export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
-  const [coverView,setCoverView]=useState(asset.coverView||'original');
-  useEffect(()=>setCoverView(asset.coverView||'original'),[asset.id,asset.coverView]);
+  const defaultCoverView=asset.coverView||(asset.kind==='tape'?'stack':'original');
+  const [coverView,setCoverView]=useState(defaultCoverView);
+  useEffect(()=>setCoverView(defaultCoverView),[asset.id,asset.coverView,asset.kind]);
   const [loopZoom,setLoopZoom]=useState(2);
   const coverSwipe=useRef(null);
   const [coverMenuOpen,setCoverMenuOpen]=useState(false);
-  const [coverZoomOpen,setCoverZoomOpen]=useState(false);
-  const coverChoices=asset.kind==='seal'&&asset.imprintProcessing?.blobId
+  const coverChoices=asset.kind==='seal'
     ?[['original','原章'],['imprint','印迹']]
-    :asset.kind==='tape'&&asset.tapeProcessing?.confirmed
+    :asset.kind==='tape'
       ?[['stack','折行总览'],['loop','循环预览'],['original','原图']]:[];
   const [similarOpen,setSimilarOpen]=useState(false);
   const similarOriginScroll=useRef(0);
@@ -1976,9 +1976,8 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
       <div className="detail-cover-pager">{coverChoices.map(([mode,label])=><button key={mode} type="button" aria-label={label}
         aria-pressed={coverView===mode} onClick={()=>setCoverView(mode)}><i/></button>)}</div>
       <div className="detail-cover-right">{coverChoices.length?<button type="button" className="detail-cover-pin"
-        disabled={coverView===(asset.coverView||'original')}
-        onClick={()=>onAction('detail-cover',asset.id,coverView)}><DetailCoverIcon kind={coverView===(asset.coverView||'original')?'check':'pin'}/>{coverView===(asset.coverView||'original')?'封面':'设为封面'}</button>:null}
-        <button type="button" aria-label="放大查看" onClick={()=>setCoverZoomOpen(true)}><DetailCoverIcon kind="expand"/></button></div>
+        disabled={coverView===defaultCoverView}
+        onClick={()=>onAction('detail-cover',asset.id,coverView)}><DetailCoverIcon kind={coverView===defaultCoverView?'check':'pin'}/>{coverView===defaultCoverView?'封面':'设为封面'}</button>:null}</div>
     </div></div><div className="detail-copy"><div className="detail-title-row">
       <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
@@ -2019,8 +2018,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
-    {coverMenuOpen?createPortal(<div className="detail-cover-backdrop" onClick={()=>setCoverMenuOpen(false)}><section className="detail-cover-menu" role="dialog" aria-modal="true" aria-label="切换视图" onClick={event=>event.stopPropagation()}><header><h2>切换视图</h2><button type="button" aria-label="关闭" onClick={()=>setCoverMenuOpen(false)}>×</button></header>{coverChoices.map(([mode,label])=><button key={mode} type="button" className="detail-cover-option" aria-current={coverView===mode?'true':undefined} onClick={()=>{setCoverView(mode);setCoverMenuOpen(false);}}><span className="detail-cover-option-preview"><RouteImage asset={asset} source={source} viewMode={mode} flattenTape/></span><span><strong>{label}</strong><small>{mode===(asset.coverView||'original')?'当前封面':mode==='stack'?'分三行查看整条胶带':mode==='loop'?'检查连续纹样':mode==='imprint'?'查看提取出的图案':'查看素材原图'}</small></span>{coverView===mode?<b>✓</b>:null}</button>)}</section></div>,document.body):null}
-    {coverZoomOpen?createPortal(<div className="detail-cover-backdrop" onClick={()=>setCoverZoomOpen(false)}><section className="detail-cover-zoom" role="dialog" aria-modal="true" aria-label="放大查看素材" onClick={event=>event.stopPropagation()}><header><h2>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}</h2><button type="button" aria-label="关闭" onClick={()=>setCoverZoomOpen(false)}>×</button></header><div><RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView}/></div></section></div>,document.body):null}
+    {coverMenuOpen?createPortal(<div className="detail-cover-backdrop" onClick={()=>setCoverMenuOpen(false)}><section className="detail-cover-menu" role="dialog" aria-modal="true" aria-label="切换视图" onClick={event=>event.stopPropagation()}><header><h2>切换视图</h2><button type="button" aria-label="关闭" onClick={()=>setCoverMenuOpen(false)}>×</button></header>{coverChoices.map(([mode,label])=><button key={mode} type="button" className="detail-cover-option" aria-current={coverView===mode?'true':undefined} onClick={()=>{setCoverView(mode);setCoverMenuOpen(false);}}><span className="detail-cover-option-preview"><RouteImage asset={asset} source={source} viewMode={mode} flattenTape/></span><span><strong>{label}</strong><small>{mode===defaultCoverView?'当前封面':mode==='stack'?'分三行查看整条胶带':mode==='loop'?'检查连续纹样':mode==='imprint'?'查看提取出的图案':'查看素材原图'}</small></span>{coverView===mode?<b>✓</b>:null}</button>)}</section></div>,document.body):null}
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
       loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}

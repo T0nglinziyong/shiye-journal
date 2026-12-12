@@ -15,7 +15,16 @@ try{
     const context=seal.getContext('2d');context.fillStyle='#e2c79e';context.fillRect(0,0,120,100);
     context.fillStyle='#303020';context.font='bold 48px sans-serif';context.fillText('印',65,85);
     const blob=await new Promise(resolve=>seal.toBlob(resolve,'image/png'));
+    const offset=document.createElement('canvas');offset.width=120;offset.height=100;
+    offset.getContext('2d').fillStyle='#bd6158';
+    offset.getContext('2d').fillRect(82,28,28,42);
+    const offsetBlob=await new Promise(resolve=>offset.toBlob(resolve,'image/png'));
     const tape=await (await fetch('/samples/demo-repeat-tape.png')).blob();
+    const tapeImage=await createImageBitmap(tape);
+    const vertical=document.createElement('canvas');vertical.width=tapeImage.height;vertical.height=tapeImage.width;
+    const verticalContext=vertical.getContext('2d');verticalContext.translate(vertical.width,0);
+    verticalContext.rotate(Math.PI/2);verticalContext.drawImage(tapeImage,0,0);
+    const verticalTape=await new Promise(resolve=>vertical.toBlob(resolve,'image/png'));
     await new Promise((resolve,reject)=>{const tx=db.transaction(['assets','blobs'],'readwrite');
       tx.objectStore('assets').put({id:'postprocess-seal',blobId:'postprocess-seal',
         title:'印章处理测试',...initialMaterialClassification({kind:'seal'}),
@@ -24,8 +33,16 @@ try{
         title:'胶带处理测试',...initialMaterialClassification({kind:'tape'}),
         physicalWidthMM:120,physicalHeightMM:16,tapeAxis:'x',
         createdAt:new Date().toISOString()});
+      tx.objectStore('assets').put({id:'postprocess-offset',blobId:'postprocess-offset',
+        title:'偏心抠图测试',...initialMaterialClassification({kind:'sticker'}),
+        physicalWidthMM:20,physicalHeightMM:30,createdAt:new Date().toISOString()});
+      tx.objectStore('assets').put({id:'postprocess-vertical-tape',blobId:'postprocess-vertical-tape',
+        title:'竖向胶带测试',...initialMaterialClassification({kind:'tape'}),
+        physicalWidthMM:16,physicalHeightMM:120,tapeAxis:'y',createdAt:new Date().toISOString()});
       tx.objectStore('blobs').put({id:'postprocess-seal',data:blob});
       tx.objectStore('blobs').put({id:'postprocess-tape',data:tape});
+      tx.objectStore('blobs').put({id:'postprocess-offset',data:offsetBlob});
+      tx.objectStore('blobs').put({id:'postprocess-vertical-tape',data:verticalTape});
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });db.close();
   })()`);
@@ -33,10 +50,19 @@ try{
   await click('[data-route="library"]','.swift-tabs');
   await click('.swift-tabs button:nth-child(2)','.asset-grid');
   await click('[data-id="postprocess-seal"][data-act="detail"]','.detail-page');
+  assert.ok(await evaluate('document.querySelector(".detail-cover-picker")?.textContent.includes("原章")'));
+  await click('.detail-cover-pager button[aria-label="印迹"]');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
+    const canvas=document.querySelector('.detail-picture .centered-material-preview');
+    if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden')return true;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`),
+  'An unedited stamp should offer an automatically extracted imprint');
+  await click('.detail-cover-pager button[aria-label="原章"]');
   await click('[data-act="detail-process"]','.material-postprocess-v4');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1提取图案');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
+  let mobileProcessingSize;
   for(const [width,height] of [[320,568],[390,844],[1024,600]]){
     await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<760});
     await evaluate('new Promise(resolve=>setTimeout(resolve,80))');
@@ -46,6 +72,7 @@ try{
         bodyScroll:body.scrollWidth,bodyHeight:body.clientHeight,contentHeight:body.scrollHeight,
         footerBottom:foot.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,
         documentWidth:document.documentElement.scrollWidth};})()`);
+    if(width===390)mobileProcessingSize={width:layout.right-layout.left,height:layout.bottom-layout.top};
     assert.ok(layout.left>=-1&&layout.right<=layout.viewportWidth+1&&layout.top>=-1&&
       layout.bottom<=layout.viewportHeight+1&&layout.footerBottom<=layout.viewportHeight+1&&
       layout.bodyScroll<=layout.bodyWidth+1&&layout.documentWidth<=layout.viewportWidth+1,
@@ -94,12 +121,32 @@ try{
   await writeFile('/tmp/shiye-detail-cover-v4.png',Buffer.from(coverShot.data,'base64'));
   await click('[data-act="detail-edit"]','.material-editor-dialog');
   assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));
+  const editorSize=await evaluate(`(()=>{const r=document.querySelector('.material-editor-dialog').getBoundingClientRect();
+    return {width:r.width,height:r.height};})()`);
+  assert.ok(Math.abs(editorSize.width-mobileProcessingSize.width)<1&&
+    Math.abs(editorSize.height-mobileProcessingSize.height)<1,
+  'Material editor and processing dialog share one size');
   await click('#asset-dialog-close');
+  await click('[data-act="detail-similar"]','.similar-assets-dialog');
+  const similarSize=await evaluate(`(()=>{const r=document.querySelector('.similar-assets-dialog').getBoundingClientRect();
+    return {width:r.width,height:r.height};})()`);
+  assert.ok(Math.abs(similarSize.width-editorSize.width)<1&&Math.abs(similarSize.height-editorSize.height)<1,
+  'Similar materials dialog shares the same size');
+  await click('.similar-assets-dialog .material-back');
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-act="detail-back"]');
   await click('[data-id="postprocess-tape"][data-act="detail"]','.detail-page');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
+    const rows=[...document.querySelectorAll('.detail-picture .tape-stack-preview canvas')];
+    if(rows.length===3&&rows.every(row=>row.width>1&&row.toDataURL()===rows[0].toDataURL()))return true;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`),
+  'All three rows should use the same repeated tape section without manual processing');
+  assert.equal(await evaluate('!!document.querySelector(".detail-cover-right [aria-label=放大查看]")'),false);
   await click('[data-act="detail-process"]','.material-postprocess-v4');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1校正范围');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<80;i++){
+    if(!document.querySelector('.mp-primary')?.disabled)return true;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`));
   await click('.mp-primary');
   await wait('.mp-steps button:nth-child(2)[aria-pressed=true]');
   await click('.mp-primary');
@@ -115,6 +162,26 @@ try{
   assert.ok(tape.confirmed,JSON.stringify(tape));
   assert.equal(tape.mode,'repeatablePattern');
   assert.equal(tape.source,'postprocess-tape');
+  await click('[data-act="detail-back"]');
+  await click('[data-id="postprocess-vertical-tape"][data-act="detail"]','.detail-page');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
+    const rows=[...document.querySelectorAll('.detail-picture .tape-stack-preview canvas')];
+    if(rows.length===3&&rows.every(row=>row.width>row.height&&row.width>1))return true;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`),
+  'Vertical tape rotates to a horizontal repeated gallery automatically');
+  await click('[data-act="detail-back"]');
+  await click('[data-id="postprocess-offset"][data-act="detail"]','.detail-page');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
+    const canvas=document.querySelector('.detail-picture .centered-material-preview');
+    if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden')
+      return canvas.width<50&&canvas.height<65;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`),
+  'An off-center edited mask should be framed by its visible pixels');
+  await click('[data-act="detail-series"]');
+  assert.ok(await evaluate('!!document.querySelector(".detail-page")&&document.querySelector("#toast")?.textContent.includes("素材不在系列中")'),
+  'An ungrouped material stays on its detail page with a clear message');
+  await click('[data-act="detail-back"]');
+  await click('[data-id="postprocess-tape"][data-act="detail"]','.detail-page');
   await click('.detail-cover-picker','.detail-cover-menu');
   await click('.detail-cover-option:first-of-type');
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});

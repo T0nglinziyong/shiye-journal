@@ -9,7 +9,7 @@ html:has(dialog.material-postprocess-v4[open]),body:has(dialog.material-postproc
 .material-postprocess-v4::backdrop{background:#15271da1;backdrop-filter:blur(3px)}
 .material-postprocess-v4[open]{display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .material-postprocess-v4 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-.mp-panel{width:min(100%,480px);height:min(100%,752px);display:flex;flex-direction:column;background:#fffefa;border-radius:23px;overflow:hidden;box-shadow:0 12px 55px #182e2433;isolation:isolate}
+.mp-panel{width:min(780px,calc(100vw - 20px));height:min(88dvh,850px);display:flex;flex-direction:column;background:#fffefa;border-radius:23px;overflow:hidden;box-shadow:0 12px 55px #182e2433;isolation:isolate}
 .mp-panel :is(button,input,select,h2,h3,label){margin:0;padding:0;color:inherit;background:none;border:0;box-shadow:none;font:inherit}
 .mp-panel button,.mp-panel select{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--forest);min-height:36px;cursor:pointer;white-space:nowrap;font-size:13px;font-weight:550}
 .mp-panel button:active{opacity:.68}
@@ -96,7 +96,7 @@ html:has(dialog.material-postprocess-v4[open]),body:has(dialog.material-postproc
 .mp-foot .mp-primary{min-height:45px;width:47%;margin-left:auto;border-radius:12px;background:var(--forest);color:white;font-size:15px;font-weight:600}
 .mp-error{color:#974732;padding:5px 17px;font-size:13px;background:#fff1e8;max-height:3.8em;overflow:auto}
 @media(min-width:760px){
- .mp-panel{width:min(100%,950px);height:min(100%,610px)}
+ .mp-panel{width:min(780px,calc(100vw - 20px));height:min(88dvh,850px)}
  .mp-steps{width:450px;margin-inline:auto}
  .mp-page{display:grid;grid-template-columns:1.15fr 1fr}
  .mp-page .mp-group{padding:16px 22px;gap:12px}
