@@ -126,6 +126,9 @@ import {inventoryRecords,applyInventoryRecordMutation,createMatchedInventoryReco
 import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
+import {MaterialPostprocessDialog} from './react-material-postprocess.jsx';
+import {materialProcessingSource,mergeMaterialProcessing} from './material-postprocess.js';
+import {userMaterialClassification} from './material-classification.js';
 import {createAIRecorder,publicAIDiagnosticReport} from './ai-diagnostics.js';
 import {saveImportBatch,importPaperDimensions,importHasMeasuredPaper,reviewedImportCandidates,primeImportCandidateStorage} from './import-save.js';
 import {refineManualBoxes,hasManualForegroundEvidence,manualSegmentationMethod} from './manual-import-recognition.js';
@@ -1952,7 +1955,7 @@ async function runAppAction(action,id,value){try{
     addMatchingFromLibrary(state,[state.detailAssetID]);
     void matchingSession.persist().catch(console.warn);
     updateShell({basketCount:state.basket.length});
-    toast('已加入本次创作');break;case 'detail-match':addMatchingFromLibrary(state,[state.detailAssetID]);route('matching');break;case 'detail-series':state.seriesID=asset(state.detailAssetID)?.seriesID||'all';route('library');break;case 'detail-edit':if(!isCreativePreset(asset(state.detailAssetID)))openDetail(state.detailAssetID);break;case 'detail-check':if(!isCreativePreset(asset(state.detailAssetID)))await openCutoutCheck(state.detailAssetID);break;case 'detail-favorite':if(!isCreativePreset(asset(state.detailAssetID)))await actionStore.dispatch({type:'library/favorite',payload:{id:state.detailAssetID}});break;
+    toast('已加入本次创作');break;case 'detail-match':addMatchingFromLibrary(state,[state.detailAssetID]);route('matching');break;case 'detail-series':state.seriesID=asset(state.detailAssetID)?.seriesID||'all';route('library');break;case 'detail-edit':if(!isCreativePreset(asset(state.detailAssetID)))openDetail(state.detailAssetID);break;case 'detail-process':if(!isCreativePreset(asset(state.detailAssetID)))await openMaterialProcessing(state.detailAssetID);break;case 'detail-check':if(!isCreativePreset(asset(state.detailAssetID)))await openCutoutCheck(state.detailAssetID);break;case 'detail-favorite':if(!isCreativePreset(asset(state.detailAssetID)))await actionStore.dispatch({type:'library/favorite',payload:{id:state.detailAssetID}});break;
   case 'series-add-cancel':{
     const seriesID=state.addingToSeries;
     if(!seriesID)break;
@@ -2772,6 +2775,25 @@ async function runAppAction(action,id,value){try{
     insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
   }
+  case 'fabric-add-imprint':{
+    const a=asset(id),d=current(),result=a?.imprintProcessing;
+    if(!a||!d||!result?.confirmed||!result.blobId){toast('请先在素材处理中确认印章图案');break;}
+    if(result.source!==materialProcessingSource(a)){toast('印章图案需要重新检查');break;}
+    if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){toast('请先确认素材实物尺寸');break;}
+    checkpoint();
+    const item=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,
+      Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
+    item.sourceBlobId=result.blobId;
+    const crop=result.params?.crop;
+    if(crop){item.width*=crop.right-crop.left;item.height*=crop.bottom-crop.top;
+      item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
+    item.manualVisualResize=true;
+    item.imprintPlacement={version:1,sourceBlobId:result.blobId};
+    item.materialUnitIndex=Math.max(-1,...d.items.filter(node=>node.assetID===a.id)
+      .map(node=>node.materialUnitIndex??0))+1;
+    insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
+    state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
+  }
   case 'fabric-start-tape':{
     const a=asset(id);if(a?.kind!=='tape'||!current())break;
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){
@@ -2779,7 +2801,8 @@ async function runAppAction(action,id,value){try{
     }
     state.tapeAssetID=a.id;state.tapeEditID=null;
     state.tapeOptions={widthMM:tapeDimensions(a).widthMM,
-      textureMode:a.tapeRepeatMode==='repeatablePattern'?'repeat':'stretch',
+      textureMode:a.tapeRepeatMode==='repeatablePattern'?'repeat':
+        a.tapeRepeatMode==='stretch'?'stretch':'sample',
       startCap:'square',endCap:'square'};
     state.tool=state.toolHighlight='tape';
     state.selected=null;state.multiSelected=[];render();
@@ -3721,12 +3744,13 @@ async function openCutoutCheck(id,candidate=null){
   }
 }
 function openDetail(id){
-  const record=state.assets.find(item=>item.id===id);if(!record)return;
-  if(isCreativePreset(record)){toast('预设素材为公共图库，加入创作后可在画布中编辑');return;}
-  openOverlay(createElement(AssetEditorDialog,{asset:record,series:state.series,
+  const opened=state.assets.find(item=>item.id===id);if(!opened)return;
+  if(isCreativePreset(opened)){toast('预设素材为公共图库，加入创作后可在画布中编辑');return;}
+  openOverlay(createElement(AssetEditorDialog,{asset:opened,series:state.series,
     used:usedAssetIDs(state.assets).has(id),
-    src:image(record.blobId)||record.staticPath,
+    src:image(opened.blobId)||opened.staticPath,
     onClose:closeOverlay,onSave:async values=>{
+      const record=asset(id)||opened;
       const next=assetEditorValue(record,values);
       if(next===record){toast('素材信息未变化');return;}
       const typeChanged=Boolean(next.nonConsumable)!==Boolean(record.nonConsumable);
@@ -3760,6 +3784,33 @@ function openDetail(id){
       }
       Object.assign(record,rotated.asset);
       render();toast('素材信息已保存');
+    }}));
+}
+async function openMaterialProcessing(id){
+  const record=asset(id);if(!record?.blobId)return;
+  const row=await db.get('blobs',record.blobId);
+  if(!(row?.data instanceof Blob))throw Error('素材原图尚未同步，暂时无法处理');
+  const source=URL.createObjectURL(row.data);
+  const close=()=>{closeOverlay();URL.revokeObjectURL(source);};
+  openOverlay(createElement(MaterialPostprocessDialog,{asset:record,source,onClose:close,
+    onSave:async request=>{
+      const current=asset(id);
+      if(!current)throw Error('素材已不存在');
+      if(materialProcessingSource(current)!==request.source)
+        throw Error('素材抠图已改变，请重新打开素材处理');
+      const blobId=request.type==='imprint'?uid():null;
+      const result=request.type==='imprint'?{...request.value,blobId}:{...request.value};
+      const base=request.type==='tape'&&result.syncKind?
+        userMaterialClassification(current,{kind:'tape',kindDetail:null}):current;
+      if(request.type==='tape')delete result.syncKind;
+      const next=mergeMaterialProcessing(base,request.type,result,request.source);
+      const operations=blobId?[{store:'blobs',action:'put',item:{id:blobId,data:request.blob}}]:[];
+      operations.push({store:'assets',action:'put',item:next});
+      await db.stageImport({names:blobId?['blobs','assets']:['assets'],operations});
+      if(blobId){urls.set(blobId,URL.createObjectURL(request.blob));
+        void privateImages.primeLocal(blobId,request.blob).catch(console.warn);}
+      Object.assign(current,next);
+      render();toast(request.type==='imprint'?'印章图案已保存':'胶带纹样已保存');
     }}));
 }
 function openSeriesEditor(id){

@@ -1,7 +1,6 @@
 import {parseTags,usedAssetIDs,withUsageStatus} from './library-model.js';
 import {isMaterialKind,isMaterialRole} from './material-taxonomy.js';
 import {userMaterialClassification} from './material-classification.js';
-import {normalizeTapeFlatCrop} from './tape-flat-crop.js';
 import {wrapDisplayRotation} from './material-display-rotation.js';
 
 export function assetEditorValue(old,values) {
@@ -49,24 +48,6 @@ export function assetEditorValue(old,values) {
     Object.assign(next,withUsageStatus(next,values.usageStatus==='used',next.updatedAt));
   }
   if(width!==old.physicalWidthMM||height!==old.physicalHeightMM)next.dimensionSource=width&&height?'manual':null;
-  if(values.kind==='tape') {
-    next.tapeAxis=values.tapeAxis==='y'?'y':'x';
-    if(values.flatCropMode==='manual')next.tapeFlatCrop=normalizeTapeFlatCrop({
-      left:Number(values.flatLeft)/100,top:Number(values.flatTop)/100,
-      right:Number(values.flatRight)/100,bottom:Number(values.flatBottom)/100});
-    else if(values.flatCropMode==='auto'){
-      if(Object.hasOwn(old,'tapeFlatCrop'))next.tapeFlatCrop=null;
-      else delete next.tapeFlatCrop;
-    }
-    next.tapeRepeatMode=values.repeatable?'repeatablePattern':'singleStrip';
-    if(values.repeatable){const start=Number(values.repeatStart??0),
-      end=Number(values.repeatEnd??(start+Number(values.repeatPeriod))),
-      length=next.tapeAxis==='x'?width:height;
-      if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||!length||end>length)
-        throw Error('重复纹样起点和终点必须位于胶带长度方向的实拍样段内');
-      next.tapeRepeatStartMM=start;next.tapeRepeatEndMM=end;next.tapeRepeatPeriodMM=end-start;
-    }else{next.tapeRepeatStartMM=null;next.tapeRepeatEndMM=null;next.tapeRepeatPeriodMM=null;}
-  }
   // Saving an unchanged form must not create a new cloud revision or restart
   // image/works sync. The two timestamps are effects of a real edit only.
   const content=record=>{const {updatedAt,usageUpdatedAt,...fields}=record;return fields;};

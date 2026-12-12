@@ -162,7 +162,7 @@ export function MaterialPieceImage({asset,item,source}){
   </div>;
 }
 
-function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
+function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSide}){
   const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
     materials.find(asset=>asset.id===item.assetID)?.kind!=='tape')?'used':'all');
   const [query,setQuery]=useState(''),[group,setGroup]=useState('all');
@@ -208,6 +208,12 @@ function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
       <MaterialPieceImage asset={asset} item={item} source={source}/>
       <span>{asset.title}{item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
         {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>)}
+      {rows.slice(0,shown).filter(({asset,item})=>!item&&asset.imprintProcessing?.confirmed&&
+        asset.imprintProcessing?.blobId).map(({asset})=><button type="button" key={'imprint:'+asset.id}
+        data-imprint-id={asset.id} onClick={()=>onStamp(asset.id)}>
+        <span className="material-piece-image"><img src={source(asset.imprintProcessing.blobId)}
+          data-asset-image-id={asset.id} alt=""/></span>
+        <span>盖章 · {asset.title}</span></button>)}
     </div>{!rows.length?<p>没有符合条件的素材</p>:rows.length>shown?<small>下滑继续显示 · 共 {rows.length} 件</small>:null}</>;
 }
 
@@ -492,7 +498,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
       visibleSide={visibleSide}
       onPick={(id,itemID)=>choose(itemID?'fabric-unpark':
         materials.find(asset=>asset.id===id)?.kind==='tape'?'fabric-start-tape':'fabric-add-material',
-      itemID||id)}/>:null}
+      itemID||id)} onStamp={id=>choose('fabric-add-imprint',id)}/>:null}
     {menu.kind==='tape'?<TapePicker materials={materials} series={state.series||[]} source={source}
       onPick={id=>choose('fabric-start-tape',id)}/>:null}
     {menu.kind==='pen'?<div className="stack">{[['pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']]

@@ -2,7 +2,7 @@
 // that the card actually displays. A surviving source photo alone cannot
 // render the extracted material; a surviving cutout can.
 import {usableProjectSnapshot} from './project-outbox-recovery.js';
-const imageIDs=asset=>[asset.blobId,asset.originalCutoutBlobId,asset.originalBlobId,asset.candidateFrameBlobId,asset.initialMaskBlobId,asset.finalMaskBlobId,asset.photoBlobId,
+const imageIDs=asset=>[asset.blobId,asset.originalCutoutBlobId,asset.originalBlobId,asset.candidateFrameBlobId,asset.initialMaskBlobId,asset.finalMaskBlobId,asset.photoBlobId,asset.imprintProcessing?.blobId,
   ...(asset.inventoryMatchUses||[]).map(use=>use.correctedPhotoBlobId),
   ...(asset.inventoryLedger||[]).map(entry=>entry.photoBlobId)].filter(Boolean);
 const displayIDs=asset=>[asset.blobId,asset.originalCutoutBlobId,asset.originalBlobId,asset.candidateFrameBlobId].filter(Boolean);
@@ -52,6 +52,7 @@ export async function recoverImportOutbox(rows,remoteHas){
       if(asset.finalMaskBlobId||asset.initialMaskBlobId){
         const required=[...new Set([asset.blobId,asset.candidateFrameBlobId,
           asset.finalMaskBlobId,asset.initialMaskBlobId,asset.photoBlobId,
+          asset.imprintProcessing?.blobId,
           ...(asset.inventoryMatchUses||[]).map(use=>use.correctedPhotoBlobId),
           ...(asset.inventoryLedger||[]).map(entry=>entry.photoBlobId)].filter(Boolean))];
         const missing=required.filter(id=>!usable(blobs.get(id))&&!availableDependencies.has(id));

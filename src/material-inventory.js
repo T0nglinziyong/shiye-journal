@@ -51,7 +51,7 @@ export function materialUsageCount(asset,projects=[],records=[],recordIndex=null
     const used=new Set(work?.usedAssetIDs||[]);
     for(const draft of work?.drafts||[]){
       const visit=node=>{
-        if(node.type==='material'&&node.assetID)used.add(node.assetID);
+        if(node.type==='material'&&node.assetID&&!node.imprintPlacement)used.add(node.assetID);
         for(const child of node.children||[])visit(child);
       };
       for(const node of draft.layers?.length?draft.layers:(draft.items||[]))visit(node);
