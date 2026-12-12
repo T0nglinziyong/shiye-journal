@@ -10,13 +10,13 @@ export function mainSection(route,importMode='material'){
 export function createMainNavigation(){
   const locations=new Map(),stacks=new Map();
   return {
-    visit(snapshot,nextRoute,{back=false,replaceHistory=false,importMode='material'}={}){
+    visit(snapshot,nextRoute,{nested=false,back=false,replaceHistory=false,importMode='material'}={}){
       const section=mainSection(snapshot.route,importMode),target=mainSection(nextRoute,importMode);
       if(!section)return;
       // Import is a temporary flow opened from a tab. It must never replace
       // that tab's remembered page, including when another tab is visited.
       if(snapshot.route!=='import')locations.set(section,structuredClone(snapshot));
-      if(!back&&!replaceHistory&&snapshot.route!=='import'&&nextRoute!=='import'&&section===target&&nextRoute!==snapshot.route){
+      if(!back&&!replaceHistory&&snapshot.route!=='import'&&nextRoute!=='import'&&section===target&&(nested||nextRoute!==snapshot.route)){
         const stack=stacks.get(section)||[];
         stack.push(structuredClone(snapshot));
         if(stack.length>24)stack.shift();
@@ -30,6 +30,11 @@ export function createMainNavigation(){
     last(section,valid=()=>true){
       const snapshot=locations.get(section);
       return snapshot&&valid(snapshot)?structuredClone(snapshot):null;
+    },
+    returnTo(section,match){
+      const stack=stacks.get(section)||[];
+      const at=stack.findLastIndex(match);
+      return at<0?null:stack.splice(at)[0];
     },
     back(section,valid=()=>true){
       const stack=stacks.get(section)||[];

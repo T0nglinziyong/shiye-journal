@@ -593,16 +593,17 @@ function captureNavigation(scrollY=window.scrollY){return {
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
   libraryView:parity.libraryView,locationID:parity.locationID,
+  expandedGroups:parity.expandedGroups||[],groupFilter:parity.groupFilter||'all',
   seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'created',
   seriesAscending:!!parity.seriesAscending,seriesFilters:snapshotSeriesContentFilters(),
   selectionMode:parity.selectionMode,selected:[...parity.selected],
   showOnlySelected:parity.showOnlySelected,pages:snapshotCatalogPages(),scrollY
 };}
 function navigationEntry(snapshot,depth){return {shiyeNavigation:{scope:navigationScope,depth,snapshot}};}
-function rememberNavigation(){
+function rememberNavigation(snapshot=captureNavigation()){
   const entry=history.state?.shiyeNavigation;
   if(navigationScope&&entry?.scope===navigationScope)
-    history.replaceState(navigationEntry(captureNavigation(),entry.depth),'');
+    history.replaceState(navigationEntry(snapshot,entry.depth),'');
 }
 let navigationSaveTimer=null;
 function scheduleNavigationSnapshot(){
@@ -611,8 +612,8 @@ function scheduleNavigationSnapshot(){
 }
 for(const event of ['input','change','click'])view.addEventListener(event,scheduleNavigationSnapshot,true);
 window.addEventListener('scroll',scheduleNavigationSnapshot,{passive:true});
-window.addEventListener('pagehide',rememberNavigation);
-window.addEventListener('shiye-selection-refresh',rememberNavigation);
+window.addEventListener('pagehide',()=>rememberNavigation());
+window.addEventListener('shiye-selection-refresh',()=>rememberNavigation());
 function validNavigation(snapshot){
   if(!snapshot||!navigationRoutes.has(snapshot.route))return false;
   if(materialsOnlySite&&(previewOnlyRoutes.has(snapshot.route)||(snapshot.route==='settings'&&snapshot.settingsSection==='AI 与创作')))return false;
@@ -642,6 +643,7 @@ function applyNavigation(snapshot){
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
+  parity.expandedGroups=snapshot.expandedGroups||[];parity.groupFilter=snapshot.groupFilter||'all';
   parity.locationID=snapshot.locationID||null;parity.libraryView=snapshot.libraryView;
   parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
   parity.seriesAscending=!!snapshot.seriesAscending;
@@ -703,7 +705,7 @@ function preparePhotoImport(){
   void prewarmVision().catch(()=>{});
   void import('./react-browser-scanner.jsx').catch(()=>{});
 }
-function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
+function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
   if(materialsOnlySite&&previewOnlyRoutes.has(name))return;
   if(publicSite&&name==='settings'&&state.settingsSection==='AI 与创作')state.settingsSection=null;
   if(state.route==='editor'&&name!=='editor'&&state.cutSession){
@@ -719,8 +721,8 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
     state.inspectorSession=null;state.fabricInspectorOpen=false;
   }
   cancelRouteScroll();
-  mainNavigation.visit(captureNavigation(),name,{back,replaceHistory,importMode:state.importMode});
-  if(!back&&!replaceHistory&&name!==state.route)rememberNavigation();
+  mainNavigation.visit(catalogOrigin||captureNavigation(),name,{nested:!!catalogOrigin,back,replaceHistory,importMode:state.importMode});
+  if(!back&&!replaceHistory&&(catalogOrigin||name!==state.route))rememberNavigation(catalogOrigin||captureNavigation());
   editorOpenSequence++;
   viewInteractionRevision++;
   const fromSettings=state.route==='settings';
@@ -770,7 +772,7 @@ render();
     const depth=history.state?.shiyeNavigation?.scope===navigationScope
       ?history.state.shiyeNavigation.depth:0;
     if(replaceHistory)history.replaceState(navigationEntry(captureNavigation(targetScroll),depth),'');
-    else if(!back&&name!==priorRoute)history.pushState(
+    else if(!back&&(catalogOrigin||name!==priorRoute))history.pushState(
       navigationEntry(captureNavigation(targetScroll),depth+1),'');
   }
   mainNavigation.record(captureNavigation(targetScroll),state.importMode);
@@ -863,7 +865,19 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[],afterPersist}
   afterPersist?.();
   render();toast('库存变动记录已保存');
 }
-function navigateCatalog(view,id=null,top=0){
+function navigateCatalog(view,id=null,returning=false){
+  const catalogOrigin=captureNavigation();
+  if(returning){
+    const prior=mainNavigation.returnTo('library',s=>validNavigation(s)&&
+      ['library','series'].includes(s.route)&&(s.locationID||null)===id&&
+      !['trash','pending'].includes(s.libraryTab));
+    if(prior){
+      const restoreSnapshot={...prior,selectionMode:parity.selectionMode,selected:[...parity.selected],
+        showOnlySelected:parity.showOnlySelected};
+      route(prior.route,{restoreSnapshot,replaceHistory:true});return;
+    }
+  }
+  parity.expandedGroups=[];parity.groupFilter='all';
   const nested=view==='group'&&state.series.some(x=>x.id===id);
   const flat=['flat','pending','trash'].includes(view);
   if(view==='trash')finishSelection(parity);
@@ -872,7 +886,7 @@ function navigateCatalog(view,id=null,top=0){
   state.seriesID=nested?id:'all';
   state.query='';state.status=view==='pending'?'pendingReview':'all';state.kind='all';
   state.catalogKindFilter='all';state.catalogStatusFilter='all';state.libraryRecent=false;
-  resetCatalogPage('library');route(flat||nested?'library':'series',{scrollY:top});
+  resetCatalogPage('library');route(flat||nested?'library':'series',{catalogOrigin,replaceHistory:returning});
 }
 function render(){
   if(renderInProgress){renderQueued=true;return;}
@@ -902,7 +916,7 @@ function render(){
   view.editorRefresh=null;view.catalogRefresh=null;
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
-  const materialTab=()=>navigateCatalog('group',null);
+  const materialTab=()=>navigateCatalog('group',null,true);
   const workTab=id=>{
     routeScroll.set(routeScrollKey('works'),window.scrollY);
     cancelRouteScroll();
@@ -959,7 +973,7 @@ function render(){
         onEditAsset:openDetail,onEditSeries:openSeriesEditor,seriesCovers,
         onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}}),
         onSave:async changes=>{await saveHierarchy(db,state,changes);render();},
-        onNavigate:navigateCatalog,onAddSeries:id=>{
+        onNavigate:navigateCatalog,onLibraryBack:libraryBack,onAddSeries:id=>{
           if(parity.selectionMode&&parity.selected.size){toast('请先完成当前选择');return;}
           rememberNavigation();state.addingToSeries=id;state.seriesID='all';parity.libraryTab='all';parity.locationID=null;parity.libraryView='flat';
           state.query='';state.kind='all';state.status='all';state.libraryRecent=false;

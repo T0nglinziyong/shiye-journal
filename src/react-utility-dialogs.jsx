@@ -1,10 +1,11 @@
+import {lockPageForPanel} from './modal-page-scroll.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {isTextSlot,resolveTemplateStyle,templatePalette} from '../creative-agent/library/template-elements.js';
 
 const dialogStack=[];
 const isolatedNodes=new Map();
-let savedBodyOverflow=null;
+
 function isolate(node){
   const entry=isolatedNodes.get(node);
   if(entry){entry.count++;return;}
@@ -30,8 +31,7 @@ export function useDialogFocus(onClose,deps=[],initialFocus='field'){
     for(let current=node;current?.parentElement&&current!==document.body;current=current.parentElement){
       for(const sibling of current.parentElement.children)if(sibling!==current){isolate(sibling);isolated.push(sibling);}
     }
-    if(!dialogStack.length)savedBodyOverflow=document.body.style.overflow;
-    document.body.style.overflow='hidden';
+    const unlock=lockPageForPanel(node);
     dialogStack.push(node);
     const choices=()=>[...node.querySelectorAll(focusable)].filter(item=>!item.inert&&item.getClientRects().length);
     (initialFocus==='panel'?node:node.querySelector('input,textarea,select')||choices()[0]||node)
@@ -52,8 +52,8 @@ export function useDialogFocus(onClose,deps=[],initialFocus='field'){
       document.removeEventListener('keydown',onKey,true);
       const at=dialogStack.lastIndexOf(node);if(at>=0)dialogStack.splice(at,1);
       for(const sibling of isolated)release(sibling);
-      if(!dialogStack.length){document.body.style.overflow=savedBodyOverflow??'';savedBodyOverflow=null;}
-      if(prior?.isConnected&&!prior.inert)queueMicrotask(()=>prior.focus());
+      unlock();
+      if(prior?.isConnected&&!prior.inert)queueMicrotask(()=>prior.focus({preventScroll:true}));
     };
   },deps);
   return panel;

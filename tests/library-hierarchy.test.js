@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {libraryIndex,folderSamples,folderRecords,editFolder,moveGroups,removalPlan,resolveLibrarySelection,saveHierarchy} from '../src/library-hierarchy.js';
+import {libraryIndex,folderCountLabel,folderSamples,folderRecords,editFolder,moveGroups,removalPlan,resolveLibrarySelection,saveHierarchy} from '../src/library-hierarchy.js';
 import {changeTrash} from '../src/trash-actions.js';
 import {validateRestoredRecords} from '../src/backup-integrity.js';
 import {beginSelection,syncSelectionScope,reconcileSelectedRecords} from '../src/library-selection-model.js';
@@ -87,5 +87,9 @@ test('folder covers balance nested series, respect preferred assets and retain t
   const next=editFolder(libraryIndex(state),{id:child,title:'新花园'});
   assert.equal(next.coverLayout,'single');
   assert.equal(next.folderID,root);
-  assert.equal(editFolder(index,{title:'新建'}).coverLayout,'grid');
+  assert.equal(editFolder(index,{title:'新建'}).coverLayout,'auto');
+});
+test('folder subtitles hide empty categories',()=>{
+  assert.deepEqual([[0,0],[0,2],[3,0],[3,2]].map(args=>folderCountLabel(...args)),
+    ['0 个系列','2 个系列','3 个文件夹','3 个文件夹，2 个系列']);
 });

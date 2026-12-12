@@ -1,3 +1,4 @@
+import {TapeAssetImage} from './tape-asset-image.jsx';
 import React,{useEffect,useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {materialUsageCount,stockCount} from './material-inventory.js';
@@ -75,7 +76,7 @@ export function AssetInventoryDialog({asset,series,projects=[],records=[],source
       <header className="asset-inventory-head"><button type="button" onClick={goBack}>{screen==='entry'?'取消':'‹ 返回'}</button>
         <h2>{heading}</h2>{screen==='entry'?<button type="button" onClick={()=>void save()} disabled={saving}>保存</button>:<span/>}</header>
       <div className="asset-inventory-scroll"><div className="asset-inventory-material">
-        <div className="asset-inventory-cover"><img src={source(asset.blobId)||asset.staticPath} alt=""/></div>
+        <div className="asset-inventory-cover"><TapeAssetImage asset={asset} src={source(asset.blobId)||asset.staticPath} alt=""/></div>
         <div><strong>{asset.title}</strong><p>当前余量 <b>{stock}</b> 件 · 累计使用 {usage} 件</p></div>
       </div>
       {screen==='entry'?<>

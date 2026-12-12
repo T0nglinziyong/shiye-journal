@@ -58,3 +58,13 @@ test('repeated import visits do not revive an earlier asset detail on Back',()=>
   nav.visit(detail,'import',{importMode:'material'});
   assert.equal(nav.back('library'),null);
 });
+
+test('same-route folders keep independent scroll and expanded rows when jumping back',()=>{
+  const nav=createMainNavigation();
+  const root={route:'series',scrollY:940,expandedGroups:['f']};
+  nav.visit(root,'series',{nested:true});
+  nav.visit({...root,locationID:'f',scrollY:200},'series',{nested:true});
+  assert.equal(nav.returnTo('library',s=>s.locationID==='missing'),null);
+  assert.deepEqual(nav.returnTo('library',s=>!s.locationID),root);
+  assert.equal(nav.back('library'),null);
+});

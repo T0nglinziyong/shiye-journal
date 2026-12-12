@@ -15,7 +15,7 @@ export function seriesInventoryTotals(assets,projects=[],records=[]){
 }
 // A tidy cover has nine cells; a layered cover may use every selected item.
 export function seriesCovers(series, assets) {
-  const members = assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
+  const members = series.kind==='libraryFolder'?assets:assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
   const byID=new Map(members.map(asset=>[asset.id,asset]));
   const chosen=[...new Set(series.coverAssetIDs||[])].filter(id=>byID.has(id));
   const selected=chosen.length?chosen.map(id=>byID.get(id)):members;

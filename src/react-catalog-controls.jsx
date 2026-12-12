@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {catalogFilterChoices,toggleCatalogFilter} from './catalog-filter-state.js';
 import {coverPrefetchMargin} from './image-load-policy.js';
@@ -36,11 +36,11 @@ export function useCatalogReveal(key,total){
 export function CatalogControls({id,placeholder,query,onQueryChange,total,filters=[],sortOptions=[],sortValue,onSortChange,
   ascending=false,onAscendingChange,showFilter=true}){
   const [open,setOpen]=useState(null),filterButton=useRef(null),sortButton=useRef(null);
-  const [position,setPosition]=useState({left:0,top:0,width:320});
+  const [position,setPosition]=useState(null);
   const active=filters.reduce((count,group)=>count+catalogFilterChoices(group.value)
     .filter(value=>value!==group.options[0]?.[0]).length,0);
   const sortLabel=sortOptions.find(([value])=>value===sortValue)?.[1]||'最近添加';
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!open)return;
     const anchor=(open==='filter'?filterButton:sortButton).current;
     const place=()=>{
@@ -68,7 +68,7 @@ export function CatalogControls({id,placeholder,query,onQueryChange,total,filter
     <button ref={sortButton} type="button" className={`catalog-pill catalog-sort-pill ${open==='sort'?'is-open':''}`}
       aria-haspopup="dialog" aria-expanded={open==='sort'} onClick={()=>setOpen(open==='sort'?null:'sort')}>
       <span>{sortLabel}</span><span aria-hidden="true">{ascending?'↑':'↓'}</span></button>
-    {open?createPortal(<section className="catalog-control-popover" role="dialog"
+    {open&&position?createPortal(<section className="catalog-control-popover" role="dialog"
       aria-label={open==='filter'?'筛选':'排序'} style={{position:'fixed',...position}}>
       {open==='filter'?<><header><strong>筛选</strong><button type="button" onClick={async()=>{
         for(const group of filters)if(group.value!==group.options[0][0])await group.onChange(group.options[0][0]);

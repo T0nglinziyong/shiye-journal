@@ -1,7 +1,11 @@
 import {onDialogClosed} from './dialog-lifecycle.js';
 
 const owners=new Set();
-const observedOwner=Symbol('visible modal');
+// Native dialogs, portal backdrops and focus traps share one saved viewport.
+export function lockPageForPanel(node){
+  acquire(node);
+  return ()=>release(node);
+}
 let previous=null;
 let observer=null;
 
@@ -39,10 +43,16 @@ export function lockPageForDialog(dialog){
 export function observeModalPageScroll(){
   if(observer)return;
   const selector='dialog[open],.cloud-admin-backdrop:not([hidden]),.import-leave-dialog:not([hidden]),.creative-live-view:not([hidden])';
+  const visible=node=>node.isConnected&&!node.closest('[hidden]')&&
+    (!node.matches('dialog')||node.open)&&node.getClientRects().length>0&&
+    getComputedStyle(node).visibility!=='hidden';
   const sync=()=>{
-    if(document.querySelector(selector))acquire(observedOwner);
-    else release(observedOwner);
+    // Acquire replacements first, so swapping dialogs never unlocks between them.
+    for(const node of document.querySelectorAll(selector))if(!owners.has(node)&&visible(node))acquire(node);
+    for(const node of owners)if(!visible(node))release(node);
   };
+  window.addEventListener('pageshow',sync);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
   observer=new MutationObserver(sync);
   observer.observe(document.body,{subtree:true,childList:true,attributes:true,
     attributeFilter:['open','hidden']});

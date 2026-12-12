@@ -1,5 +1,5 @@
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
-import {isFolder,isGroupTrash,libraryIndex,folderSamples} from './library-hierarchy.js';
+import {isFolder,isGroupTrash,libraryIndex,folderSamples,folderCountLabel} from './library-hierarchy.js';
 import {FolderCover,FolderEditor} from './react-folder-cover.jsx';
 import {EditorWeavePanel} from './react-editor-weave.jsx';
 import {EditorMaskPanel} from './react-editor-mask.jsx';
@@ -707,7 +707,7 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
     <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
       onQueryChange={value=>{setQuery(value);change('query',value);}}
       filters={[
-        {label:'类型',hideLabel:true,multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
+        {label:'类型',hideLabel:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
         {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
       ]} sortOptions={materialSortOptions}
       sortValue={sortBasis} ascending={sortOrder==='asc'}
@@ -909,8 +909,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   const {index,id,view,review,plan,pick,enter}=browser;
   const {members,groups,children,materials,parent}=index;
   const current=groups.get(id),tree=view==='tree',active=selectionActive(selection,'series');
-  const [opened,setOpened]=useState(()=>new Set());
-  const [type,setType]=useState('all');
+  const [opened,setOpened]=useState(()=>new Set(review?[]:selection.expandedGroups));
+  const [type,setType]=useState(review?'all':selection.groupFilter||'all');
   const [query,setQuery]=useState(review?'':selection.seriesQuery||'');
   const [sort,setSort]=useState(seriesSortOptions.some(([v])=>v===selection.seriesSort)?selection.seriesSort:'created');
   const [ascending,setAscending]=useState(!!selection.seriesAscending);
@@ -968,7 +968,12 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   const reveal=useCatalogReveal([state.accountId,view,id,query,type,sort,ascending,review].join(':'),rows.length);
   const visible=rows.slice(0,reveal.count);
   const selectionBrush=useCatalogSelectionBrush(active&&!tree,visible.map(r=>r.x),selection);
-  const toggle=k=>setOpened(previous=>{const changed=new Set(previous);changed.has(k)?changed.delete(k):changed.add(k);return changed;});
+  const toggle=k=>{
+    const changed=new Set(opened);
+    changed.has(k)?changed.delete(k):changed.add(k);
+    if(!review)selection.expandedGroups=[...changed];
+    setOpened(changed);
+  };
   const change=(key,set)=>value=>{if(!review)selection[key]=value;set(value);};
   function open(x){
     if(kind(x)==='asset')return active?pick(x.id):onAction('detail',x.id);
@@ -980,7 +985,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
     {review?<div className="library-summary">{tree?'所选对象及其素材':'已选文件夹与系列'}<span>{tree?plan.objects.length+plan.included.size:rows.length} 项</span></div>:
       <CatalogControls id="series-search" placeholder={tree?'搜索此目录':'搜索分组'} query={query} total={rows.length}
         onQueryChange={change('seriesQuery',setQuery)}
-        filters={[{label:'显示内容',value:type,options:[['all','全部'],['folder','文件夹'],['series','系列'],...tree?[['asset','素材']]:[]],onChange:setType}]}
+        filters={[{label:'显示内容',value:type,options:[['all','全部'],['folder','文件夹'],['series','系列'],...tree?[['asset','素材']]:[]],onChange:change('groupFilter',setType)}]}
         sortOptions={seriesSortOptions} sortValue={sort} ascending={ascending}
         onSortChange={change('seriesSort',setSort)} onAscendingChange={change('seriesAscending',setAscending)}/>}
   </div>
@@ -1008,14 +1013,14 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
           <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
             aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
-            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} source={source} priority={i<2}/>:
+            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} folder={x} account={state.accountId} source={source} priority={i<2}/>:
               <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
             {active&&<span className="batch-check">{checked?'☑':'□'}</span>}
           </button>
           <div className="card-body entry-info" data-no-batch-brush=""><button className="entry-open" aria-label={'进入'+x.title} onClick={()=>enter(x.id)}>
             <h3><span className="series-card-name">{x.title}</span><span className="enter-link">{active?'进入':''} →</span></h3></button>
-            <p>{folder?nr+' 个文件夹，'+(kids.length-nr)+' 个系列':items.length+' 件素材'}</p>
+            <p>{folder?folderCountLabel(nr,kids.length-nr):items.length+' 件素材'}</p>
           </div>
         </div>;
       })}</div>}
@@ -1057,7 +1062,7 @@ function SeriesContentsPage({browser,header,state,source,kindName,format,onActio
     <CatalogControls id="series-search" placeholder="搜索此系列" query={filter.query} total={sourceItems.length}
       onQueryChange={value=>change('query',value)}
       filters={[
-        {label:'类型',hideLabel:true,multiple:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
+        {label:'类型',hideLabel:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
         {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(filter.status),options:statuses,onChange:value=>change('status',value)}
       ]} sortOptions={materialSortOptions} sortValue={filter.sort==='recent'?'added':filter.sort}
       ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
@@ -1991,7 +1996,7 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
     {libraryDetail&&<div className="catalog-toolbar material-catalog-toolbar">
       <div className="material-topbar detail-topline atlas stable"><LibraryPath
       index={libraryIndex({folders:libraryFolders,series:seriesList})} id={series?.id} detail={asset}
-      jump={key=>onNavigate('group',key)} back={act('detail-back')}/></div>
+      jump={key=>onNavigate('group',key,true)} back={act('detail-back')}/></div>
     </div>}
     <div className="detail-page" data-react-page="assetDetail">
     {!libraryDetail&&<><div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>

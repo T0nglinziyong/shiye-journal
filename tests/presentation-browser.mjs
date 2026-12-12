@@ -28,6 +28,7 @@ async function trip(){
  await b.click('[data-route="works"]','.works-grid');await b.evaluate(`document.querySelector(${JSON.stringify(work)}).scrollIntoView({block:'center'})`);await independentCover(work);
  await b.click('[data-route="matching"]','.matching-page');await b.click('.match-shelf-tabs [role="tab"]:nth-child(2)');
  await b.evaluate(`document.querySelector(${JSON.stringify(matchingAsset)}).scrollIntoView({block:'center'})`);await decoded(matchingAsset);
+ assert.equal(await b.evaluate(`[...document.querySelectorAll('${matchingAsset}>img,${matchingAsset}>.centered-material-preview')].filter(n=>n.offsetWidth>0).length`),1);
 }
 try{
  await b.wait('.series-grid');
@@ -53,6 +54,17 @@ try{
  await b.command('Page.reload');await b.wait('.series-grid');
  assert.equal(await b.evaluate("document.querySelector('.entry-cover').dataset.act"),'folder-detail');
  assert.equal(await b.evaluate("!!document.querySelector('.sy-folder .folder-cover')&&!document.querySelector('.sy-folder .series-cover')"),true);
+ assert.ok(await b.evaluate(`(async()=>{
+   const {lockPageForDialog,lockPageForPanel}=await import('/src/modal-page-scroll.js');
+   const native=document.createElement('dialog'),panel=document.createElement('div');
+   document.body.append(native);native.showModal();lockPageForDialog(native);
+   panel.className='cloud-admin-backdrop';document.body.append(panel);
+   const unlock=lockPageForPanel(panel);
+   native.remove();await Promise.resolve();
+   const locked=document.body.style.position==='fixed';
+   panel.remove();await Promise.resolve();unlock();
+   return locked&&document.body.style.position!=='fixed'&&document.documentElement.style.overflow!=='hidden'&&document.body.style.overflow!=='hidden';
+ })()`));
  await b.click('[data-view="tree"]','.tree6');
  const order=()=>b.evaluate(`[...document.querySelectorAll('.node6')].map(x=>x.classList.contains('folder')?'folder':x.classList.contains('series')?'series':'asset')`);
  assert.deepEqual(await order(),['folder','series','asset']);
@@ -77,6 +89,10 @@ try{
   await b.wait('#series-name');
   assert.equal(await b.evaluate("!!document.querySelector('#series-purchase-merchant,#series-purchase-method')"),false);
   assert.ok(await b.evaluate("document.querySelector('#series-save').getBoundingClientRect().bottom<=innerHeight"));
+  assert.ok(await b.evaluate(`[...document.querySelectorAll('.series-editor-cover .series-cover-slot')].every(slot=>{
+    const visible=[...slot.children].filter(n=>n.offsetWidth>0);
+    return visible.length===1&&Math.abs(visible[0].getBoundingClientRect().x-slot.getBoundingClientRect().x)<1;
+  })`));
   await b.click('#series-cancel');
   assert.deepEqual(await libraryPosition(),position);
   await b.click('[data-act="detail"][data-id="cache-test-asset"]','.detail-page');
@@ -87,6 +103,7 @@ try{
   await b.click('[data-act="detail"][data-id="cache-test-asset"]');
   await b.click('[data-selection-more]','.selection-more-menu');
   const rows=await b.evaluate(`[...document.querySelectorAll('.selection-more-menu .popover-content>button')].map(b=>{const r=b.querySelector('.selection-action-label').getBoundingClientRect();return {x:r.x,height:b.getBoundingClientRect().height,width:b.getBoundingClientRect().width};})`);
+  assert.ok(await b.evaluate(`[...document.querySelectorAll('.selection-more-menu button')].some(b=>b.textContent.includes('移动对象')&&b.querySelector('svg'))`));
   assert.ok(rows.length>=3);for(const row of rows){assert.ok(Math.abs(row.x-rows[0].x)<1);assert.ok(row.height>=43.9);assert.ok(Math.abs(row.width-rows[0].width)<1);}
   const shot=await b.command('Page.captureScreenshot',{format:'png'});await writeFile(`${directory}/${width}x${height}-selection.png`,Buffer.from(shot.data,'base64'));
   await named('.selection-more-menu button','设置状态 ›');await b.wait('.selection-submenu');

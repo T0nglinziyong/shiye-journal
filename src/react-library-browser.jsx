@@ -28,7 +28,7 @@ export function Mark({name,size=18}){
 const paths={
  tree:'M4 4h6v5H4zM7 9v10h6M7 13h9v-3m-3-6h7v6h-7zM13 16h7v6h-7z',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
- right:'M9 6l6 6-6 6',back:'M21 12H3m8-8-8 8 8 8',plus:'M5 12h14M12 5v14',
+ slash:'M16 3L8 21',right:'M9 6l6 6-6 6',back:'M21 12H3m8-8-8 8 8 8',plus:'M5 12h14M12 5v14',
  folder:'M3 19V5h7l3 3h8v11z',series:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
  edit:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',move:'M3 19V5h7l3 3h8v11zM8 13h8m-3-3 3 3-3 3',
  close:'M6 6l12 12M6 18L18 6'
@@ -65,10 +65,10 @@ export function LibraryPath({index,id,special,detail,jump,back,seriesBack=false}
       <span className="detail-link-icon"><Mark name="back11"/></span></button>}
     <button type="button" className="base8" aria-label="素材库首页" aria-current={root?'page':undefined}
       onClick={root?()=>window.scrollTo(0,0):()=>go(base)}><Mark name="home" size={22}/><span>素材库</span></button>
-    {!root&&<Icon name="right"/>}
+    {!root&&<Icon name="slash"/>}
     <div className="crumb7" ref={track}>
       {visible.map((x,i)=><React.Fragment key={x.id}>
-        {!!i&&<Icon name="right"/>}
+        {!!i&&<Icon name="slash"/>}
         <button className={x===last?'here7':'up7'} title={x.title} aria-current={x===last?'page':undefined}
           onClick={()=>x===last?setOpen(!open):go(x)}><span>{x.title}</span>{x===last&&<Mark name="down" size={13}/>}</button>
       </React.Fragment>)}
@@ -94,9 +94,9 @@ export function LibraryHeader({browser,children}){
   const [menu,setMenu]=useState(false),ref=useRef(null);
   useDismiss(ref,menu,()=>setMenu(false));
   const special=pending?'待整理':review?'已选':null;
-  const jump=target=>review?browser.leaveReview():enter(target);
+  const jump=target=>review?browser.leaveReview():browser.onNavigate(pending?'group':view,target,true);
   return <div className={'material-topbar atlas stable'+(selection.selectionMode?' picking':'')}>
-    <LibraryPath index={index} id={id} special={special} jump={jump} seriesBack={series&&view==='group'&&!special}/>
+    <LibraryPath index={index} id={id} special={special} jump={jump} back={review?browser.leaveReview:!choosing?browser.onLibraryBack:undefined} seriesBack={series&&view==='group'&&!special}/>
     {!pending&&<div className="views7" role="group" aria-label="切换视图">
       {opts.map(([key,label])=><button type="button" key={key} data-view={key} disabled={!!choosing&&key==='tree'} title={label} aria-label={label}
         aria-pressed={view===key} onClick={()=>changeView(key)}><Mark name={key} size={22}/><span>{label}</span></button>)}
@@ -311,18 +311,27 @@ export function useGroupDrag(browser){
         ids:batch?[...selection.selected]:[id],batch});
     };
     const touch=ev=>{if(s.armed&&ev.cancelable)ev.preventDefault();};
+    const resetTouch=ev=>{if(s.armed||ev.touches.length>1)stop();};
     s.cleanup=()=>{
       window.removeEventListener('pointermove',move);
       window.removeEventListener('touchmove',touch);
       window.removeEventListener('pointerup',end);
       window.removeEventListener('pointercancel',stop);
       window.removeEventListener('blur',stop);
+      window.removeEventListener('pagehide',stop);
+      document.removeEventListener('visibilitychange',stop);
+      window.removeEventListener('touchstart',resetTouch,true);
+      window.removeEventListener('touchcancel',stop);
     };
     window.addEventListener('pointermove',move);
     window.addEventListener('touchmove',touch,{passive:false});
     window.addEventListener('pointerup',end);
     window.addEventListener('pointercancel',stop);
     window.addEventListener('blur',stop);
+    window.addEventListener('pagehide',stop);
+    document.addEventListener('visibilitychange',stop);
+    window.addEventListener('touchstart',resetTouch,true);
+    window.addEventListener('touchcancel',stop);
     s.timer=setTimeout(()=>{s.armed=true;setDrag({id,x:s.x,y:s.y});},430);
   }
   return {target:drag?.target,ghost:drag&&createPortal(<div className="library-drag" style={{left:drag.x,top:drag.y}}>
