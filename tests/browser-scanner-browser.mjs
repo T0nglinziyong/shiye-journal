@@ -3,7 +3,7 @@ import {writeFile} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
-const b=await browserHarness('shiye-browser-scanner',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5201',
+const b=await browserHarness('shiye-browser-scanner',process.env.SHIYE_TEST_URL||'http://127.0.0.1:4173',
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
     {source:`(${installUiCloudBase.toString()})(window);`}));
 try{

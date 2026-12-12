@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
-const b=await browserHarness('shiye-inspector-width',process.env.SHIYE_TEST_URL||'http://127.0.0.1:5201',
+const b=await browserHarness('shiye-inspector-width',process.env.SHIYE_TEST_URL||'http://127.0.0.1:4173',
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
     {source:`(${installUiCloudBase.toString()})(window);`}));
 try{
@@ -27,9 +27,14 @@ try{
       const scrollers=[root,...root.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+2)
         .map(el=>({tag:el.tagName,cls:String(el.className).slice(0,60),scroll:el.scrollWidth,client:el.clientWidth}));
       const size=document.querySelector('.import-custom-size');
-      return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12),size:{width:size.clientWidth,scroll:size.scrollWidth}};})()`);
+      const fields=[...size.querySelectorAll('.import-paper-size-field')].map(el=>{
+        const rect=el.getBoundingClientRect();return {x:rect.x,y:rect.y,width:rect.width,scroll:el.scrollWidth,
+          children:[...el.children].map(child=>({tag:child.tagName,width:child.getBoundingClientRect().width,scroll:child.scrollWidth}))};});
+      return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12),size:{width:size.clientWidth,scroll:size.scrollWidth,fields}};})()`);
     assert.ok(metrics.scroll<=metrics.panel+2,JSON.stringify(metrics));
     assert.ok(metrics.size.scroll<=metrics.size.width+2,JSON.stringify(metrics));
+    assert.equal(metrics.size.fields[0].y,metrics.size.fields[1].y,JSON.stringify(metrics));
+    assert.ok(metrics.size.fields.every(field=>field.scroll<=field.width+2),JSON.stringify(metrics));
     assert.deepEqual(metrics.bad,[],JSON.stringify(metrics));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".inspector-scroll")).overflowX'),'hidden');
     assert.equal(await b.evaluate('document.querySelector(".inspector-scroll").scrollLeft'),0);
