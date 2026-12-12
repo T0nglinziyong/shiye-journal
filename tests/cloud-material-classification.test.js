@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PNG} from 'pngjs';
-import {createCloudMaterialClassifier,materialClassificationPrompt} from '../server/cloudbase/classification.mjs';
+import {createCloudMaterialClassifier,correctedPhotoTargetLocation,materialClassificationPrompt} from '../server/cloudbase/classification.mjs';
 import {initialMaterialClassification} from '../src/material-classification.js';
 import {sample} from '../server/cloudbase/prompt-v3.mjs';
 
 test('classification prompt provides current taxonomy and concise output contract',()=>{
  const prompt=materialClassificationPrompt();
  assert.match(prompt,/第二张是本次需要编目的抠图素材/);
+ assert.match(prompt,/整图中目标周围的纸张/);
+ assert.match(prompt,/多个素材平铺在一张纸或背景板上拍摄/);
+ assert.match(prompt,/素材直接拍摄，画面中没有纸张/);
+ assert.match(prompt,/两种拍摄场景都适用同一套素材分类/);
+ assert.match(prompt,/每组通常 1–5 项/);
  assert.match(prompt,/可移便签选 note/);
  assert.match(prompt,/纸张、卡片/);
  assert.match(prompt,/独立贴片选 sticker/);
@@ -40,7 +45,7 @@ test('cloud classification reads account-owned images and commits a user-safe re
   if(address.hostname==='api.deepseek.com'){
    const payload=JSON.parse(options.body);
    assert.deepEqual(payload.thinking,{type:'disabled'});
-   assert.equal(payload.max_tokens,1400);
+   assert.equal(payload.max_tokens,2000);
    assert.deepEqual(payload.messages[0].content.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),['original']);
    assert.match(payload.messages[0].content[0].text,/paper\.background=背景纸/);
    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({
@@ -90,8 +95,10 @@ test('cloud classification reads account-owned images and commits a user-safe re
 test('the same corrected photo precedes each full-resolution material and forms a stable prefix',async()=>{
  const userID='owner-1',photo=Buffer.from('corrected-photo'),cutouts={
   'cutout-first':Buffer.from('first-cutout'),'cutout-second':Buffer.from('second-cutout')},payloads=[];
- const assets=Object.fromEntries(['first','second'].map(id=>[id,{id,title:'素材 '+id,
-  blobId:'cutout-'+id,photoBlobId:'shared-photo',...initialMaterialClassification({kind:'sticker'})}]));
+ const assets=Object.fromEntries(['first','second'].map((id,index)=>[id,{id,title:'素材 '+id,
+  blobId:'cutout-'+id,photoBlobId:'shared-photo',
+  processingRecord:{backgroundCrop:{x:index*.5,y:.1,width:.2,height:.3}},
+  ...initialMaterialClassification({kind:'sticker'})}]));
  const fetcher=async(url,options)=>{
   const address=new URL(String(url));
   if(address.hostname==='api.deepseek.com'){
@@ -120,9 +127,15 @@ test('the same corrected photo precedes each full-resolution material and forms 
  assert.equal(first[1].image_url.url,'data:image/png;base64,'+photo.toString('base64'));
  assert.deepEqual(first.filter(part=>part.type==='image_url').map(part=>part.image_url.detail),
   ['original','original']);
- assert.equal(first[3].image_url.url,'data:image/png;base64,'+cutouts['cutout-first'].toString('base64'));
- assert.equal(second[3].image_url.url,'data:image/png;base64,'+cutouts['cutout-second'].toString('base64'));
- assert.match(first[2].text,/素材 first/);
+ assert.match(first[2].text,/左 0%、上 10%、宽 20%、高 30%/);
+ assert.match(second[2].text,/左 50%、上 10%、宽 20%、高 30%/);
+ assert.equal(first[4].image_url.url,'data:image/png;base64,'+cutouts['cutout-first'].toString('base64'));
+ assert.equal(second[4].image_url.url,'data:image/png;base64,'+cutouts['cutout-second'].toString('base64'));
+ assert.match(first[3].text,/素材 first/);
+});
+test('invalid source bounds are not sent to the classifier',()=>{
+ assert.equal(correctedPhotoTargetLocation({processingRecord:{backgroundCrop:{x:-.1,y:0,width:.4,height:.2}}}), '');
+ assert.equal(correctedPhotoTargetLocation({processingRecord:{backgroundCrop:{x:0,y:0,width:1.5,height:.2}}}), '');
 });
 test('retry after a committed classification returns the saved result without another model call',async()=>{
  const asset={id:'asset-1',title:'已整理',autoOrganized:true};

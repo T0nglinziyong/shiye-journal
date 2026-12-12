@@ -206,7 +206,37 @@ try{
       x:slider.left,y:slider.y,clickCount:1});
     assert.equal(await evaluate('document.querySelector("#cutout-strength")?.value'),'0.5',
       'Dragging the brush slider reaches the far left endpoint');
-    await click('#cutout-cancel');
+    if(id==='dialog-check-modern'&&width===320){
+      const maskState=()=>evaluate(`(async()=>{
+        const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('shiye-pwa-full-v1');
+          request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+        const get=(store,key)=>new Promise((resolve,reject)=>{const request=db.transaction(store).objectStore(store).get(key);
+          request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+        const asset=await get('assets','dialog-check-modern'),blob=(await get('blobs',asset.finalMaskBlobId))?.data;
+        const bytes=new Uint8Array(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        const view=new DataView(bytes.buffer),w=view.getUint32(4,true),h=view.getUint32(8,true);
+        db.close();return {id:asset.finalMaskBlobId,initial:asset.initialMaskBlobId,center:bytes[12+Math.floor(h/2)*w+Math.floor(w/2)]};
+      })()`);
+      await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,
+        x:slider.right,y:slider.y,clickCount:1});
+      await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,
+        x:slider.right,y:slider.y,clickCount:1});
+      await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,
+        x:center.x,y:center.y,clickCount:1});
+      await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,
+        x:center.x,y:center.y,clickCount:1});
+      await click('#cutout-apply');
+      for(let i=0;i<100&&await evaluate('document.querySelector("#modal").open');i++)await sleep(50);
+      const first=await maskState();
+      assert.notEqual(first.id,first.initial,'a corrected mask must have a distinct immutable ID');
+      assert.equal(first.center,0,'the eraser stroke must persist in the saved alpha mask');
+      await click('[data-act="detail-check"]');await painted();
+      await click('#cutout-apply');
+      for(let i=0;i<100&&await evaluate('document.querySelector("#modal").open');i++)await sleep(50);
+      const second=await maskState();
+      assert.notEqual(second.id,first.id,'each accepted edit must use a fresh mask ID');
+      assert.equal(second.center,0,'reopening must start from the previously accepted mask');
+    }else await click('#cutout-cancel');
     assert.equal(await evaluate('document.querySelector("#modal").open'),false);
     await click('[data-act="detail-back"]');
     await wait('.asset-grid');

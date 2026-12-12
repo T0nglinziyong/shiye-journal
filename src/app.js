@@ -3676,7 +3676,7 @@ async function openCutoutCheck(id,candidate=null){
       // Apply. Fresh imports already have an immutable initial mask.
       const baselineId=a.initialMaskBlobId||
         (a.originalCutoutBlobId?null:uid()),
-        nextMaskId=a.finalMaskBlobId&&a.finalMaskBlobId!==baselineId?a.finalMaskBlobId:uid();
+        nextMaskId=uid();
       const baselineBlob=baselineId&&!a.initialMaskBlobId
         ?finalMaskBlob||await extractAlphaMask(recognition||saved):null;
       const updated={...a,processingRecord:nextProcessing,

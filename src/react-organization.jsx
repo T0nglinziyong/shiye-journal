@@ -7,7 +7,7 @@ const titles={queued:'素材已暂存，等待同步后自动整理',running:'�
 export function OrganizationBadge({id,asset}){
   const organization=useContext(AssetOrganizationContext);
   const [,refresh]=useState(0);
-  useEffect(()=>organization?.subscribe(()=>refresh(value=>value+1)),[organization]);
+  useEffect(()=>organization?.subscribe(()=>refresh(value=>value+1),id),[organization,id]);
   const status=organization?.status(id)||autoOrganizationStatus(asset);
   return status?<span className="asset-organization-badge" data-organization-status={status}
     role="status" aria-live="polite" aria-atomic="true" title={titles[status]}>{names[status]}</span>:null;

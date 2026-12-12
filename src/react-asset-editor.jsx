@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react
 import {materialRoles,materialKindDetails,materialKinds,contentCategories,
   layoutFitGroups} from './material-taxonomy.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
+import {materialReviewStatus} from './material-classification.js';
 import {visibleImageBounds,materialPreviewGeometry} from './material-preview-geometry.js';
 
 const tabNames=['基本信息','尺寸与角度','分类与标签'];
@@ -25,7 +26,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     styleTags:(asset.styleTags||[]).join('、'),colorTags:(asset.colorTags||[]).join('、'),
     materialTags:(asset.materialTags||[]).join('、'),moodTags:(asset.moodTags||[]).join('、'),
     tags:(asset.tags||[]).join('、'),
-    seriesID:asset.seriesID||'',reviewStatus:asset.reviewStatus||'pendingReview',
+    seriesID:asset.seriesID||'',reviewStatus:materialReviewStatus(asset),
     usageStatus:used?'used':'unused'});
   const initial=useRef(JSON.stringify(form));
   useUnsavedInput('素材信息',JSON.stringify(form)!==initial.current);

@@ -1,3 +1,4 @@
+import {materialReviewStatus} from './material-classification.js';
 import {mountLiveInkStroke} from './ink-live-svg.js';
 import {materialKinds} from './material-taxonomy.js';
 import {standbyMaterialRows} from './material-standby.js';
@@ -302,7 +303,7 @@ export function mountCanvasEditor(c){
           :tab==='standby'?standbyMaterialRows(d,state.assets)
             .map(({asset:a,item})=>({a,item}))
           :state.assets.filter(a=>!a.isProjectInternal&&(series==='all'||(series==='none'?!a.seriesID:a.seriesID===series))&&(kind==='all'||a.kind===kind)&&
-            (status==='all'||(status==='preset'?a.isCreativePreset:status==='ready'?a.reviewStatus==='ready'&&!a.isCreativePreset:status==='pendingReview'?a.reviewStatus!=='ready'&&!a.isCreativePreset:
+            (status==='all'||(status==='preset'?a.isCreativePreset:status==='ready'?materialReviewStatus(a)==='ready'&&!a.isCreativePreset:status==='pendingReview'?materialReviewStatus(a)!=='ready'&&!a.isCreativePreset:
             status==='used'?a.usageStatus==='used':status==='unused'?a.usageStatus!=='used'&&!a.isCreativePreset:
             status==='inside'?!!a.seriesID:status==='outside'?!a.seriesID:status==='favorite'?!!a.isFavorite:true))).map(a=>({a}));
         if(tab==='all')list.sort((x,y)=>sortBasis==='name'?x.a.title.localeCompare(y.a.title,'zh-CN')*(sortOrder==='asc'?1:-1):
