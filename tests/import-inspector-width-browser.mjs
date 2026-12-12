@@ -30,11 +30,21 @@ try{
       const fields=[...size.querySelectorAll('.import-paper-size-field')].map(el=>{
         const rect=el.getBoundingClientRect();return {x:rect.x,y:rect.y,width:rect.width,scroll:el.scrollWidth,
           children:[...el.children].map(child=>({tag:child.tagName,width:child.getBoundingClientRect().width,scroll:child.scrollWidth}))};});
-      return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12),size:{width:size.clientWidth,scroll:size.scrollWidth,fields}};})()`);
+      const actions=[...document.querySelectorAll('.import-photo-add button')].map(el=>el.getBoundingClientRect());
+      const heading=document.querySelector('.import-paper-size-heading'),lock=document.querySelector('.import-paper-size-lock');
+      return {viewport:innerWidth,panel:Math.round(r.width),scroll:panel.scrollWidth,document:document.documentElement.scrollWidth,bad:bad.slice(0,12),scrollers:scrollers.slice(0,12),
+        actions:actions.map(rect=>({left:rect.left,right:rect.right,width:rect.width})),rootRight:root.getBoundingClientRect().right,
+        headingChildren:[...heading.children].map(el=>el.getBoundingClientRect().top),
+        lock:{label:lock.getBoundingClientRect().left,check:lock.querySelector('input').getBoundingClientRect().left},
+        size:{width:size.clientWidth,scroll:size.scrollWidth,fields}};})()`);
     assert.ok(metrics.scroll<=metrics.panel+2,JSON.stringify(metrics));
     assert.ok(metrics.size.scroll<=metrics.size.width+2,JSON.stringify(metrics));
     assert.ok(metrics.size.fields[1].y>metrics.size.fields[0].y,JSON.stringify(metrics));
     assert.ok(metrics.size.fields.every(field=>field.scroll<=field.width+2),JSON.stringify(metrics));
+    assert.equal(await b.evaluate('document.querySelectorAll(".import-photo-add button").length'),2);
+    assert.ok(metrics.actions.every(rect=>rect.right<=metrics.rootRight+2&&rect.width>60),JSON.stringify(metrics));
+    assert.ok(Math.abs(metrics.headingChildren[0]-metrics.headingChildren[1])<10,JSON.stringify(metrics));
+    assert.ok(metrics.lock.check>metrics.lock.label+20,JSON.stringify(metrics));
     assert.deepEqual(metrics.bad,[],JSON.stringify(metrics));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".inspector-scroll")).overflowX'),'hidden');
     assert.equal(await b.evaluate('document.querySelector(".inspector-scroll").scrollLeft'),0);

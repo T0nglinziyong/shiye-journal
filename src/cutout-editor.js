@@ -40,7 +40,7 @@ function extractMaskFromFrame(values,frameWidth,frameHeight,width,height,placeme
 export async function showCutoutEditor({
   body,modal,original,saved,recognition=saved,candidateFrame=original,title,processing={},
   finalMaskBlob=null,onLoadInitialMask=null,isCancelled=()=>false,onPhase=()=>{},
-  editPixels=CUTOUT_EDIT_EDGE,loadFullFrame=async()=>null,
+  editPixels=CUTOUT_EDIT_EDGE,loadFullFrame=async()=>null,loadBackgroundPhoto=async()=>null,
   onApply,onRerecognize,onPostprocess,recognitionUI={},toast
 }) {
   // New records read only the canonical corrected candidate RGB + final
@@ -227,6 +227,47 @@ export async function showCutoutEditor({
     displayCutHeight=Math.max(1,Math.round(placement.height*previewScale)),
     displayX=(placement.x+placement.width/2)*previewScale,
     displayY=(placement.y+placement.height/2)*previewScale;
+  const backgroundCrop=processing.backgroundCrop,
+    hasBackgroundScene=!!(backgroundCrop?.width>0&&backgroundCrop?.height>0),
+    backgroundWidth=hasBackgroundScene?Math.round(displayWidth*1.6):displayWidth,
+    backgroundHeight=hasBackgroundScene?Math.round(displayHeight*1.6):displayHeight,
+    backgroundOffsetX=(backgroundWidth-displayWidth)/2,
+    backgroundOffsetY=(backgroundHeight-displayHeight)/2;
+  let backgroundPhoto=null,backgroundPhotoRequested=false;
+  const showScene=()=>view==='background'&&comparison!=='initial'&&comparison!=='original'&&hasBackgroundScene;
+  const fetchBackgroundPhoto=async()=>{
+    if(backgroundPhotoRequested||!hasBackgroundScene)return;
+    backgroundPhotoRequested=true;
+    try{
+      const value=await loadBackgroundPhoto();
+      if(!value)return;
+      const image=value instanceof Blob?await decodeImageBlob(value):value;
+      if(!preview.isConnected){image.close?.();return;}
+      backgroundPhoto=shrinkEditorBitmap(image,1600);
+      if(showScene())draw();
+    }catch(error){console.warn('校正照片背景暂不可用',error);}
+  };
+  const drawBackgroundScene=()=>{
+    pctx.fillStyle='#252b26';pctx.fillRect(0,0,backgroundWidth,backgroundHeight);
+    if(!backgroundPhoto){
+      pctx.save();pctx.globalAlpha=.62;
+      pctx.drawImage(frame,backgroundOffsetX,backgroundOffsetY,displayWidth,displayHeight);
+      pctx.restore();return;
+    }
+    const x=backgroundCrop.x*backgroundPhoto.width,y=backgroundCrop.y*backgroundPhoto.height,
+      width=backgroundCrop.width*backgroundPhoto.width,
+      height=backgroundCrop.height*backgroundPhoto.height;
+    if(!(width>0&&height>0))return;
+    const sx=backgroundCrop.cropWidth*previewScale/width,
+      sy=backgroundCrop.cropHeight*previewScale/height,
+      angle=(Number(backgroundCrop.rotation)||0)*Math.PI/180;
+    pctx.save();pctx.globalAlpha=.62;
+    pctx.translate(backgroundWidth/2,backgroundHeight/2);
+    pctx.rotate(angle);
+    pctx.drawImage(backgroundPhoto,-(x+width/2)*sx,-(y+height/2)*sy,
+      backgroundPhoto.width*sx,backgroundPhoto.height*sy);
+    pctx.restore();
+  };
   const previewCut=document.createElement('canvas');
   previewCut.width=displayCutWidth;previewCut.height=displayCutHeight;
   const previewCtx=previewCut.getContext('2d',{willReadFrequently:true});
@@ -251,7 +292,7 @@ export async function showCutoutEditor({
     pctx.drawImage(highMask,-pw/2,-ph/2,pw,ph);
     pctx.restore();
   }
-  function paintCutout(alpha,showBackground=false){
+  function paintCutout(alpha){
     const pixels=previewBuffer.data,rgba=sourcePixels.data;
     for(let y=0;y<displayCutHeight;y++){
       const sy=Math.min(h-1,Math.floor((y+.5)*h/displayCutHeight)),srcRow=sy*w;
@@ -266,13 +307,10 @@ export async function showCutoutEditor({
           red=correction(red);green=correction(green);blue=correction(blue);
         }
         const opacity=Math.min(rgba[src+3],alpha[si]);
-        // The background view keeps the same candidate coordinates. Only
-        // pixels outside the current mask receive a pale source-image tint.
-        const fade=showBackground?(1-opacity/255)*.82:0;
-        pixels[out]=red*(1-fade)+250*fade;
-        pixels[out+1]=green*(1-fade)+251*fade;
-        pixels[out+2]=blue*(1-fade)+247*fade;
-        pixels[out+3]=showBackground?255:opacity;
+        pixels[out]=red;
+        pixels[out+1]=green;
+        pixels[out+2]=blue;
+        pixels[out+3]=opacity;
       }
     }
     previewCtx.putImageData(previewBuffer,0,0);
@@ -280,17 +318,20 @@ export async function showCutoutEditor({
   function draw(){
     if(!preview.isConnected)return;
     const showingBackground=view==='background'&&comparison!=='initial',
-      targetWidth=highFrame?.width||displayWidth,
-      targetHeight=highFrame?.height||displayHeight;
+      scene=showScene(),
+      targetWidth=scene?backgroundWidth:highFrame?.width||displayWidth,
+      targetHeight=scene?backgroundHeight:highFrame?.height||displayHeight;
+    preview.dataset.backgroundReady=String(!!backgroundPhoto);
     if(preview.width!==targetWidth)preview.width=targetWidth;
     if(preview.height!==targetHeight)preview.height=targetHeight;
     pctx.clearRect(0,0,targetWidth,targetHeight);
     if(comparison==='original'){
       pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);fit();return;
     }
-    if(showingBackground){
-      pctx.fillStyle='#fafbf7';pctx.fillRect(0,0,targetWidth,targetHeight);
-      pctx.globalAlpha=.2;
+    if(scene)drawBackgroundScene();
+    else if(showingBackground){
+      pctx.fillStyle='#252b26';pctx.fillRect(0,0,targetWidth,targetHeight);
+      pctx.globalAlpha=.62;
       pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);
       pctx.globalAlpha=1;
     }
@@ -303,11 +344,16 @@ export async function showCutoutEditor({
       paintCutout(shownMask);
       for(let i=0;i<maskPixels.length;i+=4){maskPixels[i]=68;maskPixels[i+1]=100;maskPixels[i+2]=78;}
       previewCtx.putImageData(previewBuffer,0,0);
-    }else paintCutout(shownMask,showingBackground);
-    pctx.save();pctx.scale(targetWidth/displayWidth,targetHeight/displayHeight);
-    pctx.translate(displayX,displayY);
+    }else paintCutout(shownMask);
+    pctx.save();
+    if(!scene)pctx.scale(targetWidth/displayWidth,targetHeight/displayHeight);
+    pctx.translate(displayX+(scene?backgroundOffsetX:0),displayY+(scene?backgroundOffsetY:0));
     if(comparison!=='initial')pctx.rotate(rotation*Math.PI/180);
     pctx.drawImage(previewCut,-displayCutWidth/2,-displayCutHeight/2);
+    if(scene){
+      pctx.strokeStyle='#355d49';pctx.lineWidth=2;pctx.setLineDash([7,5]);
+      pctx.strokeRect(-displayCutWidth/2,-displayCutHeight/2,displayCutWidth,displayCutHeight);
+    }
     pctx.restore();fit();
   }
 
@@ -341,7 +387,7 @@ export async function showCutoutEditor({
   const actions={
     cancel:()=>{if(!busy)modal.close();},apply:()=>void apply(),
     compare:value=>{comparison=value;draw();},
-    view:value=>{view=value;panel();draw();},
+    view:value=>{view=value;panel();draw();if(value==='background')void fetchBackgroundPhoto();},
     fit:()=>{zoom=1;panX=0;panY=0;updateTransform();panel();},
     tool:value=>{if(busy||suggestion)return;tool=value;restore=tool!=='erase';panel();},
     repair:value=>{restore=value;panel();},ratio:value=>{ratio=value;panel();},
@@ -438,7 +484,9 @@ export async function showCutoutEditor({
   const point=e=>{
     const r=preview.getBoundingClientRect(),canvasX=(e.clientX-r.left)/r.width*preview.width,
       canvasY=(e.clientY-r.top)/r.height*preview.height,
-      located={x:canvasX*frame.width/preview.width,y:canvasY*frame.height/preview.height},
+      located=showScene()
+        ?{x:(canvasX-backgroundOffsetX)/previewScale,y:(canvasY-backgroundOffsetY)/previewScale}
+        :{x:canvasX*frame.width/preview.width,y:canvasY*frame.height/preview.height},
       nx=located.x,ny=located.y;
     const cx=placement.x+placement.width/2,cy=placement.y+placement.height/2,
       rad=rotation*Math.PI/180,dx=nx-cx,dy=ny-cy,
@@ -549,7 +597,7 @@ export async function showCutoutEditor({
   onDialogClosed(modal,()=>{
     resize.disconnect();previewHost?.removeEventListener('wheel',onWheel);
     cutoutRoot.unmount();modal.removeEventListener('cancel',cancel);modal.classList.remove('cutout-dialog','material-editor-dialog','cutout-loading-dialog');
-    for(const image of new Set([source,initial,recognized,frame,highFrame]))image?.close?.();
+    for(const image of new Set([source,initial,recognized,frame,highFrame,backgroundPhoto]))image?.close?.();
   });
   // The tool layout should be presented while the native dialog remains
   // open, before any expensive preview paint. Do not close and showModal again.

@@ -3567,9 +3567,15 @@ async function openCutoutCheck(id,candidate=null){
     const blobId=a.candidateFrameBlobId||a.originalBlobId;
     return blobId?(await readTimeout(db.get('blobs',blobId)))?.data:null;
   };
+  const loadBackgroundPhoto=async()=>{
+    if(!processing.backgroundCrop)return null;
+    if(sourceRecord?.correctedBitmap)return createImageBitmap(sourceRecord.correctedBitmap);
+    if(!a.photoBlobId)return null;
+    return (await readTimeout(db.get('blobs',a.photoBlobId)))?.data||null;
+  };
   const openEditor=()=>{if(cancelled)return Promise.resolve();releaseLoading();return showCutoutEditor({
     body,modal,original,saved,recognition,candidateFrame,finalMaskBlob,title:a.title,processing,toast,
-    editPixels,loadFullFrame,
+    editPixels,loadFullFrame,loadBackgroundPhoto,
     isCancelled:()=>cancelled,
     onPhase:phase,
     onLoadInitialMask:compact?async()=>{
