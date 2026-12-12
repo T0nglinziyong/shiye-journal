@@ -7,7 +7,8 @@ export const FUNCTION_FILES=Object.freeze([
  'server/cloudbase-user.mjs','server/cos-tickets.mjs',
  ...['app','credentials','errors','postgres','embeddings','search','service','storage-gc','classification'].map(name=>'server/cloudbase/'+name+'.mjs'),
  'cloudfunctions/shiye-api/src/package.json',
- 'src/material-taxonomy.js','src/material-classification.js'
+ 'src/material-taxonomy.js','src/material-classification.js',
+ 'server/cloudbase/prompt-v3.mjs','server/cloudbase/guard-v3.mjs'
 ]);
 export const FUNCTION_NAMES=Object.freeze(['shiye-api','shiye-api-preview']);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');

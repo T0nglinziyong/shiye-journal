@@ -429,8 +429,8 @@ jobs:
           SHIYE_DEV_MODE: ${{ inputs.dev_mode }}
         run: node scripts/cloudbase-test-release.mjs
 
-  migrate-cloudbase-material-taxonomy:
-    name: Migrate material taxonomy records
+  verify-cloudbase-material-taxonomy-v3:
+    name: Verify live material taxonomy V3
     needs: [verify, scope, deploy-cloudbase-function]
     if: always() && needs.verify.result == 'success' && needs.deploy-cloudbase-function.result == 'success' && needs.scope.outputs.taxonomy_changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -441,30 +441,21 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Check exact verified commit
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
-      - name: Verify migration in isolated PostgreSQL
-        run: node scripts/test-material-taxonomy-db.mjs
-      - name: Scan old categories
+      - name: Verify migration and rollback on isolated PostgreSQL
+        run: node scripts/material-taxonomy-v3/pg-smoke.mjs
+      - name: Verify live records are V3
         env:
           TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
           TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
-          SHIYE_TAXONOMY_MIGRATION_ENV: shiye-pg-test-d1gg723f7fb356ccc
-        run: node scripts/cloudbase-migrate-material-taxonomy.mjs --dry-run
-      - name: Back up and convert old categories
-        env:
-          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
-          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
-          SHIYE_TAXONOMY_MIGRATION_ENV: shiye-pg-test-d1gg723f7fb356ccc
-        run: node scripts/cloudbase-migrate-material-taxonomy.mjs --apply
+        run: node scripts/cloudbase-verify-material-taxonomy-v3.mjs
 
   deploy-cloudbase-main:
     name: Deploy CloudBase main
-    needs: [verify, scope, deploy-cloudbase-function, migrate-cloudbase-material-taxonomy]
-    if: always() && needs.verify.result == 'success' && (needs.deploy-cloudbase-function.result == 'success' || needs.deploy-cloudbase-function.result == 'skipped') && (needs.migrate-cloudbase-material-taxonomy.result == 'success' || needs.migrate-cloudbase-material-taxonomy.result == 'skipped') && needs.scope.outputs.site_changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, scope, deploy-cloudbase-function, verify-cloudbase-material-taxonomy-v3]
+    if: always() && needs.verify.result == 'success' && (needs.deploy-cloudbase-function.result == 'success' || needs.deploy-cloudbase-function.result == 'skipped') && (needs.verify-cloudbase-material-taxonomy-v3.result == 'success' || needs.verify-cloudbase-material-taxonomy-v3.result == 'skipped') && needs.scope.outputs.site_changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloudbase-production

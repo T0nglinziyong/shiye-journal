@@ -25,7 +25,7 @@ export function classifyStoredRecord(store,record){
  if(store==='trash'){
   if(record.kind==='asset'){
    if(!isObject(record.item))return 'review';
-   if(record.item.classificationVersion!==2)return 'migrate';
+   if(record.item.classificationVersion!==3)return 'migrate';
    try{validateMaterialClassification(record.item);return 'current';}catch{return 'review';}
   }
   if(record.kind!=='project'||record.item?.isSnapshot)return 'current';
@@ -37,7 +37,7 @@ export function classifyStoredRecord(store,record){
  }
  if(store==='blobs')return typeof record.storageProvider==='string'&&typeof record.storagePath==='string'?'current':'review';
  if(store==='assets'){
-  if(record.classificationVersion!==2)return 'migrate';
+  if(record.classificationVersion!==3)return 'migrate';
   try{validateMaterialClassification(record);return 'current';}catch{return 'review';}
  }
  // Asset metadata and series, user preferences, tombstones, AI settings and

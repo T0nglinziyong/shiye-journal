@@ -59,7 +59,7 @@ export function importPaperDimensions(record) {
 export function candidateMetadata(c,record,batchSeriesID) {
   if(c.width!=null&&(!Number.isFinite(c.width)||c.width<=0)||c.height!=null&&(!Number.isFinite(c.height)||c.height<=0))throw Error('素材宽高必须是正数或留空');
   const choice=c.seriesID??record.seriesID??batchSeriesID;
-  const classification=initialMaterialClassification({kind:c.kind||'sticker',role:c.role||'focal',tags:c.tags||[]});
+  const classification=initialMaterialClassification({kind:c.kind||'other',role:c.role||'focal',tags:c.tags||[]});
   if(c.kindDetail)classification.kindDetail=c.kindDetail;
   else classification.kindDetail=defaultKindDetail(classification.kind);
   if(c.kindSource==='user')classification.categoryEvidence.kind={source:'user',confidence:1};

@@ -14,7 +14,7 @@ export function directMaterialDescription(value){
   description=description.replace(/^(?:可以看到|可见|这是一?[张幅个件]?|有|是|展示了|呈现了|描绘了|整体来看|总体来看)[，,:：\s]*/u,'');
   return description.replace(/(^|[。；;])\s*(?:此外|同时|并且|另外|而且|其中)[，,\s]*/gu,'$1').trim();
 }
-export function defaultKindDetail(kind){return kind==='other'?'other.unclassified':null;}
+export function defaultKindDetail(kind){return null;}
 export function validateMaterialClassification(record){
   if(!record||record.classificationVersion!==MATERIAL_TAXONOMY_VERSION||
     !isMaterialKind(record.kind)||(record.kindDetail!=null&&!isMaterialKindDetail(record.kindDetail,record.kind))||
@@ -46,6 +46,8 @@ export function userMaterialClassification(old,changes,{confirm=false}={}){
     tagGroupEvidence={...old.tagGroupEvidence};
   for(const key of CATEGORY_FIELDS)if(Object.hasOwn(changes,key)&&JSON.stringify(next[key])!==JSON.stringify(old[key]))
     categoryEvidence[key]={source:'user',confidence:1};
+  if(changes.kind&&changes.kind!==old.kind&&!Object.hasOwn(changes,'kindDetail')&&old.kindDetail!=null)
+    categoryEvidence.kindDetail={source:'user',confidence:1};
   for(const key of TAG_FIELDS)if(Object.hasOwn(changes,key)&&JSON.stringify(next[key])!==JSON.stringify(old[key])){
     tagEvidence[key]=Object.fromEntries(next[key].map(value=>[value,{source:'user',confidence:1}]));
     tagGroupEvidence[key]={source:'user'};
@@ -73,8 +75,19 @@ export function applyAIClassification(old,result,{minConfidence=.7,allowMigratio
     next[key]=value.id;categoryEvidence[key]={source:'ai',confidence:value.confidence,modelVersion:result.modelVersion};
   };
   set('kind',result.kind,isMaterialKind);
-  set('kindDetail',result.kindDetail,id=>isMaterialKindDetail(id,next.kind));
-  if(next.kindDetail!=null&&!isMaterialKindDetail(next.kindDetail,next.kind))next.kindDetail=defaultKindDetail(next.kind);
+  if(next.kind!==old.kind&&next.kindDetail!=null&&!isMaterialKindDetail(next.kindDetail,next.kind)){
+    next.kindDetail=null;
+    categoryEvidence.kindDetail={source:'ai',confidence:0,modelVersion:result.modelVersion};
+  }
+  if(result.kindDetail===null){
+    if(categoryEvidence.kindDetail?.source!=='user'&&
+      (categoryEvidence.kindDetail?.source!=='migration'||allowMigrationOverride)){
+      next.kindDetail=null;
+      categoryEvidence.kindDetail={source:'ai',confidence:0,modelVersion:result.modelVersion};
+    }
+  }else if(result.kind?.id===next.kind){
+    set('kindDetail',result.kindDetail,id=>isMaterialKindDetail(id,next.kind));
+  }
   set('role',result.role,isMaterialRole);
   for(const [key,valid] of [['secondaryRoles',isMaterialRole],['contentCategories',isContentCategory],['layoutFits',isLayoutFit]]){
     if(categoryEvidence[key]?.source==='user'||categoryEvidence[key]?.source==='migration'&&!allowMigrationOverride)continue;
@@ -116,7 +129,10 @@ export function applyAIClassification(old,result,{minConfidence=.7,allowMigratio
   }
   next.categoryEvidence=categoryEvidence;next.tagEvidence=tagEvidence;
   next.autoOrganized=true;
-  next.reviewStatus=old.reviewStatusSource==='user'&&old.reviewStatus==='pendingReview'?'pendingReview':'ready';
+  const trustworthyKind=categoryEvidence.kind?.source==='user'||
+    candidate(result.kind,isMaterialKind)&&result.kind.confidence>=minConfidence;
+  next.reviewStatus=old.reviewStatusSource==='user'&&old.reviewStatus==='pendingReview'||
+    !trustworthyKind?'pendingReview':'ready';
   if(old.reclassificationPendingAt)delete next.reclassificationPendingAt;
   if(old.autoOrganizationPendingAt)delete next.autoOrganizationPendingAt;
   if(old.autoOrganizationAttempts)delete next.autoOrganizationAttempts;

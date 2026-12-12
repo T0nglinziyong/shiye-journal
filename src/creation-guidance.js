@@ -44,7 +44,7 @@ export function creationGuidanceRoute({styles=[],purposes=[],materials=[],pageMo
   const purpose=asArray(purposes).find(p=>['自由创作','清单计划','主题封面'].includes(p))||'自由创作';
   const context=creationMaterialContext(materials);
   const writes=contentPolicy!=='visual'&&textMode!=='none'&&(textMode!=='requested'||String(userText).trim()||/写|文字|正文|标题|清单|记录/.test(String(intent||theme)));
-  const methods=unique(['relationships',...styleMethods[style],...(mode==='spread'?['spread']:[]),...(purpose==='清单计划'?['planner']:purpose==='主题封面'&&writes?['lettering']:writes&&contentPolicy!=='documentary'?['writing']:[]),...(materials.some(m=>m.kind==='tape')?['tape']:[]),...(materials.some(m=>['stamp','seal'].includes(m.kind))?['stamps']:[]),...(context.mode!=='rich'||styles.includes('丰富层叠')?['patterns']:[])]).filter(id=>writes||!['writing','lettering'].includes(id));
+  const methods=unique(['relationships',...styleMethods[style],...(mode==='spread'?['spread']:[]),...(purpose==='清单计划'?['planner']:purpose==='主题封面'&&writes?['lettering']:writes&&contentPolicy!=='documentary'?['writing']:[]),...(materials.some(m=>m.kind==='tape')?['tape']:[]),...(materials.some(m=>m.kind==='seal')?['stamps']:[]),...(context.mode!=='rich'||styles.includes('丰富层叠')?['patterns']:[])]).filter(id=>writes||!['writing','lettering'].includes(id));
   const materialAdvice=context.mode==='rich'
     ?'主素材较多：把主角、印刷标题、书写面和承托纸拉开职责，构成有联系的局部；不必全件完整陈列。'
     :context.mode==='sparse'
