@@ -3,6 +3,9 @@ import {MATERIAL_TAXONOMY_VERSION,materialKindDetails,isMaterialKind,isMaterialK
 
 export const CATEGORY_FIELDS=Object.freeze(['kind','kindDetail','role','secondaryRoles','contentCategories','layoutFits']);
 export const TAG_FIELDS=Object.freeze(tagGroups.map(([id])=>id));
+export const materialReviewStatus=asset=>asset?.autoOrganized&&
+  asset.reviewStatusSource!=='user'&&!asset.reclassificationPendingAt
+  ?'ready':asset?.reviewStatus||'pendingReview';
 const unique=values=>[...new Set(values)];
 const validTags=value=>Array.isArray(value)&&value.every(tag=>typeof tag==='string'&&tag.trim().length>0&&tag.length<=80);
 const boundedTags=value=>unique(value.map(tag=>tag.trim()));
@@ -129,10 +132,8 @@ export function applyAIClassification(old,result,{minConfidence=.7,allowMigratio
   }
   next.categoryEvidence=categoryEvidence;next.tagEvidence=tagEvidence;
   next.autoOrganized=true;
-  const trustworthyKind=categoryEvidence.kind?.source==='user'||
-    candidate(result.kind,isMaterialKind)&&result.kind.confidence>=minConfidence;
-  next.reviewStatus=old.reviewStatusSource==='user'&&old.reviewStatus==='pendingReview'||
-    !trustworthyKind?'pendingReview':'ready';
+  next.reviewStatus=old.reviewStatusSource==='user'&&old.reviewStatus==='pendingReview'
+    ?'pendingReview':'ready';
   if(old.reclassificationPendingAt)delete next.reclassificationPendingAt;
   if(old.autoOrganizationPendingAt)delete next.autoOrganizationPendingAt;
   if(old.autoOrganizationAttempts)delete next.autoOrganizationAttempts;

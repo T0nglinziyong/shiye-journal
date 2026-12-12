@@ -14,9 +14,18 @@ const parse=async response=>{
   try{return JSON.parse(text);}catch{throw new ServiceError(502,'CLASSIFICATION_SOURCE_INVALID','素材元数据无效');}
 };
 const dataURL=(bytes,type)=>`data:${type};base64,${bytes.toString('base64')}`;
+export function correctedPhotoTargetLocation(asset){
+  const crop=asset?.processingRecord?.backgroundCrop;
+  if(!crop||![crop.x,crop.y,crop.width,crop.height].every(value=>
+    Number.isFinite(value)&&value>=0&&value<=1)||
+    crop.width<=0||crop.height<=0||crop.x+crop.width>1.01||crop.y+crop.height>1.01)return '';
+  const percent=value=>Math.round(value*100);
+  return `目标在第一张校正整图中的候选范围：左 ${percent(crop.x)}%、上 ${percent(crop.y)}%、宽 ${percent(crop.width)}%、高 ${percent(crop.height)}%。这是包含目标的候选框，不代表完整物体边缘；请结合第二张抠图定位同一物件。`;
+}
 const imageIdentity=asset=>JSON.stringify([
   asset.blobId,asset.imageHash,asset.photoBlobId,asset.finalMaskBlobId,
-  asset.candidateFrameBlobId,asset.processingRecord?.displayRotationDegrees,
+  asset.candidateFrameBlobId,asset.processingRecord?.backgroundCrop,
+  asset.processingRecord?.displayRotationDegrees,
   asset.classificationVersion
 ]);
 export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fetch,commit}={}){
@@ -79,7 +88,11 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     if(original.photoBlobId){
       try{
         const photo=await image(token,userID,original.photoBlobId,{maxBytes:20_000_000});
-        if(photo)contents.push({type:'image_url',image_url:{url:photo,detail:'original'}});
+        if(photo){
+          contents.push({type:'image_url',image_url:{url:photo,detail:'original'}});
+          const location=correctedPhotoTargetLocation(original);
+          if(location)contents.push({type:'text',text:location});
+        }
       }catch(error){
         if(!['CLASSIFICATION_SOURCE_UNAVAILABLE','CLASSIFICATION_IMAGE_PENDING',
           'CLASSIFICATION_IMAGE_SIZE','CLASSIFICATION_IMAGE_TYPE'].includes(error?.code))throw error;
@@ -90,7 +103,7 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     const imagesReady=performance.now();
     const response=await fetcher('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',
       headers:{Authorization:'Bearer '+modelKey,'Content-Type':'application/json'},
-      body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:1400,response_format:{type:'json_object'},
+      body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:2000,response_format:{type:'json_object'},
         messages:[{role:'user',content:contents}]}),signal:AbortSignal.timeout(35000)});
     if(!response.ok)throw new ServiceError(503,'CLASSIFICATION_MODEL_UNAVAILABLE','云端素材分析暂不可用');
     const answer=await parse(response);
