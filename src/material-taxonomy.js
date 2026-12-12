@@ -7,12 +7,12 @@ export const materialTypes=Object.freeze([
   ['card','卡片',[['postcard','明信片'],['greeting','贺卡'],['photo','照片卡'],['title','标题卡'],['information','信息卡']]],
   ['ticket','票据',[['train','车票'],['flight','机票'],['admission','门票'],['receipt','收据'],['boarding','登机牌'],['stub','票根']]],
   ['photo','照片',[['ordinary','普通照片'],['instant','拍立得'],['strip','照片条'],['screenshot','截图'],['scan','扫描照片']]],
-  ['stamp','邮票与印章',[['postage','邮票'],['postmark','邮戳'],['seal','印章'],['imprint','印章图案']]],
-  ['frame','相框与边框',[['photo','照片框'],['decoration','装饰边框'],['corner','角框'],['album','相册框']]],
-  ['text','文字素材',[['title','标题字'],['letter','字母'],['number','数字'],['phrase','短语'],['art','艺术字']]],
-  ['ornament','装饰小物',[['paperclip','回形针'],['clip','夹子'],['ribbon','丝带'],['dried_flower','干花'],['badge','徽章'],['button','纽扣']]],
-  ['background','背景与模板',[['page','页面背景'],['single','单页模板'],['spread','双页模板'],['layout','布局模板']]],
-  ['pattern','纹理与图案',[['paper_texture','纸张纹理'],['fabric_texture','布料纹理'],['repeat','连续图案'],['ornamental','装饰纹样']]],
+  ['stamp','邮票',[['postage','邮票']]],
+  ['seal','印章',[['postmark','邮戳'],['seal','印章'],['imprint','印章图案']]],
+  ['frame','边框',[['photo','照片框'],['decoration','装饰边框'],['corner','角框'],['album','相册框']]],
+  ['text','文字',[['title','标题字'],['letter','字母'],['number','数字'],['phrase','短语'],['art','艺术字']]],
+  ['ornament','装饰',[['paperclip','回形针'],['clip','夹子'],['ribbon','丝带'],['dried_flower','干花'],['badge','徽章'],['button','纽扣']]],
+  ['pattern','纹理',[['paper_texture','纸张纹理'],['fabric_texture','布料纹理'],['repeat','连续图案'],['ornamental','装饰纹样']]],
   ['other','其他',[['unclassified','暂未归类']]]
 ]);
 export const materialKinds=Object.freeze(materialTypes.map(([id,label])=>[id,label]));

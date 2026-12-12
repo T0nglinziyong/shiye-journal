@@ -15,7 +15,7 @@ const choices=rows=>rows.map(([id,label])=>`${id}=${label}`).join('、');
 const dataURL=(bytes,type)=>`data:${type};base64,${bytes.toString('base64')}`;
 export function materialClassificationPrompt(){
   return `你是手帐素材编目员。若提供两张图片，第一张是校正后的整张来源照片，只用于理解素材的拍摄背景、实体边界与相邻物品；第二张是本次需要编目的抠图素材，所有输出只针对第二张，不能把照片中其他物品归入这件素材。若只有一张图片，该图就是本次素材。素材可能已抠图并校正展示方向，直接导入时也可能是一张完整照片。按这件素材本身编目，区分纸张、卡片等实体类型与其上印画的内容。依据图中可见的形状、图文、颜色和留白作答；不确定时降低置信度。只返回一个 JSON 对象。\n`+
-    `类型判断：便签有可书写的留白、横线、格子或填写区；纸张以颜色、纹理或重复花纹为主；卡片已有独立标题、信息或版式；照片呈现摄影场景；文字素材只有独立文字或字形；贴纸是沿主体轮廓裁切的独立装饰。胶带呈条带或卷状；票据、邮票、印章按各自可见特征判断；其他独立实物选 other。\n`+
+    `类型判断：便签有可书写的留白、横线、格子或填写区；纸张以颜色、纹理或重复花纹为主；卡片已有独立标题、信息或版式；照片呈现摄影场景；文字只有独立文字或字形；贴纸是沿主体轮廓裁切的独立装饰。胶带呈条带或卷状；邮票是可贴附的邮资凭证，印章包含实体印章、印记和邮戳；票据按可见特征判断；其他独立实物选 other。\n`+
     `素材类型 kind（单选）：${choices(materialKinds)}。具体类型 kindDetail（选所属 kind 下的 ID，不确定填 null）：${choices(materialKindDetails)}。\n`+
     `画面作用 role（主作用单选，其他适用项放 secondaryRoles）：${choices(materialRoles)}。\n`+
     `内容类别 contentCategories（可多选）：${choices(contentCategories)}。版面适配 layoutFits（可多选）：${choices(layoutFits)}。\n`+

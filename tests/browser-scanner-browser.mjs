@@ -66,6 +66,12 @@ try{
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner-queue-peek")'),null);
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner-header-actions").textContent.includes("相册")'),false);
   assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),0);
+  await b.evaluate(`(()=>{window.ImageCapture=class{
+    async takePhoto(){await new Promise(resolve=>setTimeout(resolve,120));
+      const canvas=document.createElement('canvas');canvas.width=480;canvas.height=640;
+      const context=canvas.getContext('2d');context.fillStyle='#d33434';context.fillRect(0,0,480,640);
+      return await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.9));}
+  };})()`);
   await b.wait('.browser-scanner-shutter:not([disabled])');
   await b.click('.browser-scanner-shutter');
   const secondShotStarted=Date.now();
@@ -73,6 +79,27 @@ try{
     if(Date.now()-secondShotStarted>10000)throw Error('Second camera shot was not saved');
     await b.sleep(50);
   }
+  const shotPixel=await b.evaluate(`(async()=>{const image=document.querySelector('.browser-scanner-queue-peek img');
+    await image.decode().catch(()=>{});if(!image.naturalWidth)return {error:'photo preview did not decode',src:image.src};
+    const canvas=document.createElement('canvas');
+    canvas.width=image.width;canvas.height=image.height;const context=canvas.getContext('2d');
+    context.drawImage(image,0,0);const value=[...context.getImageData(image.width/2|0,image.height/2|0,1,1).data];
+    return value;})()`);
+  assert.ok(Array.isArray(shotPixel)&&shotPixel[1]>shotPixel[0]*.7,
+    'A later mismatched still photo must not replace the shutter-time frame: '+JSON.stringify(shotPixel));
+  await b.click('.browser-scanner-queue-peek','.browser-scanner-review');
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review-photo").length'),1);
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review-photo button").length'),1);
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-review-photo button").getAttribute("aria-label")'),'删除照片 1');
+  const deletePlacement=await b.evaluate(`(()=>{const card=document.querySelector('.browser-scanner-review-photo').getBoundingClientRect(),
+    button=document.querySelector('.browser-scanner-review-delete').getBoundingClientRect();
+    return {top:button.top-card.top,right:card.right-button.right};})()`);
+  assert.ok(deletePlacement.top<15&&deletePlacement.right<15,JSON.stringify(deletePlacement));
+  await b.click('.browser-scanner-review-delete');
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review-photo").length'),0);
+  await b.click('.browser-scanner-review>header button');
+  await b.click('.browser-scanner-shutter');
+  await b.wait('.browser-scanner-queue-peek img');
   await b.click('.browser-scanner-finish','.import-inspector');
   assert.equal(await b.evaluate('document.querySelectorAll(".queue-card").length'),1);
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner")'),null);

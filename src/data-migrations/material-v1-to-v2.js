@@ -1,4 +1,5 @@
 import {initialMaterialClassification,validateMaterialClassification} from '../material-classification.js';
+import {convertMaterialTaxonomyV2} from '../material-taxonomy-conversion.js';
 
 const kindMap={sticker:'sticker',paper:'paper',tape:'tape',photo:'photo',text:'text',
   card:'card',ticket:'ticket',postcard:'card',stamp:'stamp',ribbon:'ornament',
@@ -12,7 +13,8 @@ export function migrateMaterialV1(record){
   if(record?.classificationVersion===2)return validateMaterialClassification(record);
   if(!record||typeof record.id!=='string'||!record.id||typeof record.kind!=='string'||
     typeof record.role!=='string'||!Array.isArray(record.tags))throw Error('旧素材缺少可验证的类型、作用或标签');
-  const kind=Object.hasOwn(kindMap,record.kind)?kindMap[record.kind]:'other';
+  let kind=Object.hasOwn(kindMap,record.kind)?kindMap[record.kind]:'other';
+  if(kind==='stamp')kind=convertMaterialTaxonomyV2({kind,title:record.title,tags:record.tags})?.kind||kind;
   const role=Object.hasOwn(roleMap,record.role)?roleMap[record.role]:'other';
   const converted={...record,...initialMaterialClassification({kind,role,tags:list(record.tags)}),
     contentTags:list(record.contentTags),themeTags:list(record.themeTags),

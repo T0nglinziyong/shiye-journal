@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {lockPageForDialog} from './modal-page-scroll.js';
 import {visionTask} from './vision-runtime.js';
+import {cameraShotMatchesPreview} from './camera-shot-match.js';
 
 const sampleSize=480;
 const frameInterval=160;
@@ -132,30 +133,24 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
     busyRef.current=true;autoStateRef.current.locked=automatic||autoRef.current;
     setBusy(true);
     try{
-      let blob,fromVideoFrame=false;
+      const snapshot=document.createElement('canvas');snapshot.width=video.videoWidth;snapshot.height=video.videoHeight;
+      snapshot.getContext('2d').drawImage(video,0,0);
+      let blob;
       const previewCorners=cornersRef.current?.map(point=>({...point}))||null;
       const track=streamRef.current?.getVideoTracks()[0];
       if(window.ImageCapture&&track?.readyState==='live'){
         let timer;
-        try{blob=await Promise.race([new ImageCapture(track).takePhoto(),
-          new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('静态拍摄超时')),3500);})]);}
+        try{
+          const still=await Promise.race([new ImageCapture(track).takePhoto(),
+            new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('静态拍摄超时')),3500);})]);
+          const bitmap=await createImageBitmap(still,{imageOrientation:'from-image'});
+          try{if(cameraShotMatchesPreview(snapshot,bitmap))blob=still;}
+          finally{bitmap.close?.();}
+        }
         catch{}finally{clearTimeout(timer);}
       }
-      if(!blob){
-        const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
-        canvas.getContext('2d').drawImage(video,0,0);
-        blob=await captureBlob(canvas);
-        fromVideoFrame=true;
-      }
-      let capturedCorners=fromVideoFrame?previewCorners:null;
-      if(!fromVideoFrame&&previewCorners){
-        try{
-          const bitmap=await createImageBitmap(blob,{imageOrientation:'from-image'});
-          if(Math.abs(bitmap.width/bitmap.height-video.videoWidth/video.videoHeight)<.025)
-            capturedCorners=previewCorners;
-          bitmap.close?.();
-        }catch{}
-      }
+      blob||=await captureBlob(snapshot);
+      const capturedCorners=previewCorners;
       const index=photosRef.current.length+1,format=blob.type==='image/png'?'png':'jpg',
         file=new File([blob],`拾页拍摄-${Date.now()}-${index}.${format}`,{type:blob.type||'image/jpeg'}),
         url=URL.createObjectURL(blob);
@@ -168,9 +163,6 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
   const remove=index=>{const next=photosRef.current.slice(),[item]=next.splice(index,1);
     URL.revokeObjectURL(item.url);setPhotoQueue(next);};
   const undoLast=()=>{if(photosRef.current.length)remove(photosRef.current.length-1);};
-  const move=(index,delta)=>{const next=photosRef.current.slice(),other=index+delta;
-    if(other<0||other>=next.length)return;
-    [next[index],next[other]]=[next[other],next[index]];setPhotoQueue(next);};
   const finish=async()=>{
     if(busyRef.current||!photosRef.current.length)return;
     busyRef.current=true;setBusy(true);
@@ -221,10 +213,11 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
           <header><strong>已拍 {photos.length} 张</strong><button type="button" onClick={()=>{
             reviewRef.current=false;setReview(false);
           }}>继续拍摄</button></header>
-          {photos.map((item,index)=><div key={item.url}><img src={item.url} alt={`照片 ${index+1}`}/>
-            <div><span>照片 {index+1}</span><button type="button" onClick={()=>move(index,-1)} disabled={index===0}>前移</button>
-              <button type="button" onClick={()=>move(index,1)} disabled={index===photos.length-1}>后移</button>
-              <button type="button" onClick={()=>remove(index)}>删除</button></div></div>)}</div>:null}
+          {photos.map((item,index)=><div key={item.url} className="browser-scanner-review-photo">
+            <img src={item.url} alt={`照片 ${index+1}`}/>
+            <button type="button" className="browser-scanner-review-delete" onClick={()=>remove(index)}
+              aria-label={`删除照片 ${index+1}`}>×</button>
+            <span>照片 {index+1}</span></div>)}</div>:null}
       </div>
       <footer><div className="browser-scanner-mode"><i/>扫描</div><div className="browser-scanner-controls">
         <button type="button" className="browser-scanner-undo" onClick={undoLast} disabled={!photos.length}
