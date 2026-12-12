@@ -14,6 +14,15 @@ const work='[data-act="open-project"][data-id="cache-test-project"]';
 const matchingAsset='[data-match-asset="cache-test-asset"]';
 async function decoded(selector){await b.wait(selector);await b.evaluate(`(async()=>{for(let i=0;i<400;i++){const images=[...document.querySelectorAll(${JSON.stringify(selector+' img')})];if(images.length&&images.every(im=>im.complete&&im.naturalWidth>0&&!im.src.includes('#shiye-image=')))return;await new Promise(r=>setTimeout(r,25));}const images=[...document.querySelectorAll(${JSON.stringify(selector+' img')})];throw Error('Cache fixture images did not decode: '+JSON.stringify({selector:${JSON.stringify(selector)},html:document.querySelector(${JSON.stringify(selector)})?.innerHTML.slice(0,500),images:images.map(im=>({complete:im.complete,width:im.naturalWidth,src:im.src.slice(0,100)}))}));})()`);}
 async function independentCover(selector){await b.wait(`${selector} .work-independent-cover`);assert.equal(await b.evaluate(`(()=>{const cover=document.querySelector(${JSON.stringify(`${selector} .work-independent-cover`)}),rect=cover?.getBoundingClientRect();return !!cover&&rect.width>0&&rect.height>0&&cover.textContent.includes('缓存测试作品')&&!cover.parentElement.querySelector('.work-reference');})()`),true,'notebook card must display an independent cover instead of a page preview');}
+async function libraryPosition(){
+ const result=await b.evaluate(`(()=>{
+  const bar=document.querySelector('.material-catalog-toolbar .material-topbar');
+  const {x,y,height}=bar.getBoundingClientRect(),home=bar.querySelector('.base8').getBoundingClientRect();
+  return {x,y,height,homeX:home.x,homeY:home.y};
+ })()`);
+ assert.equal(result.height,48);
+ return result;
+}
 async function trip(){
  await b.click('[data-route="library"]','.series-grid');await b.evaluate(`document.querySelector(${JSON.stringify(series)}).scrollIntoView({block:'center'})`);await decoded(series);
  await b.click('[data-route="works"]','.works-grid');await b.evaluate(`document.querySelector(${JSON.stringify(work)}).scrollIntoView({block:'center'})`);await independentCover(work);
@@ -36,16 +45,37 @@ try{
   p.drafts=[result.draft];p.activeDraftID=result.draft.id;
   const session={id:'matching-session-v1',context:{basket:[a.id],coreIDs:[],excludedAssetIDs:[]},variants:[{id:'cache-test-variant',title:'缓存测试方案',status:'completed',progress:'已暂存',project:structuredClone(p),linkedProjectID:p.id}]};
   const db=await new Promise((r,j)=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
-  await new Promise((r,j)=>{const tx=db.transaction(['assets','blobs','series','projects'],'readwrite');tx.objectStore('assets').put(a);tx.objectStore('blobs').put({id:a.blobId,data});tx.objectStore('series').put({id:a.seriesID,title:'缓存测试系列',introduction:'synthetic',createdAt:now,updatedAt:now});tx.objectStore('projects').put(p);tx.oncomplete=r;tx.onerror=()=>j(tx.error);});db.close();const local=await new Promise((resolve,reject)=>{const q=indexedDB.open('shiye-device-session-v1',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('records'))q.result.createObjectStore('records',{keyPath:'key'});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{const tx=local.transaction('records','readwrite');tx.objectStore('records').put({key:JSON.stringify(['browser','matching-session-v1']),record:session});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});local.close();
+  await new Promise((r,j)=>{const tx=db.transaction(['assets','blobs','series','projects','meta'],'readwrite');
+    tx.objectStore('meta').put({id:'library-folder:check',kind:'libraryFolder',title:'缓存测试文件夹',createdAt:'2020-01-01'});
+    tx.objectStore('assets').put({...a,id:'loose',seriesID:null,createdAt:'2030-01-01'});
+    tx.objectStore('assets').put(a);tx.objectStore('blobs').put({id:a.blobId,data});tx.objectStore('series').put({id:a.seriesID,title:'缓存测试系列',introduction:'synthetic',createdAt:now,updatedAt:now});tx.objectStore('projects').put(p);tx.oncomplete=r;tx.onerror=()=>j(tx.error);});db.close();const local=await new Promise((resolve,reject)=>{const q=indexedDB.open('shiye-device-session-v1',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('records'))q.result.createObjectStore('records',{keyPath:'key'});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{const tx=local.transaction('records','readwrite');tx.objectStore('records').put({key:JSON.stringify(['browser','matching-session-v1']),record:session});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});local.close();
  })()`);
  await b.command('Page.reload');await b.wait('.series-grid');
+ assert.equal(await b.evaluate("document.querySelector('.entry-cover').dataset.act"),'folder-detail');
+ await b.click('[data-view="tree"]','.tree6');
+ const order=()=>b.evaluate(`[...document.querySelectorAll('.node6')].map(x=>x.classList.contains('folder')?'folder':x.classList.contains('series')?'series':'asset')`);
+ assert.deepEqual(await order(),['folder','series','asset']);
+ await b.click('.catalog-sort-pill','.catalog-sort-direction');
+ await named('.catalog-sort-direction button','↑ 升序');
+ await b.click('.catalog-sort-pill');
+ assert.deepEqual(await order(),['folder','series','asset']);
+ await b.click('[data-view="group"]','.series-grid');
  for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
   await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
   await trip();await trip();
   const before=await b.evaluate('window.__cacheBlobReads');
   await trip();
   const after=await b.evaluate('window.__cacheBlobReads');assert.equal(after,before,'warm route revisit read image again');
-  await b.click('[data-route="library"]','.series-grid');await b.click(series,'.series-contents');
+  await b.click('[data-route="library"]','.series-grid');
+  const position=await libraryPosition();
+  assert.ok(await b.evaluate(`document.querySelector('.series-cover').getBoundingClientRect().top-
+    document.querySelector('.material-catalog-toolbar').getBoundingClientRect().bottom>=10`));
+  await b.click(series,'.series-contents');
+  assert.deepEqual(await libraryPosition(),position);
+  await b.click('[data-act="detail"][data-id="cache-test-asset"]','.detail-page');
+  assert.deepEqual(await libraryPosition(),position);
+  await b.click('[data-act="detail-back"]','.series-contents');
+  await b.wait('.material-topbar-select .library-select-toggle svg');
   await named('.stable .library-select-toggle','选择');
   await b.click('[data-act="detail"][data-id="cache-test-asset"]');
   await b.click('[data-selection-more]','.selection-more-menu');

@@ -359,6 +359,8 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
 /* A restrained breathing space between the catalogue's pagination divider
    and the upper edge of the first cover. Applies consistently to Series,
    Materials, Works, Snapshots and Recently Deleted; no blank placeholder. */
+#view > .catalog-toolbar ~ .library-entries:has(.sy-grid),
+#view > .series-contents > .catalog-toolbar + .asset-grid,
 #view > .catalog-toolbar + .grid,
 #view > .catalog-toolbar ~ .grid,
 #view > .catalog-toolbar + .series-contents,
@@ -370,6 +372,8 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
   margin-top:12px;
 }
 @media(max-width:699px){
+  #view > .catalog-toolbar ~ .library-entries:has(.sy-grid),
+  #view > .series-contents > .catalog-toolbar + .asset-grid,
   #view > .catalog-toolbar + .grid,
   #view > .catalog-toolbar ~ .grid,
   #view > .catalog-toolbar + .series-contents,
