@@ -9,7 +9,7 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const labelButton=(label,onClick,{className='btn',...extra}={})=><button type="button" className={className} onClick={onClick} {...extra}>
   <span className="selection-action-label">{label}</span></button>;
 
-export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onError,series=[],projects=[],workTab='all',inventoryDialogProps=null}){
+export function ReactSelectionTray({plan,selection,mode,visibleIDs=[],onAction,onError,series=[],projects=[],workTab='all',inventoryDialogProps=null}){
   const [,setRevision]=useState(0),[menuOpen,setMenuOpen]=useState(false),
     [recordAssetIds,setRecordAssetIds]=useState(null),
     [submenu,setSubmenu]=useState(''),[newSeries,setNewSeries]=useState(false),
@@ -51,7 +51,8 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
     const width=selectionMenuWidth(innerWidth),height=parent.current.getBoundingClientRect().height;
     const natural=clamp(rect.left,12,Math.max(12,innerWidth-width-12));
     const left=reserveSelectionMenuSpace({left:natural,width,viewportWidth:innerWidth}).left;
-    const top=rect.top-height-8>=12?rect.top-height-8:
+    const trayTop=plan?anchor.current.parentElement.getBoundingClientRect().top:rect.top;
+    const top=trayTop-height-8>=12?trayTop-height-8:plan?12:
       clamp(rect.bottom+8,12,Math.max(12,innerHeight-height-12));
     const next={left:Math.round(left),top:Math.round(top),width};
     setParentBox(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);
@@ -93,7 +94,7 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
         ['PNG 图像','export','PNG 图像'],['PDF 文件','export','PDF 文件']];
       return [['按原格式分别导出','export','按原格式分别导出']];
     })();
-  const groups=mode==='asset'?[['录入变动','inventory'],['导出素材','export'],['重新整理','classify'],
+  const groups=plan?[['导出素材','export'],['录入变动','inventory'],['重新整理','classify'],['设置状态','status'],['移动对象','move']]:mode==='asset'?[['录入变动','inventory'],['导出素材','export'],['重新整理','classify'],
     ['加入系列','series'],['设置状态','status']]:mode==='series'?
     [['导出系列','export'],['编辑系列信息','edit-series']]:
     [[workTab==='snapshot'?'导出快照':'导出作品','export'],['重新整理','classify'],
@@ -102,6 +103,7 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
   const submenuChoices=submenu==='export'?exportChoices:
     submenu==='series'?[['新建系列…','new-series'],['不归入系列','assign-series',null],
       ...series.map(entry=>[entry.title,'assign-series',entry.id])]:
+    submenu==='status'&&plan?[['耗材','set-consumable',false],['非耗材','set-consumable',true],['收藏','favorite',true],['取消收藏','favorite',false]]:
     submenu==='status'?(mode==='asset'?
       [['是耗材','set-consumable',false],['非耗材','set-consumable',true]]:
       [['已使用','set-used',true],['未使用','set-used',false]]):[];
@@ -114,17 +116,17 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
   const toggleMenu=()=>{setMenuOpen(value=>!value);setSubmenu('');};
   return <>
     <div className="swift-tray manage library-management-tray" data-selection-mode={mode}>
-      <strong>本次选中 {count} {mode==='series'?'个系列':'件'}</strong>
+      <strong>本次选中 {count} {plan?.objects.length?'项 · 涉及 '+plan.included.size+' 件素材':mode==='series'?'个系列':'件'}</strong>
       {labelButton('全选页面',()=>{for(const id of visibleIDs)selection.selected.add(id);refresh();})}
       {labelButton('清空选择',()=>{selection.selected.clear();selection.showOnlySelected=false;refresh();},{disabled:!count||busy})}
-      {labelButton(selection.showOnlySelected?'返回筛选':'查看所选',()=>{
+      {labelButton(selection.showOnlySelected?(plan?'返回浏览':'返回筛选'):'查看所选',()=>{
         selection.showOnlySelected=!selection.showOnlySelected;refresh();
       },{disabled:!count&&!selection.showOnlySelected||busy})}
       {mode==='asset'?labelButton('加入搭配',()=>void execute('add-matching'),{disabled:!count||busy}):null}
       <button type="button" className="btn" ref={anchor} data-selection-more=""
         aria-haspopup="menu" aria-expanded={menuOpen} disabled={!count||busy} onClick={toggleMenu}>
         <span className="selection-action-label">更多操作</span></button>
-      {labelButton(mode==='asset'?'删除素材':mode==='series'?'删除系列':
+      {labelButton(plan?'删除所选':mode==='asset'?'删除素材':mode==='series'?'删除系列':
         workTab==='snapshot'?'删除快照':'删除作品',()=>void execute('delete'),
         {className:'btn danger',disabled:!count||busy})}
     </div>
@@ -144,10 +146,11 @@ export function ReactSelectionTray({selection,mode,visibleIDs=[],onAction,onErro
                 const available=new Set((inventoryDialogProps?.assets||[])
                   .filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
                   .map(asset=>asset.id));
-                if([...selection.selected].some(id=>!available.has(id))){
+                const ids=[...(plan?.included||selection.selected)];
+                if(!ids.length||ids.some(id=>!available.has(id))){
                   onError?.(Error('所选素材中有不能录入库存的项目'));return;
                 }
-                setMenuOpen(false);setSubmenu('');setRecordAssetIds([...selection.selected]);
+                setMenuOpen(false);setSubmenu('');setRecordAssetIds(ids);
               }
               else if(key==='edit-series')void execute('edit-series');
               else void execute(key);
