@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {libraryIndex,folderRecords,editFolder,moveGroups,removalPlan,resolveLibrarySelection,saveHierarchy} from '../src/library-hierarchy.js';
+import {libraryIndex,folderSamples,folderRecords,editFolder,moveGroups,removalPlan,resolveLibrarySelection,saveHierarchy} from '../src/library-hierarchy.js';
 import {changeTrash} from '../src/trash-actions.js';
 import {validateRestoredRecords} from '../src/backup-integrity.js';
 import {beginSelection,syncSelectionScope,reconcileSelectedRecords} from '../src/library-selection-model.js';
@@ -71,4 +71,21 @@ test('recover a trashed material before restoring its series',async()=>{
   assert.equal(state.assets[2].isProjectInternal,false);
   await changeTrash({db,state,recover:true,ids:state.trash.map(t=>t.id)});
   assert.equal(state.assets[2].seriesID,'s');
+});
+
+test('folder covers balance nested series, respect preferred assets and retain their layout',()=>{
+  const state=fixture();
+  state.series[0].coverAssetIDs=['hidden','b'];
+  state.series[1].folderID=root;
+  state.assets[3].seriesID='other';
+  const index=libraryIndex(state),samples=folderSamples(index);
+  assert.deepEqual(samples.get(root).map(x=>x.id),['b','loose','a']);
+  assert.deepEqual(samples.get(child).map(x=>x.id),['b','a']);
+  const item=editFolder(index,{id:child,title:' 花园 ',introduction:' 手记 ',coverLayout:'single'});
+  assert.equal(item.introduction,'手记');
+  state.folders[1]=item;
+  const next=editFolder(libraryIndex(state),{id:child,title:'新花园'});
+  assert.equal(next.coverLayout,'single');
+  assert.equal(next.folderID,root);
+  assert.equal(editFolder(index,{title:'新建'}).coverLayout,'grid');
 });

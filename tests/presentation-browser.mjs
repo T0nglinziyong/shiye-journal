@@ -52,6 +52,7 @@ try{
  })()`);
  await b.command('Page.reload');await b.wait('.series-grid');
  assert.equal(await b.evaluate("document.querySelector('.entry-cover').dataset.act"),'folder-detail');
+ assert.equal(await b.evaluate("!!document.querySelector('.sy-folder .folder-cover')&&!document.querySelector('.sy-folder .series-cover')"),true);
  await b.click('[data-view="tree"]','.tree6');
  const order=()=>b.evaluate(`[...document.querySelectorAll('.node6')].map(x=>x.classList.contains('folder')?'folder':x.classList.contains('series')?'series':'asset')`);
  assert.deepEqual(await order(),['folder','series','asset']);
@@ -71,6 +72,12 @@ try{
   assert.ok(await b.evaluate(`document.querySelector('.series-cover').getBoundingClientRect().top-
     document.querySelector('.material-catalog-toolbar').getBoundingClientRect().bottom>=10`));
   await b.click(series,'.series-contents');
+  await b.click('.stable .more-btn','.context11');
+  await named('.context11 button','编辑系列信息');
+  await b.wait('#series-name');
+  assert.equal(await b.evaluate("!!document.querySelector('#series-purchase-merchant,#series-purchase-method')"),false);
+  assert.ok(await b.evaluate("document.querySelector('#series-save').getBoundingClientRect().bottom<=innerHeight"));
+  await b.click('#series-cancel');
   assert.deepEqual(await libraryPosition(),position);
   await b.click('[data-act="detail"][data-id="cache-test-asset"]','.detail-page');
   assert.deepEqual(await libraryPosition(),position);

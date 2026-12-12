@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState,useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
-import {isFolder,isGroupTrash,libraryIndex,resolveLibrarySelection,editFolder,moveGroups,removalPlan} from './library-hierarchy.js';
+import {isFolder,isGroupTrash,libraryIndex,resolveLibrarySelection,moveGroups,removalPlan} from './library-hierarchy.js';
 import {finishSelection,toggleSelected} from './library-selection-model.js';
 import {ReactSelectionTray} from './react-selection-tray.jsx';
 import {materialReviewStatus} from './material-classification.js';
@@ -9,7 +9,8 @@ import './library-browser.css';
 const opts=[['group','分组'],['tree','目录'],['flat','平铺']]
 export function Mark({name,size=18}){
  const d={
- back11:'M19 12H5m6.5-6.5L5 12l6.5 6.5',
+ sparkle:'M10 5Q10.7 13 18 14Q10.7 14.8 10 22Q9.2 14.8 2 14Q9.2 13 10 5ZM19 1V7M16 4H22',
+ back11:'M15 5l-7 7 7 7',
  folderPlus:'M3 18.5V5.8Q3 4 4.8 4H10l2.7 3H20q1.4 0 1.4 1.5v10Q21.4 20 20 20H4.6Q3 20 3 18.5ZM9 13.5h6m-3-3v6',
  seriesPlus:'M2 7l10-5 10 5-10 5zM2 11.8l10 5 1-.5M2 16.6l10 5 1-.5M16 16.6h6M19 13.6v6',
  assetPlus:'M11 21H5a2 2 0 0 1-2-2V5q0-2 2-2h14q2 0 2 2v6M3 16l5-5 4 4 4-5 2 2M16 18h6m-3-3v6M9 7.5a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
@@ -57,7 +58,7 @@ export function LibraryPath({index,id,special,detail,jump,back,seriesBack=false}
   }
   const go=x=>{setOpen(false);if(x!==last)jump(x.id);};
   return <nav className="path7" ref={anchor} aria-label="当前位置">
-    {root?<span className="slot8" aria-hidden="true"/>:
+    {root?<span className="slot8 root-ornament" aria-hidden="true"><Mark name="sparkle" size={19}/></span>:
     <button type="button" className={'slot8 sy-parent'+(detail?' detail-back':'')}
       id={seriesBack?'series-return':undefined} data-act={detail?'detail-back':undefined} data-react-action="true"
       aria-label="上一级" onClick={back||(()=>go(pages.at(-2)))}>
@@ -209,18 +210,16 @@ export function useLibraryBrowser(props){
 }
 
 export function LibraryDialog({browser}){
-  const {task,dialog,index,id,commit,onBatchAction}=browser;
-  const {type,item}=task;
-  const [name,setName]=useState(item?.title||''),[note,setNote]=useState(item?.introduction||'');
+  const {task,dialog,index,commit,onBatchAction}=browser;
+  const {type}=task;
   const [target,setTarget]=useState(task.destination),[query,setQuery]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const cancel=()=>{if(!busy)dialog(null);};
   const {objects,roots,single,included}=resolveLibrarySelection(index,new Set(task.ids||[]));
   const groups=objects.length>0;
   const title=type==='mixed'?'无法一起'+(task.action==='move'?'移动':'删除'):
-    type==='edit'?item?'编辑文件夹信息':'添加文件夹':
     type==='move'?groups?'移至文件夹':'移至系列':groups?'删除所选分组？':'删除素材？';
-  const button=type==='mixed'?'保留选择':type==='delete'?'移至最近删除':type==='edit'?item?'保存':'添加':'移到这里';
+  const button=type==='mixed'?'保留选择':type==='delete'?'移至最近删除':'移到这里';
   const folderCount=objects.filter(isFolder).length;
   let deletion,reason;
   try{
@@ -231,8 +230,7 @@ export function LibraryDialog({browser}){
     if(busy)return;
     setBusy(true);
     try{
-      if(type==='edit')await commit({groups:[editFolder(index,{id:item?.id,folderID:id,title:name,introduction:note})]});
-      else if(task.ids.length!==objects.length+single.length)throw Error('所选内容已改变，请重新选择');
+      if(task.ids.length!==objects.length+single.length)throw Error('所选内容已改变，请重新选择');
       else if(type==='move'&&groups)await commit({groups:moveGroups(index,roots,target)});
       else if(type==='delete'&&groups)await commit(deletion);
       else if(type==='move'){
@@ -252,9 +250,7 @@ export function LibraryDialog({browser}){
   return createPortal(<div className="cloud-admin-backdrop library-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)cancel();}}>
     <section role="dialog" aria-modal="true" aria-label={title} className="cloud-admin-panel library-dialog" onKeyDown={e=>{if(e.key==='Escape')cancel();}}>
       <h2>{title}</h2>
-      {type==='edit'?<><label>文件夹名称<input autoFocus value={name} maxLength={64} onChange={e=>setName(e.target.value)}/></label>
-        <label>备注<textarea rows={2} value={note} maxLength={500} onChange={e=>setNote(e.target.value)}/></label></>:
-        <><p>{[folderCount&&folderCount+' 个文件夹',objects.length-folderCount&&objects.length-folderCount+' 个系列',single.length&&single.length+' 件素材'].filter(Boolean).join(' · ')}</p>
+      <p>{[folderCount&&folderCount+' 个文件夹',objects.length-folderCount&&objects.length-folderCount+' 个系列',single.length&&single.length+' 件素材'].filter(Boolean).join(' · ')}</p>
           {type==='mixed'?<p>文件夹和系列可以一起操作。请取消单独勾选的素材，或只保留素材。</p>:null}
           {type==='move'?<>
             <input type="search" value={query} placeholder={groups?'搜索目标文件夹':'搜索目标系列'} onChange={e=>setQuery(e.target.value)}/>
@@ -271,7 +267,6 @@ export function LibraryDialog({browser}){
             {deletion?.assets.length>0&&<p>{deletion.assets.length} 件素材将移出系列，可在素材库平铺查看。</p>}
             <p>{groups?'保留全部 '+included.size+' 件素材。':'文件夹和系列会保留。'}可从最近删除恢复。</p>
           </>:null}
-        </>}
       {(reason||error)&&<p role="alert">{reason||error}</p>}
       <footer>{type!=='mixed'&&<button className="btn" disabled={busy} onClick={cancel}>取消</button>}
         <button className={'btn '+(type==='delete'?'danger':'primary')} disabled={busy||!!reason||type==='move'&&target===undefined} onClick={save}>{button}</button></footer>

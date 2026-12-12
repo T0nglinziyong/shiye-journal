@@ -1,6 +1,6 @@
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
-import {isFolder,isGroupTrash,libraryIndex} from './library-hierarchy.js';
-import {SeriesArtwork} from './react-series-artwork.jsx';
+import {isFolder,isGroupTrash,libraryIndex,folderSamples} from './library-hierarchy.js';
+import {FolderCover,FolderEditor} from './react-folder-cover.jsx';
 import {EditorWeavePanel} from './react-editor-weave.jsx';
 import {EditorMaskPanel} from './react-editor-mask.jsx';
 import {EditorLetteringPanel} from './react-editor-lettering.jsx';
@@ -901,7 +901,7 @@ export function LibraryBrowser(props){
       <SeriesContentsPage {...shared} key={id}/>:
       <SeriesPage {...shared} key={view+':'+(id||'')+':'+review}/>}
     {browser.notice}
-    {task&&<LibraryDialog browser={browser}/>}
+    {task?.type==='edit'?<FolderEditor browser={browser}/>:task&&<LibraryDialog browser={browser}/>}
   </>;
 }
 
@@ -918,18 +918,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   const terms=assetSearchTerms(query),filtering=terms.length||type!=='all';
   const totals=useMemo(()=>seriesInventoryTotals([...materials.values()],state.projects,state.inventoryRecords),
     [materials,state.projects,state.inventoryRecords]);
-  const folderCovers=useMemo(()=>{
-    const samples=new Map();
-    for(const [key,items] of members){
-      if(!key)continue;
-      for(const folder of index.path(parent.get(key))){
-        if(!samples.has(folder))samples.set(folder,[]);
-        const list=samples.get(folder);
-        if(list.length<3)list.push(items[0]);
-      }
-    }
-    return samples;
-  },[index]);
+  const folderCovers=useMemo(()=>tree?null:folderSamples(index),[tree,index]);
   const kind=x=>isFolder(x)?'folder':groups.has(x.id)?'series':'asset';
   const score=new Map();
   const searchable=x=>kind(x)==='series'?searchableSeries(x,members.get(x.id)||[]):x.title.toLowerCase();
@@ -1019,8 +1008,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
           <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
             aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
-            {folder?<div className="series-cover"><div className="sy-pocket"><div className="sy-paper">
-              {folderCovers.has(x.id)&&<SeriesArtwork members={folderCovers.get(x.id)} mode="fan" source={source}/>}</div><span><Icon name="folder"/></span></div></div>:
+            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} source={source} priority={i<2}/>:
               <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
             {active&&<span className="batch-check">{checked?'☑':'□'}</span>}
