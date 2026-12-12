@@ -1,0 +1,61 @@
+name: Material taxonomy V3 migration
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only preview, or apply after reviewing its report'
+        required: true
+        type: choice
+        options: [scan, apply]
+      backup_public_key:
+        description: 'Base64 PEM public key for independently encrypted backup artifact'
+        required: true
+        type: string
+      expected_original_sha256:
+        description: 'Required for apply: SHA-256 of reviewed scan snapshot'
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: taxonomy-v3-live
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cloudbase-test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Isolated database migration and rollback test
+        run: node scripts/material-taxonomy-v3/pg-smoke.mjs
+      - name: Export, dry-run and encrypt backup
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_V3_BACKUP_PUBLIC_KEY: ${{ inputs.backup_public_key }}
+          SHIYE_V3_EXPECTED_ORIGINAL_SHA256: ${{ inputs.expected_original_sha256 }}
+          SHIYE_V3_MIGRATION_MODE: ${{ inputs.mode }}
+          SHIYE_V3_OUTPUT: /tmp/shiye-v3-live-plan
+        run: node scripts/material-taxonomy-v3/cloud-runner.mjs prepare
+      - name: Preserve independently encrypted backup
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: taxonomy-v3-backup-${{ github.run_id }}
+          path: /tmp/shiye-v3-live-plan/backup.enc
+          retention-days: 7
+          if-no-files-found: error
+      - name: Apply reviewed SQL in guarded batches
+        if: inputs.mode == 'apply'
+        env:
+          TCB_DEPLOY_SECRET_ID: ${{ secrets.TCB_DEPLOY_SECRET_ID }}
+          TCB_DEPLOY_SECRET_KEY: ${{ secrets.TCB_DEPLOY_SECRET_KEY }}
+          SHIYE_V3_OUTPUT: /tmp/shiye-v3-live-plan
+        run: node scripts/material-taxonomy-v3/cloud-runner.mjs apply
