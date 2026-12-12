@@ -210,8 +210,11 @@ export async function showCutoutEditor({
 
   const updateTransform=()=>{preview.style.transform=`translate(${panX}px, ${panY}px) scale(${zoom})`;};
   const fit=()=>{
-    const host=preview.parentElement,r=host.getBoundingClientRect(),box=containBox(preview.width,preview.height,r.width,r.height);
-    Object.assign(preview.style,{width:box.width+'px',height:box.height+'px',left:box.left+'px',top:box.top+'px'});
+    const host=preview.parentElement,r=host.getBoundingClientRect(),
+      box=containBox(highFrame?.width||displayWidth,highFrame?.height||displayHeight,r.width,r.height),
+      scene=showScene(),width=scene?box.width*backgroundWidth/displayWidth:box.width,
+      height=scene?box.height*backgroundHeight/displayHeight:box.height;
+    Object.assign(preview.style,{width:width+'px',height:height+'px',left:(r.width-width)/2+'px',top:(r.height-height)/2+'px'});
     updateTransform();
   };
   const resize=new ResizeObserver(fit);resize.observe(preview.parentElement);
@@ -521,7 +524,6 @@ export async function showCutoutEditor({
     if(pointers.size===2){
       if(stroke){mask=history.pop();stroke=null;draw();panel();}
       pendingTouch=null;
-      if(tool!=='move')return;
       const [a,b]=pointerPair();gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y)||1,
         centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,zoom,panX,panY};return;
     }
@@ -536,7 +538,7 @@ export async function showCutoutEditor({
   previewHost.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;e.preventDefault();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(tool==='move'&&gesture?.kind==='pinch'&&pointers.size>=2){
+    if(gesture?.kind==='pinch'&&pointers.size>=2){
       const [a,b]=pointerPair(),next=limitZoom(gesture.zoom*Math.hypot(a.x-b.x,a.y-b.y)/gesture.distance),
         cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,host=preview.parentElement.getBoundingClientRect(),
         originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;

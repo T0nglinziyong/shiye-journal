@@ -9,6 +9,16 @@ try{
   await b.wait('.series-grid');
   await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
   await b.click('[data-act="import"]','.import-nav');
+  for(const width of [320,390]){
+    await b.command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:true});
+    const empty=await b.evaluate(`(()=>{const buttons=[...document.querySelectorAll('.import-queue .import-photo-add button')];
+      const a=buttons[0]?.getBoundingClientRect(),c=buttons[1]?.getBoundingClientRect();
+      return {labels:buttons.map(button=>button.textContent.trim()),gap:c?.left-a?.right,
+        rows:c?.top-a?.top,document:document.documentElement.scrollWidth,viewport:innerWidth};})()`);
+    assert.deepEqual(empty.labels,['拾页相机','添加图片']);
+    assert.ok(Math.abs(empty.gap-8)<2&&Math.abs(empty.rows)<2,JSON.stringify(empty));
+    assert.ok(empty.document<=empty.viewport+2,JSON.stringify(empty));
+  }
   await b.evaluate(`(async()=>{const canvas=document.createElement('canvas');canvas.width=800;canvas.height=1000;
     const context=canvas.getContext('2d');context.fillStyle='#f0eee9';context.fillRect(0,0,800,1000);
     context.fillStyle='#50684c';context.fillRect(120,160,200,200);
@@ -45,6 +55,9 @@ try{
     assert.ok(metrics.actions.every(rect=>rect.right<=metrics.rootRight+2&&rect.width>60),JSON.stringify(metrics));
     assert.ok(Math.abs(metrics.headingChildren[0]-metrics.headingChildren[1])<10,JSON.stringify(metrics));
     assert.ok(metrics.lock.check>metrics.lock.label+20,JSON.stringify(metrics));
+    assert.equal(await b.evaluate('document.querySelector(".import-paper-size-lock input").checked'),true);
+    assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.import-paper-size-lock')).fontSize`),
+      await b.evaluate(`getComputedStyle(document.querySelector('.inspector-settings .toggle-row')).fontSize`));
     assert.deepEqual(metrics.bad,[],JSON.stringify(metrics));
     assert.equal(await b.evaluate('getComputedStyle(document.querySelector(".inspector-scroll")).overflowX'),'hidden');
     assert.equal(await b.evaluate('document.querySelector(".inspector-scroll").scrollLeft'),0);

@@ -173,6 +173,19 @@ try{
     await click('[data-repair="erase"]');
     assert.equal(await evaluate('document.querySelector("[data-repair=erase]")?.getAttribute("aria-pressed")'),'true',
       'repair tools must respond after native handoff');
+    if(width===390){
+      await evaluate('window.__cutoutBeforePinch=document.querySelector("#cutout-canvas").toDataURL()');
+      await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+        {x:center.x-25,y:center.y,id:3},{x:center.x+25,y:center.y,id:4}]});
+      await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[
+        {x:center.x-60,y:center.y,id:3},{x:center.x+60,y:center.y,id:4}]});
+      await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      assert.ok(Number((await evaluate('document.querySelector("#cutout-zoom-value")?.textContent')).replace('%',''))>100,
+        'two-finger pinch also works while the eraser is selected');
+      assert.equal(await evaluate('document.querySelector("#cutout-canvas").toDataURL()===window.__cutoutBeforePinch'),true,
+        'pinching does not erase the mask');
+      await click('#cutout-zoom-value');
+    }
     assert.equal(await evaluate('document.querySelector("#cutout-apply")?.disabled'),false,
       'the floating editor can apply a manual correction without wizard steps');
     const slider=await evaluate(`(()=>{const rect=document.querySelector('#cutout-strength').getBoundingClientRect();

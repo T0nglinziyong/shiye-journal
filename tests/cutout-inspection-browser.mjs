@@ -47,10 +47,19 @@ try{
   assert.equal(await evaluate('document.querySelector("[data-repair=erase]").getAttribute("aria-pressed")'),'true');
   await click('[data-repair="move"]');
   assert.equal(await evaluate('document.querySelector("[data-repair=move]").getAttribute("aria-pressed")'),'true');
+  const initialCanvas=await evaluate(`(()=>{const c=document.querySelector('#cutout-canvas'),r=c.getBoundingClientRect();
+    return {width:r.width,centerX:r.left+r.width/2,centerY:r.top+r.height/2};})()`);
   await click('.cutout-v2-canvasbar button:first-child');
   assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").getAttribute("aria-pressed")'),'true');
   assert.equal(await evaluate('document.querySelector(".cutout-v2-canvasbar button:first-child").textContent'),'显示背景');
   assert.equal(await evaluate('document.querySelector("#cutout-canvas").width'),1440);
+  const backgroundCanvas=await evaluate(`(()=>{const c=document.querySelector('#cutout-canvas'),r=c.getBoundingClientRect();
+    return {width:r.width,centerX:r.left+r.width/2,centerY:r.top+r.height/2};})()`);
+  assert.ok(Math.abs(backgroundCanvas.width/1440-initialCanvas.width/900)<.01,
+    'showing the background must preserve the cutout scale');
+  assert.ok(Math.abs(backgroundCanvas.centerX-initialCanvas.centerX)<1&&
+    Math.abs(backgroundCanvas.centerY-initialCanvas.centerY)<1,
+    'showing the background must preserve the cutout position');
   await wait('#cutout-canvas[data-background-ready="true"]');
   const contextPixel=await evaluate(`(()=>{const c=document.querySelector('#cutout-canvas');
     return [...c.getContext('2d').getImageData(80,560,1,1).data];})()`);
