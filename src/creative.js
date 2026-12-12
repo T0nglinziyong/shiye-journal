@@ -47,7 +47,9 @@ function checkDraft(d,assets){
     const a=assets.find(a=>a.id===i.assetID);if(!a)throw Error('缺少素材 '+i.assetID);
     if(!i.generationBaseline)throw Error(a.title+' 缺少生成基线');
     const unit=i.materialUnitIndex??0;finite(unit,'来源段编号',0,10000);if(!Number.isInteger(unit))throw Error('来源段编号必须是整数');
-    if(a.kind!=='tape'&&!a.isCreativePreset&&unit!==0)throw Error(a.title+' 每个方案只能取用一份源素材');
+    if(a.kind!=='tape'&&!a.isCreativePreset&&!i.imprintPlacement&&unit!==0)throw Error(a.title+' 每个方案只能取用一份源素材');
+    if(i.imprintPlacement&&(!i.sourceBlobId||i.sourceBlobId!==i.imprintPlacement.sourceBlobId))
+      throw Error(a.title+' 印迹来源无效');
     const crop=cropOf(i);assertRect(crop);
     if(i.materialMask)materialMaskPoints(i.materialMask);validateDisplaySlices(i);
     if(i.tapeStrip){
@@ -66,7 +68,7 @@ function checkDraft(d,assets){
     if(!Number.isFinite(expectedW)||!Number.isFinite(expectedH)||
       !i.tapeStrip&&!i.manualVisualResize&&(Math.abs(i.width-expectedW)>EPS||Math.abs(i.height-expectedH)>EPS))
       throw Error(a.title+' 实物尺寸与来源不一致');
-    if(!i.manualVisualCopy&&!i.tapeStrip){const group=a.id+':'+unit,used=usage.get(group)||[],region=sourceFootprint(i,a,materialMaskGeometry(i.materialMask));if(used.some(previous=>geometryArea(geometryIntersection(normalizeGeometry([[previous.outer,...previous.holes]]),normalizeGeometry([[region.outer,...region.holes]])))>1e-6))throw Error(a.title+' 同一源素材的裁片重叠或重复使用');used.push(region);usage.set(group,used);} // Intersection tolerance is in source mm².
+    if(!i.manualVisualCopy&&!i.tapeStrip&&!i.imprintPlacement){const group=a.id+':'+unit,used=usage.get(group)||[],region=sourceFootprint(i,a,materialMaskGeometry(i.materialMask));if(used.some(previous=>geometryArea(geometryIntersection(normalizeGeometry([[previous.outer,...previous.holes]]),normalizeGeometry([[region.outer,...region.holes]])))>1e-6))throw Error(a.title+' 同一源素材的裁片重叠或重复使用');used.push(region);usage.set(group,used);} // Intersection tolerance is in source mm².
   }
   buildMaterialLedger(d,assets);
 }

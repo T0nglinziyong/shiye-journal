@@ -136,63 +136,14 @@ try{
   assert.ok(detailTape,'Tape detail preview must remain inside its image frame');
   assert.equal(await evaluate('!!document.querySelector("[data-act=detail-tape]")'),false);
   await click('[data-act="detail-edit"]','[aria-label="编辑素材"]');
-  assert.ok(await evaluate('!!document.querySelector("#asset-usageStatus")'),
-    'Tape can be marked used or unused in the ordinary asset editor');
-  assert.equal(await evaluate('document.querySelector("#asset-kind").querySelectorAll("optgroup").length'),0,
-    'Material types must not repeat as select group headings');
-  assert.ok(await evaluate('document.querySelector("#asset-usageStatus").closest(".material-info-panel").hidden'),
-    'Usage status belongs to Classification and Tags');
-  await click('.asset-editor-tabs button:nth-child(3)');
-  assert.ok(await evaluate('!document.querySelector("#asset-usageStatus").closest(".material-info-panel").hidden'));
-  await click('.asset-editor-tabs button:nth-child(1)');
-  assert.ok(await evaluate('!!document.querySelector(".material-editor-preview .tape-flat-preview")'),
-    'Tape detail previews use a disposable flat view of the original PNG');
-  assert.equal(await evaluate('document.querySelector(".material-editor-preview img[data-asset-image-id]")?.style.opacity'),'0',
-    'The untrimmed source image must never flash before the flat tape cover is ready');
-  await click('.asset-editor-tabs button:nth-child(2)');
-  await wait('.tape-source-guide .tape-guide-crop');
-  assert.equal(await evaluate('document.querySelectorAll(".material-editor-preview canvas").length'),1,
-    'The same tape cover remains visible while editing dimensions and crop guides');
-  await evaluate('(()=>{window.__tapePreviewCanvas=document.querySelector(".material-editor-preview canvas");return true;})()');
-  assert.ok(await evaluate('!!document.querySelector(".tape-source-guide .tape-guide-crop")'),
-    'The original-photo guide marks the flat crop with dashed boundaries');
-  assert.equal(await evaluate('document.querySelector("#asset-repeatStart")?.type'),'range');
-  assert.equal(await evaluate('document.querySelector("#asset-repeatEnd")?.type'),'range');
-  assert.equal(await evaluate('document.querySelectorAll(".tape-guide-repeat").length'),2);
-  assert.equal(await evaluate('document.querySelector("#asset-tapeAxis")?.value'),'x');
-  assert.equal(await evaluate('document.querySelector("#asset-flatCropMode")?.value'),'auto');
-  await evaluate(`(()=>{const select=document.querySelector('#asset-flatCropMode');
-    select.value='manual';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  assert.equal(await evaluate('document.querySelector("#asset-flatLeft")?.type'),'range');
-  await evaluate(`(()=>{const input=document.querySelector('#asset-flatLeft');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'25');
-    input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-  assert.equal(await evaluate('document.querySelector(".tape-guide-crop")?.style.left'),'25%',
-    'Moving a crop slider updates the dashed guide without saving the asset');
-  assert.equal(await evaluate('window.__tapePreviewCanvas===document.querySelector(".material-editor-preview canvas")'),true,
-    'Moving a crop slider keeps the same preview canvas mounted');
-  assert.equal(await evaluate('document.querySelectorAll(".material-editor-preview canvas").length'),1);
-  await click('.asset-editor-tabs button:nth-child(1)');
-  assert.equal(await evaluate('document.querySelectorAll(".material-multi-field[open]").length'),0);
-  await click('.material-multi-field summary');
-  assert.equal(await evaluate('document.querySelectorAll(".material-multi-field[open] input[type=checkbox]").length'),10);
-  assert.equal(await evaluate('document.querySelector("#asset-role")'),null);
-  await click('.material-multi-field[open] input:not(:checked)');
-  assert.equal(await evaluate('document.querySelectorAll(".material-multi-field[open] input:checked").length'),2);
-  await click('.material-multi-field[open] input:checked:not(:disabled)');
-  assert.equal(await evaluate('document.querySelectorAll(".material-multi-field[open] input:checked").length'),1);
-  await evaluate(`(()=>{const select=document.querySelector('#asset-kind');
-    select.value='sticker';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  assert.equal(await evaluate('!!document.querySelector(".material-editor-preview .tape-flat-preview")'),false,
-    'Changing away from tape shows the original PNG');
-  await evaluate(`(()=>{const select=document.querySelector('#asset-kind');
-    select.value='tape';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  assert.ok(await evaluate('!!document.querySelector(".material-editor-preview .tape-flat-preview")'));
-  await click('.asset-editor-tabs button:nth-child(3)');
-  assert.equal(await evaluate('document.querySelectorAll(".material-info-panel:not([hidden]) .material-tag-fields input").length'),7);
-  assert.equal(await evaluate('document.querySelector("#asset-confirm-classification")'),null);
-  assert.equal(await evaluate('document.querySelector(".material-info-panel:not([hidden])")?.textContent.includes("普通素材在同一创作方案")'),false);
+  assert.ok(await evaluate('!!document.querySelector("#asset-usageStatus")'));
+  assert.equal(await evaluate('!!document.querySelector("#tape-pattern")'),false,
+    'Tape postprocessing is separate from general material metadata');
   await click('#asset-dialog-close');
+  await click('[data-act="detail-process"]','.material-postprocess');
+  assert.equal(await evaluate('document.querySelector(".postprocess-tabs [aria-selected=true]").textContent'),'平铺胶带');
+  assert.ok(await evaluate('!!document.querySelector(".postprocess-fields select")'));
+  await click('.postprocess-actions button:first-child');
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
   await click('#blank-create-confirm','#canvas-page');

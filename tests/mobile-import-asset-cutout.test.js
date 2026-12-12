@@ -73,9 +73,11 @@ test('explicitly keeping pending review survives automatic classification',()=>{
  assert.equal(edited.reviewStatus,'pendingReview');
  assert.equal(edited.reviewStatusSource,'user');
 });
-test('material editor keeps tape orientation and validates period along that axis',()=>{
+test('material editor preserves confirmed tape settings without rewriting them',()=>{
  const old={id:'vertical-tape',title:'竖向胶带',...initialMaterialClassification({kind:'tape'}),
-   physicalWidthMM:20,physicalHeightMM:80};
+   physicalWidthMM:20,physicalHeightMM:80,tapeAxis:'y',
+   tapeRepeatMode:'repeatablePattern',tapeRepeatStartMM:12,tapeRepeatEndMM:42,
+   tapeRepeatPeriodMM:30};
  const values={title:old.title,kind:'tape',role:'support',texture:'未确定',
    width:'20',height:'80',tags:'',contentTags:'',styleTags:'',materialTags:'',
    seriesID:'',reviewStatus:'ready',usageStatus:'unused',tapeAxis:'y',
@@ -83,7 +85,9 @@ test('material editor keeps tape orientation and validates period along that axi
  const edited=assetEditorValue(old,values);
  assert.equal(edited.tapeAxis,'y');
  assert.equal(edited.tapeRepeatPeriodMM,30);
- assert.throws(()=>assetEditorValue(old,{...values,tapeAxis:'x'}),/胶带长度方向/);
+ assert.equal(edited.tapeRepeatStartMM,12);
+ assert.equal(edited.tapeRepeatEndMM,42);
+ assert.equal(assetEditorValue(edited,{...values,tapeAxis:'x',repeatable:false}),edited);
 });
 test('unlimited materials are not rejected by finite-count draft validation',()=>{
  const asset={id:'a',title:'可重复素材',kind:'tape',physicalWidthMM:20,

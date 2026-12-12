@@ -1,5 +1,6 @@
 // These coordinates select pixels from the original image. They never replace
 // the library blob, so changing an asset back from tape restores its cutout.
+import {rotateForAnalysis} from './postprocess/flat-tape.js';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export function normalizeTapeFlatCrop(value){
   if(value==null)return null;
@@ -44,26 +45,30 @@ export function detectTapeFlatCrop(data,width,height,axis='x'){
     bounds:{left:0,top:0,right:1,bottom:1};
 }
 
-export function tapeFlatCanvas(image,axis='x',manualCrop=null,{maxSize=2048,createCanvas=()=>document.createElement('canvas')}={}){
+export function tapeFlatCanvas(image,axis='x',manualCrop=null,{maxSize=2048,
+  createCanvas=()=>document.createElement('canvas'),rotationRad=0,fillEdges=true}={}){
   const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   if(!(width>0&&height>0))return null;
   const scale=Math.min(1,maxSize/Math.max(width,height)),raw=createCanvas();
   raw.width=Math.max(1,Math.round(width*scale));raw.height=Math.max(1,Math.round(height*scale));
   const ctx=raw.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(image,0,0,raw.width,raw.height);
+  const aligned=Math.abs(rotationRad)>1e-6?rotateForAnalysis(raw,rotationRad,createCanvas):raw;
+  const aw=aligned.width,ah=aligned.height,
+    alignedContext=aligned.getContext('2d',{willReadFrequently:true});
   let crop=normalizeTapeFlatCrop(manualCrop);
-  if(!crop)try{crop=detectTapeFlatCrop(ctx.getImageData(0,0,raw.width,raw.height).data,
-    raw.width,raw.height,axis);}catch{crop={left:0,top:0,right:1,bottom:1};}
-  const left=clamp(Math.floor(crop.left*raw.width),0,raw.width-1),
-    top=clamp(Math.floor(crop.top*raw.height),0,raw.height-1),
-    right=clamp(Math.ceil(crop.right*raw.width),left+1,raw.width),
-    bottom=clamp(Math.ceil(crop.bottom*raw.height),top+1,raw.height),
+  if(!crop)try{crop=detectTapeFlatCrop(alignedContext.getImageData(0,0,aw,ah).data,
+    aw,ah,axis);}catch{crop={left:0,top:0,right:1,bottom:1};}
+  const left=clamp(Math.floor(crop.left*aw),0,aw-1),
+    top=clamp(Math.floor(crop.top*ah),0,ah-1),
+    right=clamp(Math.ceil(crop.right*aw),left+1,aw),
+    bottom=clamp(Math.ceil(crop.bottom*ah),top+1,ah),
     canvas=createCanvas();
   canvas.width=right-left;canvas.height=bottom-top;
   const output=canvas.getContext('2d',{willReadFrequently:true});
-  output.drawImage(raw,left,top,canvas.width,canvas.height,
+  output.drawImage(aligned,left,top,canvas.width,canvas.height,
     0,0,canvas.width,canvas.height);
-  try{
+  if(fillEdges)try{
     const pixels=output.getImageData(0,0,canvas.width,canvas.height),bytes=pixels.data;
     const copy=(from,to)=>{for(let k=0;k<4;k++)bytes[to+k]=bytes[from+k];};
     for(let y=0;y<canvas.height;y++){
