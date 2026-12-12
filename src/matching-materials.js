@@ -8,7 +8,7 @@ const textOf=asset=>[asset.title,asset.kindDetail,...(asset.contentTags||[]),...
 const tokens=text=>uniq(String(text||'').toLowerCase().match(/[\p{Script=Han}]{2,}|[a-z]{3,}/gu)||[]);
 const clamp=value=>Math.max(0,Math.min(10,value));
 const scoreCos=value=>clamp(5+5*value);
-const kindRole={paper:'background',background:'background',pattern:'background',photo:'focal',sticker:'focal',note:'information',card:'information',ticket:'information',text:'information',frame:'structure',tape:'connector',ornament:'accent',stamp:'accent'};
+const kindRole={paper:'background',pattern:'background',photo:'focal',sticker:'focal',note:'information',card:'information',ticket:'information',text:'information',frame:'structure',tape:'connector',ornament:'accent',stamp:'accent',seal:'accent'};
 const roleOf=asset=>rolesOf(asset)[0]||kindRole[asset.kind]||'accent';
 const complements={background:['focal','information','connector'],focal:['background','structure','accent'],information:['background','connector','accent'],structure:['focal','information'],connector:['background','information'],accent:['focal','information']};
 const shared=(left,right)=>left.some(value=>right.includes(value));

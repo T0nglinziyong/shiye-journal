@@ -7,7 +7,7 @@ import {matchingViewModel} from '../src/matching-view.js';
 import {creativePageBrief} from '../src/creative-page-brief.js';
 
 test('presets and supporting tape do not masquerade as a rich main-material selection',()=>{
-  const presets=Array.from({length:27},(_,i)=>({id:'preset'+i,isCreativePreset:true,kind:i<9?'tape':i<18?'stamp':'sticker'}));
+  const presets=Array.from({length:27},(_,i)=>({id:'preset'+i,isCreativePreset:true,kind:i<9?'tape':i<18?'seal':'sticker'}));
   assert.deepEqual(creationMaterialContext([...presets,{kind:'tape'},{kind:'paper'}]),{mainCount:1,presetCount:27,supportingCount:1,mode:'sparse'});
   assert.equal(creationMaterialContext(presets).mode,'support-only');
   assert.equal(creationMaterialContext(Array.from({length:5},()=>({kind:'paper'}))).mode,'rich');
