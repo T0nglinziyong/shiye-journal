@@ -46,19 +46,19 @@ try{
   await trip();
   const after=await b.evaluate('window.__cacheBlobReads');assert.equal(after,before,'warm route revisit read image again');
   await b.click('[data-route="library"]','.series-grid');await b.click(series,'.series-contents');
-  await named('.material-topbar-select button,#series-actions button,.view-head .actions button','选择');
+  await named('.stable .library-select-toggle','选择');
   await b.click('[data-act="detail"][data-id="cache-test-asset"]');
   await b.click('[data-selection-more]','.selection-more-menu');
   const rows=await b.evaluate(`[...document.querySelectorAll('.selection-more-menu .popover-content>button')].map(b=>{const r=b.querySelector('.selection-action-label').getBoundingClientRect();return {x:r.x,height:b.getBoundingClientRect().height,width:b.getBoundingClientRect().width};})`);
   assert.ok(rows.length>=3);for(const row of rows){assert.ok(Math.abs(row.x-rows[0].x)<1);assert.ok(row.height>=43.9);assert.ok(Math.abs(row.width-rows[0].width)<1);}
   const shot=await b.command('Page.captureScreenshot',{format:'png'});await writeFile(`${directory}/${width}x${height}-selection.png`,Buffer.from(shot.data,'base64'));
-  await named('.selection-more-menu button','加入系列 ›');await b.wait('.selection-submenu');
+  await named('.selection-more-menu button','设置状态 ›');await b.wait('.selection-submenu');
   await b.click('[data-selection-more]');assert.equal(await b.evaluate('!!document.querySelector(".selection-more-menu,.selection-submenu")'),false);
   assert.equal(await b.evaluate('document.querySelector("[data-selection-more]").getAttribute("aria-expanded")'),'false');
   assert.equal(await b.evaluate('document.querySelector("[data-act=detail][data-id=cache-test-asset]").getAttribute("aria-pressed")'),'true');
   await b.click('[data-selection-more]','.selection-more-menu');await b.evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
   assert.equal(await b.evaluate('!!document.querySelector(".selection-more-menu")'),false);
-  await named('.material-topbar-select button,#series-actions button,.view-head .actions button','完成');
+  await named('.stable .library-select-toggle','完成');
   report.viewports.push({width,height,menuAligned:true,toggleClosedChildren:true,selectionPreserved:true,escapeClosed:true,warmImageReads:after-before});
   await b.click('#series-return','.series-grid');
  }

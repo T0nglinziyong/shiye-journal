@@ -1,3 +1,4 @@
+import {folderRecords,saveHierarchy} from './library-hierarchy.js';
 import {applySceneWeave} from './scene-weave-edit.js';
 import {applyInspectorMask} from './scene-mask-edit.js';
 import {createEditorLettering,reflowEditorLettering} from './editor-lettering.js';
@@ -220,7 +221,7 @@ import {MatchingTargetDialog} from './react-matching-target.jsx';
 import {matchingCanvasPage,copyMatchingPageToNotebook} from './matching-canvas.js';
 import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
 import {prepareWorkCoverImage} from './work-cover-upload.js';
-import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,InventoryDataPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
+import {LibraryBrowser,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,InventoryDataPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
 
 import {installRuntimeDiagnostics,recordRuntimeIssue,runtimeIssueSnapshot} from './runtime-diagnostics.js';
 import {pendingUnsavedInputs} from './unsaved-inputs.js';
@@ -233,7 +234,7 @@ modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
-const state={route:'series',assets:[],series:[],projects:[],books:[],inventoryRecords:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+const state={route:'series',assets:[],folders:[],series:[],projects:[],books:[],inventoryRecords:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
 state.similarReturnStack=[];
 state.similarReturnToken=0;
 let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
@@ -535,6 +536,9 @@ const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_
 const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
   if(materialsOnlySite&&!['library','data'].includes(target))return;
+  if(target==='library'&&['library','series','assetDetail'].includes(state.route)){
+    navigateCatalog('group');clearReturnNavigation();return;
+  }
   const destination=target==='library'?(parity.libraryTab==='all'?'library':'series'):target;
   if(destination!==state.route)route(destination);
   // A top-level destination starts a new navigation chain. Returning from a
@@ -588,6 +592,7 @@ function captureNavigation(scrollY=window.scrollY){return {
   catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
+  libraryView:parity.libraryView,locationID:parity.locationID,
   seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'created',
   seriesAscending:!!parity.seriesAscending,seriesFilters:snapshotSeriesContentFilters(),
   selectionMode:parity.selectionMode,selected:[...parity.selected],
@@ -607,6 +612,7 @@ function scheduleNavigationSnapshot(){
 for(const event of ['input','change','click'])view.addEventListener(event,scheduleNavigationSnapshot,true);
 window.addEventListener('scroll',scheduleNavigationSnapshot,{passive:true});
 window.addEventListener('pagehide',rememberNavigation);
+window.addEventListener('shiye-selection-refresh',rememberNavigation);
 function validNavigation(snapshot){
   if(!snapshot||!navigationRoutes.has(snapshot.route))return false;
   if(materialsOnlySite&&(previewOnlyRoutes.has(snapshot.route)||(snapshot.route==='settings'&&snapshot.settingsSection==='AI 与创作')))return false;
@@ -636,6 +642,7 @@ function applyNavigation(snapshot){
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
+  parity.locationID=snapshot.locationID||null;parity.libraryView=snapshot.libraryView;
   parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
   parity.seriesAscending=!!snapshot.seriesAscending;
   restoreSeriesContentFilters(snapshot.seriesFilters);
@@ -856,6 +863,17 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[],afterPersist}
   afterPersist?.();
   render();toast('库存变动记录已保存');
 }
+function navigateCatalog(view,id=null,top=0){
+  const nested=view==='group'&&state.series.some(x=>x.id===id);
+  const flat=['flat','pending','trash'].includes(view);
+  if(view==='trash')finishSelection(parity);
+  parity.libraryTab=view==='flat'?'all':flat?view:'series';
+  parity.libraryView=view;parity.locationID=id;parity.seriesQuery='';
+  state.seriesID=nested?id:'all';
+  state.query='';state.status=view==='pending'?'pendingReview':'all';state.kind='all';
+  state.catalogKindFilter='all';state.catalogStatusFilter='all';state.libraryRecent=false;
+  resetCatalogPage('library');route(flat||nested?'library':'series',{scrollY:top});
+}
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -884,21 +902,7 @@ function render(){
   view.editorRefresh=null;view.catalogRefresh=null;
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
-  const materialTab=id=>{
-    if(state.addingToSeries&&id==='trash')return;
-    if(id==='series'){
-      const top=routeScroll.get(routeScrollKey('series'))||0;
-      route('series',{scrollY:top});parity.libraryTab=id;return;
-    }
-    routeScroll.set(routeScrollKey(state.route),window.scrollY);
-    cancelRouteScroll();parity.libraryTab=id;
-    state.seriesID='all';state.status=id==='pending'?'pendingReview':'all';
-    state.catalogKindFilter='all';
-    state.libraryRecent=false;state.sort='newest';
-    if(id==='trash')finishSelection(parity);
-    render();
-    cancelRouteScroll=restoreRouteScroll(view,{top:routeScroll.get(routeScrollKey('library'))||0});
-  };
+  const materialTab=()=>navigateCatalog('group',null);
   const workTab=id=>{
     routeScroll.set(routeScrollKey('works'),window.scrollY);
     cancelRouteScroll();
@@ -911,12 +915,18 @@ function render(){
     toggleSelection(parity,mode);
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
-  const onBatchAction=(mode,action,value)=>{
-    const context={state,view,body,modal,db,render,route,toast,imgTag,asset,refresh,
+  const onBatchAction=(mode,action,value,resolved,confirmed=false)=>{
+    const context={state,view,body,modal,db,render,route,toast,imgTag,asset,refresh,confirmed,
       download,modelImage,rasterize,openSeriesEditor,flushSave,handle,
       moveProjectsToTrash,assetOrganization,
       matchingSession,exportSelectedMaterials:ids=>exportMaterials({db,asset,download},ids)};
-    if(mode==='asset')return runAssetBatchAction(context,parity,action,value);
+    if(mode==='asset'){
+      if(!resolved)return runAssetBatchAction(context,parity,action,value);
+      const expanded={...parity,selected:new Set(resolved)};
+      return runAssetBatchAction(context,expanded,action,value).then(()=>{
+        if(!expanded.selectionMode)finishSelection(parity);
+      });
+    }
     if(mode==='series')return runSeriesBatchAction(context,parity,action,value);
     if(mode==='work')return runWorkBatchAction(context,parity,action,value);
     throw Error('未知批量选择类型');
@@ -943,19 +953,19 @@ function render(){
     :state.route==='works'&&parity.workTab==='templates'
     ?createElement(JournalTemplatesPage,{state,db,viewState:parity,onTabChange:workTab,
       onToast:toast})
-    :state.route==='library'&&state.series.some(s=>s.id===state.seriesID)
-    ?createElement(SeriesContentsPage,{state,source:image,kindName,format:fmt,onAction:handle,
-      selection:parity,onSelectionToggle:selectionToggle,
-      onBatchAction,onBatchError,onEditAsset:openDetail,inventoryDialogProps,
-      onEditSeries:()=>openSeriesEditor(state.seriesID),
-      onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
-        state.kind='all';state.status='all';state.libraryRecent=false;
-        route('library');beginSelection(parity,'asset');render();}})
-    :state.route==='library'
-      ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
-        tab:parity.libraryTab,onTabChange:materialTab,
-        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
-        onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
+    :state.route==='library'||state.route==='series'
+      ?createElement(LibraryBrowser,{state,selection:parity,source:image,kindName,format:fmt,onAction:handle,
+        onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
+        onEditAsset:openDetail,onEditSeries:openSeriesEditor,seriesCovers,
+        onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}}),
+        onSave:async changes=>{await saveHierarchy(db,state,changes);render();},
+        onNavigate:navigateCatalog,onAddSeries:id=>{
+          if(parity.selectionMode&&parity.selected.size){toast('请先完成当前选择');return;}
+          rememberNavigation();state.addingToSeries=id;state.seriesID='all';parity.libraryTab='all';parity.locationID=null;parity.libraryView='flat';
+          state.query='';state.kind='all';state.status='all';state.libraryRecent=false;
+          state.catalogKindFilter='all';state.catalogStatusFilter='all';
+          beginSelection(parity,'asset');route('library');
+        }})
     :state.route==='works'
       ?createElement(WorksPage,{state,projects:state.projects,isUntouchedLegacyExample,assets:state.assets,
         localCover:p=>localWorkCovers.peek(p),loadLocalCover:p=>localWorkCovers.cached(p),cloudEnabled,source:image,onAction:handle,
@@ -970,22 +980,6 @@ function render(){
           view.workCoverDispose=workCoverBackfill.observe(view);
           view.localWorkCoverDispose=localWorkCovers.observe(view);
         }})
-    :state.route==='series'
-    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,
-      inventoryRecords:state.inventoryRecords,display:state.preferences.display,
-      defaultCoverLayout:state.preferences.seriesCoverLayout,
-      account:state.accountId||'browser',
-      seriesCovers,source:image,onAction:handle,selection:parity,
-      addingSeries:state.series.find(entry=>entry.id===state.addingToSeries)||null,
-      onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
-      onEditSeries:openSeriesEditor,onTabChange:id=>{
-        if(id==='series')return;
-        if(state.addingToSeries&&id==='trash')return;
-        parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
-        state.catalogKindFilter='all';
-        state.libraryRecent=false;
-        route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
-      }})
     :state.route==='matching'
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
@@ -1047,7 +1041,7 @@ function render(){
       onAIAction:handleAIPanelAction,onAIOpen:openAICreation,
       onAIPromptChange:value=>{state.aiPrompt=value;}})
     :state.route==='assetDetail'&&asset(state.detailAssetID)
-      ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),
+      ?createElement(AssetDetailPage,{libraryFolders:state.folders,onNavigate:navigateCatalog,asset:asset(state.detailAssetID),
         series:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID),
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,account:state.accountId,
         seriesList:state.series,inventoryRecords:state.inventoryRecords,
@@ -1973,6 +1967,7 @@ async function runAppAction(action,id,value){try{
     const seriesID=state.addingToSeries;
     if(!seriesID)break;
     state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
+    parity.locationID=seriesID;parity.libraryTab='series';parity.libraryView='group';
     // Replace the temporary picker entry so browser Back cannot restore its
     // selection after the user has explicitly cancelled the add operation.
     route('library',{replaceHistory:true});
@@ -1996,6 +1991,7 @@ async function runAppAction(action,id,value){try{
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
     state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
+    parity.locationID=seriesID;parity.libraryTab='series';parity.libraryView='group';
     route('library',{replaceHistory:true});
     toast('素材已加入系列');break;
   }
@@ -3398,6 +3394,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   for(const store of stores){if(store==='meta'){
       state.userTemplates=journalTemplateRecords(rows.meta);
       state.books=journalBookRecords(rows.meta);
+      state.folders=folderRecords(rows.meta);
       state.inventoryRecords=inventoryRecords(rows.meta);
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
@@ -3431,7 +3428,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   }
   if(stores.includes('assets')){staticSources.clear();for(const a of state.assets)
     if(a.staticPath)staticSources.set(a.blobId,a.staticPath);}
-  if(stores.some(store=>store!=='meta')&&reconcileSelectedRecords(parity,state))
+  if(reconcileSelectedRecords(parity,state))
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   if(background){if(shouldRepaintForCollections(state.route,stores,sync?.changedKeys)){
     backgroundViewPending=true;scheduleBackgroundReconcile();}}
@@ -3831,14 +3828,14 @@ async function openMaterialProcessing(id){
       render();toast(request.type==='imprint'?'印章图案已保存':'胶带纹样已保存');
     }}));
 }
-function openSeriesEditor(id){
+function openSeriesEditor(id,folderID=null){
   const existing=state.series.find(item=>item.id===id);
   const members=existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
   openOverlay(createElement(SeriesEditorDialog,{series:existing,members,assets:state.assets,
     merchantRecords:state.inventoryRecords,allSeries:state.series,
     defaultCoverLayout:state.preferences.seriesCoverLayout,
     source:image,onClose:closeOverlay,onError:toast,onSave:async values=>{
-      const next={...existing,id:existing?.id||uid(),
+      const next={folderID,...existing,id:existing?.id||uid(),
         createdAt:existing?.createdAt||new Date().toISOString(),
         title:values.title,introduction:values.introduction,
         purchaseMerchant:values.purchaseMerchant,purchaseMethod:values.purchaseMethod,
@@ -5598,7 +5595,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.similarReturnStack=[];state.similarReturnToken=0;
     similarIndexSignature=null;similarIndexPromise=null;similarFirstSyncPromise=null;similarResultCache.clear();
     state.activeProject=null;state.activeDraft=null;
-    state.assets=[];state.series=[];state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
+    state.assets=[];state.folders=[];state.series=[];parity.locationID=null;parity.libraryView=null;state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();
     deferredSyncedPreferences=null;deferredSyncedAISettings=null;
     clearTimeout(matchingDefaultsTimer);matchingDefaultsTimer=null;
@@ -5618,6 +5615,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
+      state.folders=folderRecords(cachedMeta);
       state.inventoryRecords=inventoryRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);
       const aiSettings=cloudAISettingsFromMeta(cachedMeta);
