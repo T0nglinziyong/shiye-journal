@@ -2765,6 +2765,7 @@ function ReviewMaterialContent({image,title,detail,selected}){
 }
 
 export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuantityChange,onMatchRetry,onMatchSkip}){
+  const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
   const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
@@ -2793,6 +2794,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           .filter(id=>byId.has(id));
         const selectedUses=new Map(chosen.map(item=>[item.assetId,item.uses]));
         const allSelected=presented.length>0&&presented.every(id=>selectedUses.has(id));
+        const collapsed=collapsedRecords.has(ri);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
             <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
@@ -3085,7 +3087,6 @@ function ReviewSeriesSelect({value='',recordIndex=null,seriesOptions,onSeriesCha
 export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTitleChange,
   onEditCandidate,onImportQuantityChange,onCheckCandidate,onError}){
   const [dialog,setDialog]=useState(null);
-  const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
   const [,setRevision]=useState(0);
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
@@ -3201,7 +3202,6 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
         const color=record.workPaperColor||state.importBatchWorkPaperColor||'#fcfaf0';
         const columns=record.workPaperColumns===true||pattern==='columns';
         const candidates=record.selectedCandidates||[];
-        const collapsed=collapsedRecords.has(ri);
         const allSelected=candidates.length>0&&candidates.every(candidate=>candidate.selected);
         const seriesField=!snapshot?<label className="record-series-label">所属系列
           <ReviewSeriesSelect value={record.seriesID??''} recordIndex={ri}
