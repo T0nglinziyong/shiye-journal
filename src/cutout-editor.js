@@ -8,6 +8,7 @@ import {readAlphaMask,encodeAlphaMask} from './alpha-mask-blob.js';
 import {shrinkEditorBitmap,resampleMask,scaleFramePlacement,CUTOUT_EDIT_EDGE} from './cutout-edit-resolution.js';
 import {containBox} from './preview-geometry.js';
 import {onDialogClosed} from './dialog-lifecycle.js';
+import {backgroundCropGeometry} from './cutout-background-geometry.js';
 
 const wrap=a=>((a+180)%360+360)%360-180;
 const png=c=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('图像处理失败')),'image/png'));
@@ -236,6 +237,19 @@ export async function showCutoutEditor({
   const highMask=document.createElement('canvas');highMask.width=w;highMask.height=h;
   const highMaskContext=highMask.getContext('2d',{willReadFrequently:true});
   const highMaskPixels=highMaskContext.createImageData(w,h);
+  const backgroundGeometry=()=>backgroundBitmap?backgroundCropGeometry(
+    processing.backgroundCrop,backgroundBitmap.width,backgroundBitmap.height,frame.width,frame.height):null;
+  function paintBackgroundMask(alpha,geometry){
+    const pixels=highMaskPixels.data;
+    for(let i=0;i<alpha.length;i++){
+      const p=i*4;pixels[p]=70;pixels[p+1]=108;pixels[p+2]=78;
+      pixels[p+3]=Math.min(sourceAlpha[i],alpha[i]);
+    }
+    highMaskContext.putImageData(highMaskPixels,0,0);
+    pctx.save();pctx.globalAlpha=.33;
+    geometry.drawFrame(pctx,()=>pctx.drawImage(highMask,placement.x,placement.y,placement.width,placement.height));
+    pctx.restore();
+  }
   function paintHighResolution(alpha){
     const pixels=highMaskPixels.data,rgba=sourcePixels.data;
     for(let i=0;i<alpha.length;i++){
@@ -276,13 +290,23 @@ export async function showCutoutEditor({
   function draw(){
     if(!preview.isConnected)return;
     const showingBackground=view==='background'&&comparison!=='initial',
-      image=backgroundBitmap||frame,
+      geometry=showingBackground?backgroundGeometry():null,
+      image=geometry?backgroundBitmap:frame,
       targetWidth=showingBackground?image.width:(highFrame?.width||displayWidth),
       targetHeight=showingBackground?image.height:(highFrame?.height||displayHeight);
     if(preview.width!==targetWidth)preview.width=targetWidth;
     if(preview.height!==targetHeight)preview.height=targetHeight;
     pctx.clearRect(0,0,targetWidth,targetHeight);
-    if(showingBackground){pctx.drawImage(image,0,0,targetWidth,targetHeight);fit();return;}
+    if(showingBackground){
+      pctx.drawImage(image,0,0,targetWidth,targetHeight);
+      if(geometry){
+        paintBackgroundMask(suggestion?.mask||mask,geometry);
+        pctx.save();pctx.strokeStyle='#385642';pctx.lineWidth=Math.max(2,targetWidth/1200);
+        pctx.setLineDash([Math.max(6,targetWidth/250),Math.max(4,targetWidth/400)]);
+        pctx.strokeRect(geometry.x,geometry.y,geometry.width,geometry.height);pctx.restore();
+      }
+      fit();return;
+    }
     if(comparison==='original'){
       pctx.drawImage(highFrame||frame,0,0,targetWidth,targetHeight);fit();return;
     }
@@ -349,6 +373,10 @@ export async function showCutoutEditor({
             const image=await decodeImageBlob(blob);
             if(!preview.isConnected){image.close?.();return;}
             backgroundBitmap=image;
+            if(!backgroundGeometry()){
+              note='旧素材没有整张照片的候选坐标，当前显示可涂抹的候选框背景。';
+              panel();
+            }
             if(view==='background')draw();
           }).catch(error=>{
             note='背景照片未能加载：'+error.message;
@@ -455,11 +483,14 @@ export async function showCutoutEditor({
   };
 
   const point=e=>{
-    const r=preview.getBoundingClientRect(),scale=Math.min(r.width/frame.width,r.height/frame.height),
-      fw=frame.width*scale,fh=frame.height*scale,left=r.left+(r.width-fw)/2,top=r.top+(r.height-fh)/2,
-      nx=(e.clientX-left)/scale,ny=(e.clientY-top)/scale;
+    const r=preview.getBoundingClientRect(),canvasX=(e.clientX-r.left)/r.width*preview.width,
+      canvasY=(e.clientY-r.top)/r.height*preview.height,
+      background=view==='background'?backgroundGeometry():null,
+      located=background?background.toFrame(canvasX,canvasY):
+        {x:canvasX*frame.width/preview.width,y:canvasY*frame.height/preview.height},
+      nx=located.x,ny=located.y;
     const cx=placement.x+placement.width/2,cy=placement.y+placement.height/2,
-      rad=rotation*Math.PI/180,dx=nx-cx,dy=ny-cy,
+      rad=(view==='background'?0:rotation)*Math.PI/180,dx=nx-cx,dy=ny-cy,
       originalX=cx+dx*Math.cos(rad)+dy*Math.sin(rad),
       originalY=cy-dx*Math.sin(rad)+dy*Math.cos(rad);
     return {x:(originalX-placement.x)/placement.width,y:(originalY-placement.y)/placement.height};
@@ -491,12 +522,12 @@ export async function showCutoutEditor({
     if(pointers.size===2){
       if(stroke){mask=history.pop();stroke=null;draw();panel();}
       pendingTouch=null;
-      if(tool!=='move'&&view!=='background')return;
+      if(tool!=='move')return;
       const [a,b]=pointerPair();gesture={kind:'pinch',distance:Math.hypot(a.x-b.x,a.y-b.y)||1,
         centerX:(a.x+b.x)/2,centerY:(a.y+b.y)/2,zoom,panX,panY};return;
     }
     const target=point(e);
-    if(tool==='move'||view==='background'){
+    if(tool==='move'){
       gesture={kind:'pan',x:e.clientX,y:e.clientY,panX,panY};return;
     }
     if(target.x<0||target.x>1||target.y<0||target.y>1)return;
@@ -506,7 +537,7 @@ export async function showCutoutEditor({
   previewHost.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;e.preventDefault();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if((tool==='move'||view==='background')&&gesture?.kind==='pinch'&&pointers.size>=2){
+    if(tool==='move'&&gesture?.kind==='pinch'&&pointers.size>=2){
       const [a,b]=pointerPair(),next=limitZoom(gesture.zoom*Math.hypot(a.x-b.x,a.y-b.y)/gesture.distance),
         cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,host=preview.parentElement.getBoundingClientRect(),
         originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;
@@ -534,7 +565,7 @@ export async function showCutoutEditor({
   };
   previewHost.onpointerup=e=>endPointer(e);
   previewHost.onpointercancel=e=>endPointer(e,true);
-  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();if(tool!=='move'&&view!=='background')return;
+  const onWheel=e=>{if(!preview.parentElement.contains(e.target))return;e.preventDefault();if(tool!=='move')return;
     zoomAround(limitZoom(zoom*Math.exp(-e.deltaY*.0015)),e.clientX,e.clientY);};
   previewHost.addEventListener('wheel',onWheel,{passive:false});
 

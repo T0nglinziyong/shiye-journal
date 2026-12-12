@@ -150,7 +150,7 @@ import {cloudAISettingsRecord,cloudAISettingsFromMeta} from './cloud-ai-settings
 import {cloudMatchingSettingsRecord,cloudMatchingSettingsFromMeta,applyMatchingDefaults} from './cloud-matching-settings.js';
 import {uid,draft,project,itemFromAsset,validatePhysicalDraft,textBlock,primitive} from './domain.js';
 import {applyMatchingStage,addMissingMatchingMaterials} from './matching-stage.js';
-import {detectPaperCandidates,reprocessPaperCandidates,cropBitmap,alignMaterialPreview,initialMaterialRotation} from './image.js';
+import {detectPaperCandidates,reprocessPaperCandidates,cropBitmap,alignMaterialPreview,initialMaterialRotation,candidateCropBounds} from './image.js';
 import {filterAutomaticMaterialBoxes} from './automatic-material-size-filter.js';
 import {estimatePageLighting} from './material-color-restoration.js';
 import {extractEditableCandidateRGB} from './import-candidate-color.js';
@@ -3602,7 +3602,8 @@ async function openCutoutCheck(id,candidate=null){
     onApply:async(blob,record,originalRecognition,maskBlob)=>{
     const sizeWidth=record.sourceWidthMM??baseWidth,sizeHeight=record.sourceHeightMM??baseHeight;
     const rad=record.displayRotationDegrees*Math.PI/180,width=sizeWidth&&sizeHeight?Math.abs(sizeWidth*Math.cos(rad))+Math.abs(sizeHeight*Math.sin(rad)):null,height=sizeWidth&&sizeHeight?Math.abs(sizeHeight*Math.cos(rad))+Math.abs(sizeWidth*Math.sin(rad)):null;
-    const nextProcessing={...record,sourceWidthMM:sizeWidth,sourceHeightMM:sizeHeight,
+    const nextProcessing={...record,backgroundCrop:processing.backgroundCrop||null,
+      sourceWidthMM:sizeWidth,sourceHeightMM:sizeHeight,
       segmentationMethod:candidate?.region?.segmentationMethod||processing.segmentationMethod||null};
     // Only on deliberate Apply fetch the original high-resolution candidate.
     // Opening the editor never downloads a large RGB PNG and never uploads
@@ -3817,12 +3818,19 @@ async function extractImportCandidate(source,box,region,{mode,widthMM,heightMM,c
   const aligned=mode==='work'
     ?{blob:cutout,originalBlob:fullColor,candidateFrameBlob:fullColor,candidateFramePlacement:null,degrees:0,widthRatio:1,heightRatio:1}
     :await alignMaterialPreview(cutout,fullColor,initialMaterialRotation(region));
+  const crop=candidateCropBounds(source.width,source.height,box,region);
   const width=calibrated?Math.round(((region.orientedBox?.autoDeskew?region.orientedBox.width:region.w))*widthMM*10)/10:null,
     height=calibrated?Math.round(((region.orientedBox?.autoDeskew?region.orientedBox.height:region.h))*heightMM*10)/10:null;
   return {blob:aligned.blob,originalBlob:aligned.originalBlob,candidateFrameBlob:aligned.candidateFrameBlob||aligned.originalBlob,
     url:URL.createObjectURL(aligned.blob),title:importDefaultTitle(sourceName,'material',{sourceIndex,candidateIndex:index}),width,height,alignment:aligned.degrees,
     widthRatio:aligned.widthRatio,heightRatio:aligned.heightRatio,
     processingRecord:{automaticCorrectionDegrees:aligned.degrees,sourceWidthMM:width,sourceHeightMM:height,
+      backgroundCrop:{x:crop.x/source.width,y:crop.y/source.height,
+        width:crop.w/source.width,height:crop.h/source.height,
+        cropWidth:crop.w,cropHeight:crop.h,
+        frameWidth:aligned.candidateFramePlacement?.frameWidth||crop.w,
+        frameHeight:aligned.candidateFramePlacement?.frameHeight||crop.h,
+        rotation:aligned.degrees||0},
       segmentationMethod:region.segmentationMethod||null,
       recognitionPixels:[900,1200,1600].includes(Number(state.preferences.recognitionPixels))
         ?Number(state.preferences.recognitionPixels):900,
