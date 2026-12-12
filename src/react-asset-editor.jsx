@@ -88,7 +88,7 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     if(event.target===event.currentTarget)onClose();}}>
     <section className="cloud-admin-panel material-editor-dialog" role="dialog" aria-modal="true" aria-label="编辑素材">
       <div className="dialog-head asset-edit-head">
-        <button type="button" id="asset-dialog-close" aria-label="取消编辑" onClick={onClose}>取消</button>
+        <button type="button" className="material-dialog-cancel" id="asset-dialog-close" aria-label="取消编辑" onClick={onClose}>取消</button>
         <h2>编辑素材</h2>
         <button type="button" className="btn primary" id="save-asset" disabled={busy}
           onClick={()=>void submit()}>应用</button>
