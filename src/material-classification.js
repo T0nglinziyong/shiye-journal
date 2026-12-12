@@ -69,7 +69,8 @@ export function applyAIClassification(old,result){
   validateMaterialClassification(old);
   if(!result||typeof result!=='object'||typeof result.modelVersion!=='string'||!result.modelVersion)
     throw Error('AI 素材分类结果缺少模型版本');
-  const next={...old},categoryEvidence={...old.categoryEvidence},tagEvidence={...old.tagEvidence};
+  const next={...old},categoryEvidence={...old.categoryEvidence},tagEvidence={...old.tagEvidence},
+    tagGroupEvidence={...old.tagGroupEvidence};
   const set=(key,value,valid)=>{
     if(!candidate(value,valid))return;
     next[key]=value;categoryEvidence[key]={source:'ai',modelVersion:result.modelVersion};
@@ -97,6 +98,7 @@ export function applyAIClassification(old,result){
     const incoming=result[key].filter(item=>typeof item==='string'&&item.trim()&&item.length<=80);
     next[key]=boundedTags(incoming);
     tagEvidence[key]=Object.fromEntries(next[key].map(value=>[value,{source:'ai',modelVersion:result.modelVersion}]));
+    tagGroupEvidence[key]={source:'ai',modelVersion:result.modelVersion};
   }
   if(typeof result.title==='string'&&result.title.trim()&&result.title.length<=80){
     next.title=result.title.trim();next.titleEvidence={source:'ai',modelVersion:result.modelVersion};
@@ -111,6 +113,7 @@ export function applyAIClassification(old,result){
     next.templateUseNotesEvidence={source:'ai',modelVersion:result.modelVersion};
   }
   next.categoryEvidence=categoryEvidence;next.tagEvidence=tagEvidence;
+  next.tagGroupEvidence=tagGroupEvidence;
   next.autoOrganized=true;
   next.reviewStatus='ready';
   next.reviewStatusSource='ai';

@@ -85,6 +85,7 @@ test('cloud classification reads account-owned images and commits a user-safe re
  assert.equal(committed.nonConsumable,true);
  assert.equal(committed.templateUseNotes,'完整格纹主体，边缘无书写留白。');
  assert.deepEqual(committed.contentTags,['布纹']);assert.deepEqual(committed.materialTags,['布料']);
+ assert.equal(committed.tagGroupEvidence.contentTags.source,'ai');
  assert.equal(Object.hasOwn(result,'orientation'),false);
  assert.equal(committed.processingRecord?.displayRotationDegrees,undefined);
  assert.ok(seen.some(url=>url.includes('/v1/storages/object/')));
