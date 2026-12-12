@@ -75,6 +75,7 @@ function Bitmap({image}){
 function CropStage({image,box,onChange,tape,pick,onSample,resetKey}){
  const ref=useRef(null),[size,setSize]=useState([300,208]);
  const [zoom,Z]=useState(1),[pan,P]=useState([0,0]);
+ const contacts=useRef(new Map()),pinch=useRef(null);
  useLayoutEffect(()=>{const el=ref.current,ro=new ResizeObserver(()=>setSize([el.clientWidth,el.clientHeight]));
    ro.observe(el);return ()=>ro.disconnect();},[]);
  useEffect(()=>{P([0,0]);Z(1);},[resetKey]);
@@ -82,10 +83,22 @@ function CropStage({image,box,onChange,tape,pick,onSample,resetKey}){
  const cx=w/2+pan[0],cy=h/2+pan[1],x=cx+f.x*scale,y=cy+f.y*scale;
  function start(e){
    if(e.target.closest('button:not([data-edge])'))return;
+   if(e.pointerType==='touch'){
+     contacts.current.set(e.pointerId,[e.clientX,e.clientY]);
+     ref.current.setPointerCapture(e.pointerId);
+     if(contacts.current.size===2){
+       ref.current.onpointermove=null;
+       const points=[...contacts.current.values()],mid=[(points[0][0]+points[1][0])/2,(points[0][1]+points[1][1])/2];
+       pinch.current={mid,distance:Math.hypot(points[0][0]-points[1][0],points[0][1]-points[1][1]),zoom,pan};
+       return;
+     }
+     if(contacts.current.size>2)return;
+   }
    const rect=ref.current.getBoundingClientRect(),key=e.target.closest('[data-edge]')?.dataset.edge;
    if(pick){onSample((e.clientX-rect.left-cx)/scale+image.width/2,(e.clientY-rect.top-cy)/scale+image.height/2);return;}
    const angle=ev=>Math.atan2(ev.clientY-rect.top-y,ev.clientX-rect.left-x),a=angle(e);
    pointer(e,(dx,dy,m)=>{
+    if(contacts.current.size>1)return;
     if(!key){P([clamp(pan[0]+dx,-image.width*scale/2,image.width*scale/2),clamp(pan[1]+dy,-image.height*scale/2,image.height*scale/2)]);return;}
     if(key==='rotate'){
      const rad=box.rad+Math.atan2(Math.sin(a-angle(m)),Math.cos(a-angle(m)));
@@ -94,18 +107,33 @@ function CropStage({image,box,onChange,tape,pick,onSample,resetKey}){
     onChange(dragBox(image,box,key,dx/scale,dy/scale));
    });
  }
+ function move(e){
+   if(!contacts.current.has(e.pointerId))return;
+   contacts.current.set(e.pointerId,[e.clientX,e.clientY]);
+   if(!pinch.current||contacts.current.size!==2)return;
+   const points=[...contacts.current.values()],mid=[(points[0][0]+points[1][0])/2,(points[0][1]+points[1][1])/2];
+   const distance=Math.hypot(points[0][0]-points[1][0],points[0][1]-points[1][1]);
+   const origin=pinch.current,ratio=clamp(origin.zoom*distance/Math.max(1,origin.distance),.5,6)/origin.zoom;
+   Z(origin.zoom*ratio);
+   P([mid[0]-w/2-(origin.mid[0]-w/2-origin.pan[0])*ratio,
+     mid[1]-h/2-(origin.mid[1]-h/2-origin.pan[1])*ratio]);
+ }
+ function end(e){
+   contacts.current.delete(e.pointerId);
+   if(contacts.current.size<2){pinch.current=null;ref.current.onpointermove=null;}
+ }
  const knobX=x-Math.sin(box.rad)*(f.height*scale/2+33);
  const knobY=y-Math.cos(box.rad)*(f.height*scale/2+33);
  const inset=knobX<18||knobX>w-18||knobY<18||knobY>h-18;
- const changeZoom=z=>{Z(z);P(z===1?[0,0]:[pan[0]*z/zoom,pan[1]*z/zoom]);};
- return <div className="mp-stage mp-grid" ref={ref} onPointerDown={start} data-pick={!!pick}>
+ const fit=()=>{Z(1);P([0,0]);};
+ return <div className="mp-stage mp-grid" ref={ref} onPointerDown={start} onPointerMove={move}
+   onPointerUp={end} onPointerCancel={end} data-pick={!!pick}>
   <div className="mp-source" style={{width:image.width*scale,height:image.height*scale,left:cx,top:cy}}><Bitmap image={image}/></div>
   {!pick&&<div className="mp-box" data-edge="move" style={{left:x,top:y,width:f.width*scale,height:f.height*scale,transform:'translate(-50%,-50%) rotate('+(-box.rad)+'rad)'}}>
    {['lt','rt','lb','rb','l','r','t','b'].map(k=><i key={k} data-edge={k} className={'mp-dot mp-'+k} style={{left:k.includes('l')?0:k.includes('r')?'100%':'50%',top:k.includes('t')?0:k.includes('b')?'100%':'50%',display:k.length===1&&(k==='l'||k==='r'?f.height:f.width)*scale<80?'none':''}}/>)}
    {tape&&<button className="mp-rotate" data-inset={inset} data-edge="rotate" aria-label="旋转选框" onKeyDown={e=>{if(e.key.startsWith('Arrow'))onChange(turn(image,box,box.rad+(e.key==='ArrowLeft'?1:-1)*Math.PI/1800));}}><Icon name="rotate"/></button>}
   </div>}
-  <div className="mp-zoom"><button onClick={()=>changeZoom(Math.max(1,zoom-1))} aria-label="缩小">−</button>
-    <button onClick={()=>changeZoom(1)} aria-label="适应画面">{zoom}×</button><button onClick={()=>changeZoom(Math.min(6,zoom+1))} aria-label="放大">＋</button></div>
+  <div className="mp-zoom"><button onClick={fit} aria-label="适合画面">{Math.round(zoom*100)}%</button></div>
   {tape&&<span className="mp-angle" title="左右拖动微调角度" onPointerDown={e=>{e.stopPropagation();pointer(e,dx=>onChange(turn(image,box,box.rad-dx*Math.PI/3600)));}}>{round(Math.atan2(-Math.sin(box.rad),Math.cos(box.rad))*180/Math.PI)}°</span>}
  </div>;
 }
@@ -187,12 +215,11 @@ function Cycle({image,length,start,end,change}){
 }
 const modes={auto:'自动识别',dark:'深色图案',light:'浅色图案',color:'按颜色区分',sample:'手动取色',alpha:'使用透明通道'};
 const colors=['#ad493a','#282320','#885f47','#426950','#395d85','#76547a'];
-function StampFinish({image,stamp,change,result,reason}){
- const [original,O]=useState(false);
+function StampFinish({stamp,change,result,reason}){
  return <>
  <div className="mp-group">
-  <div className="mp-row"><h3>印迹预览</h3><div className="mp-seg">{['印迹','原章'].map((s,i)=><button key={s} aria-pressed={original===!!i} onClick={()=>O(!!i)}>{s}</button>)}</div></div>
-  <div className="mp-print mp-grid">{original?<Bitmap image={image}/>:result?<Bitmap image={result.canvas}/>:<small>{reason}</small>}</div>
+  <div className="mp-row"><h3>印迹预览</h3></div>
+  <div className="mp-print mp-grid">{result?<Bitmap image={result.canvas}/>:<small>{reason}</small>}</div>
   <div className="mp-row"><small>{result?'图案占比 '+Math.round(result.coverage*100)+'%':'请返回上一步检查选区'}</small>
    <button className="mp-switch" aria-pressed={stamp.mirror} onClick={()=>change({mirror:!stamp.mirror})}><Icon name="mirror"/>镜像<i/></button></div>
  </div>
@@ -293,7 +320,7 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialSt
  const reset=()=>{S(base.current);K(null);E('');R(key+1);};
  return <dialog className="material-postprocess-v4" ref={dialog} onCancel={e=>{e.preventDefault();close();}} aria-label={tape?'胶带处理':'印章处理'}>
   <section className="mp-panel" aria-busy={busy}>
-   <header className="mp-head"><button aria-label="关闭" onClick={close}><Icon name="close"/></button><h2>{tape?'胶带处理':'印章处理'}</h2><button disabled={busy} onClick={reset}>重置</button></header>
+   <header className="mp-head"><button aria-label="取消" onClick={close}>取消</button><h2>{tape?'胶带处理':'印章处理'}</h2><button disabled={busy} onClick={reset}>重置</button></header>
    <nav className="mp-steps">{steps.map((label,i)=><button key={label} disabled={busy||(!step&&!!i&&!ready)} aria-pressed={step===i} onClick={()=>go(i)}><b>{i+1}</b>{label}</button>)}</nav>
    <div className="mp-body" ref={body} inert={busy}>
     {!image?<p>{error||'正在读取素材…'}</p>:<div className="mp-page" key={step}>
@@ -317,7 +344,7 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialSt
        <div className="mp-mini mp-grid">{result?<Bitmap image={result.canvas}/>:<small>{reason||'正在识别…'}</small>}</div>
        {params.mode!=='alpha'&&<Track label="底纹抑制" min={3} max={45} value={Math.round(params.threshold*100)} onChange={v=>change({threshold:Math.round(v)/100})}/>}
       </div>}
-     </>:tape?<Cycle image={flat} {...params} change={change}/>:<StampFinish image={image} stamp={params} {...{change,result,reason}}/>}
+     </>:tape?<Cycle image={flat} {...params} change={change}/>:<StampFinish stamp={params} {...{change,result,reason}}/>}
     </div>}
    </div>
    {error&&image&&<div className="mp-error" role="alert">{error}</div>}

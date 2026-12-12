@@ -64,8 +64,8 @@ function tapeCoverCanvas(flat,asset,mode,zoom=2,offset=0){
     ctx.drawImage(flat,left,0,width,flat.height,x,0,width,flat.height);
   return output;
 }
-function visibleCanvas(image){
-  const maxSize=512,scale=Math.min(1,maxSize/Math.max(image.naturalWidth,image.naturalHeight));
+function visibleCanvas(image,maxOutput=1440){
+  const maxSize=Math.min(512,maxOutput),scale=Math.min(1,maxSize/Math.max(image.naturalWidth,image.naturalHeight));
   const sample=document.createElement('canvas');
   sample.width=Math.max(1,Math.round(image.naturalWidth*scale));
   sample.height=Math.max(1,Math.round(image.naturalHeight*scale));
@@ -89,13 +89,15 @@ function visibleCanvas(image){
   const padding=Math.max(2,Math.round(Math.max(right-left,bottom-top)*.025));
   const halfWidth=Math.max(cx-left,right+1-cx)+padding,
     halfHeight=Math.max(cy-top,bottom+1-cy)+padding;
-  const ratioX=image.naturalWidth/sample.width,ratioY=image.naturalHeight/sample.height;
+  const outputScale=Math.min(1,maxOutput/Math.max(image.naturalWidth,image.naturalHeight));
+  const ratioX=image.naturalWidth*outputScale/sample.width,ratioY=image.naturalHeight*outputScale/sample.height;
   const sx=Math.max(0,Math.floor(left*ratioX)),sy=Math.max(0,Math.floor(top*ratioY));
-  const sw=Math.min(image.naturalWidth-sx,Math.ceil((right+1)*ratioX)-sx),
-    sh=Math.min(image.naturalHeight-sy,Math.ceil((bottom+1)*ratioY)-sy);
+  const sw=Math.min(image.naturalWidth*outputScale-sx,Math.ceil((right+1)*ratioX)-sx),
+    sh=Math.min(image.naturalHeight*outputScale-sy,Math.ceil((bottom+1)*ratioY)-sy);
   const trimmed=document.createElement('canvas');
   trimmed.width=Math.ceil(halfWidth*2*ratioX);trimmed.height=Math.ceil(halfHeight*2*ratioY);
-  trimmed.getContext('2d').drawImage(image,sx,sy,sw,sh,
+  trimmed.getContext('2d').drawImage(image,
+    sx/outputScale,sy/outputScale,sw/outputScale,sh/outputScale,
     Math.round(trimmed.width/2-cx*ratioX+sx),Math.round(trimmed.height/2-cy*ratioY+sy),sw,sh);
   return trimmed;
 }
@@ -109,7 +111,7 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
   const mode=viewMode|| (flattenTape?'flat':'original');
   const tape=mode!=='original'&&asset?.kind==='tape',straighten=asset?.tapeStraightenRad??null;
   const autoImprint=asset?.kind==='seal'&&mode==='imprint'&&!asset.imprintProcessing?.blobId;
-  const centerOriginal=priority&&mode==='original';
+  const centerOriginal=mode==='original';
   const repeatKey=[asset?.tapeEffectiveLengthMM,asset?.tapeRepeatStartMM,asset?.tapeRepeatEndMM].join(':');
   useLayoutEffect(()=>{
     if(!tape)return;
@@ -180,7 +182,7 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
           sampled.height=Math.max(1,Math.round(original.naturalHeight*scale));
           sampled.getContext('2d').drawImage(original,0,0,sampled.width,sampled.height);
           result=prepareImprint(sampled)?.canvas;
-        }else result=visibleCanvas(original);
+        }else result=visibleCanvas(original,priority?Infinity:480);
         if(cancelled||!result||!processed.current)return;
         processed.current.width=result.width;processed.current.height=result.height;
         processed.current.getContext('2d').drawImage(result,0,0);

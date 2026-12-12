@@ -49,6 +49,12 @@ try{
   await command('Page.reload');await wait('.series-grid');
   await click('[data-route="library"]','.swift-tabs');
   await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  assert.ok(await evaluate(`(async()=>{for(let i=0;i<30;i++){
+    const canvas=document.querySelector('[data-id="postprocess-offset"] .centered-material-preview');
+    if(canvas?.width>1&&getComputedStyle(canvas).visibility!=='hidden')
+      return canvas.width<50&&canvas.height<65;
+    await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`),
+  'The library cover should center the same visible pixels as the detail page');
   await click('[data-id="postprocess-seal"][data-act="detail"]','.detail-page');
   assert.ok(await evaluate('document.querySelector(".detail-cover-picker")?.textContent.includes("原章")'));
   await click('.detail-cover-pager button[aria-label="印迹"]');
@@ -59,6 +65,7 @@ try{
   'An unedited stamp should offer an automatically extracted imprint');
   await click('.detail-cover-pager button[aria-label="原章"]');
   await click('[data-act="detail-process"]','.material-postprocess-v4');
+  assert.equal(await evaluate('document.querySelector(".mp-head button")?.textContent'),'取消');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1提取图案');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
@@ -91,6 +98,8 @@ try{
     'Preview should crop excess transparent space around an off-center imprint');
   await click('.mp-primary');
   await wait('.mp-steps button:nth-child(2)[aria-pressed=true]');
+  assert.equal(await evaluate('document.querySelector(".mp-colors [aria-pressed=true]")?.getAttribute("aria-label")'),'印泥 #ad493a');
+  assert.equal(await evaluate('!!document.querySelector(".mp-seg")'),false);
   await click('.mp-primary');
   await evaluate(`new Promise((resolve,reject)=>{const start=performance.now(),poll=()=>{
     if(!document.querySelector('.material-postprocess-v4'))resolve();
@@ -128,6 +137,7 @@ try{
   'Material editor and processing dialog share one size');
   await click('#asset-dialog-close');
   await click('[data-act="detail-similar"]','.similar-assets-dialog');
+  assert.equal(await evaluate('document.querySelector(".similar-assets-dialog .material-back")?.textContent'),'取消');
   const similarSize=await evaluate(`(()=>{const r=document.querySelector('.similar-assets-dialog').getBoundingClientRect();
     return {width:r.width,height:r.height};})()`);
   assert.ok(Math.abs(similarSize.width-editorSize.width)<1&&Math.abs(similarSize.height-editorSize.height)<1,
@@ -144,6 +154,18 @@ try{
   assert.equal(await evaluate('!!document.querySelector(".detail-cover-right [aria-label=放大查看]")'),false);
   await click('[data-act="detail-process"]','.material-postprocess-v4');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1校正范围');
+  assert.equal(await evaluate('document.querySelector(".mp-zoom button")?.textContent'),'100%');
+  const pinchCenter=await evaluate(`(()=>{const r=document.querySelector('.mp-stage').getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+    {x:pinchCenter.x-30,y:pinchCenter.y,id:1},{x:pinchCenter.x+30,y:pinchCenter.y,id:2}]});
+  await command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[
+    {x:pinchCenter.x-70,y:pinchCenter.y,id:1},{x:pinchCenter.x+70,y:pinchCenter.y,id:2}]});
+  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.ok(await evaluate('Number.parseInt(document.querySelector(".mp-zoom button")?.textContent)>100'),
+    'Two-finger gesture should zoom the tape calibration image');
+  await click('.mp-zoom button');
+  assert.equal(await evaluate('document.querySelector(".mp-zoom button")?.textContent'),'100%');
   assert.ok(await evaluate(`(async()=>{for(let i=0;i<80;i++){
     if(!document.querySelector('.mp-primary')?.disabled)return true;
     await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`));
