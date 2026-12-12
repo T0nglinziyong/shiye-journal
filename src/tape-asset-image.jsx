@@ -1,5 +1,7 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
+import {detectTapeRepeat} from './tape-repeat-detection.js';
+import {prepareImprint} from './material-postprocess.js';
 
 // Reuse the derived display view across cards and route changes. The original
 // PNG stays immutable; the raw image is never painted while a tape loads.
@@ -22,29 +24,39 @@ function cacheFlatView(key,value){
     flatViews.delete(first);
   }
 }
+const repeatWindows=new WeakMap();
+function tapeRepeatWindow(flat,asset){
+  const length=Number(asset.tapeEffectiveLengthMM),start=Number(asset.tapeRepeatStartMM),
+    end=Number(asset.tapeRepeatEndMM);
+  if(length>0&&end>start){
+    const left=Math.max(0,Math.min(flat.width-1,Math.round(flat.width*start/length)));
+    return {left,width:Math.max(1,Math.min(flat.width-left,Math.round(flat.width*(end-start)/length)))};
+  }
+  if(repeatWindows.has(flat))return repeatWindows.get(flat);
+  let period=0;
+  try{
+    const pixels=flat.getContext('2d',{willReadFrequently:true}).getImageData(0,0,flat.width,flat.height);
+    period=detectTapeRepeat(pixels.data,pixels.width,pixels.height,'x')?.periodPx||0;
+  }catch{}
+  const width=Math.max(1,Math.min(flat.width,period||flat.width));
+  const window={left:Math.max(0,Math.floor((flat.width-width)/2)),width};
+  repeatWindows.set(flat,window);
+  return window;
+}
 function tapeCoverCanvas(flat,asset,mode,zoom=2,offset=0){
   if(mode!=='stack'&&mode!=='loop')return flat;
   const output=document.createElement('canvas'),ctx=output.getContext('2d');
+  const {left,width}=tapeRepeatWindow(flat,asset);
   if(mode==='stack'){
-    output.width=Math.min(2400,Math.max(flat.width,Math.round(flat.height*12.75)));
+    const rowWidth=Math.round(Math.min(800,Math.max(flat.height*4.25,width)));
+    output.width=rowWidth*3;
     output.height=flat.height;
-    ctx.drawImage(flat,0,0);
-    const length=Number(asset.tapeEffectiveLengthMM),start=Number(asset.tapeRepeatStartMM),
-      end=Number(asset.tapeRepeatEndMM),valid=length>0&&end>start;
-    const repeatStart=valid?Math.max(0,Math.min(flat.width-1,Math.round(flat.width*start/length))):0;
-    const repeatWidth=valid?Math.max(1,Math.min(flat.width-repeatStart,
-      Math.round(flat.width*(end-start)/length))):flat.width;
-    for(let x=flat.width;x<output.width;x+=repeatWidth){
-      const width=Math.min(repeatWidth,output.width-x);
-      ctx.drawImage(flat,repeatStart,0,width,flat.height,x,0,width,flat.height);
+    for(let row=0;row<3;row++)for(let x=0;x<rowWidth;x+=width){
+      const drawn=Math.min(width,rowWidth-x);
+      ctx.drawImage(flat,left,0,drawn,flat.height,row*rowWidth+x,0,drawn,flat.height);
     }
     return output;
   }
-  const length=Number(asset.tapeEffectiveLengthMM),start=Number(asset.tapeRepeatStartMM),
-    end=Number(asset.tapeRepeatEndMM);
-  if(!(length>0&&end>start))return flat;
-  const left=Math.max(0,Math.min(flat.width-1,Math.round(flat.width*start/length))),
-    width=Math.max(1,Math.min(flat.width-left,Math.round(flat.width*(end-start)/length)));
   output.width=Math.min(1200,Math.max(300,Math.round(flat.height*6.8/zoom)));
   output.height=flat.height;
   const shift=((offset%width)+width)%width;
@@ -52,14 +64,52 @@ function tapeCoverCanvas(flat,asset,mode,zoom=2,offset=0){
     ctx.drawImage(flat,left,0,width,flat.height,x,0,width,flat.height);
   return output;
 }
+function visibleCanvas(image){
+  const maxSize=512,scale=Math.min(1,maxSize/Math.max(image.naturalWidth,image.naturalHeight));
+  const sample=document.createElement('canvas');
+  sample.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  sample.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const context=sample.getContext('2d',{willReadFrequently:true});
+  context.drawImage(image,0,0,sample.width,sample.height);
+  const pixels=context.getImageData(0,0,sample.width,sample.height).data;
+  let left=sample.width,top=sample.height,right=-1,bottom=-1,sumX=0,sumY=0,weight=0;
+  for(let y=0;y<sample.height;y++)for(let x=0;x<sample.width;x++){
+    const alpha=pixels[(y*sample.width+x)*4+3];
+    if(alpha<24)continue;
+    if(x<left)left=x;if(x>right)right=x;
+    if(y<top)top=y;if(y>bottom)bottom=y;
+    sumX+=x*alpha;sumY+=y*alpha;weight+=alpha;
+  }
+  if(!weight)return null;
+  const cx=sumX/weight,cy=sumY/weight;
+  if(left<sample.width*.025&&top<sample.height*.025&&
+    right>sample.width*.975&&bottom>sample.height*.975&&
+    Math.abs(cx-sample.width/2)<sample.width*.025&&Math.abs(cy-sample.height/2)<sample.height*.025)
+    return null;
+  const padding=Math.max(2,Math.round(Math.max(right-left,bottom-top)*.025));
+  const halfWidth=Math.max(cx-left,right+1-cx)+padding,
+    halfHeight=Math.max(cy-top,bottom+1-cy)+padding;
+  const ratioX=image.naturalWidth/sample.width,ratioY=image.naturalHeight/sample.height;
+  const sx=Math.max(0,Math.floor(left*ratioX)),sy=Math.max(0,Math.floor(top*ratioY));
+  const sw=Math.min(image.naturalWidth-sx,Math.ceil((right+1)*ratioX)-sx),
+    sh=Math.min(image.naturalHeight-sy,Math.ceil((bottom+1)*ratioY)-sy);
+  const trimmed=document.createElement('canvas');
+  trimmed.width=Math.ceil(halfWidth*2*ratioX);trimmed.height=Math.ceil(halfHeight*2*ratioY);
+  trimmed.getContext('2d').drawImage(image,sx,sy,sw,sh,
+    Math.round(trimmed.width/2-cx*ratioX+sx),Math.round(trimmed.height/2-cy*ratioY+sy),sw,sh);
+  return trimmed;
+}
 export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,onFlatCrop,onDisplayReady,flattenTape=false,viewMode,loopZoom=2}){
-  const image=useRef(null),canvas=useRef(null),rows=useRef([]),[ready,setReady]=useState(false);
+  const image=useRef(null),canvas=useRef(null),processed=useRef(null),rows=useRef([]),
+    [ready,setReady]=useState(false),[processedReady,setProcessedReady]=useState(false);
   const loopFlat=useRef(null),loopOffset=useRef(0),loopDrag=useRef(null);
   const [loaded,setLoaded]=useState(0);
   const crop=JSON.stringify(asset?.tapeFlatCrop??null),axis=asset?.tapeAxis==='y'?'y':
     asset?.tapeAxis==='x'?'x':Number(asset?.physicalWidthMM)>=Number(asset?.physicalHeightMM)?'x':'y';
   const mode=viewMode|| (flattenTape?'flat':'original');
   const tape=mode!=='original'&&asset?.kind==='tape',straighten=asset?.tapeStraightenRad??null;
+  const autoImprint=asset?.kind==='seal'&&mode==='imprint'&&!asset.imprintProcessing?.blobId;
+  const centerOriginal=priority&&mode==='original';
   const repeatKey=[asset?.tapeEffectiveLengthMM,asset?.tapeRepeatStartMM,asset?.tapeRepeatEndMM].join(':');
   useLayoutEffect(()=>{
     if(!tape)return;
@@ -113,6 +163,32 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
     }catch{/* Keep a blank placeholder instead of showing the untrimmed PNG. */}});
     return ()=>cancelAnimationFrame(frame);
   },[src,tape,crop,axis,straighten,loaded,mode,repeatKey,loopZoom]);
+  useLayoutEffect(()=>{
+    if(!autoImprint&&!centerOriginal){setProcessedReady(false);return;}
+    setProcessedReady(false);
+    const original=image.current,actualSource=original?.currentSrc||original?.src||'';
+    if(!original?.complete||original.naturalWidth<=1||original.naturalHeight<=1||
+      actualSource.includes('#shiye-image='))return;
+    let cancelled=false;
+    const frame=requestAnimationFrame(()=>{
+      try{
+        let result;
+        if(autoImprint){
+          const scale=Math.min(1,720/Math.max(original.naturalWidth,original.naturalHeight));
+          const sampled=document.createElement('canvas');
+          sampled.width=Math.max(1,Math.round(original.naturalWidth*scale));
+          sampled.height=Math.max(1,Math.round(original.naturalHeight*scale));
+          sampled.getContext('2d').drawImage(original,0,0,sampled.width,sampled.height);
+          result=prepareImprint(sampled)?.canvas;
+        }else result=visibleCanvas(original);
+        if(cancelled||!result||!processed.current)return;
+        processed.current.width=result.width;processed.current.height=result.height;
+        processed.current.getContext('2d').drawImage(result,0,0);
+        setProcessedReady(true);
+      }catch{if(!cancelled)setProcessedReady(false);}
+    });
+    return ()=>{cancelled=true;cancelAnimationFrame(frame);};
+  },[src,loaded,autoImprint,centerOriginal]);
   const moveLoop=event=>{
     if(!loopDrag.current||!loopFlat.current||!canvas.current)return;
     const offset=loopDrag.current.offset+(event.clientX-loopDrag.current.x)*canvas.current.width/
@@ -128,7 +204,11 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
       if(!tape)onDisplayReady?.(event.currentTarget);
       setLoaded(value=>value+1);
     }}
-    style={tape?{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}:undefined}/>
+    style={tape?{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}:
+      processedReady?{display:'none'}:undefined}/>
+    {(autoImprint||centerOriginal)?<canvas ref={processed}
+      className="centered-material-preview" style={processedReady?undefined:{visibility:'hidden'}}
+      role="img" aria-label={alt}/>:null}
     {tape&&mode==='stack'?<div className="tape-stack-preview" role="img" aria-label={alt}
       style={ready?undefined:{visibility:'hidden'}}>{[0,1,2].map(i=><canvas key={i}
         ref={element=>{rows.current[i]=element;}} className="tape-flat-preview" aria-hidden="true"/>)}</div>:
