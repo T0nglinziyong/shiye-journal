@@ -31,8 +31,8 @@ test('reclassification persists pending review and resumes after a new session',
 test('successful classification clears the pending marker',()=>{
  const old={id:'a',title:'旧名',reviewStatus:'pendingReview',reviewStatusSource:'reclassification',
   reclassificationPendingAt:'2026-01-01T00:00:00Z',...initialMaterialClassification({kind:'sticker',role:'accent'})};
- const next=applyAIClassification(old,{modelVersion:'test',kind:{id:'sticker',confidence:1},
-  role:{id:'accent',confidence:1}},{minConfidence:.6});
+ const next=applyAIClassification(old,{modelVersion:'test',kind:'sticker',
+  role:'accent'});
  assert.equal(next.reviewStatus,'ready');
  assert.equal(next.reclassificationPendingAt,undefined);
 });

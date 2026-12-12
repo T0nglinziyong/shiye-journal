@@ -1886,6 +1886,8 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
 export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,account='browser'}){
   const [coverView,setCoverView]=useState(asset.coverView||'original');
   useEffect(()=>setCoverView(asset.coverView||'original'),[asset.id,asset.coverView]);
+  const [coverMenuOpen,setCoverMenuOpen]=useState(false);
+  const [coverZoomOpen,setCoverZoomOpen]=useState(false);
   const coverChoices=asset.kind==='seal'&&asset.imprintProcessing?.blobId
     ?[['original','原章'],['imprint','印迹']]
     :asset.kind==='tape'&&asset.tapeProcessing?.confirmed
@@ -1938,15 +1940,18 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
   return <div className="detail-page" data-react-page="assetDetail">
     <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
     <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div>
-    <section className="detail-columns"><div className="detail-picture"><span>▣　透明素材预览</span>
+    <section className="detail-columns"><div className="detail-gallery"><div className="detail-picture">
       <RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView}/>
-      {coverChoices.length?<div className="detail-cover-controls" aria-label="封面视图">
-        {coverChoices.map(([mode,label])=><button key={mode} type="button" aria-pressed={coverView===mode}
-          onClick={()=>setCoverView(mode)}>{label}</button>)}
-        <button type="button" className="detail-cover-save" disabled={coverView===(asset.coverView||'original')}
-          onClick={()=>onAction('detail-cover',asset.id,coverView)}>{coverView===(asset.coverView||'original')?'当前封面':'设为封面'}</button>
-      </div>:null}
-    </div><div className="detail-copy"><div className="detail-title-row">
+    </div><div className="detail-cover-dock">
+      {coverChoices.length?<button type="button" className="detail-cover-picker" aria-label={`切换视图，当前为${coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}`}
+        onClick={()=>setCoverMenuOpen(true)}>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'} <span aria-hidden="true">⌄</span></button>:<span className="detail-cover-sole">原图</span>}
+      <div className="detail-cover-pager">{coverChoices.map(([mode,label])=><button key={mode} type="button" aria-label={label}
+        aria-pressed={coverView===mode} onClick={()=>setCoverView(mode)}><i/></button>)}</div>
+      <div className="detail-cover-right">{coverChoices.length?<button type="button" className="detail-cover-pin"
+        disabled={coverView===(asset.coverView||'original')}
+        onClick={()=>onAction('detail-cover',asset.id,coverView)}>{coverView===(asset.coverView||'original')?'✓ 封面':'设为封面'}</button>:null}
+        <button type="button" aria-label="放大查看" onClick={()=>setCoverZoomOpen(true)}>⤢</button></div>
+    </div></div><div className="detail-copy"><div className="detail-title-row">
       <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
@@ -1986,6 +1991,8 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           onClick={onExportPrint}>▤　导出打印 PDF</button>
       </div>:null}
     </div></section>
+    {coverMenuOpen?createPortal(<div className="detail-cover-backdrop" onClick={()=>setCoverMenuOpen(false)}><section className="detail-cover-menu" role="dialog" aria-modal="true" aria-label="切换视图" onClick={event=>event.stopPropagation()}><header><h2>切换视图</h2><button type="button" aria-label="关闭" onClick={()=>setCoverMenuOpen(false)}>×</button></header>{coverChoices.map(([mode,label])=><button key={mode} type="button" className="detail-cover-option" aria-current={coverView===mode?'true':undefined} onClick={()=>{setCoverView(mode);setCoverMenuOpen(false);}}><span className="detail-cover-option-preview"><RouteImage asset={asset} source={source} viewMode={mode} flattenTape/></span><span><strong>{label}</strong><small>{mode===(asset.coverView||'original')?'当前封面':mode==='stack'?'分三行查看整条胶带':mode==='loop'?'检查连续纹样':mode==='imprint'?'查看提取出的图案':'查看素材原图'}</small></span>{coverView===mode?<b>✓</b>:null}</button>)}</section></div>,document.body):null}
+    {coverZoomOpen?createPortal(<div className="detail-cover-backdrop" onClick={()=>setCoverZoomOpen(false)}><section className="detail-cover-zoom" role="dialog" aria-modal="true" aria-label="放大查看素材" onClick={event=>event.stopPropagation()}><header><h2>{coverChoices.find(([mode])=>mode===coverView)?.[1]||'原图'}</h2><button type="button" aria-label="关闭" onClick={()=>setCoverZoomOpen(false)}>×</button></header><div><RouteImage asset={asset} source={source} priority flattenTape viewMode={coverView}/></div></section></div>,document.body):null}
     {inventoryOpen?<InventoryRecordsDialog assets={assets} series={seriesList} records={inventoryRecords}
       initialAssetId={asset.id} start={inventoryOpen} onClose={()=>setInventoryOpen(null)} onCommit={onInventoryRecordCommit}
       loadPhoto={loadInventoryPhoto} source={source} account={account}/>:null}
@@ -2759,7 +2766,6 @@ function ReviewMaterialContent({image,title,detail,selected}){
 
 export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuantityChange,onMatchRetry,onMatchSkip}){
   const [,setRevision]=useState(0);
-  const [collapsedRecords,setCollapsedRecords]=useState(()=>new Set());
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-import-refresh',refresh);
@@ -2786,7 +2792,6 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
           .map(item=>item.assetId).concat([...(record.matchAddedAssetIds||[])]))]
           .filter(id=>byId.has(id));
         const selectedUses=new Map(chosen.map(item=>[item.assetId,item.uses]));
-        const collapsed=collapsedRecords.has(ri);
         const allSelected=presented.length>0&&presented.every(id=>selectedUses.has(id));
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
@@ -3211,16 +3216,22 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><rect x="2.75" y="2.75" width="14.5" height="14.5" rx="4" stroke="currentColor" strokeWidth="1.5"/>
                   {allSelected?<path d="m6.4 10 2.35 2.4 4.85-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>:null}</svg>
                 {allSelected?'取消全选':'全选'}</button>:null}
-              <button type="button" className="review-record-collapse" aria-expanded={!collapsed}
-                aria-label={`${collapsed?'展开':'折叠'}照片 ${ri+1}`}
-                onClick={()=>setCollapsedRecords(current=>{
-                  const next=new Set(current);next.has(ri)?next.delete(ri):next.add(ri);return next;
-                })}>{collapsed?'展开':'折叠'}<svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
-                  <path d={collapsed?'m5.5 7.5 4.5 4.5 4.5-4.5':'m5.5 12.5 4.5-4.5 4.5 4.5'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+              <button type="button" className="review-record-collapse" aria-expanded="true"
+                aria-label={`折叠照片 ${ri+1}`}
+                onClick={event=>{
+                  const button=event.currentTarget,body=button.closest('.review-record')?.querySelector('.review-record-layout');
+                  if(!body)return;
+                  body.hidden=!body.hidden;
+                  button.setAttribute('aria-expanded',String(!body.hidden));
+                  button.setAttribute('aria-label',`${body.hidden?'展开':'折叠'}照片 ${ri+1}`);
+                  button.querySelector('span').textContent=body.hidden?'展开':'折叠';
+                  button.querySelector('path').setAttribute('d',body.hidden?'m5.5 7.5 4.5 4.5 4.5-4.5':'m5.5 12.5 4.5-4.5 4.5 4.5');
+                }}><span>折叠</span><svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                  <path d="m5.5 12.5 4.5-4.5 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg></button>
             </div>
           </div>
-          {!collapsed?<div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
+          <div className={`review-record-layout${snapshot?' review-record-snapshot':''}`}><div className="review-record-settings">
           {!work&&!snapshot?<div className="review-photo-intake">
             <div className="review-photo-intake-head">{seriesField}
             {intakeBatch.mode==='per-photo'?<label>入库方式<select value={intake.photos?.[ri]?.mode||'new'}
@@ -3257,7 +3268,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
                 </div></div>:null}
               {candidates.map((candidate,ci)=>materialCard(candidate,ri,ci))}
             </>}
-          </div></div>:null}
+          </div></div>
         </div>;
       })}
     </section>

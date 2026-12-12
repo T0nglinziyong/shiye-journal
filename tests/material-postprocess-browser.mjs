@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
 import {browserHarness} from './browser-harness.mjs';
 
 const base=process.env.SHIYE_TEST_URL||'http://127.0.0.1:5173';
@@ -38,6 +39,7 @@ try{
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
   for(const [width,height] of [[320,568],[390,844],[1024,600]]){
     await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<760});
+    await evaluate('new Promise(resolve=>setTimeout(resolve,80))');
     const layout=await evaluate(`(()=>{const panel=document.querySelector('.mp-panel'),r=panel.getBoundingClientRect(),
       body=panel.querySelector('.mp-body'),foot=panel.querySelector('.mp-foot').getBoundingClientRect();
       return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,bodyWidth:body.clientWidth,
@@ -78,14 +80,18 @@ try{
   assert.ok(seal.confirmed&&seal.blob>100,JSON.stringify(seal));
   assert.ok(seal.bounds?.left>.3&&seal.bounds?.top>.2,JSON.stringify(seal));
   assert.equal(seal.source,'postprocess-seal');
-  assert.ok(await evaluate('document.querySelector(".detail-cover-controls")?.textContent.includes("印迹")'));
-  await evaluate(`document.querySelector('.detail-cover-controls button:nth-child(2)').click()`);
-  await click('.detail-cover-save');
+  assert.ok(await evaluate('document.querySelector(".detail-cover-picker")?.textContent.includes("原章")'));
+  assert.equal(await evaluate('getComputedStyle(document.body).overflow'),'visible');
+  await click('.detail-cover-picker','.detail-cover-menu');
+  await click('.detail-cover-option:nth-of-type(2)');
+  await click('.detail-cover-pin');
   assert.equal(await evaluate(`(async()=>{const request=indexedDB.open('shiye-pwa-full-v1');
     const db=await new Promise(resolve=>request.onsuccess=()=>resolve(request.result));
     const row=await new Promise(resolve=>{const r=db.transaction('assets').objectStore('assets').get('postprocess-seal');r.onsuccess=()=>resolve(r.result)});
     db.close();return row.coverView;})()`),'imprint');
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  const coverShot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  await writeFile('/tmp/shiye-detail-cover-v4.png',Buffer.from(coverShot.data,'base64'));
   await click('[data-act="detail-edit"]','.material-editor-dialog');
   assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));
   await click('#asset-dialog-close');

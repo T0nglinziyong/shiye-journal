@@ -10,7 +10,11 @@ const browser=await browserHarness('shiye-direct-import-test',
 const {click,evaluate,wait,command}=browser;
 try{
   await wait('.main-nav-add');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await evaluate(`(()=>{const spacer=document.createElement('div');spacer.id='nav-test-spacer';spacer.style.height='1200px';document.querySelector('#view').append(spacer);window.scrollTo(0,600);})()`);
   await click('.main-nav-add','.shell-add-sheet');
+  assert.ok(await evaluate(`(()=>{const bar=document.querySelector('#app>.topbar'),rect=bar.getBoundingClientRect();return getComputedStyle(bar).position==='fixed'&&Math.abs(rect.top)<1;})()`));
+  await evaluate(`document.querySelector('#nav-test-spacer')?.remove()`);
   await evaluate(`[...document.querySelectorAll('.shell-add-option')]
     .find(button=>button.textContent.includes('直接导入')).click()`);
   await wait('.import-direct-intro');

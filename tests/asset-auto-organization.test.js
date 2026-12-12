@@ -10,8 +10,8 @@ const pending={id:'asset-1',title:'新素材',updatedAt:'before',reviewStatus:'p
 
 test('cloud-completed organization is used on reopening without another request',()=>{
   const complete=applyAIClassification(pending,{modelVersion:'test',
-    title:'蓝色贴纸',titleConfidence:1,kind:{id:'sticker',confidence:1},
-    role:{id:'focal',confidence:1}},{minConfidence:.6});
+    title:'蓝色贴纸',kind:'sticker',
+    role:'focal'});
   assert.equal(complete.autoOrganizationPendingAt,undefined);
   assert.equal(complete.autoOrganized,true);
   assert.equal(pendingAutoOrganizations([complete]).length,0);
@@ -22,8 +22,8 @@ test('unfinished cloud organization resumes after reopening and clears its durab
   let flushed=0,refreshed=0,calls=0;
   const db={put:async()=>{},flushProjects:async()=>{flushed++;},refreshCloud:async()=>{refreshed++;}};
   const result=applyAIClassification(pending,{modelVersion:'test',
-    title:'蓝色贴纸',titleConfidence:1,kind:{id:'sticker',confidence:1},
-    role:{id:'focal',confidence:1}},{minConfidence:.6});
+    title:'蓝色贴纸',kind:'sticker',
+    role:'focal'});
   await runAutoOrganization(pendingAutoOrganizations(state.assets),{
     db,state,assetOrganization:createAssetOrganization(),
     classify:async()=>{calls++;return result;}});
@@ -38,8 +38,8 @@ test('unfinished cloud organization resumes after reopening and clears its durab
 test('temporary classification outage retries without a page refresh',async()=>{
   const state={assets:[structuredClone(pending)],accountId:'account'};
   const result=applyAIClassification(pending,{modelVersion:'test',
-    title:'蓝色贴纸',titleConfidence:1,kind:{id:'sticker',confidence:1},
-    role:{id:'focal',confidence:1}},{minConfidence:.6});
+    title:'蓝色贴纸',kind:'sticker',
+    role:'focal'});
   const db={put:async()=>{},flushProjects:async()=>{},refreshCloud:async()=>{}};
   let calls=0;
   await runAutoOrganization(state.assets,{db,state,assetOrganization:createAssetOrganization(),

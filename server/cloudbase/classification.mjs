@@ -103,7 +103,7 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
     const imagesReady=performance.now();
     const response=await fetcher('https://api.deepseek.com/chat/completions',{method:'POST',redirect:'error',
       headers:{Authorization:'Bearer '+modelKey,'Content-Type':'application/json'},
-      body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:2000,response_format:{type:'json_object'},
+      body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0,max_tokens:2600,response_format:{type:'json_object'},
         messages:[{role:'user',content:contents}]}),signal:AbortSignal.timeout(35000)});
     if(!response.ok)throw new ServiceError(503,'CLASSIFICATION_MODEL_UNAVAILABLE','云端素材分析暂不可用');
     const answer=await parse(response);
@@ -120,7 +120,7 @@ export function createCloudMaterialClassifier({envId,env=process.env,fetcher=fet
       if(imageIdentity(latest)!==imageIdentity(original))
         throw new ServiceError(409,'CLASSIFICATION_STALE_IMAGE','素材图片已变化，请重新整理');
       let updated;
-      try{updated=applyAIClassification(latest,result,{minConfidence:.6,allowMigrationOverride:reclassify});}
+      try{updated=applyAIClassification(latest,result);}
       catch{throw new ServiceError(502,'CLASSIFICATION_MODEL_INVALID','云端模型分类不符合预设字典');}
       if(result.digitalMaterial===true&&latest.nonConsumableSource==='import-default'){
         updated.nonConsumable=true;
