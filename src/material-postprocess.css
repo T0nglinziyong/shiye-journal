@@ -5,6 +5,7 @@ dialog.material-postprocess-v4 {
  margin:0;border:none;overflow:hidden;background:transparent;color:#283b2d;
  font:14px/1.45 -apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans CJK SC',sans-serif;
 }
+html:has(dialog.material-postprocess-v4[open]),body:has(dialog.material-postprocess-v4[open]){overflow:hidden}
 .material-postprocess-v4::backdrop{background:#15271da1;backdrop-filter:blur(3px)}
 .material-postprocess-v4[open]{display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .material-postprocess-v4 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}

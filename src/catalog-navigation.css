@@ -95,6 +95,7 @@
   body>.main-nav .main-nav-add .shiye-icon{width:27px;height:27px}
   body>.main-nav .mobile-add-label{display:none}
   .shell-add-backdrop{align-items:flex-end;padding:0 0 calc(63px + env(safe-area-inset-bottom));z-index:39}
+  body:has(.shell-add-backdrop) #app>.topbar{position:fixed;top:0;left:0;right:0;z-index:40}
   .shell-add-sheet{width:100%;border-radius:20px 20px 0 0;padding:18px 17px 20px;box-shadow:0 -8px 30px #18241d20}
   #view .catalog-toolbar .swift-tabs{overflow:visible;gap:0}
   #view .material-catalog-toolbar .material-topbar .swift-tabs>button{padding-inline:8px;font-size:15px}

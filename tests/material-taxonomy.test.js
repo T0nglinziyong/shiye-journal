@@ -32,29 +32,31 @@ test('new records and parent changes keep subtype empty until evidence exists',(
  assert.throws(()=>validateMaterialClassification({...typed,kindDetail:'postal.postage'}));
 });
 
-test('manual parent and subtype survive model suggestions',()=>{
+test('reorganization can replace manually edited parent and subtype',()=>{
  const prior=userMaterialClassification(initialMaterialClassification({kind:'sticker'}),
   {kindDetail:'sticker.decorate'},{confirm:true});
- const result=applyAIClassification(prior,{modelVersion:'test',kind:{id:'paper',confidence:.99},
-  kindDetail:{id:'paper.basic',confidence:.95},role:{id:'background',confidence:.9}});
- assert.equal(result.kind,'sticker');assert.equal(result.kindDetail,'sticker.decorate');
+ const result=applyAIClassification(prior,{modelVersion:'test',kind:'paper',
+  kindDetail:'paper.basic',role:'background'});
+ assert.equal(result.kind,'paper');assert.equal(result.kindDetail,'paper.basic');
 });
 
-test('V3 AI keeps uncertain subtype empty and completes the organization',()=>{
+test('V3 AI keeps unspecified subtype empty and completes the organization',()=>{
  const prior=initialMaterialClassification();
- const confident=applyAIClassification(prior,{modelVersion:'test',kind:{id:'tape',confidence:.9},
-  kindDetail:null,role:{id:'accent',confidence:.8}},{minConfidence:.6});
- assert.equal(confident.kind,'tape');assert.equal(confident.kindDetail,null);
- assert.equal(confident.reviewStatus,'ready');
- const uncertain=applyAIClassification(prior,{modelVersion:'test',kind:{id:'tape',confidence:.45},
-  kindDetail:null,role:{id:'accent',confidence:.8}},{minConfidence:.6});
- assert.equal(uncertain.kind,'other');assert.equal(uncertain.reviewStatus,'ready');
- const established=applyAIClassification(confident,{modelVersion:'test',
-  kind:{id:'tape',confidence:.95},kindDetail:{id:'tape.washi',confidence:.9}},
-  {minConfidence:.6});
- const uncertainRetry=applyAIClassification(established,{modelVersion:'test',
-  kind:{id:'sticker',confidence:.3},kindDetail:null},{minConfidence:.6});
- assert.equal(uncertainRetry.kind,'tape');assert.equal(uncertainRetry.kindDetail,'tape.washi');
+ const typed=applyAIClassification(prior,{modelVersion:'test',kind:'tape',
+  kindDetail:null,role:'accent'});
+ assert.equal(typed.kind,'tape');assert.equal(typed.kindDetail,null);
+ assert.equal(typed.reviewStatus,'ready');
+ const established=applyAIClassification(typed,{modelVersion:'test',
+  kind:'tape',kindDetail:'tape.washi'});
+ const reclassified=applyAIClassification(established,{modelVersion:'test',
+  kind:'sticker',kindDetail:null});
+ assert.equal(reclassified.kind,'sticker');assert.equal(reclassified.kindDetail,null);
+});
+test('reorganization clears an earlier manual review request',()=>{
+ const prior={...initialMaterialClassification(),reviewStatus:'pendingReview',reviewStatusSource:'user'};
+ const result=applyAIClassification(prior,{modelVersion:'test',kind:'sticker',kindDetail:null,role:'accent'});
+ assert.equal(result.reviewStatus,'ready');
+ assert.equal(result.reviewStatusSource,'ai');
 });
 test('previously organized materials are displayed as complete unless a user requested review',()=>{
  assert.equal(materialReviewStatus({autoOrganized:true,reviewStatus:'pendingReview',reviewStatusSource:'import'}),'ready');

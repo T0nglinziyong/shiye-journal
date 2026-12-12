@@ -26,6 +26,14 @@ test('处理提交合并最新标题并拒绝旧抠图版本',()=>{
   assert.equal(old.imprintProcessing.blobId,'old-imprint');
   assert.throws(()=>mergeMaterialProcessing({...renamed,finalMaskBlobId:'mask-2'},'imprint',{},source),/重新打开/);
 });
+test('首次确认胶带时使用折行封面，保留后来选定的封面',()=>{
+  const asset={id:'t',blobId:'tape'};
+  const source=materialProcessingSource(asset);
+  const first=mergeMaterialProcessing(asset,'tape',{tapeProcessing:{confirmed:true}},source);
+  assert.equal(first.coverView,'stack');
+  const chosen={...first,coverView:'original'};
+  assert.equal(mergeMaterialProcessing(chosen,'tape',{tapeProcessing:{confirmed:true}},source).coverView,'original');
+});
 test('深色主线、细点、内部留白、半透明边缘、透明外区与原始内容',()=>{
   const w=100,h=110;
   const input=frame(w,h,(x,y)=>{

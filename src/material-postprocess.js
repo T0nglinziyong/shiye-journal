@@ -14,7 +14,10 @@ export function mergeMaterialProcessing(asset,type,result,expectedSource){
   if(materialProcessingSource(asset)!==expectedSource)throw Error('素材抠图已改变，请重新打开素材处理');
   const next={...asset,updatedAt:new Date().toISOString()};
   if(type==='imprint')next.imprintProcessing=result;
-  else if(type==='tape')Object.assign(next,result);
+  else if(type==='tape'){
+    Object.assign(next,result);
+    if(!asset.tapeProcessing?.confirmed&&!asset.coverView)next.coverView='stack';
+  }
   else throw Error('未知素材处理方式');
   return next;
 }

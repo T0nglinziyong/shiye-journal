@@ -29,7 +29,7 @@ function pointer(event,onMove){
 }
 function useViewport(ref){
  useLayoutEffect(()=>{
-   const el=ref.current,v=window.visualViewport,body=document.body,prev=body.style.overflow;
+   const el=ref.current,v=window.visualViewport;
    const fit=()=>{
      const h=v?.height||innerHeight,w=v?.width||innerWidth;
      Object.assign(el.style,{width:w+'px',height:h+'px',left:(v?.offsetLeft||0)+'px',top:(v?.offsetTop||0)+'px'});
@@ -37,9 +37,9 @@ function useViewport(ref){
      if(el.contains(document.activeElement)&&document.activeElement.matches('input[type=text]'))
        requestAnimationFrame(()=>document.activeElement?.scrollIntoView({block:'nearest'}));
    };
-   el.showModal();body.style.overflow='hidden';fit();
+   el.showModal();fit();
    v?.addEventListener('resize',fit);v?.addEventListener('scroll',fit);window.addEventListener('resize',fit);
-   return ()=>{el.close();body.style.overflow=prev;window.removeEventListener('resize',fit);
+   return ()=>{el.close();window.removeEventListener('resize',fit);
      v?.removeEventListener('resize',fit);v?.removeEventListener('scroll',fit);};
  },[ref]);
 }
