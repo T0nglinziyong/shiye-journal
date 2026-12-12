@@ -12,7 +12,7 @@ try{
       request.onsuccess=()=>resolve(request.result)});
     const seal=document.createElement('canvas');seal.width=120;seal.height=100;
     const context=seal.getContext('2d');context.fillStyle='#e2c79e';context.fillRect(0,0,120,100);
-    context.fillStyle='#303020';context.font='bold 48px sans-serif';context.fillText('印',34,68);
+    context.fillStyle='#303020';context.font='bold 48px sans-serif';context.fillText('印',65,85);
     const blob=await new Promise(resolve=>seal.toBlob(resolve,'image/png'));
     const tape=await (await fetch('/samples/demo-repeat-tape.png')).blob();
     await new Promise((resolve,reject)=>{const tx=db.transaction(['assets','blobs'],'readwrite');
@@ -34,13 +34,19 @@ try{
   await click('[data-id="postprocess-seal"][data-act="detail"]','.detail-page');
   await click('[data-act="detail-process"]','.material-postprocess');
   assert.equal(await evaluate('document.querySelector(".postprocess-tabs [aria-selected=true]").textContent'),'印章图案');
+  assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
+    return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.ok(await evaluate(`(()=>{const panel=document.querySelector('.material-postprocess').getBoundingClientRect();
-    return panel.left>=0&&panel.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;})()`));
+    return panel.left>=0&&panel.right<=innerWidth+1&&Math.abs(panel.width-370)<1&&
+      document.documentElement.scrollWidth<=innerWidth+1;})()`));
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await wait('.postprocess-image img');
   await evaluate(`new Promise(resolve=>setTimeout(resolve,400))`);
   assert.ok(await evaluate('document.querySelector(".postprocess-image img").naturalWidth>0'));
+  assert.ok(await evaluate(`(()=>{const image=document.querySelector('.postprocess-image img');
+    return image.naturalWidth<120&&image.naturalHeight<100;})()`),
+    'Preview should crop excess transparent space around an off-center imprint');
   await click('.postprocess-actions .primary');
   await wait('.detail-page');
   assert.equal(await evaluate('document.querySelector(".postprocess-error")?.textContent||""'),'');
@@ -48,9 +54,16 @@ try{
     const asset=await new Promise(resolve=>{const tx=db.transaction('assets');const r=tx.objectStore('assets').get('postprocess-seal');r.onsuccess=()=>resolve(r.result)});
     const blob=await new Promise(resolve=>{const tx=db.transaction('blobs');const r=tx.objectStore('blobs').get(asset.imprintProcessing?.blobId);r.onsuccess=()=>resolve(r.result)});
     db.close();return {confirmed:asset.imprintProcessing?.confirmed,blob:blob?.data?.size||0,
+      bounds:asset.imprintProcessing?.contentBounds,
       blobId:asset.imprintProcessing?.blobId,source:asset.blobId};})()`);
   assert.ok(seal.confirmed&&seal.blob>100,JSON.stringify(seal));
+  assert.ok(seal.bounds?.left>.3&&seal.bounds?.top>.2,JSON.stringify(seal));
   assert.equal(seal.source,'postprocess-seal');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await click('[data-act="detail-edit"]','.material-editor-dialog');
+  assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));
+  await click('#asset-dialog-close');
+  await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-act="detail-back"]');
   await click('[data-id="postprocess-tape"][data-act="detail"]','.detail-page');
   await click('[data-act="detail-process"]','.material-postprocess');

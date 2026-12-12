@@ -143,7 +143,7 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave}){
           value=>value?.size?resolve(value):reject(Error('印迹图片生成失败')),'image/png'));
         await onSave({type:'imprint',source:sourceRevision.current,blob,
           value:{version:MATERIAL_POSTPROCESS_VERSION,source:sourceRevision.current,
-            params:stamp,coverage:result.coverage,mode:result.mode,confirmed:true,
+            params:stamp,coverage:result.coverage,mode:result.mode,contentBounds:result.contentBounds,confirmed:true,
             confirmedAt:new Date().toISOString()}});
       }else{
         if(!(effectiveLength>0))throw Error('请先在素材信息中确认胶带尺寸');
@@ -198,7 +198,7 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave}){
             value={stamp.opacity} onChange={event=>setStamp(old=>({...old,opacity:Number(event.target.value)}))}/></label>
           <label className="postprocess-check">镜像图案<input type="checkbox" checked={stamp.mirror}
             onChange={event=>setStamp(old=>({...old,mirror:event.target.checked}))}/></label>
-          <details><summary>调整图案范围</summary>{cropControls(stamp,setStamp)}</details>
+          <details><summary>裁去图案外的区域</summary>{cropControls(stamp,setStamp)}</details>
         </div>:<div className="postprocess-fields">
           {asset.kind!=='tape'?<label className="postprocess-check">同时将素材类型设为胶带
             <input type="checkbox" checked={syncKind} onChange={event=>setSyncKind(event.target.checked)}/></label>:null}
