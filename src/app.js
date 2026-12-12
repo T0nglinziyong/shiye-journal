@@ -757,7 +757,8 @@ render();
   const targetScroll=name==='works'&&parity.workTab==='templates'&&parity.templateID?0:
     (scrollY??restoreSnapshot?.scrollY??matchingViewport?.top??
       (back?routeScroll.get(routeScrollKey(name))||0:0));
-  cancelRouteScroll=restoreRouteScroll(view,{left:matchingViewport?.left??0,top:targetScroll});
+  cancelRouteScroll=restoreRouteScroll(view,{left:matchingViewport?.left??0,top:targetScroll,
+    settleForMs:name==='import'&&targetScroll===0?700:0});
   if(navigationScope){
     const depth=history.state?.shiyeNavigation?.scope===navigationScope
       ?history.state.shiyeNavigation.depth:0;
@@ -3539,9 +3540,11 @@ async function openCutoutCheck(id,candidate=null){
     ?db.previewBlob(blobId,editPixels)
     :db.get('blobs',blobId).then(row=>row?.data)):null;
   const loadMaskBlob=async blobId=>blobId?readTimeout(db.get('blobs',blobId).then(row=>row?.data)):null;
-  const compact=!candidate&&!!a.candidateFrameBlobId
-    &&(!!a.finalMaskBlobId||Math.abs(a.processingRecord?.displayRotationDegrees||0)<.01);
-  const modern=compact&&!!a.finalMaskBlobId;
+  const compact=candidate
+    ?!!candidate.finalMaskBlob&&!!candidate.candidateFrameBlob
+    :!!a.candidateFrameBlobId&&
+      (!!a.finalMaskBlobId||Math.abs(a.processingRecord?.displayRotationDegrees||0)<.01);
+  const modern=compact&&!!(candidate?.finalMaskBlob||a.finalMaskBlobId);
   // Dispatch all required Blob IDs in the same turn. The cloud store
   // batches simultaneous metadata lookups, rather than serializing 2–4 COS
   // reads before a blank editor can be rendered.
@@ -3550,7 +3553,7 @@ async function openCutoutCheck(id,candidate=null){
     compact?Promise.resolve(null):Promise.resolve(candidate?.originalBlob||stored(a.originalBlobId)),
     compact?Promise.resolve(null):Promise.resolve(candidate?.originalCutoutBlob||stored(a.originalCutoutBlobId)),
     Promise.resolve(candidate?.candidateFrameBlob||stored(a.candidateFrameBlobId)),
-    modern?loadMaskBlob(a.finalMaskBlobId):Promise.resolve(null)
+    modern?Promise.resolve(candidate?.finalMaskBlob||loadMaskBlob(a.finalMaskBlobId)):Promise.resolve(null)
   ]);
   let finalMaskBlob=modern?storedMask:
     compact&&saved instanceof Blob?await extractAlphaMask(saved):null;
@@ -3605,7 +3608,7 @@ async function openCutoutCheck(id,candidate=null){
     editPixels,loadFullFrame,loadBackgroundPhoto,
     isCancelled:()=>cancelled,
     onPhase:phase,
-    onLoadInitialMask:compact?async()=>{
+    onLoadInitialMask:compact&&!candidate?async()=>{
       const oldBlob=a.initialMaskBlobId?await loadMaskBlob(a.initialMaskBlobId):
         await stored(a.originalCutoutBlobId)||saved;
       if(!(oldBlob instanceof Blob))throw Error('初始蒙版尚未可用');
@@ -3662,7 +3665,7 @@ async function openCutoutCheck(id,candidate=null){
     const completePNG=await renderHighResolutionCutout(completeFrame,maskBlob,nextProcessing);
     blob=completePNG;
     if(candidate){
-      candidate.originalCutoutBlob||=originalRecognition;candidate.candidateFrameBlob=completeFrame;candidate.processingRecord=nextProcessing;candidate.blob=blob;candidate.previewOnly=false;URL.revokeObjectURL(candidate.url);candidate.url=URL.createObjectURL(blob);if(width&&height){candidate.width=width;candidate.height=height;}
+      candidate.originalCutoutBlob||=originalRecognition;candidate.candidateFrameBlob=completeFrame;candidate.finalMaskBlob=maskBlob;candidate.processingRecord=nextProcessing;candidate.blob=blob;candidate.previewOnly=false;URL.revokeObjectURL(candidate.url);candidate.url=URL.createObjectURL(blob);if(width&&height){candidate.width=width;candidate.height=height;}
       for(const rec of state.importRecords){const index=rec.candidateData?.findIndex(c=>c===candidate||c.region===candidate.region);if(index>=0){Object.assign(rec.candidateData[index],candidate);rec.candidateURLs[index]=candidate.url;rec.manualEdits=true;if(state.importStep==='inspect')rec.confirmed=false;}}
       if(state.importRecords[state.importIndex]?.candidateData===state.importCandidateData)state.importCandidateURLs=state.importCandidateData.map(c=>c.url);
       saveActiveImportRecord();
@@ -3790,7 +3793,7 @@ function openDetail(id){
     }}));
 }
 async function openMaterialProcessing(id){
-  const record=asset(id);if(!record?.blobId)return;
+  const record=asset(id);if(!record?.blobId||!['tape','seal'].includes(record.kind))return;
   const row=await db.get('blobs',record.blobId);
   if(!(row?.data instanceof Blob))throw Error('素材原图尚未同步，暂时无法处理');
   const source=URL.createObjectURL(row.data);
