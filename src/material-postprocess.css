@@ -21,6 +21,10 @@ html:has(dialog.material-postprocess-v4[open]),body:has(dialog.material-postproc
 .mp-head,.mp-steps,.mp-foot,.mp-row,.mp-ends,.mp-picks,.mp-track,.mp-colors,.mp-seg{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .mp-head,.mp-steps,.mp-foot{flex:none;padding:0 17px}
 .mp-head{height:54px;border-bottom:1px solid var(--edge)}
+.mp-panel .mp-head.material-action-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.mp-panel .mp-head.material-action-head h2{text-align:center;font-size:18px;white-space:nowrap}
+.mp-panel .mp-head.material-action-head .material-dialog-cancel{justify-self:start}
+.mp-panel .mp-head.material-action-head .material-dialog-apply{justify-self:end;min-height:38px;padding:7px 13px;border:1px solid #52634b;border-radius:20px;background:#52634b;color:#fff;font-size:14px;font-weight:500}
 .mp-head button{min-width:38px;font-size:14px}
 .mp-head button:first-child{background:transparent;min-width:38px;min-height:32px;border-radius:0}
 .mp-steps{padding-block:12px 8px}

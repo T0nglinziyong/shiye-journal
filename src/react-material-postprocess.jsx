@@ -5,6 +5,7 @@ import {tapeFlatCanvas} from './tape-flat-crop.js';
 import {detectTapeRepeat} from './tape-repeat-detection.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
 import {clamp,round,frame,turn,dragBox,full} from './postprocess/editor-geometry.js';
+import {MaterialDialogHeader} from './react-material-dialog-header.jsx';
 import './material-postprocess.css';
 
 const paths={
@@ -37,7 +38,7 @@ function useViewport(ref){
      if(el.contains(document.activeElement)&&document.activeElement.matches('input[type=text]'))
        requestAnimationFrame(()=>document.activeElement?.scrollIntoView({block:'nearest'}));
    };
-   el.showModal();fit();
+   el.showModal();el.focus({preventScroll:true});fit();
    v?.addEventListener('resize',fit);v?.addEventListener('scroll',fit);window.addEventListener('resize',fit);
    return ()=>{el.close();window.removeEventListener('resize',fit);
      v?.removeEventListener('resize',fit);v?.removeEventListener('scroll',fit);};
@@ -320,9 +321,10 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialSt
   }catch(e){E(e.message||'保存失败');B(false);}
  }
  const reset=()=>{S(base.current);K(null);E('');R(key+1);};
- return <dialog className="material-postprocess-v4" ref={dialog} onCancel={e=>{e.preventDefault();close();}} aria-label={tape?'胶带处理':'印章处理'}>
+ return <dialog className="material-postprocess-v4" ref={dialog} tabIndex={-1} onCancel={e=>{e.preventDefault();close();}} aria-label={tape?'胶带处理':'印章处理'}>
   <section className="mp-panel" aria-busy={busy}>
-   <header className="mp-head"><button className="material-dialog-cancel" aria-label="取消" onClick={close}>取消</button><h2>{tape?'胶带处理':'印章处理'}</h2><button disabled={busy} onClick={reset}>重置</button></header>
+   <MaterialDialogHeader className="mp-head" title={tape?'胶带处理':'印章处理'}
+     onCancel={close} onApply={()=>void save()} applyDisabled={busy||!ready}/>
    <nav className="mp-steps">{steps.map((label,i)=><button key={label} disabled={busy||(!step&&!!i&&!ready)} aria-pressed={step===i} onClick={()=>go(i)}><b>{i+1}</b>{label}</button>)}</nav>
    <div className="mp-body" ref={body} inert={busy}>
     {!image?<p>{error||'正在读取素材…'}</p>:<div className="mp-page" key={step}>
@@ -351,9 +353,9 @@ export function MaterialPostprocessDialog({asset,source,onClose,onSave,initialSt
    </div>
    {error&&image&&<div className="mp-error" role="alert">{error}</div>}
    <footer className="mp-foot">
-    {step?<button className="mp-prev" disabled={busy} onClick={()=>go(0)}>上一步</button>:null}
+    <button className="mp-prev" disabled={busy} onClick={step?()=>go(0):reset}>{step?'上一步':'重置'}</button>
     {step===1&&tape&&params&&<small>循环 {round(params.end-params.start)} mm</small>}
-    <button className="mp-primary" disabled={busy||!ready} onClick={()=>step?save():go(1)}>{busy?'保存中…':step?<><Icon name="check"/>{tape?'保存循环':'保存印迹'}</>:<>下一步<Icon name="next"/></>}</button>
+    {!step&&<button className="mp-primary" disabled={busy||!ready} onClick={()=>go(1)}>下一步<Icon name="next"/></button>}
    </footer>
   </section>
  </dialog>;

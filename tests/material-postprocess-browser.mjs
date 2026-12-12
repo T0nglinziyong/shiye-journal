@@ -70,12 +70,14 @@ try{
     return button.textContent==='取消'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('.mp-head .material-dialog-cancel');
     button.focus();return !button.querySelector('svg')&&getComputedStyle(button).outlineStyle==='none'&&
-      document.querySelectorAll('.mp-foot button').length===1&&document.querySelector('.mp-foot .mp-primary')?.textContent.includes('下一步');})()`),
-  'Processing starts with a borderless text cancel in the header and no duplicate footer cancel');
+      document.querySelector('.mp-head .material-dialog-apply')?.textContent==='应用'&&
+      document.querySelector('.mp-foot .mp-prev')?.textContent==='重置'&&
+      document.querySelector('.mp-foot .mp-primary')?.textContent.includes('下一步');})()`),
+  'Processing shares the editor header actions while step navigation stays below');
   assert.equal(await evaluate('document.querySelector(".mp-steps [aria-pressed=true]").textContent'),'1提取图案');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('[data-act=detail-process]');
     return !!button.closest('.detail-small')||parseFloat(getComputedStyle(button).marginTop)>=12;})()`));
-  let mobileProcessingSize;
+  let mobileProcessingSize,processingActions;
   for(const [width,height] of [[320,568],[390,844],[1024,600]]){
     await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<760});
     await evaluate('new Promise(resolve=>setTimeout(resolve,80))');
@@ -85,7 +87,15 @@ try{
         bodyScroll:body.scrollWidth,bodyHeight:body.clientHeight,contentHeight:body.scrollHeight,
         footerBottom:foot.bottom,viewportWidth:innerWidth,viewportHeight:innerHeight,
         documentWidth:document.documentElement.scrollWidth};})()`);
-    if(width===390)mobileProcessingSize={width:layout.right-layout.left,height:layout.bottom-layout.top};
+    if(width===390){
+      mobileProcessingSize={width:layout.right-layout.left,height:layout.bottom-layout.top};
+      processingActions=await evaluate(`(()=>{const head=document.querySelector('.mp-head');
+        const cancel=head.querySelector('.material-dialog-cancel'),apply=head.querySelector('.material-dialog-apply');
+        const action=button=>{const style=getComputedStyle(button);return {
+          color:style.color,background:style.backgroundColor,border:style.borderTopWidth,
+          radius:style.borderTopLeftRadius,height:button.getBoundingClientRect().height};};
+        return {cancel:action(cancel),apply:action(apply)};})()`);
+    }
     assert.ok(layout.left>=-1&&layout.right<=layout.viewportWidth+1&&layout.top>=-1&&
       layout.bottom<=layout.viewportHeight+1&&layout.footerBottom<=layout.viewportHeight+1&&
       layout.bodyScroll<=layout.bodyWidth+1&&layout.documentWidth<=layout.viewportWidth+1,
@@ -121,7 +131,7 @@ try{
   await wait('.mp-steps button:nth-child(2)[aria-pressed=true]');
   assert.equal(await evaluate('document.querySelector(".mp-colors [aria-pressed=true]")?.getAttribute("aria-label")'),'印泥 #ad493a');
   assert.equal(await evaluate('!!document.querySelector(".mp-seg")'),false);
-  await click('.mp-primary');
+  await click('.material-dialog-apply');
   await evaluate(`new Promise((resolve,reject)=>{const start=performance.now(),poll=()=>{
     if(!document.querySelector('.material-postprocess-v4'))resolve();
     else if(performance.now()-start>5000)reject(Error(document.querySelector('.mp-error')?.textContent||'保存未结束'));
@@ -150,6 +160,13 @@ try{
   const coverShot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-detail-cover-v4.png',Buffer.from(coverShot.data,'base64'));
   await click('[data-act="detail-edit"]','.material-editor-dialog');
+  const editorActions=await evaluate(`(()=>{const head=document.querySelector('.asset-edit-head');
+    const action=button=>{const style=getComputedStyle(button);return {
+      color:style.color,background:style.backgroundColor,border:style.borderTopWidth,
+      radius:style.borderTopLeftRadius,height:button.getBoundingClientRect().height};};
+    return {cancel:action(head.querySelector('.material-dialog-cancel')),
+      apply:action(head.querySelector('.material-dialog-apply'))};})()`);
+  assert.deepEqual(processingActions,editorActions,'Processing and editor actions should match visually');
   assert.ok(await evaluate(`(()=>{const button=document.querySelector('#asset-dialog-close'),style=getComputedStyle(button);
     return button.textContent==='取消'&&!button.querySelector('svg')&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px';})()`));
   assert.ok(await evaluate(`Math.abs(document.querySelector('.material-editor-dialog').getBoundingClientRect().width-370)<1`));
@@ -196,7 +213,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,50));}return false;})()`));
   await click('.mp-primary');
   await wait('.mp-steps button:nth-child(2)[aria-pressed=true]');
-  await click('.mp-primary');
+  await click('.material-dialog-apply');
   await evaluate(`new Promise((resolve,reject)=>{const start=performance.now(),poll=()=>{
     if(!document.querySelector('.material-postprocess-v4'))resolve();
     else if(performance.now()-start>5000)reject(Error(document.querySelector('.mp-error')?.textContent||'保存未结束'));
