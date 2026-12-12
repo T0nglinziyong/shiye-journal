@@ -105,6 +105,7 @@ import {projectSemanticFingerprint} from './project-semantic.js';
 import {retireSplitPiece} from './material-split.js';
 import {readAlphaMask,extractAlphaMask} from './alpha-mask-blob.js';
 import {renderHighResolutionCutout} from './cutout-full-resolution.js';
+import {restoreCandidateFrameBlob} from './cutout-source-repair.js';
 import {materialStorageBlobs} from './material-storage-resolution.js';
 import {sha256Hex} from './task-fingerprint.js';
 import {checkpointEditorHistory,ensureEditorHistory,resetEditorHistory,takeEditorHistoryStep} from './editor-history-scope.js';
@@ -3626,16 +3627,22 @@ async function openCutoutCheck(id,candidate=null){
       :await db.get('blobs',a.candidateFrameBlobId||a.originalBlobId||a.blobId).then(row=>row?.data);
     if(!(fullRGB instanceof Blob)||!fullRGB.size)
       throw Error('完整候选框原图尚未同步完成；未降低原始素材清晰度');
-    const completePNG=await renderHighResolutionCutout(fullRGB,maskBlob,nextProcessing);
+    let completeFrame=fullRGB;
+    if(nextProcessing.backgroundCrop){
+      const background=await loadBackgroundPhoto();
+      try{completeFrame=await restoreCandidateFrameBlob(fullRGB,background,nextProcessing.backgroundCrop);}
+      finally{if(!(background instanceof Blob))background?.close?.();}
+    }
+    const completePNG=await renderHighResolutionCutout(completeFrame,maskBlob,nextProcessing);
     blob=completePNG;
     if(candidate){
-      candidate.originalCutoutBlob||=originalRecognition;candidate.candidateFrameBlob=fullRGB;candidate.processingRecord=nextProcessing;candidate.blob=blob;candidate.previewOnly=false;URL.revokeObjectURL(candidate.url);candidate.url=URL.createObjectURL(blob);if(width&&height){candidate.width=width;candidate.height=height;}
+      candidate.originalCutoutBlob||=originalRecognition;candidate.candidateFrameBlob=completeFrame;candidate.processingRecord=nextProcessing;candidate.blob=blob;candidate.previewOnly=false;URL.revokeObjectURL(candidate.url);candidate.url=URL.createObjectURL(blob);if(width&&height){candidate.width=width;candidate.height=height;}
       for(const rec of state.importRecords){const index=rec.candidateData?.findIndex(c=>c===candidate||c.region===candidate.region);if(index>=0){Object.assign(rec.candidateData[index],candidate);rec.candidateURLs[index]=candidate.url;rec.manualEdits=true;if(state.importStep==='inspect')rec.confirmed=false;}}
       if(state.importRecords[state.importIndex]?.candidateData===state.importCandidateData)state.importCandidateURLs=state.importCandidateData.map(c=>c.url);
       saveActiveImportRecord();
     }else{
       const storedMaterial=await materialStorageBlobs(
-        completePNG,fullRGB,width||sizeWidth,height||sizeHeight);
+        completePNG,completeFrame,width||sizeWidth,height||sizeHeight);
       blob=storedMaterial.cutout;
       const frameId=a.candidateFrameBlobId||uid();
       // Existing imports can retain their original recognition PNG as a

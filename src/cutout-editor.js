@@ -7,6 +7,7 @@ import {decodeImageBlob} from './image-blob-decoder.js';
 import {readAlphaMask,encodeAlphaMask} from './alpha-mask-blob.js';
 import {shrinkEditorBitmap,resampleMask,scaleFramePlacement,CUTOUT_EDIT_EDGE} from './cutout-edit-resolution.js';
 import {containBox} from './preview-geometry.js';
+import {restoreCandidateFramePixels} from './cutout-source-repair.js';
 import {onDialogClosed} from './dialog-lifecycle.js';
 
 const wrap=a=>((a+180)%360+360)%360-180;
@@ -247,7 +248,26 @@ export async function showCutoutEditor({
       const image=value instanceof Blob?await decodeImageBlob(value):value;
       if(!preview.isConnected){image.close?.();return;}
       backgroundPhoto=shrinkEditorBitmap(image,1600);
-      if(showScene())draw();
+      const repaired=restoreCandidateFramePixels(frame,backgroundPhoto,backgroundCrop);
+      if(sourceAlpha.some(alpha=>alpha<255)){
+        const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+        canvas.getContext('2d').drawImage(repaired||frame,placement.x,placement.y,
+          placement.width,placement.height,0,0,w,h);
+        const fallback=canvas.getContext('2d').getImageData(0,0,w,h).data;
+        for(let i=0;i<sourceAlpha.length;i++){
+          const pixel=i*4;
+          if(fallback[pixel+3]<=sourceAlpha[i])continue;
+          sourcePixels.data[pixel]=fallback[pixel];
+          sourcePixels.data[pixel+1]=fallback[pixel+1];
+          sourcePixels.data[pixel+2]=fallback[pixel+2];
+          sourcePixels.data[pixel+3]=sourceAlpha[i]=fallback[pixel+3];
+        }
+      }
+      if(highFrame){
+        const repairedHigh=restoreCandidateFramePixels(highFrame,backgroundPhoto,backgroundCrop);
+        if(repairedHigh){highFrame.close?.();highFrame=repairedHigh;}
+      }
+      draw();
     }catch(error){console.warn('校正照片背景暂不可用',error);}
   };
   const drawBackgroundScene=()=>{
@@ -609,11 +629,16 @@ export async function showCutoutEditor({
   await new Promise(resolve=>requestAnimationFrame(resolve));
   if(isCancelled()||!modal.open)return;
   panel();draw();
+  if(hasBackgroundScene&&sourceAlpha.some(alpha=>alpha<255))void fetchBackgroundPhoto();
   void loadFullFrame().then(async blob=>{
     if(!(blob instanceof Blob)||!preview.isConnected)return;
     const image=await decodeImageBlob(blob);
     if(!preview.isConnected){image.close?.();return;}
     highFrame=image;
+    if(backgroundPhoto){
+      const repaired=restoreCandidateFramePixels(highFrame,backgroundPhoto,backgroundCrop);
+      if(repaired){highFrame.close?.();highFrame=repaired;}
+    }
     draw();
   }).catch(()=>{});
 }
