@@ -131,6 +131,13 @@ try{
   await click('.detail-cover-magnify button:first-of-type');
   await evaluate('new Promise(resolve=>setTimeout(resolve,160))');
   assert.ok(await evaluate('document.querySelector(".detail-picture .tape-flat-preview").width')>loopWidth);
+  const beforeDrag=await evaluate('document.querySelector(".detail-picture .tape-flat-preview").toDataURL()');
+  const center=await evaluate(`(()=>{const r=document.querySelector('.detail-picture .tape-flat-preview').getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',x:center.x,y:center.y,button:'left',clickCount:1});
+  await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:center.x+58,y:center.y,button:'left',buttons:1});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:center.x+58,y:center.y,button:'left',clickCount:1});
+  assert.notEqual(await evaluate('document.querySelector(".detail-picture .tape-flat-preview").toDataURL()'),beforeDrag);
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
