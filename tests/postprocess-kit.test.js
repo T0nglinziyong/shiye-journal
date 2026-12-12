@@ -2,13 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {estimateInkField,imprintAlpha,tintImprint} from '../src/postprocess/imprint.js';
 import {estimateFlatTape,repeatUV,textureWindow,periodMM} from '../src/postprocess/flat-tape.js';
-import {materialProcessingSource,mergeMaterialProcessing} from '../src/material-postprocess.js';
+import {imprintContentBounds,materialProcessingSource,mergeMaterialProcessing} from '../src/material-postprocess.js';
 function frame(w,h,f){
   const image=new Uint8ClampedArray(w*h*4);
   for(let y=0;y<h;y++) for(let x=0;x<w;x++) image.set(f(x,y),4*(y*w+x));
   return image;
 }
 const wood=()=>[180,151,106,255], ink=()=>[25,23,18,255];
+test('印迹有效范围保留边距并排除画布的大块透明留白',()=>{
+  const alpha=new Uint8ClampedArray(100*80);
+  for(let y=52;y<70;y++)for(let x=72;x<91;x++)alpha[y*100+x]=220;
+  assert.deepEqual(imprintContentBounds(alpha,100,80),
+    {left:70,top:50,right:93,bottom:72});
+});
 test('处理提交合并最新标题并拒绝旧抠图版本',()=>{
   const old={id:'a',title:'旧名',blobId:'original',finalMaskBlobId:'mask-1',
     tapeProcessing:{confirmed:true},imprintProcessing:{confirmed:true,blobId:'old-imprint'}};

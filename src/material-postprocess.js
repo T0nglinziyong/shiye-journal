@@ -19,6 +19,19 @@ export function mergeMaterialProcessing(asset,type,result,expectedSource){
   return next;
 }
 
+export function imprintContentBounds(alpha,width,height){
+  let left=width,top=height,right=-1,bottom=-1;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(alpha[y*width+x]<=32)continue;
+    left=Math.min(left,x);top=Math.min(top,y);
+    right=Math.max(right,x);bottom=Math.max(bottom,y);
+  }
+  if(right<left)return null;
+  const pad=Math.max(2,Math.round(Math.max(right-left+1,bottom-top+1)*.025));
+  return {left:Math.max(0,left-pad),top:Math.max(0,top-pad),
+    right:Math.min(width,right+pad+1),bottom:Math.min(height,bottom+pad+1)};
+}
+
 export function prepareImprint(image,{mode='auto',threshold=.16,color='#282320',opacity=1,
   backgroundRGB,inkRGB,crop={left:0,top:0,right:1,bottom:1},mirror=false}={}){
   const region=normalizeTapeFlatCrop(crop)||{left:0,top:0,right:1,bottom:1};
@@ -40,13 +53,22 @@ export function prepareImprint(image,{mode='auto',threshold=.16,color='#282320',
   if(!rgb)throw Error('印泥颜色无效');
   const channels=[0,2,4].map(i=>parseInt(rgb.slice(i,i+2),16));
   const tinted=tintImprint(alpha,channels,opacity);
+  const bounds=imprintContentBounds(alpha,sw,sh);
+  if(!bounds)return null;
   const output=document.createElement('canvas');output.width=sw;output.height=sh;
   const out=output.getContext('2d');
   out.putImageData(new ImageData(tinted,sw,sh),0,0);
+  let finished=output;
   if(mirror){const flipped=document.createElement('canvas');flipped.width=sw;flipped.height=sh;
     const paint=flipped.getContext('2d');paint.translate(sw,0);paint.scale(-1,1);paint.drawImage(output,0,0);
-    return {canvas:flipped,coverage:cover,mode:model?.mode||'alpha',crop:region};}
-  return {canvas:output,coverage:cover,mode:model?.mode||'alpha',crop:region};
+    finished=flipped;}
+  const trimmed=document.createElement('canvas');
+  trimmed.width=bounds.right-bounds.left;trimmed.height=bounds.bottom-bounds.top;
+  const trimmedLeft=mirror?sw-bounds.right:bounds.left;
+  trimmed.getContext('2d').drawImage(finished,trimmedLeft,bounds.top,trimmed.width,trimmed.height,
+    0,0,trimmed.width,trimmed.height);
+  return {canvas:trimmed,coverage:cover,mode:model?.mode||'alpha',crop:region,
+    contentBounds:{left:bounds.left/sw,top:bounds.top/sh,right:bounds.right/sw,bottom:bounds.bottom/sh}};
 }
 
 export function analyzeTape(image,axis,manualCrop=null,{maxSize=720}={}){

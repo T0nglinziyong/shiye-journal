@@ -2787,6 +2787,9 @@ async function runAppAction(action,id,value){try{
     const crop=result.params?.crop;
     if(crop){item.width*=crop.right-crop.left;item.height*=crop.bottom-crop.top;
       item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
+    const bounds=result.contentBounds;
+    if(bounds){item.width*=bounds.right-bounds.left;item.height*=bounds.bottom-bounds.top;
+      item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
     item.manualVisualResize=true;
     item.imprintPlacement={version:1,sourceBlobId:result.blobId};
     item.materialUnitIndex=Math.max(-1,...d.items.filter(node=>node.assetID===a.id)
