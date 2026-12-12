@@ -5,6 +5,11 @@ const polygonArea=points=>Math.abs(points.reduce((sum,point,index)=>{
   const next=points[(index+1)%points.length];
   return sum+point.x*next.y-next.x*point.y;
 },0))/2;
+const contains=(point,quad)=>quad.reduce((inside,a,index)=>{
+  const b=quad[(index+3)%quad.length];
+  return (a.y>point.y)!==(b.y>point.y)&&
+    point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y)+a.x?!inside:inside;
+},false);
 
 function orderCorners(points){
   const bySum=[...points].sort((a,b)=>a.x+a.y-b.x-b.y),
@@ -46,7 +51,7 @@ function fitContour(cv,contour){
   }finally{hull.delete();approx.delete();}
 }
 
-export function detectScannerLiveQuad(cv,{pixels,width,height},own){
+export function detectScannerLiveQuad(cv,{pixels,width,height,focusPoint},own){
   const source=own(cv.matFromArray(height,width,cv.CV_8UC4,pixels)),
     gray=own(new cv.Mat()),edges=own(new cv.Mat()),
     kernel=own(cv.Mat.ones(3,3,cv.CV_8U));
@@ -68,13 +73,27 @@ export function detectScannerLiveQuad(cv,{pixels,width,height},own){
           const fitted=fitContour(cv,contour);
           if(!fitted||area/fitted.hullArea<=.7)continue;
           const score=scoreQuad(fitted.points,fitted.hullArea);
-          if(score>0)candidates.push({points:fitted.points,score});
+          if(score>0)candidates.push({points:fitted.points,score,area:polygonArea(fitted.points)});
         }finally{contour.delete();}
       }
     }finally{contours.delete();hierarchy.delete();}
     if(candidates.length)break;
   }
   if(!candidates.length)return null;
-  const best=candidates.reduce((winner,candidate)=>candidate.score>winner.score?candidate:winner);
+  let choices=candidates;
+  if(Number.isFinite(focusPoint?.x)&&Number.isFinite(focusPoint?.y)){
+    const focus={x:focusPoint.x*width,y:focusPoint.y*height},
+      containing=candidates.filter(candidate=>contains(focus,candidate.points));
+    if(containing.length)choices=containing.sort((a,b)=>a.area-b.area).slice(0,1);
+    else{
+      const nearby=candidates.map(candidate=>({candidate,distance:Math.hypot(
+        candidate.points.reduce((sum,p)=>sum+p.x,0)/4-focus.x,
+        candidate.points.reduce((sum,p)=>sum+p.y,0)/4-focus.y)}))
+        .sort((a,b)=>a.distance-b.distance)[0];
+      if(!nearby||nearby.distance>.3*Math.hypot(width,height))return null;
+      choices=[nearby.candidate];
+    }
+  }
+  const best=choices.reduce((winner,candidate)=>candidate.score>winner.score?candidate:winner);
   return best.points.map(point=>({x:point.x/width,y:point.y/height}));
 }

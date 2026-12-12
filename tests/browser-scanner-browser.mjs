@@ -25,8 +25,9 @@ try{
       context.fillStyle='#f9f7e9';context.fillRect(72+(frame%2),80,340,480);
       context.strokeStyle='#252c24';context.lineWidth=5;context.strokeRect(72+(frame%2),80,340,480);frame++;};
     paint();window.__scannerFakeTimer=setInterval(paint,80);
-    const stream=canvas.captureStream(12);window.__scannerFakeStream=stream;
-    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>stream}});
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{
+      const stream=canvas.captureStream(12);window.__scannerFakeStream=stream;return stream;
+    }}});
   })()`);
   await b.click('[data-val="camera"]','.browser-scanner');
   await b.wait('.browser-scanner video');
@@ -57,6 +58,13 @@ try{
   await b.sleep(1500);
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner-queue-peek span").textContent'),'1',
     'A stationary sheet must trigger one automatic shot, not repeated duplicates');
+  await b.click('.browser-scanner-close');
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner")'),null);
+  await b.click('[data-val="camera"]','.browser-scanner');
+  await b.wait('.browser-scanner-review>div');
+  assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),1,
+    'The scanner should restore photos after closing and reopening');
+  await b.click('.browser-scanner-review header button');
   await b.click('.browser-scanner-header-actions button:first-child');
   assert.equal(await b.evaluate('document.querySelectorAll(".browser-scanner-review>div").length'),0);
   assert.equal(await b.evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),0);
@@ -74,5 +82,14 @@ try{
   assert.equal(await b.evaluate('document.querySelectorAll(".queue-card").length'),1);
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner")'),null);
   assert.equal(await b.evaluate('window.__scannerFakeStream.getVideoTracks()[0].readyState'),'ended');
+  const draftClearingStarted=Date.now();
+  while(await b.evaluate(`new Promise((resolve,reject)=>{
+    const request=indexedDB.open('shiye-scanner-drafts');request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{const tx=request.result.transaction('batches','readonly');
+      const get=tx.objectStore('batches').getAll();get.onsuccess=()=>resolve(get.result.length);get.onerror=()=>reject(get.error);};
+  })`)){
+    if(Date.now()-draftClearingStarted>30000)throw Error('A completed import did not clear its camera draft');
+    await b.sleep(100);
+  }
   assert.deepEqual(b.errors,[]);
 }finally{await b.close();}

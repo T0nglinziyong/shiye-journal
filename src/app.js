@@ -1836,9 +1836,9 @@ async function runAppAction(action,id,value){try{
     if(value==='camera'){
       const {BrowserScanner}=await import('./react-browser-scanner.jsx');
       openOverlay(createElement(BrowserScanner,{
-        maxPhotos:Math.max(0,12-state.importRecords.length),onClose:closeOverlay,
+        maxPhotos:Math.max(0,12-state.importRecords.length),accountId:state.accountId,onClose:closeOverlay,
         onGallery:()=>{closeOverlay();fileInput.removeAttribute('capture');fileInput.click();},
-        onFinish:async(files,cameraCorners)=>{closeOverlay();await receiveImportPhotos(files,{cameraCorners});}
+        onFinish:async(files,cameraCorners)=>{closeOverlay();return receiveImportPhotos(files,{cameraCorners});}
       }));
     }else{fileInput.removeAttribute('capture');fileInput.click();}
     break;
@@ -5127,7 +5127,7 @@ async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
  try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
-async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return;try{
+async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
   if(state.importDirect){
     const start=state.importRecords.length;
     for(const [offset,file] of images.entries()){
@@ -5140,7 +5140,7 @@ async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[..
         selection:[0],candidates:[],candidateData:[candidate],candidateURLs:[]});
     }
     state.importIndex=start;state.importStep='review';state.route='import';render();window.scrollTo(0,0);
-    return;
+    return true;
   }
   saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
   cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
@@ -5151,7 +5151,7 @@ async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[..
   // decoded and corrected. Matching waits for it before ranking assets.
   if(state.importMode==='match')void prepareImportMatchIndex(state.importRecords[start])
     .catch(error=>console.warn('素材特征预热待匹配时重试',error));
-  await switchImportRecord(start,true);}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));}}
+  await switchImportRecord(start,true);return true;}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));return false;}}
 fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveImportPhotos(files);};
 workFileInput.onchange=async()=>{const file=workFileInput.files?.[0];workFileInput.value='';if(!file)return;if(file.type.startsWith('image/')){await receiveImportPhotos([file]);return;}
   try{await importEditableFile(file);}

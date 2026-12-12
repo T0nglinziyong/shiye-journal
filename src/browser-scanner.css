@@ -16,6 +16,11 @@
 .browser-scanner-stage video{object-fit:cover}
 .browser-scanner-outline{pointer-events:none}
 .browser-scanner-outline polygon{fill:#25c88a2a;stroke:#41dfaa;stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.browser-scanner-focus{position:absolute;width:48px;height:48px;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 2px #155d41;animation:scanner-focus-pulse .38s ease-out}
+@keyframes scanner-focus-pulse{from{opacity:.4;transform:translate(-50%,-50%) scale(1.5)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.browser-scanner-auto-progress{position:absolute;bottom:5px;left:16px;right:104px;height:4px;border-radius:4px;background:#ffffff50;overflow:hidden}
+.browser-scanner-auto-progress span{display:block;height:100%;border-radius:4px;background:#46dda9;transition:width .16s ease-out}
+.browser-scanner-draft-issue{position:absolute;top:10px;left:16px;right:16px;margin:0;padding:8px;border-radius:6px;background:#6b291ddd;color:#fff;font-size:12px}
 .browser-scanner-status{position:absolute;bottom:18px;left:16px;max-width:calc(100% - 118px);margin:0;padding:7px 10px;border-radius:6px;background:#07120ec9;color:#e6f8ed;font-size:12px;line-height:1.4;text-wrap:pretty}
 .browser-scanner-queue-peek{position:absolute;right:16px;bottom:14px;display:grid;justify-items:center;gap:4px;width:72px;padding:0;text-align:center}
 .browser-scanner-queue-peek img{display:block;width:62px;height:68px;object-fit:cover;border:2px solid #fff;border-radius:4px;background:#18251c}
