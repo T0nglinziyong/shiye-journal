@@ -44,6 +44,7 @@ export const OUTSIDE='library:unassigned';
 export const OUTSIDE_META='library-unassigned-settings';
 export function outsideSeries(settings){
   return {id:OUTSIDE,title:'未归入系列',folderID:null,virtual:true,
+    styleTags:settings?.styleTags,semanticTags:settings?.semanticTags,
     introduction:settings?.introduction||'',coverLayout:settings?.coverLayout??null,
     coverAssetIDs:settings?.coverAssetIDs??null};
 }

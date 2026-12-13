@@ -139,7 +139,6 @@ import {manualPhysicalRegion} from './manual-import-geometry.js';
 import {postprocessSamCandidates} from './sam-postprocess.js';
 import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 import {seriesCovers,markProjectAssetsUsed,usedAssetIDs} from './library-model.js';
-import {clearSeriesContentFilters,snapshotSeriesContentFilters,restoreSeriesContentFilters} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
 import {SeriesEditorDialog} from './react-series-editor.jsx';
 import {OnboardingDialog} from './react-onboarding.jsx';
@@ -598,8 +597,6 @@ function captureNavigation(scrollY=window.scrollY){
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
   libraryView:parity.libraryView,locationID:parity.locationID,
   preFilterScroll:parity.preFilterScroll,expandedGroups:parity.expandedGroups||[],
-  seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'created',
-  seriesAscending:!!parity.seriesAscending,seriesFilters:snapshotSeriesContentFilters(),
   selectionMode:parity.selectionMode,selected:[...parity.selected],
   showOnlySelected:parity.showOnlySelected,pages:snapshotCatalogPages(),scrollY
 };}
@@ -649,9 +646,6 @@ function applyNavigation(snapshot){
   parity.workFilters=snapshot.workFilters||null;
   parity.preFilterScroll=snapshot.preFilterScroll;parity.expandedGroups=snapshot.expandedGroups||[];
   parity.locationID=snapshot.locationID||null;parity.libraryView=snapshot.libraryView;
-  parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
-  parity.seriesAscending=!!snapshot.seriesAscending;
-  restoreSeriesContentFilters(snapshot.seriesFilters);
   parity.selectionMode=snapshot.selectionMode||null;
   parity.selected=new Set(snapshot.selected||[]);
   parity.showOnlySelected=!!snapshot.showOnlySelected;
@@ -739,6 +733,7 @@ function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceH
     state.inspectorSession=null;state.fabricInspectorOpen=false;
   }
   cancelRouteScroll();
+  const wasAddingSeries=!!state.addingToSeries;
   if(state.addingToSeries){
     if(back||restoreSnapshot||!['library','series'].includes(name)){
       state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
@@ -768,7 +763,12 @@ function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceH
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot){
+  // Back restores the location and scroll, keeping the current library criteria.
+  const shared=mainRoute(priorRoute)==='library'&&mainRoute(name)==='library'&&!wasAddingSeries;
+  applyNavigation(shared?{...restoreSnapshot,query:state.query,sort:state.sort,
+    catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter}:restoreSnapshot);
+}
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
 if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
@@ -905,10 +905,9 @@ function navigateCatalog(view,id=null,returning=false){
   const flat=['flat','pending','trash'].includes(view);
   if(view==='trash')finishSelection(parity);
   parity.libraryTab=view==='flat'?'all':flat?view:'series';
-  parity.libraryView=view;parity.locationID=id;parity.seriesQuery='';
+  parity.libraryView=view;parity.locationID=id;
   state.seriesID=nested?id:'all';
-  state.query='';state.status=view==='pending'?'pendingReview':'all';state.kind='all';
-  state.catalogKindFilter='all';state.catalogStatusFilter='all';state.libraryRecent=false;
+  state.status=view==='pending'?'pendingReview':'all';state.kind='all';state.libraryRecent=false;
   resetCatalogPage('library');route(flat||nested?'library':'series',{catalogOrigin,replaceHistory:returning});
 }
 function render(){
@@ -2016,9 +2015,8 @@ async function runAppAction(action,id,value){try{
     const seriesID=state.addingToSeries;
     if(!seriesID)break;
     const origin=state.seriesAddOrigin;
-    state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
     if(origin)route(origin.route,{restoreSnapshot:origin,replaceHistory:true});
-    else navigateCatalog('group',seriesID,true);
+    else{state.addingToSeries=null;finishSelection(parity);navigateCatalog('group',seriesID,true);}
     toast('已取消添加素材');break;
   }
   case 'series-add-view-selected':{
@@ -2039,9 +2037,8 @@ async function runAppAction(action,id,value){try{
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
     const origin=state.seriesAddOrigin;
-    state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
     if(origin)route(origin.route,{restoreSnapshot:origin,replaceHistory:true});
-    else navigateCatalog('group',seriesID,true);
+    else{state.addingToSeries=null;finishSelection(parity);navigateCatalog('group',seriesID,true);}
     toast('素材已加入系列');break;
   }
   case 'new-series':openSeriesEditor();break;case 'series-detail':state.seriesID=id;route('library');break;
@@ -3915,6 +3912,7 @@ function openSeriesEditor(id,folderID=null){
     source:image,onClose:closeOverlay,onSave:async values=>{
       if(virtual){
         const settings={id:OUTSIDE_META,kind:'libraryOutsideSettings',introduction:values.introduction,
+          styleTags:parseTags(values.styleTags),semanticTags:parseTags(values.semanticTags),
           coverLayout:values.coverLayout,coverAssetIDs:values.coverAssetIDs,updatedAt:new Date().toISOString()};
         await db.put('meta',settings);
         state.outsideSettings=settings;render();toast('系列已保存');return;
@@ -5670,9 +5668,9 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     mainNavigation.reset();
     matchingScrollMemory=null;
     parity.libraryTab='series';parity.workTab='all';parity.workFilters=null;
-    parity.seriesQuery='';parity.seriesSort='created';parity.seriesAscending=false;
+    state.catalogKindFilter='all';state.catalogStatusFilter='all';
     parity.selected.clear();parity.selectionMode=null;parity.showOnlySelected=false;
-    clearCatalogPages();clearSeriesContentFilters();routeScroll.clear();
+    clearCatalogPages();routeScroll.clear();
     state.route='series';state.query='';state.kind='all';state.status='all';state.sort='newest';
     state.seriesID='all';state.detailAssetID=null;state.previewProjectID=null;
     state.similarReturnStack=[];state.similarReturnToken=0;

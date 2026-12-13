@@ -159,7 +159,7 @@ export function MaterialPieceImage({asset,item,source}){
   },[src,item?.id,geometry,piece]);
   return <div ref={card} className="material-piece-image" data-piece-id={item?.id}>
     {src?(piece?<img src={src} data-asset-image-id={asset?.id} loading="lazy" decoding="async" alt="" style={{visibility:'hidden'}}/>:
-      <TapeAssetImage asset={asset} src={src} viewMode={asset.kind==='seal'&&!item?'imprint':undefined} alt=""/>):<span>无预览</span>}
+      <TapeAssetImage asset={asset} src={src} viewMode={!item&&asset.kind==='tape'?'flat':asset.kind==='seal'&&!item?'imprint':undefined} alt=""/>):<span>无预览</span>}
   </div>;
 }
 

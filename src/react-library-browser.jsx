@@ -103,10 +103,7 @@ export function LibraryHeader({browser,children}){
     <div className="tools7" ref={ref}>
       {!choosing&&!special&&<button type="button" className="more-btn" aria-label="更多操作" aria-expanded={menu==='more'}
         onClick={()=>setMenu(menu==='more'?false:'more')}><Mark name="more"/></button>}
-      {browser.filtered&&!review&&!pending&&!choosing?
-        <span className="library-view-trigger filtered-view" title="清空筛选后恢复原视图">
-          <Mark name="flat" size={19}/>平铺
-        </span>:!pending&&<>
+      {!pending&&<>
         <button type="button" className="library-view-trigger" aria-label={'切换视图，当前为'+opts.find(([key])=>key===view)?.[1]}
           aria-expanded={menu==='view'} onClick={()=>setMenu(menu==='view'?false:'view')}>
           <Mark name={view} size={19}/>{opts.find(([key])=>key===view)?.[1]}<Mark name="down" size={14}/>
