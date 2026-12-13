@@ -209,7 +209,7 @@ export function TapeAssetImage({asset,src,alt='',loading='lazy',priority=false,o
     style={tape?{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}:
       processedReady?{display:'none'}:undefined}/>
     {(autoImprint||centerOriginal)?<canvas ref={processed}
-      className="centered-material-preview" style={processedReady?undefined:{visibility:'hidden'}}
+      className="centered-material-preview" style={processedReady?undefined:{display:'none',visibility:'hidden'}}
       role="img" aria-label={alt}/>:null}
     {tape&&mode==='stack'?<div className="tape-stack-preview" role="img" aria-label={alt}
       style={ready?undefined:{visibility:'hidden'}}>{[0,1,2].map(i=><canvas key={i}

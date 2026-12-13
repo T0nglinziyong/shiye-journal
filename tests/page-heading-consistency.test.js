@@ -4,14 +4,14 @@ import {readFile} from 'node:fs/promises';
 
 const load=name=>readFile(new URL('../src/'+name,import.meta.url),'utf8');
 
-test('materials and works use compact tabs while matching retains its heading',async()=>{
+test('materials and works use compact navigation while matching retains its heading',async()=>{
  const [react,css]=await Promise.all([
    load('react-routes.jsx'),load('page-heading.css')
  ]);
  assert.match(react,/view-head unified-page-heading/);
  assert.match(react,/unified-heading-copy/);
  assert.match(react,/FROM YOUR DESK TO YOUR PAGES/);
- assert.match(react,/<MaterialTopbar tabs=\{materialTabs\}/);
+ assert.match(react,/<LibraryHeader browser=\{browser\}/);
  assert.match(react,/<MaterialTopbar tabs=\{WORK_TABS\} active=\{tab\}/);
  assert.match(react,/<h1>素材搭配<\/h1>/);
  assert.match(css,/\.unified-page-heading \.unified-heading-copy h1/);
@@ -23,7 +23,7 @@ test('series detail, import and settings share typography without replacing mobi
  const [react,css,responsive]=await Promise.all([
    load('react-routes.jsx'),load('page-heading.css'),load('responsive.css')
  ]);
- assert.match(react,/<MaterialTopbar back title=\{series.title\}/);
+ assert.match(react,/series-contents[\s\S]*?\{header\}/);
  assert.match(css,/\.series-heading \.series-copy h1/);
  assert.match(css,/\.import-review > h1/);
  assert.match(css,/\.settings-page > h1/);

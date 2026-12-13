@@ -1,24 +1,41 @@
-import {seriesCovers,seriesMembers} from './library-model.js';
+import {OUTSIDE,isFolder,scopedAssets} from './library-hierarchy.js';
+import {libraryMatches} from './library-page-data.js';
+import {inventoryCountIndex,materialUsageCount,stockCount} from './material-inventory.js';
+import {addQuantity} from './inventory-quantity.js';
 
-const filtersByID=new Map();
-const filters=id=>{if(!filtersByID.has(id))filtersByID.set(id,{query:'',kind:'all',status:'all',sort:'recent',ascending:false});return filtersByID.get(id);};
-export function clearSeriesContentFilters(){filtersByID.clear();}
-export function snapshotSeriesContentFilters(){return Object.fromEntries([...filtersByID].map(([id,value])=>[id,{...value}]));}
-export function restoreSeriesContentFilters(snapshot){
-  filtersByID.clear();
-  if(!snapshot||typeof snapshot!=='object')return;
-  for(const [id,value] of Object.entries(snapshot)){
-    if(id.length>500||!value||typeof value!=='object')continue;
-    filtersByID.set(id,{query:String(value.query||''),kind:value.kind||'all',
-      status:value.status||'all',sort:value.sort||'recent',ascending:!!value.ascending});
-  }
+// Keep the stored series ID intact for "inside"/"outside". Only the search
+// text includes ancestor names, so a folder query still works inside it.
+export function catalogScope(state,index,id){
+  const series=state.query?.trim()?[...index.groups.values()].filter(x=>!isFolder(x)).map(x=>({
+    id:x.id===OUTSIDE?null:x.id,
+    title:index.path(x.id).map(k=>{
+      const g=index.groups.get(k);
+      return [g.title,g.introduction,...g.styleTags||[],...g.semanticTags||[]].filter(Boolean).join(' ');
+    }).join(' ')
+  })):state.series;
+  return {...state,seriesID:'all',series,assets:scopedAssets(index,id)};
 }
-export function seriesContentsModel(state){
-  const series=state.series.find(item=>item.id===state.seriesID);
-  if(!series)return null;
-  const filter=filters(series.id);
-  const effectiveSeries={...series,coverLayout:series.coverLayout??state.preferences?.seriesCoverLayout??'auto'};
-  return {series:effectiveSeries,filter,all:state.assets.filter(asset=>asset.seriesID===series.id&&!asset.isProjectInternal),
-    members:seriesMembers(series.id,state.assets,filter,state.projects,state.inventoryRecords,state.series),
-    covers:seriesCovers(effectiveSeries,state.assets)};
+
+// Run the same material query before pagination for every branch. Keep the
+// full index for navigation, editing and moving into non-matching groups.
+export function catalogBranches(state,index,id,filtering){
+  const items=libraryMatches(catalogScope(state,index,id));
+  const members=new Map(),visible=new Set(),rank=new Map(),totals=new Map();
+  const inventory=['usage','stock'].some(key=>state.sort?.startsWith(key))?
+    inventoryCountIndex(state.inventoryRecords||[]):null;
+  for(const [i,a] of items.entries()){
+    const parent=index.parent.get(a.id);
+    if(!members.has(parent))members.set(parent,[]);
+    members.get(parent).push(a);
+    rank.set(a.id,i);
+    const amount=!inventory?0:state.sort.startsWith('stock')?stockCount(a,inventory):
+      materialUsageCount(a,state.projects||[],state.inventoryRecords||[],inventory);
+    for(const k of index.path(parent)){
+      visible.add(k);
+      if(!rank.has(k))rank.set(k,i);
+      if(inventory)totals.set(k,addQuantity(totals.get(k)||0,amount));
+    }
+  }
+  const children=filtering?new Map([...index.children].map(([k,list])=>[k,list.filter(x=>visible.has(x.id))])):index.children;
+  return {members,children,visible,rank,totals};
 }

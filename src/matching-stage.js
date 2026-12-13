@@ -1,5 +1,5 @@
 import {paperDimensions} from './paper-sizes.js';
-import {itemFromAsset} from './domain.js';
+import {creationMaterial} from './creation-material.js';
 import {sceneLayerEntries} from './scene-model.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -64,8 +64,9 @@ export function applyMatchingStage(draft,assets,basket,positions){
     // Matching uses a two-sheet workspace even when the chosen output is a
     // single sheet. Map its left sheet to the full single-page canvas.
     const pageX=draft.pageMode==='single'?x*2:x;
-    const item=itemFromAsset(asset,draft,pageX*draft.canvas.width,y*draft.canvas.height,10+index,true);
-    item.width*=scale;item.height*=scale;item.rotation=rotation;
+    const item=creationMaterial(asset,draft,pageX*draft.canvas.width,y*draft.canvas.height,10+index,true,scale);
+    if(!item.tapeStrip){item.width*=scale;item.height*=scale;}
+    item.rotation=rotation;
     // In single mode the dimmed right half of the matching workspace maps
     // beyond the real sheet. Preserve that coordinate for the standby tray.
     item.x=(draft.pageMode==='single'?pageX:
@@ -92,7 +93,7 @@ export function addMissingMatchingMaterials(page,assets,basket){
     if(present.has(id))continue;
     const asset=byID.get(id);
     if(!asset||asset.isProjectInternal)continue;
-    const item=itemFromAsset(asset,page,page.canvas.width/2,page.canvas.height/2,
+    const item=creationMaterial(asset,page,page.canvas.width/2,page.canvas.height/2,
       10+page.layers.length+added,false);
     let best=null;
     for(let row=0;row<5;row++)for(let col=0;col<5;col++){

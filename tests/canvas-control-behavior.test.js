@@ -13,6 +13,7 @@ test('iPad separates finger navigation from Pencil drawing without changing phon
     assert.equal(fingerNavigatesCanvas({pointerType:'touch',tool,iPad:false}),false);
   }
   assert.equal(fingerNavigatesCanvas({pointerType:'touch',tool:'text',iPad:true}),false);
+  assert.equal(fingerNavigatesCanvas({pointerType:'touch',tool:'tape',iPad:true}),false);
 });
 
 test('single-finger page pans while Pencil and direct material editing stay available',()=>{

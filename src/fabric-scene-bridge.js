@@ -26,7 +26,7 @@ const ringPath=(points,width,height)=>points.map(([x,y],index)=>
 // Fabric is the interactive projection. Scene v2 remains the persisted source
 // of truth, so an editor change never replaces the physical-data contract.
 export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=>null,
-  includeParked=false,editableText=true}={}){
+  includeParked=false,editableText=true,tapeBitmapLimit=4096}={}){
   const configureControls=object=>configureFabricEditorFrame(fabric,object);
   const maskGeometry=mask=>[[mask.outer,...(mask.holes||[])]];
   const clipPath=(geometry,width,height,{page=false,topOffset=0,leftOffset=0}={})=>{
@@ -234,7 +234,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
       if(!url)throw Error('素材图片尚未准备好：'+node.assetID);
       object=await fabric.FabricImage.fromURL(url,{crossOrigin:'anonymous'});
       if(node.tapeStrip){
-        const source=object.getElement(),resolution=Math.min(2,4096/Math.max(node.width,node.height)),
+        const source=object.getElement(),resolution=Math.min(2,tapeBitmapLimit/Math.max(node.width,node.height)),
           bitmap=document.createElement('canvas');
         bitmap.width=Math.max(1,Math.round(node.width*resolution));
         bitmap.height=Math.max(1,Math.round(node.height*resolution));

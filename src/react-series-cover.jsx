@@ -3,7 +3,7 @@ import {SeriesArtwork} from './react-series-artwork.jsx';
 import {loadSeriesCoverSnapshot,peekSeriesCoverSnapshot,readSeriesCoverSnapshot,rejectSeriesCoverSnapshot,seriesCoverSignature} from './series-cover-snapshot.js';
 import {coverPrefetchMargin} from './image-load-policy.js';
 
-export function SeriesCover({series,assets,seriesCovers,source,priority,account,defaultCoverLayout='auto'}){
+export function SeriesCover({series,assets,seriesCovers,source,priority,account,className='series-cover',defaultCoverLayout='auto'}){
   const coverRef=useRef(null);
   const [snapshot,setSnapshot]=useState(null);
   const [cacheMiss,setCacheMiss]=useState(null);
@@ -41,7 +41,7 @@ export function SeriesCover({series,assets,seriesCovers,source,priority,account,
     return ()=>{cancelled=true;};
   },[key,cacheMiss]);
   const visibleSnapshot=snapshot?.key===key?snapshot.url:peekSeriesCoverSnapshot({series:effectiveSeries,assets,account});
-  return <div className="series-cover" ref={coverRef}>
+  return <div className={className} ref={coverRef}>
     {!visibleSnapshot&&(cacheMiss?.key===key||!members.length)?<SeriesArtwork members={members}
       mode={effectiveSeries.coverLayout} source={source} priority={priority}/>:null}
     {visibleSnapshot?<img className="series-cover-snapshot" alt="" src={visibleSnapshot}

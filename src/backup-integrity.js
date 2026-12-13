@@ -20,8 +20,14 @@ export function validateRestoredRecords(stores,{repairs=[]}={}){
   }
   const knownAssets=new Set(keys.get('assets'));
   for(const entry of stores.trash){
-    if(!['asset','project'].includes(entry.kind)||!entry.item?.id)
+    if(!['asset','project','folder','series'].includes(entry.kind)||!entry.item?.id)
       throw Error('ZIP 最近删除记录不完整：'+entry.id);
+    if(entry.kind==='folder'||entry.kind==='series'){
+      if(![entry.lineage,entry.childIDs,entry.assetIDs].every(list=>Array.isArray(list)&&list.every(id=>typeof id==='string'))||
+        typeof entry.item.title!=='string'||(entry.kind==='folder'&&
+        (entry.item.kind!=='libraryFolder'||!String(entry.item.id).startsWith('library-folder:'))))
+        throw Error('ZIP 分组恢复记录不完整：'+entry.id);
+    }
     if(entry.kind==='asset'){
       validateAsset(entry.item,keys);
       knownAssets.add(entry.item.id);

@@ -31,7 +31,7 @@ export function createMatchingController({actions,updateMatchingRegions,queueDef
   return {
     mount(lifetime){
       lifetime.use(actions.subscribe(event=>{
-        if(event.scope!=='matching')return;
+        if(event.scope!=='matching'||event.payload.deferRefresh)return;
         updateMatchingRegions(event.payload.regions);
         if(event.payload.syncDefaults)queueDefaults();
       },{scope:'matching'}));

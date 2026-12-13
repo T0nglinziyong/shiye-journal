@@ -36,7 +36,7 @@ test('消耗不能使库存为负，记录至少关联一种素材',()=>{
   const outflow=record('outflow',[{assetId:'b',quantity:4}]);
   assert.throws(()=>applyInventoryRecordMutation([{before:null,after:outflow}],assets),/库存数量/);
   assert.throws(()=>record('intake',[]),/至少需要关联/);
-  assert.throws(()=>record('intake',[{assetId:'a',quantity:1.5}]),/整数/);
+  assert.throws(()=>record('intake',[{assetId:'a',quantity:1.005}]),/两位小数/);
 });
 
 test('合并保留手填来源，冲突要求核对，金额相加或保持未知',()=>{
@@ -130,4 +130,16 @@ test('非耗材保留入库余量，同时消耗记录数量照常统计',()=>{
   assert.equal(materialUsageCount(reusable,[],[intake,outflow]),3);
   assert.deepEqual(applyInventoryRecordMutation([{before:null,after:outflow}],[reusable]),[]);
   assert.equal(stockCount(applyMaterialConsumptionMode(reusable,false,[intake,outflow]),[intake,outflow]),-1);
+});
+
+test('fractional rolls remain exact across matching, repeated consumption and aggregation',()=>{
+  const a={id:'a',inventoryRecordTracking:true};
+  const rows=[record('intake',[{assetId:'a',quantity:.1},{assetId:'a',quantity:.2}])];
+  assert.equal(recordedIntakeCount('a',rows),.3);
+  rows.push(createMatchedInventoryRecord([{assetId:'a',uses:.29}],crypto.randomUUID()));
+  assert.equal(stockCount(a,rows),.01);
+  rows.push(record('outflow',[{assetId:'a',quantity:.01}]));
+  assert.equal(stockCount(a,rows),0);
+  assert.equal(materialUsageCount(a,[],rows),.3);
+  assert.throws(()=>record('outflow',[{assetId:'a',quantity:.001}]),/两位小数/);
 });

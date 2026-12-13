@@ -1,3 +1,4 @@
+import {creationMaterial,confirmedImprint} from './creation-material.js';
 import {materialReviewStatus} from './material-classification.js';
 import {mountLiveInkStroke} from './ink-live-svg.js';
 import {materialKinds} from './material-taxonomy.js';
@@ -10,7 +11,7 @@ import {defaultTools,commonShapes,advancedShapes,configureShape,straightStroke,e
 import {advancedShapeControls,resolvedShapeOptions,shapeRepeatCountPatch,validateShapeOptions} from './advanced-shape-options.js';
 import {shapeThumbnailTag as shapeSVG} from './shape-preview.js';
 import {isCurrentExampleProject} from './legacy-builtins.js';
-import {uid,textBlock,primitive,itemFromAsset} from './domain.js';
+import {uid,textBlock,primitive} from './domain.js';
 import {showMaterialProcessing} from './material-processing-editor.js';
 import {parseEditableGeometry} from './editable-geometry.js';
 import {bundledExampleRuling} from './paper-rendering.js';
@@ -330,12 +331,13 @@ export function mountCanvasEditor(c){
       if(!a)return;
       if(item){p.close();change(()=>{item.isParked=false;state.selected=item.id;state.multiSelected=[];});return;}
       const occupied=new Set(d.items.filter(i=>i.assetID===a.id).map(i=>i.materialUnitIndex||0));
-      const unit=a.isCreativePreset?Math.max(-1,...occupied)+1:
+      if(a.kind==='seal'&&!confirmedImprint(a)){toast('请先在素材处理中确认印章图案');return;}
+      const unit=a.isCreativePreset||a.kind==='seal'||a.kind==='tape'?Math.max(-1,...occupied)+1:
         Array.from({length:a.supply?.quantity??1},(_,i)=>i).find(i=>!occupied.has(i));
       if(unit===undefined){toast('此页已使用全部实物数量');return;}
       if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){toast('请先确认素材实物尺寸');return;}
       p.close();change(()=>{
-        const inserted=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,Math.max(0,...allEntries(d).map(e=>e.value.zIndex||0))+1);
+        const inserted=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,Math.max(0,...allEntries(d).map(e=>e.value.zIndex||0))+1);
         inserted.materialUnitIndex=unit;d.items.push(inserted);state.selected=inserted.id;state.multiSelected=[];
       });
     };

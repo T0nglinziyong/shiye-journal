@@ -61,9 +61,9 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.ok($('#top-settings'));
   click('[data-route="library"]');
   // Materials remembers its last tab when returning from Works/Matching.
-  if(!win.document.querySelector('.series-grid'))click('.swift-tabs button:nth-child(1)');
+  if(!win.document.querySelector('.series-grid'))click('[data-view="group"]');
   assert.ok($('.series-grid'));
-  click('.swift-tabs button:nth-child(2)');assert.ok($('.asset-grid .action-card'));
+  click('[data-view="flat"]');assert.ok($('.asset-grid .action-card'));
   click('[data-route="matching"]');click('[data-route="works"]');click('[data-route="library"]');
   assert.ok($('.asset-grid .action-card'),'Returning to Materials preserves All Materials');
 
@@ -112,7 +112,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   click('[data-act="settings-back"]');
   if(width===2560){
     click('[data-route="library"]');
-    click('.swift-tabs button:nth-child(2)');
+    click('[data-view="flat"]');
     click('[data-act="match-materials"]');
     assert.equal(win.document.querySelector('#view').dataset.renderedRoute,'import');
     assert.ok(win.document.querySelector('.import-nav'),'material matching uses a page');

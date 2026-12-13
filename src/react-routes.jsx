@@ -1,3 +1,7 @@
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
+import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
+import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,OUTSIDE_TITLE,folderSamples,folderCountLabel} from './library-hierarchy.js';
+import {FolderCover,FolderEditor} from './react-folder-cover.jsx';
 import {EditorWeavePanel} from './react-editor-weave.jsx';
 import {EditorMaskPanel} from './react-editor-mask.jsx';
 import {EditorLetteringPanel} from './react-editor-lettering.jsx';
@@ -18,8 +22,8 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {cloudbaseEnabled} from './cloud-session.js';
 import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
-import {seriesContentsModel} from './series-contents.js';
-import {libraryPageData} from './library-page-data.js';
+import {catalogScope,catalogBranches} from './series-contents.js';
+import {libraryPageData,libraryMatches} from './library-page-data.js';
 import {materialReviewStatus} from './material-classification.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
 import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
@@ -60,8 +64,7 @@ import {compareWorksForCatalog} from './work-catalog-sort.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
-import {searchableSeries,seriesInventoryTotals} from './library-model.js';
-import {assetSearchTerms,assetRelevanceScore,searchAssets} from './asset-query.js';
+import {assetSearchTerms,searchAssets} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
@@ -134,12 +137,13 @@ function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
   const cancel=()=>{clearTimeout(press.current.timer);press.current.timer=null;};
   const fire=()=>{cancel();if(!press.current.start||press.current.consumed||holdDisabled)return;
     press.current.consumed=true;onHold?.();};
-  return <button type="button" {...props}
+  return <button type="button" {...props} data-press-surface=""
     onPointerDown={event=>{cancel();press.current.start=null;press.current.consumed=false;
       if(holdDisabled||!onHold||event.button>0||event.isPrimary===false)return;
       press.current.start={x:event.clientX,y:event.clientY,id:event.pointerId,
         time:performance.now(),slop:event.pointerType==='touch'?28:12};
-      press.current.timer=setTimeout(fire,450);
+      // Keep the original touch target until release so iOS cannot select the new dialog.
+      if(event.pointerType==='mouse')press.current.timer=setTimeout(fire,450);
     }}
     onPointerMove={event=>{const start=press.current.start;
       if(start&&event.pointerId===start.id&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>start.slop){
@@ -153,7 +157,8 @@ function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
     onPointerCancel={()=>{cancel();press.current.start=null;}}
     onPointerLeave={()=>{cancel();press.current.start=null;}}
     onContextMenu={event=>{if(holdDisabled||!onHold)return;event.preventDefault();
-      cancel();press.current.start=null;press.current.consumed=false;onHold();}}
+      if(press.current.start||press.current.consumed)return;
+      onHold();}}
     onKeyDown={event=>{if(!holdDisabled&&onHold&&
       (event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){
       event.preventDefault();onHold();}}}
@@ -219,9 +224,7 @@ function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelection
 }
 
 const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
-const materialSortOptions=[['added','最近添加'],['updated','最近修改'],['name','名称'],
-  ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
-const seriesSortOptions=[['created','最近创建'],['updated','最近修改'],['name','名称'],
+const librarySortOptions=[['added','最近创建'],['updated','最近修改'],['name','名称'],
   ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
 
 export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover,cloudEnabled,onTabChange,
@@ -229,7 +232,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
   const [choosing,setChoosing]=useState(false);
   const [selected,setSelected]=useState(()=>new Set());
   const [busy,setBusy]=useState(false);
-  const records=state.trash.filter(entry=>entry.kind===kind)
+  const records=state.trash.filter(entry=>entry.kind===kind||kind==='asset'&&isGroupTrash(entry))
     .sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
   const reveal=useCatalogReveal(`${state.accountId}:trash:${kind}`,records.length);
   const visible=records.slice(0,reveal.count);
@@ -257,7 +260,9 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
       onClick={()=>{setChoosing(value=>!value);setSelected(new Set());}}>
       {choosing?'完成':'选择'}
     </button>;
-  return <><div className="catalog-toolbar material-catalog-toolbar"><div className="material-topbar"><CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}/><div className="material-topbar-select">{selectAction}</div></div>
+  return <><div className="catalog-toolbar material-catalog-toolbar"><div className={kind==='asset'?'material-topbar atlas stable':'material-topbar'}>
+    {kind==='asset'?<LibraryPath special="最近删除" jump={()=>onTabChange('series')}/>:<CatalogTabs tabs={tabs} active="trash" onChange={onTabChange}/>}
+    <div className="material-topbar-select">{selectAction}</div></div>
     <div className="filters deleted-toolbar"><span className="catalog-total">{records.length} 项</span></div></div>
     <section className={`grid recently-deleted-grid ${choosing?'selecting':''}`}
       data-kind={kind} aria-label="最近删除">
@@ -270,7 +275,7 @@ export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover
           aria-selected={choosing&&selected.has(entry.id)}
           onClick={()=>{if(choosing)toggle(entry.id);}}>
           <div className="card-image" data-cover-project-id={kind==='project'?record.id:undefined}>
-            {kind==='asset'?<RouteImage asset={record} source={source}/>:<div className="thumb-sheet"
+            {isGroupTrash(entry)?<div className="library-trash-cover"><Icon name={entry.kind}/>{entry.kind==='folder'?'文件夹':'系列'}</div>:kind==='asset'?<RouteImage asset={record} source={source}/>:<div className="thumb-sheet"
               style={{aspectRatio:draft?`${draft.canvas.width}/${draft.canvas.height}`:undefined,
                 background:draft?paperBackgroundCSS(draft):'#fff'}}>
               {!record.isSnapshot?<IndependentWorkCover design={workCoverDesign(record)}
@@ -656,10 +661,9 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
   </div>;
 }
 
-export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChange,
+function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,onTabChange,
   selection,onSelectionToggle,onFilter,onBatchAction,onBatchError,onEditAsset,inventoryDialogProps}){
   const [,setRevision]=useState(0);
-  const [query,setQuery]=useState(state.query||'');
   const inventoryIndex=inventoryCountIndex(state.inventoryRecords);
   useEffect(()=>{
     const refresh=()=>setRevision(revision=>revision+1);
@@ -669,55 +673,39 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
       window.removeEventListener('shiye-selection-refresh',refresh);};
   },[]);
   const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
+  const {review,index,plan,id}=browser;
+  const scope=id||browser.filtered||state.query?.trim()?catalogScope(state,index,id):state;
   const page=selectedOnly?catalogVisibleItems('library:selected',state.assets.filter(asset=>
-    selection.selected.has(asset.id)&&!asset.isProjectInternal),state.preferences.maxPageItems):libraryPageData(state);
+    (review?plan.included:selection.selected).has(asset.id)&&!asset.isProjectInternal&&!asset.hidden),state.preferences.maxPageItems):
+    browser.view==='group'?{items:libraryMatches(scope)}:libraryPageData(scope);
   const pageKey=selectedOnly?'library:selected':'library';
   const allItems=page.items;
   const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.sort}`,allItems.length);
   const items=allItems.slice(0,reveal.count);
   const selecting=selectionActive(selection,'asset');
-  const selectionBrush=useCatalogSelectionBrush(selecting,items,selection);
+  const selectionBrush=useCatalogSelectionBrush(selecting&&!review,items,selection);
   const addingSeries=state.addingToSeries?
     state.series.find(entry=>entry.id===state.addingToSeries):null;
   const choosing=!!addingSeries;
-  const kinds=materialKinds.map(([id])=>id);
-  const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
-    ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
-    ['inside','系列中'],['outside','系列外']];
-  const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
-    state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
-    state.sort.startsWith('stock')?'stock':'added';
-  const sortOrder=['name','oldest','updated-oldest','relevance-asc','usage-asc','stock-asc'].includes(state.sort)?'asc':'desc';
-  const change=(key,value)=>onFilter(key,value);
-  const changeSort=(basis,order)=>change('sort',basis==='relevance'?
-    order==='asc'?'relevance-asc':'relevance':basis==='name'?
-    order==='asc'?'name':'name-desc':basis==='updated'?
-    order==='asc'?'updated-oldest':'updated':basis==='usage'||basis==='stock'?
-    order==='asc'?`${basis}-asc`:basis:order==='asc'?'oldest':'newest');
+  const inSeries=browser.view==='group'&&!!id;
   return <><div className="catalog-toolbar material-catalog-toolbar">
-    <MaterialTopbar tabs={materialTabs} active={tab} onChange={onTabChange}
-      selection={selection} onSelectionToggle={onSelectionToggle} addingSeries={addingSeries} onCancel={onAction}/>
-    <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
-      onQueryChange={value=>{setQuery(value);change('query',value);}}
-      filters={[
-        {label:'类型',hideLabel:true,multiple:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...kinds.map(kind=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
-        {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
-      ]} sortOptions={materialSortOptions}
-      sortValue={sortBasis} ascending={sortOrder==='asc'}
-      onSortChange={value=>changeSort(value,sortOrder)}
-      onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>
+    {header}
+    {review?<div className="library-summary">所选范围内的素材<span>{plan.included.size} 件</span></div>:
+    <LibraryControls browser={browser} inSeries={inSeries} total={page.total??allItems.length}/>}
   </div>
     <div {...selectionBrush} className={`grid asset-grid ${selecting?'batch-brush-enabled':''} ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
-      {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
+      {!publicSite&&!browser.filtered&&!browser.id&&!choosing&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
         onClick={()=>onAction('import')}>
         <div className="card-image">＋</div><div className="card-body"><h3>导入素材</h3><p>添加照片或文件</p></div>
       </button>:null}
-      {!publicSite&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
+      {!publicSite&&!browser.filtered&&!browser.id&&!choosing&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="match-materials" data-react-action="true"
         disabled={selecting} hidden={state.seriesID!=='all'||state.status!=='all'||state.kind!=='all'||!!state.query.trim()}
         onClick={()=>onAction('match-materials')}>
         <div className="card-image">⌕</div><div className="card-body"><h3>使用素材</h3><p>在完成的手账中找出库内素材</p></div>
       </button>:null}
+      {!items.length&&(browser.filtered||state.query?.trim())&&<p className="library-empty">当前范围没有符合筛选条件的素材</p>}
+      {!items.length&&!browser.filtered&&!state.query?.trim()&&inSeries&&<p className="library-empty">{id===OUTSIDE?'所有素材都已归入系列':'点右上角「···」添加素材'}</p>}
       {items.map(asset=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);
@@ -725,11 +713,10 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
           data-card-revision={revision} data-act="detail"
           data-id={asset.id} data-react-action="true" aria-pressed={selecting?selection.selected.has(asset.id):undefined}
           holdDisabled={selecting||asset.isCreativePreset} onHold={()=>onEditAsset?.(asset.id)}
-          onActivate={()=>{if(selecting){toggleSelected(selection,asset.id);
-            window.dispatchEvent(new Event('shiye-selection-refresh'));}
+          onActivate={()=>{if(selecting){browser.pick(asset.id);}
             else onAction('detail',asset.id);}}>
           <div className="card-image"><RouteImage asset={asset} source={source}/>
-            {selecting?<span className="batch-check">{selection.selected.has(asset.id)?'☑':'□'}</span>:null}</div>
+            {review&&!selection.selected.has(asset.id)?<small className="library-inherited">随上级</small>:selecting?<span className="batch-check">{selection.selected.has(asset.id)?'☑':'□'}</span>:null}</div>
           <div className="card-body"><h3 className={!publicSite&&state.basket.includes(asset.id)?'in-matching-basket':''}>{asset.title}
             {!publicSite&&state.basket.includes(asset.id)?<span className="basket-card-check" aria-label="已加入搭配素材篮">✓</span>:null}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
             <p className="asset-card-meta"><span>{kindName(asset.kind)} · {asset.physicalWidthMM?`${Math.round(asset.physicalWidthMM)} × ${Math.round(asset.physicalHeightMM)} mm`:'尺寸待确认'}</span><span className="asset-card-stock">余量 {stockCount(asset,inventoryIndex)}</span></p>
@@ -739,16 +726,14 @@ export function LibraryPage({state,source,kindName,format,onAction,tab,onTabChan
       })}
     </div>
     <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    {!addingSeries?<ReactSelectionTray selection={selection} mode="asset"
-      visibleIDs={allItems.map(asset=>asset.id)} series={state.series}
-      onAction={onBatchAction} onError={onBatchError} inventoryDialogProps={inventoryDialogProps}/>:null}
+    {!addingSeries&&browser.tray(allItems.map(a=>a.id))}
     {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={items.map(asset=>asset.id)} onAction={onAction}/>:null}
   </>;
 }
 
 function CancelSeriesAddButton({onAction}){
   return <button type="button" className="btn library-select-toggle series-add-cancel"
-    data-react-action="true" onClick={()=>onAction('series-add-cancel')}>完成</button>;
+    data-react-action="true" onClick={()=>onAction('series-add-cancel')}>取消</button>;
 }
 
 function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
@@ -880,184 +865,176 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   </div>;
 }
 
-export function SeriesPage({series,assets,projects=[],inventoryRecords=[],display,seriesCovers,source,account,onAction,onTabChange,defaultCoverLayout='auto',addingSeries=null,
-  selection,onSelectionToggle,pageSize:configuredPageSize,onBatchAction,onBatchError,onEditSeries}){
-  const [query,setQuery]=useState(selection.seriesQuery||'');
-  const [seriesMenuID,setSeriesMenuID]=useState(null);
-  const [sort,setSort]=useState(['recent','added',undefined,null].includes(selection.seriesSort)?
-    'created':selection.seriesSort);
-  const [ascending,setAscending]=useState(Boolean(selection.seriesAscending));
-  const [,setRevision]=useState(0);
-  useEffect(()=>{
-    const refresh=()=>setRevision(value=>value+1);
-    window.addEventListener('shiye-selection-refresh',refresh);
-    return ()=>window.removeEventListener('shiye-selection-refresh',refresh);
-  },[]);
-  const active=selectionActive(selection,'series');
-  const inventoryTotals=useMemo(()=>seriesInventoryTotals(assets,projects,inventoryRecords),
-    [assets,projects,inventoryRecords]);
-  const coverMembers=useMemo(()=>{
-    const bySeries=new Map();
-    for(const asset of assets){
-      if(!asset.seriesID||asset.isProjectInternal)continue;
-      if(!bySeries.has(asset.seriesID))bySeries.set(asset.seriesID,[]);
-      bySeries.get(asset.seriesID).push(asset);
-    }
-    return bySeries;
-  },[assets]);
-  const terms=assetSearchTerms(query);
-  const filtered=series.filter(entry=>{
-    if(active&&selection.showOnlySelected)return selection.selected.has(entry.id);
-    if(!terms.length)return true;
-    const text=searchableSeries(entry,assets);
-    return terms.every(term=>text.includes(term));
-  });
-  const relevanceCache=new Map();
-  const relevanceScore=entry=>{
-    if(relevanceCache.has(entry.id))return relevanceCache.get(entry.id);
-    const title=entry.title.normalize('NFKC').toLocaleLowerCase();
-    const text=searchableSeries(entry,assets);
-    const score=terms.reduce((total,term)=>total+(title.includes(term)?100:text.includes(term)?10:0),0)+
-      Math.max(0,...assets.filter(asset=>asset.seriesID===entry.id&&!asset.isProjectInternal)
-        .map(asset=>assetRelevanceScore(asset,terms)));
-    relevanceCache.set(entry.id,score);return score;
+const sortAscending=sort=>['name','oldest','updated-oldest','relevance-asc','usage-asc','stock-asc'].includes(sort);
+function LibraryControls({browser,total,group=false,inSeries=false}){
+  const {state,onFilter}=browser;
+  const [query,setQuery]=useState(state.query||'');
+  useEffect(()=>setQuery(state.query||''),[state.query]);
+  const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
+    state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
+    state.sort.startsWith('stock')?'stock':'added';
+  const sortOrder=sortAscending(state.sort)?'asc':'desc';
+  const change=(key,value)=>onFilter(key,value);
+  const changeSort=(basis,order)=>change('sort',basis==='relevance'?
+    order==='asc'?'relevance-asc':'relevance':basis==='name'?
+    order==='asc'?'name':'name-desc':basis==='updated'?
+    order==='asc'?'updated-oldest':'updated':basis==='usage'||basis==='stock'?
+    order==='asc'?`${basis}-asc`:basis:order==='asc'?'oldest':'newest');
+  return <CatalogControls id={group||inSeries?'series-search':'search'} placeholder={inSeries?'搜索此系列':'搜索素材'}
+    query={query} total={total} onQueryChange={value=>{setQuery(value);change('query',value);}}
+    filters={browser.filters} menuState={browser.menuState} sortOptions={librarySortOptions}
+    sortValue={sortBasis} ascending={sortOrder==='asc'} onSortChange={value=>changeSort(value,sortOrder)}
+    onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>;
+}
+
+export function LibraryBrowser(props){
+  const browser=useLibraryBrowser(props);
+  const {state,selection,kindName}=props;
+  const change=(key,value)=>{
+    if(!browser.filtered)selection.preFilterScroll=window.scrollY;
+    return props.onFilter(key,value);
   };
-  filtered.sort((a,b)=>{
-    const value=sort==='usage'||sort==='stock'?
-      (inventoryTotals.get(a.id)?.[sort]||0)-(inventoryTotals.get(b.id)?.[sort]||0):
-      sort==='relevance'&&terms.length?relevanceScore(a)-relevanceScore(b):
-      sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
-      (sort==='created'||sort==='relevance'?a.createdAt||'':a.updatedAt||'').localeCompare(
-        sort==='created'||sort==='relevance'?b.createdAt||'':b.updatedAt||'');
-    return (ascending?value:-value)||a.id.localeCompare(b.id);
-  });
-  const reveal=useCatalogReveal(`${account}:series:${query}:${sort}:${ascending}`,filtered.length);
-  const visible=filtered.slice(0,reveal.count);
-  const selectionBrush=useCatalogSelectionBrush(active,visible,selection);
-  const changeFilter=(key,setter)=>value=>{
-    selection[key]=value;setter(value);
-  };
-  const selectEntry=(event,entry)=>{
-    if(!active){selection.seriesScrollY=window.scrollY;selection.restoreSeriesScroll=true;
-      onAction('series-detail',entry.id);return;}
-    event.preventDefault();toggleSelected(selection,entry.id);
-    window.dispatchEvent(new Event('shiye-selection-refresh'));
-  };
-  return <><div className="catalog-toolbar material-catalog-toolbar">
-    <MaterialTopbar tabs={materialTabs} active="series" onChange={onTabChange}
-      selection={selection} mode="series" onSelectionToggle={onSelectionToggle}
-      addingSeries={addingSeries} onCancel={onAction}/>
-    <CatalogControls id="series-search" placeholder="搜索系列" query={query} total={filtered.length}
-      onQueryChange={changeFilter('seriesQuery',setQuery)}
-      filters={[]} sortOptions={seriesSortOptions} sortValue={sort} ascending={ascending}
-      onSortChange={changeFilter('seriesSort',setSort)}
-      onAscendingChange={changeFilter('seriesAscending',setAscending)}/>
-  </div>
-    <div {...selectionBrush} className={`grid series-grid ${active?'batch-brush-enabled':''} ${display==='list'?'list-grid':''}`} data-react-page="series">
-      <button type="button" className="series-entry" disabled={active||!!addingSeries} onClick={()=>onAction('new-series')}>
-        <div className="series-entry-cover">＋</div><strong>新建系列</strong>
-        <small>把喜欢的素材放在一起</small>
-      </button>
-      {visible.map((entry,index)=>{
-        const members=coverMembers.get(entry.id)||[];
-        return <PressCard key={entry.id} className={`card ${active&&selection.selected.has(entry.id)?'batch-selected':''}`}
-          data-act="series-detail" data-id={entry.id} data-react-action="true"
-          aria-pressed={active?selection.selected.has(entry.id):undefined}
-          holdDisabled={active} onHold={()=>setSeriesMenuID(entry.id)}
-          onActivate={event=>selectEntry(event,entry)}>
-          <SeriesCover series={entry} assets={members} seriesCovers={seriesCovers} defaultCoverLayout={defaultCoverLayout}
-            source={source} priority={index<2} account={account}/>
-          <div className="card-body"><h3><span className="series-card-name">{entry.title}</span><span aria-hidden="true">→</span></h3><p>{members.length} 件素材</p></div>
-        </PressCard>;
-      })}
-    </div>
-    <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    {seriesMenuID?createPortal(<div className="cloud-admin-backdrop" onMouseDown={event=>{
-      if(event.target===event.currentTarget)setSeriesMenuID(null);}}>
-      <section className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label="系列操作">
-        <h2>系列操作</h2><div className="stack">
-          <button type="button" className="btn" onClick={()=>{
-            const id=seriesMenuID;setSeriesMenuID(null);onAction('series-detail',id);
-          }}>查看系列详情</button>
-          <button type="button" className="btn" onClick={()=>{
-            const id=seriesMenuID;setSeriesMenuID(null);onEditSeries?.(id);
-          }}>编辑信息与标签</button>
-        </div>
-      </section></div>,document.body):null}
-    {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={[]} onAction={onAction}/>:
-    <ReactSelectionTray selection={selection} mode={selection.selectionMode||'series'}
-      visibleIDs={selection.selectionMode==='series'?filtered.map(entry=>entry.id):[]}
-      series={series} onAction={onBatchAction} onError={onBatchError}/>}
+  browser.menuState=useState(null);
+  const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
+    ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
+    ['inside','系列中'],['outside',OUTSIDE_TITLE]];
+  browser.filters=[
+        {label:'类型',hideLabel:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...materialKinds.map(([kind])=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
+        {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
+      ];
+  browser.filtered=browser.filters.some(group=>group.value!=='all');
+  const {id,index,view,review,choosing,pending,task}=browser;
+  const current=index.groups.get(id);
+  const filtering=browser.filtered&&!review&&!pending&&!choosing;
+  const wasFiltering=useRef(filtering);
+  useLayoutEffect(()=>{
+    if(wasFiltering.current===filtering||review)return;
+    wasFiltering.current=filtering;
+    if(filtering)window.scrollTo(0,0);
+    else{window.scrollTo(0,selection.preFilterScroll||0);selection.preFilterScroll=null;}
+  },[filtering,review]);
+  const header=<LibraryHeader browser={browser}>
+    {choosing?<CancelSeriesAddButton onAction={props.onAction}/>:
+      <SelectionToggle mode="library" selection={selection} onToggle={props.onSelectionToggle}/>}
+  </LibraryHeader>;
+  const shared={...props,browser,header};
+  return <>
+    {view==='flat'||pending?
+      <LibraryPage {...shared} key={'flat:'+(id||'')+':'+review+':'+pending+':'+!!choosing} tab={selection.libraryTab}/>:
+      view==='group'&&current&&!isFolder(current)?
+      <section className="series-contents" data-react-page="seriesContents" key={id}>
+        <LibraryPage {...shared}/>
+      </section>:
+      <SeriesPage {...shared} key={view+':'+(id||'')+':'+review}/>}
+    {browser.notice}
+    {task?.type==='edit'?<FolderEditor browser={browser}/>:task&&<LibraryDialog browser={browser}/>}
   </>;
 }
 
-export function SeriesContentsPage({state,source,kindName,format,onAction,selection,onSelectionToggle,
-  onEditSeries,onAddSeries,onBatchAction,onBatchError,onEditAsset,inventoryDialogProps}){
-  const [,setRevision]=useState(0);
-  useEffect(()=>{
-    const refresh=()=>setRevision(revision=>revision+1);
-    window.addEventListener('shiye-selection-refresh',refresh);
-    window.addEventListener('shiye-library-refresh',refresh);
-    return ()=>{window.removeEventListener('shiye-selection-refresh',refresh);window.removeEventListener('shiye-library-refresh',refresh);};
-  },[]);
-  const model=seriesContentsModel(state);
-  if(!model)return <p>系列已移走</p>;
-  const {series,filter,members}=model;
-  const addingSeries=state.addingToSeries?
-    state.series.find(entry=>entry.id===state.addingToSeries):null;
-  const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
-  const pageKey='series:'+series.id+(selectedOnly?':selected':'');
-  const sourceItems=selectedOnly?members.filter(asset=>selection.selected.has(asset.id)):members;
-  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${filter.query}:${filter.kind}:${filter.status}:${filter.sort}:${filter.ascending}`,sourceItems.length);
-  const visible=sourceItems.slice(0,reveal.count);
-  const selectionBrush=useCatalogSelectionBrush(selectionActive(selection,'asset'),visible,selection);
-  const change=(key,value)=>{filter[key]=value;
-    setRevision(revision=>revision+1);};
-  const kinds=materialKinds;
-  const statuses=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['unready','未整理'],
-    ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
-    ['inside','系列中'],['outside','系列外']];
-  return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar material-catalog-toolbar">
-    <MaterialTopbar back title={series.title} onBack={()=>onAction('series-return')}
-      onEdit={onEditSeries} selection={selection} onSelectionToggle={onSelectionToggle}
-      addingSeries={addingSeries} onCancel={onAction}/>
-    <CatalogControls id="series-search" placeholder="搜索此系列" query={filter.query} total={sourceItems.length}
-      onQueryChange={value=>change('query',value)}
-      filters={[
-        {label:'类型',hideLabel:true,multiple:true,value:filter.kind,options:[['all','全部类型'],...kinds],onChange:value=>change('kind',value)},
-        {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(filter.status),options:statuses,onChange:value=>change('status',value)}
-      ]} sortOptions={materialSortOptions} sortValue={filter.sort==='recent'?'added':filter.sort}
-      ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
-      onAscendingChange={value=>change('ascending',value)}/>
+function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction,kindName}){
+  const {index,id,view,review,plan,pick,enter}=browser;
+  const {groups,materials,parent}=index;
+  const current=groups.get(id),tree=view==='tree',active=selectionActive(selection,'series');
+  const [opened,setOpened]=useState(()=>new Set(review?[]:selection.expandedGroups));
+  const drag=useGroupDrag(browser);
+  const query=review?'':state.query,sort=state.sort||'newest';
+  const filtering=!review&&(browser.filtered||assetSearchTerms(query).length>0);
+  const projection=review?{...index,rank:new Map(),totals:new Map()}:catalogBranches(state,index,id,filtering);
+  const {members,children,rank,totals}=projection;
+  const folderCovers=tree?null:folderSamples({...index,members});
+  const kind=x=>isFolder(x)?'folder':groups.has(x.id)?'series':'asset';
+  const priority={folder:0,series:1,asset:2};
+  const ascending=sortAscending(sort);
+  function order(a,b){
+    const type=priority[kind(a)]-priority[kind(b)];
+    if(type)return type;
+    if(!review&&kind(a)==='asset')return rank.get(a.id)-rank.get(b.id);
+    if(sort.startsWith('relevance')&&query?.trim())return (rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity);
+    const date=x=>sort.startsWith('updated')?x.updatedAt||x.createdAt||'':x.createdAt||'';
+    const timestamp=x=>x.virtual?date(members.get(x.id)?.[0]||{}):date(x);
+    const diff=sort.startsWith('usage')||sort.startsWith('stock')?(totals.get(a.id)||0)-(totals.get(b.id)||0):
+      sort.startsWith('name')?a.title.localeCompare(b.title,'zh-CN'):timestamp(a).localeCompare(timestamp(b));
+    return (ascending?diff:-diff)||a.id.localeCompare(b.id);
+  }
+  const selectedTree=new Map();
+  if(review&&tree){
+    for(const x of [...plan.objects,...[...plan.included].map(k=>materials.get(k))]){
+      const p=index.path(parent.get(x.id)).reverse().find(k=>selection.selected.has(k))||null;
+      if(!selectedTree.has(p))selectedTree.set(p,[]);
+      selectedTree.get(p).push(x);
+    }
+  }
+  const next=k=>review?selectedTree.get(k)||[]:children.get(k)||members.get(k)||[];
+  const rootRows=review?tree?next(null):plan.objects:current&&!isFolder(current)?[current]:
+    children.get(id)||[];
+  const rows=[];
+  function visit(entries,depth){
+    for(const x of [...entries].sort(order)){
+      rows.push({x,depth});
+      if(tree&&opened.has(x.id))visit(next(x.id),depth+1);
+    }
+  }
+  if(!filtering||!current||isFolder(current)||projection.visible.has(id))visit(rootRows,0);
+  const reveal=useCatalogReveal([state.accountId,view,id,query,sort,state.catalogKindFilter,state.catalogStatusFilter,review].join(':'),rows.length);
+  const visible=rows.slice(0,reveal.count);
+  const selectionBrush=useCatalogSelectionBrush(active&&!tree,visible.map(r=>r.x),selection);
+  const toggle=k=>{
+    const changed=new Set(opened);
+    changed.has(k)?changed.delete(k):changed.add(k);
+    if(!review)selection.expandedGroups=[...changed];
+    setOpened(changed);
+  };
+  function open(x){
+    if(kind(x)==='asset')return active?pick(x.id):onAction('detail',x.id);
+    if(review||x.id===id)return toggle(x.id);
+    enter(x.id);
+  }
+  return <><div className="catalog-toolbar material-catalog-toolbar">
+    {header}
+    {review?<div className="library-summary">{tree?'所选对象及其素材':'已选文件夹与系列'}<span>{tree?plan.objects.length+plan.included.size:rows.length} 项</span></div>:
+      <LibraryControls browser={browser} group total={rows.length}/>}
   </div>
-    <div {...selectionBrush} className={`grid asset-grid ${selectionActive(selection,'asset')?'batch-brush-enabled':''} ${selection.showOnlySelected&&selectionActive(selection,'asset')?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
-      <button type="button" className="card action-card" id="series-add-assets"
-        disabled={Boolean(selection.selectionMode)} onClick={onAddSeries}><div className="card-image">＋</div>
-        <div className="card-body"><h3>添加素材</h3><p>从全部素材选择</p></div></button>
-      {visible.map(asset=><PressCard key={asset.id}
-        className={`card ${selectionActive(selection,'asset')&&selection.selected.has(asset.id)?'batch-selected':''}`}
-        aria-pressed={selectionActive(selection,'asset')?selection.selected.has(asset.id):undefined}
-        data-card-revision={JSON.stringify([asset.title,asset.kind,
-        asset.physicalWidthMM,asset.physicalHeightMM,asset.reviewStatus,asset.isFavorite,asset.blobId])}
-        data-act="detail" data-id={asset.id} data-react-action="true"
-        holdDisabled={selectionActive(selection,'asset')||asset.isCreativePreset} onHold={()=>onEditAsset?.(asset.id)}
-        onActivate={()=>{
-          if(selectionActive(selection,'asset')){toggleSelected(selection,asset.id);
-            window.dispatchEvent(new Event('shiye-selection-refresh'));}
-          else onAction('detail',asset.id);}}>
-        <div className="card-image"><RouteImage asset={asset} source={source}/>
-          {selectionActive(selection,'asset')?<span className="batch-check">
-            {selection.selected.has(asset.id)?'☑':'□'}</span>:null}</div>
-        <div className="card-body"><h3>{asset.title}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
-          <p>{kindName(asset.kind)} · {asset.physicalWidthMM?`${format(asset.physicalWidthMM)} × ${format(asset.physicalHeightMM)} mm`:'尺寸待确认'}</p>
-          <span className={`chip ${materialReviewStatus(asset)==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':materialReviewStatus(asset)==='ready'?'已整理':'待检查'}</span>
-        </div>
-      </PressCard>)}
-    </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={visible.map(asset=>asset.id)} onAction={onAction}/>:
-    <ReactSelectionTray selection={selection} mode="asset" visibleIDs={sourceItems.map(asset=>asset.id)}
-      series={state.series} onAction={onBatchAction} onError={onBatchError} inventoryDialogProps={inventoryDialogProps}/>}
-  </section>;
+  {!rows.length&&<p className="library-empty">{review?'当前视图没有选中的项目':filtering?'没有匹配的项目':'这里还是空的，点右上角「···」添加'}</p>}
+  <div {...drag.events} className="library-entries">
+    {tree?<nav className="tree6" aria-label="当前位置的目录">{visible.map(({x,depth})=>{
+      const k=kind(x),asset=k==='asset',child=asset?[]:next(x.id),image=asset?x:members.get(x.id)?.[0];
+      const checked=selection.selected.has(x.id),inherited=review&&!checked;
+      return <div className={'node6 n9 '+k+(checked?' checked':'')+(drag.target===x.id?' drop-here':'')}
+        key={x.id} data-group-id={asset?undefined:x.id} style={{'--depth':Math.min(depth,5)}}>
+        {child.length?<button className="twist" aria-expanded={opened.has(x.id)}
+          aria-label={(opened.has(x.id)?'折叠':'展开')+x.title} onClick={()=>toggle(x.id)}><Icon name="right"/></button>:<i/>}
+        <button type="button" className="tree-label" onClick={()=>open(x)}>
+          {image?<span className="tiny-print"><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
+          <span>{x.title}</span><small>{asset?inherited?'随上级':kindName(x.kind):child.length+(k==='series'?' 件':' 项')}</small>
+        </button>
+        {active&&<button className="node-pick" aria-pressed={checked} disabled={inherited} aria-label={'选择'+x.title} onClick={()=>pick(x.id)}>
+          <b>{checked?<Mark name="tick" size={14}/>:inherited?'–':null}</b></button>}
+      </div>;
+    })}</nav>:
+      <div {...selectionBrush} className={'grid series-grid sy-grid'+(active?' batch-brush-enabled':'')+(state.preferences.display==='list'?' list-grid':'')} data-react-page="series">
+      {visible.map(({x},i)=>{
+        const folder=isFolder(x),checked=selection.selected.has(x.id),items=members.get(x.id)||[],kids=children.get(x.id)||[];
+        const nr=kids.filter(isFolder).length;
+        return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
+          <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
+            aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
+            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
+              <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
+                account={state.accountId} source={source} priority={i<2}/>}
+            {active&&<span className="batch-check" aria-hidden="true"
+            dangerouslySetInnerHTML={{__html:iconMarkup(checked?'checkSquare':'square')}}/>}
+          </button>
+          <div className="card-body entry-info" data-no-batch-brush=""><button className="entry-open" aria-label={'进入'+x.title} onClick={()=>enter(x.id)}>
+            <h3><span className="series-card-name">{x.title}</span><span className="enter-link">{active?'进入':''} →</span></h3></button>
+            <p>{folder?folderCountLabel(nr,kids.length-nr):items.length+' 件素材'}</p>
+          </div>
+        </div>;
+      })}</div>}
+    {drag.ghost}
+  </div>
+  <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
+  {browser.choosing?<AddSeriesSelectionTray selection={selection} visibleIDs={[]} onAction={onAction}/>:browser.tray(rows.map(({x})=>x.id))}
+  </>;
 }
 
 const matchingPurposes=purposeGroups.flatMap(group=>group.options);
@@ -1184,6 +1161,16 @@ export function MatchingSessionPanel({session,state,source,onAction}){
       </article>):<p>尚未生成方案。</p>}</div>
   </section>;
 }
+function MatchingBasketButton({asset,isUsed,onToggle}){
+  const [busy,setBusy]=useState(false);
+  return <button data-act="basket" data-id={asset.id} data-react-action="true"
+    disabled={busy} aria-busy={busy} onClick={async()=>{
+      if(busy)return;
+      setBusy(true);
+      try{await onToggle();}finally{setBusy(false);}
+    }}>{busy?(isUsed?'移出中…':asset.kind==='seal'?'生成印迹…':'加入中…'):isUsed?'移出本页':'加入本页'}</button>;
+}
+
 export function MatchingPage({state,source,loadAsset,kindName,session,onAction,onMatchingChange}){
   const [,refresh]=useState(0);
   const [shelfTab,setShelfTab]=useState(state.matchView?.shelfTab??'recommend');
@@ -1295,10 +1282,13 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
           const isUsed=state.basket.includes(asset.id);
           return <div key={asset.id} className={`match-rec ${shelfTab==='used'?'selectable':''} ${shelfTab==='used'&&selectedAssetIDs.has(asset.id)?'active':''}`} data-match-asset={asset.id}>
             {shelfTab==='used'?<button className="match-rec-select" type="button" aria-label={`在画布选中${asset.title}`} onClick={()=>{const entry=sceneEntries.find(row=>row.kind==='material'&&row.value.assetID===asset.id);setActiveNodeID(entry?.parents?.[0]?.id||entry?.value.id||null);}}/>:null}
-            <RouteImage asset={asset} source={source}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
+            <RouteImage asset={asset} source={source} viewMode={asset.kind==='seal'?'imprint':undefined}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
             {materialSizeLabel(asset)?<small className="match-material-size">{materialSizeLabel(asset)}</small>:null}
             {isExcluded?<small className="match-priority excluded">已换下</small>:null}
-            <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeNodeAsset?.id===asset.id){setActiveNodeID(null);}onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
+            <div className="match-rec-actions"><MatchingBasketButton asset={asset} isUsed={isUsed} onToggle={()=>{
+              if(isUsed&&activeNodeAsset?.id===asset.id)setActiveNodeID(null);
+              return onAction('basket',asset.id);
+            }}/>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
         }):<p className="match-shelf-empty">{query?'没有匹配的素材':shelfTab==='used'?'本页尚未选择素材':'这一方向暂时没有候选'}</p>}</div>
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>
@@ -1747,7 +1737,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
     <div className="actions">
-      <span className="swift-auto-saved">{temporary?'本机暂存 · 添加到手帐本后同步':document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
+      <span className="swift-auto-saved" data-local-only={temporary?"":undefined}>{temporary?'本机暂存 · 添加到手帐本后同步':document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         {!temporary?<button type="button" className="editor-page-overview-trigger" title="总览"
           aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}
@@ -1899,7 +1889,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
-export function AssetDetailPage({asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onCloseSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,reopenSimilarScrollY=0,account='browser'}){
+export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onCloseSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,reopenSimilarScrollY=0,account='browser'}){
   const defaultCoverView=asset.coverView||(asset.kind==='tape'?'stack':'original');
   const [coverView,setCoverView]=useState(defaultCoverView);
   useEffect(()=>setCoverView(defaultCoverView),[asset.id,asset.coverView,asset.kind]);
@@ -1956,9 +1946,16 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
   const tags=tagGroups.flatMap(([key])=>asset[key]||[])
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const act=name=>()=>onAction(name);
-  return <div className="detail-page" data-react-page="assetDetail">
-    <div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
-    <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'系列外'}</span></div>
+  const libraryDetail=onNavigate&&!fromSimilar;
+  return <>
+    {libraryDetail&&<div className="catalog-toolbar material-catalog-toolbar">
+      <div className="material-topbar detail-topline atlas stable"><LibraryPath
+      index={catalogIndex({folders:libraryFolders,series:seriesList})} id={series?.id||(asset.isCreativePreset?null:OUTSIDE)} detail={asset}
+      jump={key=>onNavigate('group',key,true)} back={act('detail-back')}/></div>
+    </div>}
+    <div className="detail-page" data-react-page="assetDetail">
+    {!libraryDetail&&<><div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
+    <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||OUTSIDE_TITLE}</span></div> </>}
     <section className="detail-columns"><div className="detail-gallery" data-view-mode={coverView}><div className="detail-picture"
       onPointerDown={event=>{if(event.target.closest('button')||coverView==='loop')return;
         coverSwipe.current={x:event.clientX,y:event.clientY};}}
@@ -2036,7 +2033,7 @@ export function AssetDetailPage({asset,series,source,kindName,format,onAction,as
           <span className="similar-asset-title">{entry.title}</span>
         </button>)}</div>
       </section></div>,document.body):null}
-  </div>;
+  </div></>;
 }
 
 export function ProjectPreviewPage({project,source,assets,localCover,loadLocalCover,cloudEnabled,onAction}){
@@ -2205,7 +2202,7 @@ export function SettingsRecognitionPage({preferences,onAction}){
         help="浅色边界不明显时尝试开启。"/>
     </SettingsGroup>
     <SettingsGroup title="4 · 轮廓后处理" description="在识别后处理 Mask 和最终素材边缘；更改此处无需再次运行分割模型。">
-      <SettingsToggle id="setting-postprocess-fill-holes" label="填充素材内部空间" checked={p.recognitionFillMaskHoles!==false}
+      <SettingsToggle id="setting-postprocess-fill-holes" label="填充分割内部空间" checked={p.recognitionFillMaskHoles!==false}
         help="填满 Mask 内完全封闭的透明区域；外轮廓和与外部相通的缺口保持不变。"/>
     </SettingsGroup>
     <SettingsGroup title="5 · 高清输出与颜色" description="由识别 Mask 提取高清素材；颜色还原不改变数量、边界或实际尺寸。">
@@ -2311,11 +2308,10 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     [available,insights,keywordMetric,includeColorMaterial]);
   const selectedKeywords=focus?.type==='keywords'?focus.values:[];
   const inventoryIndex=inventoryCountIndex(records);
-  const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
+  const totalStock=available.reduce((count,asset)=>addQuantity(count,stockCount(asset,inventoryIndex)),0);
   const totalAmountCents=records.filter(record=>record.direction==='intake'&&
     Number.isSafeInteger(record.purchaseAmountCents)).reduce((sum,record)=>sum+record.purchaseAmountCents,0);
-  const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>sum+
-    record.lines.reduce((count,line)=>count+line.quantity,0),0);
+  const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>record.lines.reduce((count,line)=>addQuantity(count,line.quantity),sum),0);
   const activityItem=focus?.type==='activity'?insights.activity.buckets.find(item=>item.key===focus.value):
     focus?.type==='day'?insights.activity.days.get(focus.value):null;
   const activityIDs=activityItem?new Set(activityItem[focus.direction?focus.direction+'IDs':'assetIDs']):null;
@@ -2767,22 +2763,22 @@ function ImportQuantityStepper({label,value,onChange,disabled=false}){
   useEffect(()=>setDraft(String(value)),[value]);
   const commit=()=>{
     const next=Number(draft);
-    if(Number.isSafeInteger(next)&&next>=1&&next<=99999)onChange(next);
+    if(validInventoryQuantity(next)&&next>0&&next<=99999)onChange(next);
     else setDraft(String(value));
   };
   return <div className="import-quantity-stepper" aria-label={label}
     onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
     <button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
-      onClick={()=>onChange(value-1)}>−</button>
-    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="5"
+      onClick={()=>onChange(addQuantity(value,-1))}>−</button>
+    <input type="text" inputMode="decimal" maxLength="8"
       aria-label={`${label}数量`} value={draft} disabled={disabled}
-      onChange={event=>{if(/^\d{0,5}$/.test(event.target.value))setDraft(event.target.value);}}
+      onChange={event=>{if(/^\d{0,5}(?:\.\d{0,2})?$/.test(event.target.value))setDraft(event.target.value);}}
       onFocus={event=>event.target.select()}
       onBlur={commit} onKeyDown={event=>{
         if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}
       }}/>
     <button type="button" aria-label={`${label}加一`} disabled={disabled||value>=99999}
-      onClick={()=>onChange(value+1)}>＋</button>
+      onClick={()=>onChange(Math.min(99999,addQuantity(value,1)))}>＋</button>
   </div>;
 }
 
@@ -2805,7 +2801,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
   const waiting=records.some(record=>!['ready','empty','skipped'].includes(record.matchStatus));
   const byId=new Map(state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
     .map(asset=>[asset.id,asset]));
-  const total=records.reduce((sum,record)=>sum+selectedMatchUses(record).reduce((count,item)=>count+item.uses,0),0);
+  const total=records.reduce((sum,record)=>selectedMatchUses(record).reduce((count,item)=>addQuantity(count,item.uses),sum),0);
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className="import-review import-match-page" data-react-page="importMatch" aria-busy={!!state.importSaving}>
       <h1>确认要处理的素材</h1>
@@ -2825,7 +2821,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
         const collapsed=collapsedRecords.has(ri);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
-            <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
+            <small>{chosen.reduce((sum,item)=>addQuantity(sum,item.uses),0)} 次使用 · {chosen.length} 件素材</small></div>
             <div className="review-record-actions">
               <button type="button" className="review-record-select-all" disabled={!presented.length||!!state.importSaving}
                 onClick={()=>presented.filter(id=>selectedUses.has(id)===allSelected).forEach(id=>onMatchToggle(ri,id))}>
@@ -3022,7 +3018,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             disabled={busy} onChange={onSettingChange}/>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
-              <label className="toggle-row">填充素材内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
+              <label className="toggle-row">填充分割内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
@@ -3123,15 +3119,23 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   },[]);
   const press=useRef(null);
   const suppressClick=useRef(false);
-  const clearPress=()=>{if(press.current?.timer)clearTimeout(press.current.timer);press.current=null;};
-  useEffect(()=>clearPress,[]);
-  const openMenu=(event,ri,ci)=>{event?.preventDefault();clearPress();setDialog({ri,ci});};
-  const pointerDown=(event,ri,ci)=>{
-    if(event.pointerType==='mouse'||event.button>0)return;
+  const clearPress=()=>{press.current=null;};
+  const openMenu=(event,ri,ci)=>{
+    event.preventDefault();
+    if(!press.current)setDialog({ri,ci});
+  };
+  const pointerDown=event=>{
+    suppressClick.current=false;
+    if(event.pointerType==='mouse'||event.button>0||!event.isPrimary)return;
+    press.current={x:event.clientX,y:event.clientY,id:event.pointerId,time:performance.now()};
+  };
+  const pointerUp=(event,ri,ci)=>{
+    const start=press.current;
     clearPress();
-    const start={x:event.clientX,y:event.clientY};
-    press.current={...start,timer:setTimeout(()=>{suppressClick.current=true;
-      setDialog({ri,ci});press.current=null;},600)};
+    if(start?.id===event.pointerId&&performance.now()-start.time>=600){
+      suppressClick.current=true;
+      setDialog({ri,ci});
+    }
   };
   const pointerMove=event=>{
     if(press.current&&Math.hypot(event.clientX-press.current.x,
@@ -3152,8 +3156,8 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   </option>)}</>;
   const merchants=useMemo(()=>merchantHistory(state.inventoryRecords||[],state.series||[]),
     [state.inventoryRecords,state.series]);
-  const count=records.reduce((total,record)=>total+(record.selectedCandidates||[])
-    .filter(c=>c.selected).reduce((sum,c)=>sum+(c.importQuantity||1),0),0);
+  const count=records.reduce((total,record)=>(record.selectedCandidates||[])
+    .filter(c=>c.selected).reduce((sum,c)=>addQuantity(sum,c.importQuantity||1),total),0);
   const seriesOptions=(record=false)=><>
     <option value="__new__">＋ 新建系列…</option>
     <option value="">{record?'沿用本批默认':'不归入系列'}</option>
@@ -3163,11 +3167,11 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   </>;
   const action=(name,id,value)=>()=>onAction(name,id,value);
   const materialCard=(candidate,ri,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
-    data-index={ri} data-candidate={ci} key={`${ri}-${ci}`} tabIndex={0}
+    data-press-surface="" data-index={ri} data-candidate={ci} key={`${ri}-${ci}`} tabIndex={0}
     onContextMenu={event=>openMenu(event,ri,ci)}
     onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}
-    onPointerDown={event=>pointerDown(event,ri,ci)} onPointerMove={pointerMove}
-    onPointerUp={clearPress} onPointerCancel={clearPress}
+    onPointerDown={pointerDown} onPointerMove={pointerMove}
+    onPointerUp={event=>pointerUp(event,ri,ci)} onPointerCancel={clearPress}
     onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}>
     <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
       aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}

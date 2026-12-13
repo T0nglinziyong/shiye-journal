@@ -10,6 +10,11 @@ export function tapeDimensions(asset){
   const axis=asset.tapeAxis==='y'?'y':asset.tapeAxis==='x'?'x':w>=h?'x':'y';
   return {axis,widthMM:axis==='x'?h:w,lengthMM:axis==='x'?w:h};
 }
+export function tapeBandPixels(asset,draft,options){
+  const width=Number(options?.widthMM??options?.physicalWidthMM??tapeDimensions(asset).widthMM);
+  if(!Number.isFinite(width)||width<.5||width>200)throw Error('胶带宽度须在 0.5–200 mm 之间');
+  return width*draft.canvas.height/(draft.physicalPageHeightMM||297);
+}
 export function tapeRepeatRange(asset){
   if(asset?.tapeRepeatMode!=='repeatablePattern')return null;
   const start=Number(asset.tapeRepeatStartMM??0);
@@ -63,7 +68,7 @@ export function createTapeStrip(asset,draft,rawPoints,zIndex=10,options={}){
   const {axis,widthMM:sourceWidth}=tapeDimensions(asset),
     widthMM=Number(options.widthMM??options.physicalWidthMM??sourceWidth),
     scale=draft.canvas.height/(draft.physicalPageHeightMM||297);
-  if(!Number.isFinite(widthMM)||widthMM<.5||widthMM>200)throw Error('胶带宽度须在 0.5–200 mm 之间');
+  const bandWidthScene=tapeBandPixels(asset,draft,{widthMM});
   // A real strip is pulled between two points. Keeping only the endpoints
   // avoids thousands of tiny texture meshes and makes the live preview match
   // the final straight strip on touch devices.
@@ -71,10 +76,17 @@ export function createTapeStrip(asset,draft,rawPoints,zIndex=10,options={}){
   const path=options.pathMode==='polyline'?rawPoints.map(point):[point(rawPoints[0]),point(rawPoints.at(-1))];
   if(path.some(p=>!p.every(Number.isFinite)))throw Error('胶带轨迹坐标无效');
   if(distance(path[0],path[1])<.8)throw Error('请拖出一段胶带');
+  // A finger can easily overshoot the photographed length. Stop the live strip
+  // at its real end without relaxing validation of saved strips or typed lengths.
+  if(options.limitSample&&options.textureMode==='sample'&&path.length===2){
+    const max=(Number(asset.tapeEffectiveLengthMM)||tapeDimensions(asset).lengthMM)*scale;
+    const length=distance(...path);
+    if(length>max&&max>0)path[1]=path[0].map((start,i)=>start+(path[1][i]-start)*max/length);
+  }
   const lengthPx=path.slice(1).reduce((sum,p,i)=>sum+distance(path[i],p),0),pathLengthMM=lengthPx/scale;
   if(pathLengthMM<2)throw Error('胶带段至少要有 2 mm');
   const source=sourceOptions(asset,pathLengthMM,options);
-  const bandWidthScene=widthMM*scale,half=bandWidthScene/2,
+  const half=bandWidthScene/2,
     xs=path.map(p=>p[0]),ys=path.map(p=>p[1]),
     left=Math.min(...xs)-half,top=Math.min(...ys)-half,
     width=Math.max(...xs)+half-left,height=Math.max(...ys)+half-top;

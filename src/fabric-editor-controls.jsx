@@ -1,3 +1,4 @@
+import {confirmedImprint} from './creation-material.js';
 import {journalSelectableFonts} from './journal-font-catalog.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {PaintEffectsPanel} from './react-text-effects.jsx';
@@ -158,13 +159,12 @@ export function MaterialPieceImage({asset,item,source}){
   },[src,item?.id,geometry,piece]);
   return <div ref={card} className="material-piece-image" data-piece-id={item?.id}>
     {src?(piece?<img src={src} data-asset-image-id={asset?.id} loading="lazy" decoding="async" alt="" style={{visibility:'hidden'}}/>:
-      <TapeAssetImage asset={asset} src={src} alt=""/>):<span>无预览</span>}
+      <TapeAssetImage asset={asset} src={src} viewMode={!item&&asset.kind==='tape'?'flat':asset.kind==='seal'&&!item?'imprint':undefined} alt=""/>):<span>无预览</span>}
   </div>;
 }
 
-function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSide}){
-  const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
-    materials.find(asset=>asset.id===item.assetID)?.kind!=='tape')?'used':'all');
+function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
+  const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide))?'used':'all');
   const [query,setQuery]=useState(''),[group,setGroup]=useState('all');
   const [kind,setKind]=useState('all'),[shown,setShown]=useState(40);
   const byID=useMemo(()=>new Map(materials.map(asset=>[asset.id,asset])),[materials]);
@@ -178,8 +178,7 @@ function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSid
     let list;
     if(tab==='standby')list=standbyMaterialRows(draft,materials,visibleSide)
       .filter(row=>matches(row.asset));
-    else if(tab==='used')list=draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
-      byID.get(item.assetID)?.kind!=='tape')
+    else if(tab==='used')list=draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide))
       .map(item=>({asset:byID.get(item.assetID),item})).filter(row=>matches(row.asset));
     else list=materials.filter(asset=>!asset.isProjectInternal&&matches(asset))
       .map(asset=>({asset}));
@@ -203,17 +202,18 @@ function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSid
     <div className="canvas-picker-grid" onScroll={event=>{
       const node=event.currentTarget;
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)setShown(count=>Math.min(rows.length,count+40));
-    }}>{rows.slice(0,shown).map(({asset,item})=><button type="button" key={item?.id||asset.id}
-      data-material-id={asset.id} data-picker-item={item?.id} onClick={()=>onPick(asset.id,item?.id)}>
-      <MaterialPieceImage asset={asset} item={item} source={source}/>
-      <span>{asset.title}{item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
-        {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>)}
-      {rows.slice(0,shown).filter(({asset,item})=>!item&&asset.imprintProcessing?.confirmed&&
-        asset.imprintProcessing?.blobId).map(({asset})=><button type="button" key={'imprint:'+asset.id}
-        data-imprint-id={asset.id} onClick={()=>onStamp(asset.id)}>
-        <span className="material-piece-image"><img src={source(asset.imprintProcessing.blobId)}
-          data-asset-image-id={asset.id} alt=""/></span>
-        <span>盖章 · {asset.title}</span></button>)}
+    }}>{rows.slice(0,shown).map(({asset,item})=>{
+      const stamp=asset.kind==='seal'&&(!item||item.imprintPlacement);
+      const imprint=stamp&&!item&&confirmedImprint(asset);
+      return <button type="button" key={item?.id||asset.id} data-material-id={asset.id}
+        data-imprint-id={stamp?asset.id:undefined} data-picker-item={item?.id}
+        onClick={()=>onPick(asset.id,item?.id)}>
+        {imprint?<span className="material-piece-image"><img src={source(imprint.blobId)}
+          alt=""/></span>:<MaterialPieceImage asset={asset} item={item} source={source}/>}
+        <span>{asset.title}
+          {item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
+          {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>;
+    })}
     </div>{!rows.length?<p>没有符合条件的素材</p>:rows.length>shown?<small>下滑继续显示 · 共 {rows.length} 件</small>:null}</>;
 }
 
@@ -371,7 +371,12 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
     if(['shape','tape'].includes(kind)&&state.tool===kind){
       close();onAction('fabric-tool',null,'select');return;
     }
-    if(state.tool!==nextTool)onAction('fabric-tool',null,nextTool);
+    // With a single usable roll, dismissing the picker by starting a
+    // stroke on the page must not leave a tape tool with no active asset.
+    const rolls=kind==='tape'?materials.filter(a=>a.kind==='tape'&&!a.isProjectInternal):[];
+    if(!state.inspectorSession&&!state.cutSession&&rolls.length===1&&rolls[0].physicalWidthMM>0&&rolls[0].physicalHeightMM>0)
+      onAction('fabric-start-tape',rolls[0].id);
+    else if(state.tool!==nextTool)onAction('fabric-tool',null,nextTool);
     setMenu(previous=>previous?.kind===kind?null:{kind,anchor});
   };
   const toggleMenu=(kind,event)=>{
@@ -411,7 +416,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
         state.tool===kind&&['pen','eraser','highlighter','lasso'].includes(kind)?
           toggleMenu(kind,event):
           (close(),onAction('fabric-tool',null,kind))} dangerouslySetInnerHTML={{__html:iconMarkup(toolIcons[kind])}}/>)}</div>
-    <div className="canvas-context-tools" aria-label="当前工具选项">
+    <div className="canvas-context-tools" aria-label="当前工具选项" key={selectedNode?.tapeStrip?'strip:'+selectedNode.id:'options'}>
       {state.tool==='lasso'&&(state.multiSelected||[]).length?<><span>已套选 {state.multiSelected.length} 项</span>
         {state.multiSelected.length>1?arrangeButton:null}
         <button type="button" onClick={()=>onAction('fabric-clear-selection')}>清空选择</button></>:
@@ -468,7 +473,16 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
         <button type="button" className="shape-detail-quick" onClick={()=>onAction('fabric-inspector-open')}>更多设置</button>
       </>:selectedNode?selectedKind==='material'?<>
         <button type="button" onClick={()=>onAction('fabric-inspector-open')}>☷ 素材操作</button>
-        {selectedNode.tapeStrip?<button type="button" onClick={()=>onAction('fabric-tape-redraw')}>重画胶带路径</button>:null}
+        {selectedNode.tapeStrip?<>
+          <label className="tape-length-field"><span>长度</span><input type="number" inputMode="decimal" min="2" max="10000"
+            aria-label="胶带长度（毫米）" step="0.01" key={selectedNode.id+':'+selectedNode.tapeStrip.pathLengthMM}
+            defaultValue={Number(selectedNode.tapeStrip.pathLengthMM.toFixed(2))}
+            onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}
+            onBlur={event=>{const el=event.currentTarget;
+              if(el.value!==el.defaultValue){editObject('inspector-tape-length',el.value);el.value=el.defaultValue;}
+            }}/><span>mm</span></label>
+          <button type="button" onClick={()=>onAction('fabric-tape-redraw')}>重画路径</button>
+        </>:null}
       </>:null:
       activeTool==='shape'?<span className="canvas-tool-hint">选择图形，或再次点击左侧图形退出</span>:
       activeTool==='lasso'?<button type="button" data-popover-anchor="lasso-quick" onClick={event=>setMenu({kind:'lasso',anchor:event.currentTarget})}>◌ 套索选择</button>:
@@ -496,9 +510,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
     {menu.kind==='material'?<MaterialPicker draft={draft} materials={materials}
       series={state.series||[]} source={source}
       visibleSide={visibleSide}
-      onPick={(id,itemID)=>choose(itemID?'fabric-unpark':
-        materials.find(asset=>asset.id===id)?.kind==='tape'?'fabric-start-tape':'fabric-add-material',
-      itemID||id)} onStamp={id=>choose('fabric-add-imprint',id)}/>:null}
+      onPick={(id,itemID)=>choose(itemID?'fabric-unpark':'fabric-add-material',itemID||id)}/>:null}
     {menu.kind==='tape'?<TapePicker materials={materials} series={state.series||[]} source={source}
       onPick={id=>choose('fabric-start-tape',id)}/>:null}
     {menu.kind==='pen'?<div className="stack">{[['pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']]

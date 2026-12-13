@@ -23,11 +23,11 @@ begin
     from public.shiye_records where store='assets' group by user_id
   ), record_totals as (
     select r.user_id,
-      coalesce(sum(case when line.value->>'quantity' ~ '^[0-9]{1,12}$'
-        then (line.value->>'quantity')::bigint else 0 end) filter
+      coalesce(sum(case when line.value->>'quantity' ~ '^[0-9]{1,12}([.][0-9]{1,2})?$'
+        then (line.value->>'quantity')::numeric else 0 end) filter
         (where r.record->>'direction'='intake'),0) as intake_quantity,
-      coalesce(sum(case when line.value->>'quantity' ~ '^[0-9]{1,12}$'
-        then (line.value->>'quantity')::bigint else 0 end) filter
+      coalesce(sum(case when line.value->>'quantity' ~ '^[0-9]{1,12}([.][0-9]{1,2})?$'
+        then (line.value->>'quantity')::numeric else 0 end) filter
         (where r.record->>'direction'='outflow'),0) as outflow_quantity
     from public.shiye_records r
     cross join lateral jsonb_array_elements(case when jsonb_typeof(r.record->'lines')='array'

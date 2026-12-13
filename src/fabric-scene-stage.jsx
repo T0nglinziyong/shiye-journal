@@ -18,7 +18,7 @@ import {createFabricSelectionPreview} from './fabric-selection-preview.js';
 import {createFabricLayoutPreview} from './fabric-layout-preview.js';
 import {configureFabricEditorFrame} from './fabric-editor-frame.js';
 import {selectableFabricObjectAt,selectableTextFrameAt,installSelectionFramePriority} from './fabric-hit-test.js';
-import {createTapeStrip,paintTapeStrip,tapeDimensions} from './tape-strip.js';
+import {createTapeStrip,paintTapeStrip,tapeBandPixels} from './tape-strip.js';
 import {sourceOutline,localPointToScene} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
 
@@ -243,7 +243,11 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           width:initialDisplay.canvas.width,height:initialDisplay.canvas.height,
           backgroundColor:draft.paperColor,preserveObjectStacking:true,
           selection:!readOnly,perPixelTargetFind:true,targetFindTolerance:8,
-          enableRetinaScaling:true,renderOnAddRemove:false
+          // The matching surface is already scaled down from a full scene.
+          // Avoid a second DPR multiplication when it covers all display pixels.
+          enableRetinaScaling:!matchingPreview||
+            canvasRef.current.closest('.match-canvas-scene')?.clientWidth*(window.devicePixelRatio||1)>initialDisplay.canvas.width,
+          renderOnAddRemove:false
         });
         sessionRef.current=canvas;
         installFabricPointer(canvas,fabric.Point);
@@ -272,6 +276,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         callbacks.current.onReady?.(canvas);
         const bridge=createFabricSceneBridge(fabric,{
           includeParked:matchingPreview,editableText:!matchingPreview,
+          tapeBitmapLimit:matchingPreview?1024:4096,
           assetURL:(id,node)=>callbacks.current.assetURL?.(id,node,()=>{
             if(disposed||!projected().some(item=>renderKey(item)===renderKey(node)&&
               snapshot(item)===snapshot(node)))return;
@@ -673,10 +678,22 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             callbacks.current.onChange?.(node,'text:new');
             return;
         };
+        const finishTape=(finished,event)=>{
+          const start=finished.points[0],end=pointer(event);
+          // Quick flicks can end before a single move event is delivered.
+          if(Math.hypot(event.clientX-finished.startX,event.clientY-finished.startY)>=3)
+            callbacks.current.onTapePath?.([start,end]);
+        };
         const onPointerDown=event=>{
           const mode=callbacks.current.tool;
           if(readOnly||!['pen','highlighter','eraser','text','lasso','scissors','tape'].includes(mode)||event.button>0)return;
-          if(mode==='tape'&&!callbacks.current.tapeAsset)return;
+          if(mode==='tape'){
+            if(!callbacks.current.tapeAsset)return;
+            if(gesture?.tool==='tape'&&gesture.contact!=null&&event.pointerType==='touch'){
+              gesture.id=event.pointerId;
+              event.preventDefault();event.stopImmediatePropagation();return;
+            }
+          }
           event.preventDefault();event.stopImmediatePropagation();
           if(mode==='text'){
             textPointerID=event.pointerId;
@@ -703,13 +720,14 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             mode==='highlighter'?callbacks.current.marker:callbacks.current.eraser;
           gesture={id:event.pointerId,tool:mode,points:samples(event),
             startX:event.clientX,startY:event.clientY,moved:false,
-            width:['lasso','scissors'].includes(mode)?2:paperWidthPixels(callbacks.current.draft,
-              mode==='tape'?(callbacks.current.tapeOptions?.widthMM||
-                tapeDimensions(callbacks.current.tapeAsset).widthMM):
-                settings?.widthMM??(mode==='pen'?.5:mode==='highlighter'?2:4)),
+            width:['lasso','scissors'].includes(mode)?2:mode==='tape'?
+              tapeBandPixels(callbacks.current.tapeAsset,callbacks.current.draft,callbacks.current.tapeOptions):
+              paperWidthPixels(callbacks.current.draft,settings?.widthMM??(mode==='pen'?.5:mode==='highlighter'?2:4)),
             color:settings?.color||'#2b5245',style:settings?.style,
             straight:settings?.straight};
-          canvas.upperCanvasEl.setPointerCapture(event.pointerId);
+          if(mode==='tape'){
+            try{canvas.upperCanvasEl.setPointerCapture(event.pointerId);}catch{/* Touch fallback below. */}
+          }else canvas.upperCanvasEl.setPointerCapture(event.pointerId);
           preview();
         };
         const onPointerMove=event=>{
@@ -771,6 +789,13 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }
           if(!gesture||gesture.id!==event.pointerId)return;
           event.preventDefault();event.stopImmediatePropagation();
+          // A pointer cancellation can precede native touchend. The identified
+          // contact still owns the strip until touchend, touchcancel or pinch.
+          // The viewport's synthetic pinch cancellation is non-primary.
+          if(gesture.tool==='tape'&&gesture.contact!=null&&event.type==='pointercancel'&&event.isPrimary){
+            gesture.id=null;
+            return;
+          }
           const finished=gesture;gesture=null;
           if(finished.tool==='lasso-move'||finished.tool==='lasso-transform'){
             layoutPreview.reset();
@@ -804,8 +829,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           if(prior&&Math.hypot(point.x-prior.x,point.y-prior.y)>.15)finished.points.push(point);
           const current=callbacks.current.draft;
           if(finished.tool==='tape'){
-            preview();if(finished.moved&&finished.points.length>=2)
-              callbacks.current.onTapePath?.(finished.points);
+            preview();finishTape(finished,event);
           }else if(finished.tool==='scissors'){
             preview();
             if(!finished.moved)callbacks.current.onCutTap?.(event);
@@ -884,6 +908,36 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         // Capture at Fabric's wrapper before its own control hit-testing on
         // the upper canvas, so the lasso corner remains our transform handle.
         const pointerRoot=canvas.wrapperEl||upper;
+        // WebKit can deliver native touches without a complete pointer stream.
+        // Both paths share one gesture, so whichever ends first commits exactly once.
+        const tapeTouch=event=>{
+          const {tool,tapeAsset,tapeOptions,draft}=callbacks.current;
+          if(readOnly||tool!=='tape'||!tapeAsset)return;
+          if(event.touches.length>1||event.type==='touchcancel'){
+            if(gesture?.tool==='tape'){gesture=null;canvas.clearContext(canvas.contextTop);}
+            return;
+          }
+          const touch=event.changedTouches[0];
+          if(!touch)return;
+          if(event.type==='touchstart'&&(!gesture||gesture.tool==='tape'&&gesture.contact!=null)){
+            gesture={tool:'tape',points:[pointer(touch)],startX:touch.clientX,startY:touch.clientY,
+              width:tapeBandPixels(tapeAsset,draft,tapeOptions)};
+          }
+          if(gesture?.tool!=='tape')return;
+          if(event.type==='touchstart')gesture.contact=touch.identifier;
+          if(gesture.contact!==touch.identifier)return;
+          if(event.cancelable)event.preventDefault();
+          event.stopImmediatePropagation();
+          if(event.type==='touchmove'){
+            gesture.points=[gesture.points[0],pointer(touch)];queuePreview();
+          }else if(event.type==='touchend'){
+            const finished=gesture;gesture=null;
+            canvas.clearContext(canvas.contextTop);
+            finishTape(finished,touch);
+          }
+        };
+        const touchEvents=['touchstart','touchmove','touchend','touchcancel'];
+        for(const name of touchEvents)pointerRoot.addEventListener(name,tapeTouch,{capture:true,passive:false});
         pointerRoot.addEventListener('pointerdown',onPointerDown,true);
         upper.addEventListener('pointermove',onPointerMove,true);
         upper.addEventListener('pointerup',onPointerEnd,true);
@@ -892,6 +946,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         const removePointerHandlers=()=>{
           if(previewFrame)cancelAnimationFrame(previewFrame);
           delete upper.sceneLassoHandleClient;
+          for(const name of touchEvents)pointerRoot.removeEventListener(name,tapeTouch,true);
           pointerRoot.removeEventListener('pointerdown',onPointerDown,true);
           upper.removeEventListener('pointermove',onPointerMove,true);
           upper.removeEventListener('pointerup',onPointerEnd,true);

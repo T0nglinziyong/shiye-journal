@@ -9,7 +9,7 @@ import {planLegacyInventoryBatchConversion} from './legacy-inventory-conversion.
 export async function runAssetBatchAction(c,selection,action,value){
   const {state,db,render}=c;
   const selected=()=>state.assets.filter(asset=>selection.selected.has(asset.id));
-  if(['delete','assign-series','assign-new-series','set-consumable','classify'].includes(action)
+  if(['favorite','delete','assign-series','assign-new-series','set-consumable','classify'].includes(action)
     &&selected().some(asset=>asset.isCreativePreset))
     throw Error('预设素材属于公共图库；可加入创作、导出或打印，不能修改图库原件');
   switch(action){
@@ -21,7 +21,7 @@ export async function runAssetBatchAction(c,selection,action,value){
     }
     case 'delete':{
       const records=selected();
-      if(!records.length||!confirm('将所选 '+records.length+' 件素材移到最近删除？'))return;
+      if(!records.length||!c.confirmed&&!confirm('将所选 '+records.length+' 件素材移到最近删除？'))return;
       const entries=records.map(item=>({id:crypto.randomUUID(),kind:'asset',item:structuredClone(item),date:new Date().toISOString()}));
       const hidden=records.map(hiddenAssetCopy);
       await db.transaction(['assets','trash'],tx=>{
@@ -41,6 +41,13 @@ export async function runAssetBatchAction(c,selection,action,value){
       const series={id:crypto.randomUUID(),title:name,introduction:'',
         createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
       return assignSeries(c,selection,series.id,series);
+    }
+    case 'favorite':{
+      const revised=selected().map(a=>({...a,isFavorite:!!value,updatedAt:new Date().toISOString()}));
+      await db.transaction(['assets'],tx=>{for(const a of revised)tx.objectStore('assets').put(a);});
+      const updates=new Map(revised.map(a=>[a.id,a]));
+      state.assets=state.assets.map(a=>updates.get(a.id)||a);
+      render();c.toast((value?'已收藏':'已取消收藏')+revised.length+' 件素材');return;
     }
     case 'set-consumable':{
       const nonConsumable=!!value,at=new Date().toISOString();

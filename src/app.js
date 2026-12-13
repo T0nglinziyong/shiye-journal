@@ -1,3 +1,6 @@
+import {creationMaterial,confirmedImprint,applyImprint} from './creation-material.js';
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
+import {folderRecords,catalogIndex,OUTSIDE,OUTSIDE_META,outsideSeries,saveHierarchy} from './library-hierarchy.js';
 import {applySceneWeave} from './scene-weave-edit.js';
 import {applyInspectorMask} from './scene-mask-edit.js';
 import {createEditorLettering,reflowEditorLettering} from './editor-lettering.js';
@@ -127,6 +130,7 @@ import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
 import {MaterialPostprocessDialog} from './react-material-postprocess.jsx';
+import {prepareCreationImprint} from './automatic-imprint-client.js';
 import {materialProcessingSource,mergeMaterialProcessing} from './material-postprocess.js';
 import {userMaterialClassification} from './material-classification.js';
 import {createAIRecorder,publicAIDiagnosticReport} from './ai-diagnostics.js';
@@ -136,7 +140,6 @@ import {manualPhysicalRegion} from './manual-import-geometry.js';
 import {postprocessSamCandidates} from './sam-postprocess.js';
 import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 import {seriesCovers,markProjectAssetsUsed,usedAssetIDs} from './library-model.js';
-import {clearSeriesContentFilters,snapshotSeriesContentFilters,restoreSeriesContentFilters} from './series-contents.js';
 import {libraryPageData} from './library-page-data.js';
 import {SeriesEditorDialog} from './react-series-editor.jsx';
 import {OnboardingDialog} from './react-onboarding.jsx';
@@ -220,7 +223,7 @@ import {MatchingTargetDialog} from './react-matching-target.jsx';
 import {matchingCanvasPage,copyMatchingPageToNotebook} from './matching-canvas.js';
 import {validCoverDesign,workCoverDesign} from './work-cover-design.js';
 import {prepareWorkCoverImage} from './work-cover-upload.js';
-import {LibraryPage,SeriesPage,SeriesContentsPage,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,InventoryDataPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
+import {LibraryBrowser,WorksPage,RecentlyDeletedPage,JournalTemplatesPage,MatchingPage,EditorPage,AssetDetailPage,ProjectPreviewPage,InventoryDataPage,SettingsHomePage,SettingsDisplayPage,SettingsRecognitionPage,SettingsDataPage,SettingsAIPage,ImportSimplePage,ImportMatchPage,ImportReviewPage,ImportInspectionPage,getEditorFabricCanvas} from './react-routes.jsx';
 
 import {installRuntimeDiagnostics,recordRuntimeIssue,runtimeIssueSnapshot} from './runtime-diagnostics.js';
 import {pendingUnsavedInputs} from './unsaved-inputs.js';
@@ -233,7 +236,7 @@ modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
 let offlineSnapshotProject=null;
 installRuntimeDiagnostics(()=>state.route);
-const state={route:'series',assets:[],series:[],projects:[],books:[],inventoryRecords:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
+const state={route:'series',assets:[],folders:[],series:[],projects:[],books:[],inventoryRecords:[],openBookID:null,trash:[],userTemplates:[],basket:[],excludedAssetIDs:[],history:[],selected:null,activeProject:null,activeDraft:null,offlineEditingReturnID:null,detailAssetID:null,previewProjectID:null,settingsSection:null,selfHosted:false,aiSettings:loadAISettings(),preferences:loadPreferences(),aiPanel:false,aiBusy:false,aiPrompt:'',aiProgress:'',tool:'select',zoom:1,sort:'newest',query:'',kind:'all',status:'all',seriesID:'all',matchCore:null,matchCreationMode:'edit',matchRatio:'a4',matchMode:'single',matchPlacements:{},matchCanvasProject:null,matchStyle:'随材而定',matchStyles:['随材而定','自动安排'],matchPurposes:['自由创作'],matchIntent:'',matchContentPolicy:'original',matchPurpose:'自由创作',recommendFilter:'全部',coreIDs:[],importStep:'inspect',importRecords:[],importIndex:0,importFile:null,importBitmap:null,importBox:{x:0,y:0,w:1,h:1},importCandidate:null,importRemoveWhite:false,undo:[],redo:[],drawing:false};
 state.similarReturnStack=[];
 state.similarReturnToken=0;
 let similarIndexSignature=null,similarIndexPromise=null,similarFirstSyncPromise=null;
@@ -362,7 +365,7 @@ const toast=s=>{const el=document.querySelector('#toast');el.textContent=/can't 
 let lastSaveStatus;
 const saveStatus=s=>{const label=cloudEnabled?({'已保存到本机':'已保存到云端','本机存储':'云端存储'}[s]||s):s;
   if(label===lastSaveStatus)return;lastSaveStatus=label;
-  updateShell({saveStatus:label});for(const el of document.querySelectorAll('.swift-auto-saved'))el.textContent=label;};
+  updateShell({saveStatus:label});for(const el of document.querySelectorAll('.swift-auto-saved:not([data-local-only])'))el.textContent=label;};
 const syncDisplay={pending:0,error:null,conflicts:0,uploading:false,progress:null,checking:true,localPending:false};
 let lastSyncView;
 function updateSyncIndicator(){
@@ -535,6 +538,9 @@ const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_
 const previewOnlyRoutes=new Set(['matching','works','projectPreview','editor','templates']);
 function navigateMain(target){
   if(materialsOnlySite&&!['library','data'].includes(target))return;
+  if(target==='library'&&['library','series','assetDetail'].includes(state.route)){
+    navigateCatalog('group');clearReturnNavigation();return;
+  }
   const destination=target==='library'?(parity.libraryTab==='all'?'library':'series'):target;
   if(destination!==state.route)route(destination);
   // A top-level destination starts a new navigation chain. Returning from a
@@ -579,7 +585,9 @@ document.addEventListener('focusout',scheduleBackgroundReconcile);
 modal.addEventListener('close',scheduleBackgroundReconcile);
 let navigationScope=null;
 const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates','data']);
-function captureNavigation(scrollY=window.scrollY){return {
+function captureNavigation(scrollY=window.scrollY){
+  if(state.addingToSeries&&state.seriesAddOrigin)return state.seriesAddOrigin;
+  return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   detailOrigin:state.detailOrigin,inventoryDataView:state.inventoryDataView,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
@@ -588,16 +596,16 @@ function captureNavigation(scrollY=window.scrollY){return {
   catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
-  seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'created',
-  seriesAscending:!!parity.seriesAscending,seriesFilters:snapshotSeriesContentFilters(),
+  libraryView:parity.libraryView,locationID:parity.locationID,
+  preFilterScroll:parity.preFilterScroll,expandedGroups:parity.expandedGroups||[],
   selectionMode:parity.selectionMode,selected:[...parity.selected],
   showOnlySelected:parity.showOnlySelected,pages:snapshotCatalogPages(),scrollY
 };}
 function navigationEntry(snapshot,depth){return {shiyeNavigation:{scope:navigationScope,depth,snapshot}};}
-function rememberNavigation(){
+function rememberNavigation(snapshot=captureNavigation()){
   const entry=history.state?.shiyeNavigation;
   if(navigationScope&&entry?.scope===navigationScope)
-    history.replaceState(navigationEntry(captureNavigation(),entry.depth),'');
+    history.replaceState(navigationEntry(snapshot,entry.depth),'');
 }
 let navigationSaveTimer=null;
 function scheduleNavigationSnapshot(){
@@ -606,7 +614,8 @@ function scheduleNavigationSnapshot(){
 }
 for(const event of ['input','change','click'])view.addEventListener(event,scheduleNavigationSnapshot,true);
 window.addEventListener('scroll',scheduleNavigationSnapshot,{passive:true});
-window.addEventListener('pagehide',rememberNavigation);
+window.addEventListener('pagehide',()=>rememberNavigation());
+window.addEventListener('shiye-selection-refresh',()=>rememberNavigation());
 function validNavigation(snapshot){
   if(!snapshot||!navigationRoutes.has(snapshot.route))return false;
   if(materialsOnlySite&&(previewOnlyRoutes.has(snapshot.route)||(snapshot.route==='settings'&&snapshot.settingsSection==='AI 与创作')))return false;
@@ -617,7 +626,7 @@ function validNavigation(snapshot){
     if(!project?.drafts?.length)return false;
   }
   if(snapshot.route==='import'&&!state.importRecords.length)return false;
-  if(snapshot.route==='library'&&snapshot.seriesID!=='all'&&snapshot.seriesID!=='none'&&
+  if(snapshot.route==='library'&&snapshot.seriesID!=='all'&&snapshot.seriesID!=='none'&&snapshot.seriesID!==OUTSIDE&&
     !state.series.some(series=>series.id===snapshot.seriesID))return false;
   return true;
 }
@@ -636,9 +645,8 @@ function applyNavigation(snapshot){
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
-  parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
-  parity.seriesAscending=!!snapshot.seriesAscending;
-  restoreSeriesContentFilters(snapshot.seriesFilters);
+  parity.preFilterScroll=snapshot.preFilterScroll;parity.expandedGroups=snapshot.expandedGroups||[];
+  parity.locationID=snapshot.locationID||null;parity.libraryView=snapshot.libraryView;
   parity.selectionMode=snapshot.selectionMode||null;
   parity.selected=new Set(snapshot.selected||[]);
   parity.showOnlySelected=!!snapshot.showOnlySelected;
@@ -673,7 +681,10 @@ window.addEventListener('popstate',event=>{
 function navigateBack(fallback='series'){
   const section=mainRoute(state.route);
   if(section&&section===mainRoute(fallback)){
-    const snapshot=mainNavigation.back(section,validNavigation);
+    const snapshot=mainNavigation.back(section,s=>validNavigation(s)&&
+      !(section==='library'&&s.route===state.route&&s.locationID===parity.locationID&&
+        s.libraryView===parity.libraryView&&s.libraryTab===parity.libraryTab&&
+        s.seriesID===state.seriesID&&(state.route!=='assetDetail'||s.detailAssetID===state.detailAssetID)));
     if(snapshot){
       // Going back from a series or material detail restores its filters and
       // scroll position, but must not roll back selections made in that detail.
@@ -683,7 +694,18 @@ function navigateBack(fallback='series'){
       route(snapshot.route,{restoreSnapshot:currentSelection?{...snapshot,...currentSelection}:snapshot,
         replaceHistory:true});return;
     }
-    route(section==='library'?'series':section,{replaceHistory:true});
+    if(section==='library'){
+      const index=catalogIndex(state);
+      if(state.route==='assetDetail'){
+        navigateCatalog('group',index.parent.get(state.detailAssetID)||null,true);
+      }else{
+        const location=index.groups.has(state.seriesID)?state.seriesID:parity.locationID;
+        const view=['flat','tree'].includes(parity.libraryView)?parity.libraryView:'group';
+        navigateCatalog(view,index.parent.get(location)||null,true);
+      }
+      return;
+    }
+    route(section,{replaceHistory:true});
     return;
   }
   const entry=history.state?.shiyeNavigation;
@@ -696,7 +718,7 @@ function preparePhotoImport(){
   void prewarmVision().catch(()=>{});
   void import('./react-browser-scanner.jsx').catch(()=>{});
 }
-function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
+function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceHistory=false,scrollY=null}={}){
   if(materialsOnlySite&&previewOnlyRoutes.has(name))return;
   if(publicSite&&name==='settings'&&state.settingsSection==='AI 与创作')state.settingsSection=null;
   if(state.route==='editor'&&name!=='editor'&&state.cutSession){
@@ -712,8 +734,14 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
     state.inspectorSession=null;state.fabricInspectorOpen=false;
   }
   cancelRouteScroll();
-  mainNavigation.visit(captureNavigation(),name,{back,replaceHistory,importMode:state.importMode});
-  if(!back&&!replaceHistory&&name!==state.route)rememberNavigation();
+  const wasAddingSeries=!!state.addingToSeries;
+  if(state.addingToSeries){
+    if(back||restoreSnapshot||!['library','series'].includes(name)){
+      state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
+    }else replaceHistory=true;
+  }
+  mainNavigation.visit(catalogOrigin||captureNavigation(),name,{nested:!!catalogOrigin,back,replaceHistory,importMode:state.importMode});
+  if(!back&&!replaceHistory&&(catalogOrigin||name!==state.route))rememberNavigation(catalogOrigin||captureNavigation());
   editorOpenSequence++;
   viewInteractionRevision++;
   const fromSettings=state.route==='settings';
@@ -736,7 +764,12 @@ function route(name,{back=false,restoreSnapshot=null,replaceHistory=false,scroll
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot){
+  // Back restores the location and scroll, keeping the current library criteria.
+  const shared=mainRoute(priorRoute)==='library'&&mainRoute(name)==='library'&&!wasAddingSeries;
+  applyNavigation(shared?{...restoreSnapshot,query:state.query,sort:state.sort,
+    catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter}:restoreSnapshot);
+}
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
 if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
@@ -763,7 +796,7 @@ render();
     const depth=history.state?.shiyeNavigation?.scope===navigationScope
       ?history.state.shiyeNavigation.depth:0;
     if(replaceHistory)history.replaceState(navigationEntry(captureNavigation(targetScroll),depth),'');
-    else if(!back&&name!==priorRoute)history.pushState(
+    else if(!back&&(catalogOrigin||name!==priorRoute))history.pushState(
       navigationEntry(captureNavigation(targetScroll),depth+1),'');
   }
   mainNavigation.record(captureNavigation(targetScroll),state.importMode);
@@ -856,6 +889,28 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[],afterPersist}
   afterPersist?.();
   render();toast('库存变动记录已保存');
 }
+function navigateCatalog(view,id=null,returning=false){
+  const catalogOrigin=captureNavigation();
+  if(returning&&!state.addingToSeries){
+    const prior=mainNavigation.returnTo('library',s=>validNavigation(s)&&
+      ['library','series'].includes(s.route)&&(s.locationID||null)===id&&
+      !['trash','pending'].includes(s.libraryTab));
+    if(prior){
+      const restoreSnapshot={...prior,selectionMode:parity.selectionMode,selected:[...parity.selected],
+        showOnlySelected:parity.showOnlySelected};
+      route(prior.route,{restoreSnapshot,replaceHistory:true});return;
+    }
+  }
+  parity.preFilterScroll=null;parity.expandedGroups=[];
+  const nested=view==='group'&&(id===OUTSIDE||state.series.some(x=>x.id===id));
+  const flat=['flat','pending','trash'].includes(view);
+  if(view==='trash')finishSelection(parity);
+  parity.libraryTab=view==='flat'?'all':flat?view:'series';
+  parity.libraryView=view;parity.locationID=id;
+  state.seriesID=nested?id:'all';
+  state.status=view==='pending'?'pendingReview':'all';state.kind='all';state.libraryRecent=false;
+  resetCatalogPage('library');route(flat||nested?'library':'series',{catalogOrigin,replaceHistory:returning});
+}
 function render(){
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
@@ -884,21 +939,7 @@ function render(){
   view.editorRefresh=null;view.catalogRefresh=null;
   closePopover();
   view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};
-  const materialTab=id=>{
-    if(state.addingToSeries&&id==='trash')return;
-    if(id==='series'){
-      const top=routeScroll.get(routeScrollKey('series'))||0;
-      route('series',{scrollY:top});parity.libraryTab=id;return;
-    }
-    routeScroll.set(routeScrollKey(state.route),window.scrollY);
-    cancelRouteScroll();parity.libraryTab=id;
-    state.seriesID='all';state.status=id==='pending'?'pendingReview':'all';
-    state.catalogKindFilter='all';
-    state.libraryRecent=false;state.sort='newest';
-    if(id==='trash')finishSelection(parity);
-    render();
-    cancelRouteScroll=restoreRouteScroll(view,{top:routeScroll.get(routeScrollKey('library'))||0});
-  };
+  const materialTab=()=>navigateCatalog('group',null,true);
   const workTab=id=>{
     routeScroll.set(routeScrollKey('works'),window.scrollY);
     cancelRouteScroll();
@@ -911,12 +952,18 @@ function render(){
     toggleSelection(parity,mode);
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   };
-  const onBatchAction=(mode,action,value)=>{
-    const context={state,view,body,modal,db,render,route,toast,imgTag,asset,refresh,
+  const onBatchAction=(mode,action,value,resolved,confirmed=false)=>{
+    const context={state,view,body,modal,db,render,route,toast,imgTag,asset,refresh,confirmed,
       download,modelImage,rasterize,openSeriesEditor,flushSave,handle,
       moveProjectsToTrash,assetOrganization,
       matchingSession,exportSelectedMaterials:ids=>exportMaterials({db,asset,download},ids)};
-    if(mode==='asset')return runAssetBatchAction(context,parity,action,value);
+    if(mode==='asset'){
+      if(!resolved)return runAssetBatchAction(context,parity,action,value);
+      const expanded={...parity,selected:new Set(resolved)};
+      return runAssetBatchAction(context,expanded,action,value).then(()=>{
+        if(!expanded.selectionMode)finishSelection(parity);
+      });
+    }
     if(mode==='series')return runSeriesBatchAction(context,parity,action,value);
     if(mode==='work')return runWorkBatchAction(context,parity,action,value);
     throw Error('未知批量选择类型');
@@ -943,19 +990,23 @@ function render(){
     :state.route==='works'&&parity.workTab==='templates'
     ?createElement(JournalTemplatesPage,{state,db,viewState:parity,onTabChange:workTab,
       onToast:toast})
-    :state.route==='library'&&state.series.some(s=>s.id===state.seriesID)
-    ?createElement(SeriesContentsPage,{state,source:image,kindName,format:fmt,onAction:handle,
-      selection:parity,onSelectionToggle:selectionToggle,
-      onBatchAction,onBatchError,onEditAsset:openDetail,inventoryDialogProps,
-      onEditSeries:()=>openSeriesEditor(state.seriesID),
-      onAddSeries:()=>{rememberNavigation();state.addingToSeries=state.seriesID;state.seriesID='all';parity.libraryTab='all';state.query='';
-        state.kind='all';state.status='all';state.libraryRecent=false;
-        route('library');beginSelection(parity,'asset');render();}})
-    :state.route==='library'
-      ?createElement(LibraryPage,{state,source:image,kindName,format:fmt,onAction:handle,
-        tab:parity.libraryTab,onTabChange:materialTab,
-        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
-        onEditAsset:openDetail,onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}})})
+    :state.route==='library'||state.route==='series'
+      ?createElement(LibraryBrowser,{state,selection:parity,source:image,kindName,format:fmt,onAction:handle,
+        onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
+        onEditAsset:openDetail,onEditSeries:openSeriesEditor,seriesCovers,
+        onFilter:async(key,value)=>{
+          await actionStore.dispatch({type:'library/filter',payload:{key,value}});
+          if(state.route==='series')window.dispatchEvent(new Event('shiye-library-refresh'));
+        },
+        onSave:async changes=>{await saveHierarchy(db,state,changes);render();},
+        onNavigate:navigateCatalog,onLibraryBack:libraryBack,onAddSeries:id=>{
+          if(parity.selectionMode&&parity.selected.size){toast('请先完成当前选择');return;}
+          state.seriesAddOrigin={...captureNavigation(),selectionMode:null,selected:[],showOnlySelected:false};
+          rememberNavigation(state.seriesAddOrigin);state.addingToSeries=id;state.seriesID='all';parity.libraryTab='all';parity.locationID=null;parity.libraryView='flat';
+          state.query='';state.kind='all';state.status='all';state.libraryRecent=false;
+          state.catalogKindFilter='all';state.catalogStatusFilter='all';
+          beginSelection(parity,'asset');route('library');
+        }})
     :state.route==='works'
       ?createElement(WorksPage,{state,projects:state.projects,isUntouchedLegacyExample,assets:state.assets,
         localCover:p=>localWorkCovers.peek(p),loadLocalCover:p=>localWorkCovers.cached(p),cloudEnabled,source:image,onAction:handle,
@@ -970,22 +1021,6 @@ function render(){
           view.workCoverDispose=workCoverBackfill.observe(view);
           view.localWorkCoverDispose=localWorkCovers.observe(view);
         }})
-    :state.route==='series'
-    ?createElement(SeriesPage,{series:state.series,assets:state.assets,projects:state.projects,
-      inventoryRecords:state.inventoryRecords,display:state.preferences.display,
-      defaultCoverLayout:state.preferences.seriesCoverLayout,
-      account:state.accountId||'browser',
-      seriesCovers,source:image,onAction:handle,selection:parity,
-      addingSeries:state.series.find(entry=>entry.id===state.addingToSeries)||null,
-      onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
-      onEditSeries:openSeriesEditor,onTabChange:id=>{
-        if(id==='series')return;
-        if(state.addingToSeries&&id==='trash')return;
-        parity.libraryTab=id;state.status=id==='pending'?'pendingReview':'all';
-        state.catalogKindFilter='all';
-        state.libraryRecent=false;
-        route('library',{scrollY:routeScroll.get(routeScrollKey('library'))||0});
-      }})
     :state.route==='matching'
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
       onAction:handle,onMatchingChange:updateMatchingFromReact})
@@ -1047,7 +1082,7 @@ function render(){
       onAIAction:handleAIPanelAction,onAIOpen:openAICreation,
       onAIPromptChange:value=>{state.aiPrompt=value;}})
     :state.route==='assetDetail'&&asset(state.detailAssetID)
-      ?createElement(AssetDetailPage,{asset:asset(state.detailAssetID),
+      ?createElement(AssetDetailPage,{libraryFolders:state.folders,onNavigate:navigateCatalog,asset:asset(state.detailAssetID),
         series:state.series.find(s=>s.id===asset(state.detailAssetID).seriesID),
         source:image,kindName,format:fmt,onAction:handle,assets:state.assets,projects:state.projects,account:state.accountId,
         seriesList:state.series,inventoryRecords:state.inventoryRecords,
@@ -1089,8 +1124,8 @@ function render(){
       ?createElement(ImportMatchPage,{state,onAction:handle,source:image,
         onMatchQuantityChange:(recordIndex,assetId,quantity)=>{
           const record=state.importRecords[recordIndex];
-          if(!record?.matchSelected?.has(assetId)||!Number.isSafeInteger(quantity)||
-            quantity<1||quantity>99999)return;
+          if(!record?.matchSelected?.has(assetId)||!validInventoryQuantity(quantity)||
+            quantity<=0||quantity>99999)return;
           record.matchUseOverrides={...record.matchUseOverrides,[assetId]:quantity};
           window.dispatchEvent(new Event('shiye-import-refresh'));
         },
@@ -1119,7 +1154,7 @@ function render(){
         onImportQuantityChange:(recordIndex,candidateIndex,quantity)=>{
           const record=state.importRecords[recordIndex];
           const candidate=record?.selectedCandidates?.[candidateIndex];
-          if(!candidate?.selected||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999)return;
+          if(!candidate?.selected||!validInventoryQuantity(quantity)||quantity<=0||quantity>99999)return;
           candidate.importQuantity=quantity;
           if(record.candidateData?.[candidateIndex])record.candidateData[candidateIndex].importQuantity=quantity;
           window.dispatchEvent(new Event('shiye-import-refresh'));
@@ -1410,12 +1445,20 @@ function updateEditorInspector(id,value){
     const angle=(node.rotation||0)*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
     const points=strip.points.map(([u,v])=>{const x=(u-.5)*node.width,y=(v-.5)*node.height;
       return [node.x+x*cos-y*sin,node.y+x*sin+y*cos];});
-    const options={...strip,widthMM:strip.physicalWidthMM};
+    const options={...strip,widthMM:strip.physicalWidthMM,pathMode:points.length>2?'polyline':'straight'};
+    if(id==='inspector-tape-length'){
+      const length=Number(value);
+      if(!Number.isFinite(length)||length<2||length>10000){toast('胶带长度须在 2 到 10000 mm 之间');return;}
+      const [x,y]=points[0],ratio=length/strip.pathLengthMM;
+      for(const p of points){p[0]=x+(p[0]-x)*ratio;p[1]=y+(p[1]-y)*ratio;}
+    }
     const key={'inspector-tape-width':'widthMM','inspector-tape-mode':'textureMode',
       'inspector-tape-start-cap':'startCap','inspector-tape-end-cap':'endCap'}[id];
-    if(!key)return;
-    options[key]=key==='widthMM'?Number(value):value;
-    checkpoint();reshapeEditableTape(d,node.id,record,points,options,state.assets,{policy:USER_SCENE_POLICY});saveProject();
+    if(!key&&id!=='inspector-tape-length')return;
+    if(key)options[key]=key==='widthMM'?Number(value):value;
+    try{
+      checkpoint();reshapeEditableTape(d,node.id,record,points,options,state.assets,{policy:USER_SCENE_POLICY});saveProject();
+    }catch(error){toast(error.message);return;}
     if(!state.inspectorSession)render();return;
   }
   if(id==='inspector-material-geometry'){
@@ -1883,7 +1926,7 @@ async function runAppAction(action,id,value){try{
     let confirmedCount=0;
     for(const record of state.importRecords){
       if(!record.matchResult)continue;
-      const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
+      const ids=selectedMatchUses(record);
       const deductStock=true;
       if(!ids.length)continue;
       let correctedPhoto;
@@ -1907,7 +1950,7 @@ async function runAppAction(action,id,value){try{
         Object.assign(source.find(asset=>asset.id===change.id),change);
       }
       matchRecords.push(outflow);
-      if(deductStock)confirmedCount+=outflow.lines.reduce((sum,line)=>sum+line.quantity,0);
+      if(deductStock)confirmedCount=outflow.lines.reduce((sum,line)=>addQuantity(sum,line.quantity),confirmedCount);
     }
     await db.transaction(['assets','blobs','meta'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
@@ -1972,10 +2015,9 @@ async function runAppAction(action,id,value){try{
   case 'series-add-cancel':{
     const seriesID=state.addingToSeries;
     if(!seriesID)break;
-    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    // Replace the temporary picker entry so browser Back cannot restore its
-    // selection after the user has explicitly cancelled the add operation.
-    route('library',{replaceHistory:true});
+    const origin=state.seriesAddOrigin;
+    if(origin)route(origin.route,{restoreSnapshot:origin,replaceHistory:true});
+    else{state.addingToSeries=null;finishSelection(parity);navigateCatalog('group',seriesID,true);}
     toast('已取消添加素材');break;
   }
   case 'series-add-view-selected':{
@@ -1995,8 +2037,9 @@ async function runAppAction(action,id,value){try{
       .map(entry=>({...entry,seriesID}));
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
-    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    route('library',{replaceHistory:true});
+    const origin=state.seriesAddOrigin;
+    if(origin)route(origin.route,{restoreSnapshot:origin,replaceHistory:true});
+    else{state.addingToSeries=null;finishSelection(parity);navigateCatalog('group',seriesID,true);}
     toast('素材已加入系列');break;
   }
   case 'new-series':openSeriesEditor();break;case 'series-detail':state.seriesID=id;route('library');break;
@@ -2013,23 +2056,38 @@ async function runAppAction(action,id,value){try{
   case 'snapshot-export-rebuild':await exportOfflineCreation({snapshot:state.projects.find(p=>p.id===state.previewProjectID)});break;
   case 'basket':{
     const before=state.basket.includes(id);
-    await actionStore.dispatch({type:'matching/basket',payload:{id}});
-    const existingPage=matchingCanvasPage(state.matchCanvasProject);
-    const page=existingPage||matchingCanvasPage(matchingCanvasProject());
-    if(page){
-      if(before){
-        for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
-          removeSceneNode(page,entry.value.id);
+    const record=asset(id);
+    if(!before&&record?.kind==='seal'){
+      await ensureCreationImprint(record);
+      if(state.basket.includes(id)||asset(id)!==record)break;
+    }
+    // Publish one consistent basket + canvas snapshot after both mutations.
+    await actionStore.dispatch({type:'matching/basket',payload:{id,deferRefresh:true}});
+    try{
+      const existingPage=matchingCanvasPage(state.matchCanvasProject);
+      const page=existingPage||matchingCanvasPage(matchingCanvasProject());
+      if(page){
+        if(before){
+          for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
+            removeSceneNode(page,entry.value.id);
+        }
+        addMissingMatchingMaterials(page,state.assets,state.basket);
+        reconcileMatchingMaterialPresence(page,state.assets);
+        state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
       }
-      addMissingMatchingMaterials(page,state.assets,state.basket);
-      reconcileMatchingMaterialPresence(page,state.assets);
-      state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
-      void matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    }finally{
+      if(state.route==='matching')updateMatchingRegions();
+      else{void matchingSession.persist();render();}
     }
     break;
   }
   case 'match-canvas-ensure':{
-    matchingCanvasProject();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    const project=matchingCanvasProject();
+    if(await prepareMatchingImprints(matchingCanvasPage(project))&&state.matchCanvasProject===project){
+      state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+      void matchingSession.persist();
+    }
+    window.dispatchEvent(new Event('shiye-matching-refresh'));
     break;
   }
   case 'match-canvas-changed':{
@@ -2779,34 +2837,17 @@ async function runAppAction(action,id,value){try{
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){
       toast('请先确认素材实物尺寸');break;
     }
-    checkpoint();
-    const item=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,
+    if(a.kind==='seal'&&!confirmedImprint(a)){
+      await ensureCreationImprint(a);
+      if(state.route!=='editor'||current()!==d||asset(id)!==a||!confirmedImprint(a)||
+        d.items.some(item=>item.assetID===a.id))break;
+    }
+    const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
       Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
+    checkpoint();
     item.materialUnitIndex=a.kind==='tape'||a.isCreativePreset
       ?Math.max(-1,...d.items.filter(existing=>existing.assetID===a.id)
         .map(existing=>existing.materialUnitIndex??0))+1:0;
-    insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
-    state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
-  }
-  case 'fabric-add-imprint':{
-    const a=asset(id),d=current(),result=a?.imprintProcessing;
-    if(!a||!d||!result?.confirmed||!result.blobId){toast('请先在素材处理中确认印章图案');break;}
-    if(result.source!==materialProcessingSource(a)){toast('印章图案需要重新检查');break;}
-    if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){toast('请先确认素材实物尺寸');break;}
-    checkpoint();
-    const item=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,
-      Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
-    item.sourceBlobId=result.blobId;
-    const crop=result.params?.crop;
-    if(crop){item.width*=crop.right-crop.left;item.height*=crop.bottom-crop.top;
-      item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
-    const bounds=result.contentBounds;
-    if(bounds){item.width*=bounds.right-bounds.left;item.height*=bounds.bottom-bounds.top;
-      item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
-    item.manualVisualResize=true;
-    item.imprintPlacement={version:1,sourceBlobId:result.blobId};
-    item.materialUnitIndex=Math.max(-1,...d.items.filter(node=>node.assetID===a.id)
-      .map(node=>node.materialUnitIndex??0))+1;
     insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
   }
@@ -2815,14 +2856,16 @@ async function runAppAction(action,id,value){try{
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){
       toast('请先在素材详情确认胶带的真实宽度和样段长度');break;
     }
+    const width=tapeDimensions(a).widthMM;
+    if(width<.5||width>200){toast('胶带宽度须在 0.5–200 mm 之间，请检查素材尺寸和方向');break;}
     state.tapeAssetID=a.id;state.tapeEditID=null;
-    state.tapeOptions={widthMM:tapeDimensions(a).widthMM,
+    state.tapeOptions={limitSample:true,widthMM:width,
       textureMode:a.tapeRepeatMode==='repeatablePattern'?'repeat':
         a.tapeRepeatMode==='stretch'?'stretch':'sample',
       startCap:'square',endCap:'square'};
     state.tool=state.toolHighlight='tape';
     state.selected=null;state.multiSelected=[];render();
-    toast('用笔或鼠标在画布上拖出胶带段；iPad 手指可移动画布');break;
+    toast(state.tapeOptions.textureMode==='sample'?'拖动铺贴胶带，最长为实拍段长度':'用手指或笔在画布上拖动铺贴胶带');break;
   }
   case 'fabric-place-tape':{
     const a=asset(state.tapeAssetID),d=current();if(!a||!d)break;
@@ -3212,9 +3255,22 @@ function matchingCanvasProject(){
   void matchingSession.persist();
   return p;
 }
+async function prepareMatchingImprints(page){
+  const placements=[];
+  for(const node of page.items){
+    const a=asset(node.assetID);
+    if(a?.kind!=='seal'||node.imprintPlacement||node.splitParentId||node.cropRect||node.materialMask)continue;
+    await ensureCreationImprint(a);
+    placements.push([node,confirmedImprint(a)]);
+  }
+  for(const [node,imprint] of placements)applyImprint(node,imprint);
+  return placements.length;
+}
 async function enterMatchingCanvas(){
   captureMatchingDirection();
   const p=matchingCanvasProject();
+  await prepareMatchingImprints(matchingCanvasPage(p));
+  if(state.matchCanvasProject!==p)return;
   state.activeProject=p;state.activeDraft=p.activeDraftID;
   state.zoom=1;state.selected=null;state.multiSelected=[];
   state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool='select';
@@ -3222,6 +3278,8 @@ async function enterMatchingCanvas(){
 }
 async function addMatchingCanvasToBook(targetID,{newBook=false}={}){
   const temporary=matchingCanvasProject(),source=matchingCanvasPage(temporary);
+  await prepareMatchingImprints(source);
+  if(state.matchCanvasProject!==temporary)return;
   let notebook=state.projects.find(work=>work.id===targetID);
   if(!notebook)throw Error('目标手帐本不存在');
   if(notebook.projectDocumentPath){
@@ -3262,9 +3320,7 @@ async function openMatchingDestination(){
 function openMaterialPicker(){
   openOverlay(createElement(MaterialPickerDialog,{assets:visibleMaterials(state.assets),source:image,
     onClose:closeOverlay,onPick:id=>{
-      const a=asset(id),d=current();checkpoint();
-      const i=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,20,false);
-      d.items.push(i);state.selected=i.id;state.tool='select';saveProject();render();
+      closeOverlay();handle('fabric-add-material',id);
     }}));
 }
 function openCreativeJSON(){
@@ -3398,6 +3454,8 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   for(const store of stores){if(store==='meta'){
       state.userTemplates=journalTemplateRecords(rows.meta);
       state.books=journalBookRecords(rows.meta);
+      state.folders=folderRecords(rows.meta);
+      state.outsideSettings=rows.meta?.find(x=>x.id===OUTSIDE_META);
       state.inventoryRecords=inventoryRecords(rows.meta);
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
@@ -3431,7 +3489,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   }
   if(stores.includes('assets')){staticSources.clear();for(const a of state.assets)
     if(a.staticPath)staticSources.set(a.blobId,a.staticPath);}
-  if(stores.some(store=>store!=='meta')&&reconcileSelectedRecords(parity,state))
+  if(reconcileSelectedRecords(parity,state))
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   if(background){if(shouldRepaintForCollections(state.route,stores,sync?.changedKeys)){
     backgroundViewPending=true;scheduleBackgroundReconcile();}}
@@ -3804,6 +3862,43 @@ function openDetail(id){
       render();toast('素材信息已保存');
     }}));
 }
+async function saveMaterialProcessing(id,request){
+  const current=asset(id);
+  if(!current)throw Error('素材已不存在');
+  if(materialProcessingSource(current)!==request.source)
+    throw Error('素材抠图已改变，请重新打开素材处理');
+  const blobId=request.type==='imprint'?uid():null;
+  const result=request.type==='imprint'?{...request.value,blobId}:{...request.value};
+  const base=request.type==='tape'&&result.syncKind?
+    userMaterialClassification(current,{kind:'tape',kindDetail:null}):current;
+  if(request.type==='tape')delete result.syncKind;
+  const next=mergeMaterialProcessing(base,request.type,result,request.source);
+  const operations=blobId?[{store:'blobs',action:'put',item:{id:blobId,data:request.blob}}]:[];
+  operations.push({store:'assets',action:'put',item:next});
+  await db.stageImport({names:blobId?['blobs','assets']:['assets'],operations});
+  if(blobId){urls.set(blobId,URL.createObjectURL(request.blob));
+    void privateImages.primeLocal(blobId,request.blob).catch(console.warn);}
+  Object.assign(current,next);
+}
+
+const imprintJobs=new WeakMap();
+async function ensureCreationImprint(record){
+  if(confirmedImprint(record))return;
+  if(imprintJobs.has(record))return imprintJobs.get(record);
+  const source=materialProcessingSource(record),account=state.accountId;
+  const job=(async()=>{
+    const url=record.blobId?await privateImages.load(record.blobId,true):record.staticPath;
+    if(!url)throw Error('印章原图尚未同步，请稍后重试');
+    const raw=await decodeSceneImage(url);
+    const request=await prepareCreationImprint(raw,record.kindDetail,source);
+    if(state.accountId!==account||asset(record.id)!==record||record.kind!=='seal')
+      throw Error('素材已变化，请重新选择');
+    if(!confirmedImprint(record))await saveMaterialProcessing(record.id,request);
+  })();
+  imprintJobs.set(record,job);
+  try{await job;}finally{imprintJobs.delete(record);}
+}
+
 async function openMaterialProcessing(id){
   const record=asset(id);if(!record?.blobId||!['tape','seal'].includes(record.kind))return;
   const row=await db.get('blobs',record.blobId);
@@ -3812,36 +3907,27 @@ async function openMaterialProcessing(id){
   const close=()=>{closeOverlay();URL.revokeObjectURL(source);};
   openOverlay(createElement(MaterialPostprocessDialog,{asset:record,source,onClose:close,
     onSave:async request=>{
-      const current=asset(id);
-      if(!current)throw Error('素材已不存在');
-      if(materialProcessingSource(current)!==request.source)
-        throw Error('素材抠图已改变，请重新打开素材处理');
-      const blobId=request.type==='imprint'?uid():null;
-      const result=request.type==='imprint'?{...request.value,blobId}:{...request.value};
-      const base=request.type==='tape'&&result.syncKind?
-        userMaterialClassification(current,{kind:'tape',kindDetail:null}):current;
-      if(request.type==='tape')delete result.syncKind;
-      const next=mergeMaterialProcessing(base,request.type,result,request.source);
-      const operations=blobId?[{store:'blobs',action:'put',item:{id:blobId,data:request.blob}}]:[];
-      operations.push({store:'assets',action:'put',item:next});
-      await db.stageImport({names:blobId?['blobs','assets']:['assets'],operations});
-      if(blobId){urls.set(blobId,URL.createObjectURL(request.blob));
-        void privateImages.primeLocal(blobId,request.blob).catch(console.warn);}
-      Object.assign(current,next);
+      await saveMaterialProcessing(id,request);
       render();toast(request.type==='imprint'?'印章图案已保存':'胶带纹样已保存');
     }}));
 }
-function openSeriesEditor(id){
-  const existing=state.series.find(item=>item.id===id);
-  const members=existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
-  openOverlay(createElement(SeriesEditorDialog,{series:existing,members,assets:state.assets,
-    merchantRecords:state.inventoryRecords,allSeries:state.series,
+function openSeriesEditor(id,folderID=null){
+  const virtual=id===OUTSIDE;
+  const existing=virtual?outsideSeries(state.outsideSettings):state.series.find(item=>item.id===id);
+  const members=virtual?catalogIndex(state).members.get(OUTSIDE):existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
+  openOverlay(createElement(SeriesEditorDialog,{series:existing,members,
     defaultCoverLayout:state.preferences.seriesCoverLayout,
-    source:image,onClose:closeOverlay,onError:toast,onSave:async values=>{
-      const next={...existing,id:existing?.id||uid(),
+    source:image,onClose:closeOverlay,onSave:async values=>{
+      if(virtual){
+        const settings={id:OUTSIDE_META,kind:'libraryOutsideSettings',introduction:values.introduction,
+          styleTags:parseTags(values.styleTags),semanticTags:parseTags(values.semanticTags),
+          coverLayout:values.coverLayout,coverAssetIDs:values.coverAssetIDs,updatedAt:new Date().toISOString()};
+        await db.put('meta',settings);
+        state.outsideSettings=settings;render();toast('系列已保存');return;
+      }
+      const next={folderID,...existing,id:existing?.id||uid(),
         createdAt:existing?.createdAt||new Date().toISOString(),
         title:values.title,introduction:values.introduction,
-        purchaseMerchant:values.purchaseMerchant,purchaseMethod:values.purchaseMethod,
         styleTags:parseTags(values.styleTags),semanticTags:parseTags(values.semanticTags),
         coverAssetIDs:values.coverAssetIDs,coverAssetID:values.coverAssetID,coverLayout:values.coverLayout,
         updatedAt:new Date().toISOString()};
@@ -5590,15 +5676,15 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     mainNavigation.reset();
     matchingScrollMemory=null;
     parity.libraryTab='series';parity.workTab='all';parity.workFilters=null;
-    parity.seriesQuery='';parity.seriesSort='created';parity.seriesAscending=false;
+    state.catalogKindFilter='all';state.catalogStatusFilter='all';
     parity.selected.clear();parity.selectionMode=null;parity.showOnlySelected=false;
-    clearCatalogPages();clearSeriesContentFilters();routeScroll.clear();
+    clearCatalogPages();routeScroll.clear();
     state.route='series';state.query='';state.kind='all';state.status='all';state.sort='newest';
     state.seriesID='all';state.detailAssetID=null;state.previewProjectID=null;
     state.similarReturnStack=[];state.similarReturnToken=0;
     similarIndexSignature=null;similarIndexPromise=null;similarFirstSyncPromise=null;similarResultCache.clear();
     state.activeProject=null;state.activeDraft=null;
-    state.assets=[];state.series=[];state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
+    state.assets=[];state.outsideSettings=null;state.folders=[];state.series=[];parity.locationID=null;parity.libraryView=null;state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();
     deferredSyncedPreferences=null;deferredSyncedAISettings=null;
     clearTimeout(matchingDefaultsTimer);matchingDefaultsTimer=null;
@@ -5618,6 +5704,8 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.assets=state.assets.filter(entry=>!isCreativePreset(entry));
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
+      state.folders=folderRecords(cachedMeta);
+      state.outsideSettings=cachedMeta.find(x=>x.id===OUTSIDE_META);
       state.inventoryRecords=inventoryRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);
       const aiSettings=cloudAISettingsFromMeta(cachedMeta);

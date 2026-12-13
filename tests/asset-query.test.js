@@ -15,8 +15,9 @@ test('library, shelf and inventory picker share partial text and relevance acros
   assert.deepEqual(searchAssets(assets,'旅行 纸片',{series}).map(asset=>asset.id),expected);
 });
 import {seriesMembers,searchableSeries,seriesInventoryTotals} from '../src/library-model.js';
-import {seriesContentsModel,clearSeriesContentFilters,snapshotSeriesContentFilters,
-  restoreSeriesContentFilters} from '../src/series-contents.js';
+import {catalogScope,catalogBranches} from '../src/series-contents.js';
+import {catalogIndex,OUTSIDE} from '../src/library-hierarchy.js';
+import {libraryMatches} from '../src/library-page-data.js';
 
 test('whole-library and series search use the same structured fields and status rule',()=>{
   const assets=[
@@ -106,15 +107,25 @@ test('relevance prioritizes title, then tags and colour, then description',()=>{
     ['title','tag','description']);
 });
 
-test('series query state can restore a visit but is cleared for a different account',()=>{
-  const state={seriesID:'s',series:[{id:'s',title:'系列'}],assets:[]};
-  seriesContentsModel(state).filter.query='春天';
-  const saved=snapshotSeriesContentFilters();
-  clearSeriesContentFilters();
-  assert.equal(seriesContentsModel(state).filter.query,'');
-  restoreSeriesContentFilters(saved);
-  assert.equal(seriesContentsModel(state).filter.query,'春天');
-  clearSeriesContentFilters();
+test('one query traverses matching folders and series before pagination without crossing accounts',()=>{
+  const state={folders:[{kind:'libraryFolder',id:'f',title:'旅行'},{kind:'libraryFolder',id:'g',title:'内页',folderID:'f'}],
+    series:[{id:'s',title:'春天',folderID:'g'},{id:'other',title:'其他'}],
+    assets:[{id:'a',title:'粉花',kind:'tape',seriesID:'s'},{id:'b',title:'粉花',kind:'seal',seriesID:'s'},
+      {id:'c',title:'白花',kind:'tape',seriesID:'other'},{id:'d',title:'粉花',kind:'tape'}],
+    query:'粉花',catalogKindFilter:'tape',sort:'name'};
+  const index=catalogIndex(state);
+  const rows=id=>catalogBranches(state,index,id,true);
+  assert.deepEqual(rows(null).children.get(null).map(g=>g.id),['f',OUTSIDE]);
+  for(const id of ['f','g','s']){
+    assert.deepEqual(rows(id).members.get('s').map(a=>a.id),['a']);
+    assert.deepEqual(libraryMatches(catalogScope(state,index,id)).map(a=>a.id),['a']);
+  }
+  state.query='旅行 春天';
+  assert.deepEqual(rows(null).children.get(null).map(g=>g.id),['f']);
+  state.query='未归入系列素材';
+  state.catalogStatusFilter='outside';
+  assert.deepEqual(rows(null).members.get(OUTSIDE).map(a=>a.id),['d']);
+  assert.equal(catalogBranches({...state,series:[],assets:[]},catalogIndex({}),null,false).members.size,0);
 });
 
 test('one imported batch preserves physical sheet order despite UUID sort',()=>{

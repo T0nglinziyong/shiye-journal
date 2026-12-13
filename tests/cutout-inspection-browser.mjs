@@ -34,7 +34,7 @@ try{
     await new Promise((r,j)=>{const tx=db.transaction(['assets','blobs'],'readwrite');tx.objectStore('assets').put(asset);for(const [id,data] of [['cutout-flow-cut',cut],['cutout-flow-source',source],['cutout-flow-recognition',cut],['cutout-flow-frame',candidateFrame],['cutout-flow-photo',photo]])tx.objectStore('blobs').put({id,data});tx.oncomplete=r;tx.onerror=()=>j(tx.error);});db.close();
   })()`);
   await b.command('Page.reload');await wait('.series-grid');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-id="cutout-flow-asset"]','.detail-page');
   await click('[data-act="detail-check"]','.cutout-modal');
   await wait('#cutout-apply:not([disabled])',30000);

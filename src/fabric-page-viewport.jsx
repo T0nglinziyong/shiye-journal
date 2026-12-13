@@ -84,7 +84,7 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
           if(!p.navigate){
             cancelingInk=true;
             try{page.querySelector('.upper-canvas')?.dispatchEvent(new PointerEvent('pointercancel',{
-              bubbles:true,pointerId:id,pointerType:'touch',clientX:p.x,clientY:p.y}));}
+              bubbles:true,isPrimary:false,pointerId:id,pointerType:'touch',clientX:p.x,clientY:p.y}));}
             finally{cancelingInk=false;}
           }
           p.navigate=true;

@@ -98,7 +98,7 @@ body:has(.library-management-tray:not([hidden])) #view{padding-bottom:160px}
 .thumb-sheet,.preview-paper{isolation:isolate}
 .work-ink-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2140000000}
 .deleted-toolbar{justify-content:flex-end;padding:4px 0;margin-bottom:12px;background:transparent;border:0}
-@media(max-width:699px){.catalog-toolbar{top:60px;padding-top:3px}.catalog-toolbar .view-head{min-height:0}.catalog-toolbar .view-head h1{font-size:25px}.catalog-toolbar .view-head p{font-size:12px}.catalog-toolbar .view-head .actions{width:auto;flex:none}.catalog-toolbar .swift-tabs{overflow-x:auto;white-space:nowrap}.catalog-toolbar .filters input[type=search],.catalog-toolbar .swift-series-controls input{height:38px}.catalog-page-controls{margin-left:0}.match-direction-groups{grid-template-columns:1fr}.match-direction-groups fieldset{gap:6px;padding:9px}.match-direction-groups label{font-size:11px}.match-direction-groups select{font-size:11px;padding:6px 2px}}
+@media(max-width:699px){.catalog-toolbar{top:var(--catalog-top,60px);padding-top:3px}.catalog-toolbar .view-head{min-height:0}.catalog-toolbar .view-head h1{font-size:25px}.catalog-toolbar .view-head p{font-size:12px}.catalog-toolbar .view-head .actions{width:auto;flex:none}.catalog-toolbar .swift-tabs{overflow-x:auto;white-space:nowrap}.catalog-toolbar .filters input[type=search],.catalog-toolbar .swift-series-controls input{height:38px}.catalog-page-controls{margin-left:0}.match-direction-groups{grid-template-columns:1fr}.match-direction-groups fieldset{gap:6px;padding:9px}.match-direction-groups label{font-size:11px}.match-direction-groups select{font-size:11px;padding:6px 2px}}
 body:has(.library-management-tray:not([hidden])) #toast{bottom:100px;z-index:90}
 @media(max-width:699px){body:has(.library-management-tray:not([hidden])) #toast{bottom:235px}}
 .library-select-toggle{border:0;border-radius:999px;background:#e3e5dc;color:#52634b;padding:9px 16px;font-weight:400;min-height:36px}.library-select-toggle:hover{background:#dbe0d2}
@@ -217,9 +217,6 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
 .series-editor-dialog .stack{gap:10px}
 .series-editor-dialog .stack>p,.series-editor-dialog .stack>h3{margin:0}
 .series-editor-dialog textarea{min-height:70px;height:70px}
-.series-purchase-fields{display:grid;gap:7px}
-.series-purchase-fields>span{font-weight:600}
-.series-purchase-fields input,.series-purchase-fields select{box-sizing:border-box;width:100%;min-height:42px;padding:8px 12px;border:1px solid #d7ded5;border-radius:9px;background:#fffefa;color:#233a29;font:inherit}
 .series-editor-dialog .cover-picker{max-height:160px;overflow:auto;align-content:start}
 .series-editor-dialog .dialog-head,.material-editor-dialog .dialog-head{margin-bottom:12px}
 .dialog-head button{font-size:16px;line-height:1.2}
@@ -359,6 +356,8 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
 /* A restrained breathing space between the catalogue's pagination divider
    and the upper edge of the first cover. Applies consistently to Series,
    Materials, Works, Snapshots and Recently Deleted; no blank placeholder. */
+#view > .catalog-toolbar ~ .library-entries:has(.sy-grid),
+#view > .series-contents > .catalog-toolbar + .asset-grid,
 #view > .catalog-toolbar + .grid,
 #view > .catalog-toolbar ~ .grid,
 #view > .catalog-toolbar + .series-contents,
@@ -370,6 +369,8 @@ body:has(.library-management-tray):not(:has(.library-management-tray:not([hidden
   margin-top:12px;
 }
 @media(max-width:699px){
+  #view > .catalog-toolbar ~ .library-entries:has(.sy-grid),
+  #view > .series-contents > .catalog-toolbar + .asset-grid,
   #view > .catalog-toolbar + .grid,
   #view > .catalog-toolbar ~ .grid,
   #view > .catalog-toolbar + .series-contents,

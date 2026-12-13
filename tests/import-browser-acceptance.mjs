@@ -12,7 +12,7 @@ const {evaluate,command,click,wait,sleep}=b,report=[];
 async function screenshot(name,w,h){await sleep(100);const r=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(directory+'/'+w+'x'+h+'-'+name+'.png',Buffer.from(r.data,'base64'));const layout=await evaluate('({overflow:document.documentElement.scrollWidth-innerWidth,modalOpen:document.querySelector("#modal").open})');assert.ok(layout.overflow<=1,JSON.stringify(layout));report.push({name,width:w,height:h,...layout});}
 try {
   if(process.env.SHIYE_TEST_RECOGNITION){await wait('.series-grid');await evaluate('localStorage.setItem("shiye-ui-preferences-v1",JSON.stringify({recognition:'+JSON.stringify(process.env.SHIYE_TEST_RECOGNITION)+'}));');await command('Page.reload');}
-  await wait('.series-grid');await click('.swift-tabs button:nth-child(2)','.asset-grid');await click('[data-act="import"]','.import-nav');
+  await wait('.series-grid');await click('[data-view=flat]','.asset-grid');await click('[data-act="import"]','.import-nav');
   let photo;if(process.env.SHIYE_IMPORT_PHOTO){const file=await readFile(process.env.SHIYE_IMPORT_PHOTO);photo=file.toString('base64');}
   await evaluate('(async()=>{'+(photo?'const blob=new Blob([Uint8Array.from(atob('+JSON.stringify(photo)+'),c=>c.charCodeAt(0))],{type:"image/jpeg"});':'const c=document.createElement("canvas");c.width=900;c.height=1200;const x=c.getContext("2d");x.fillStyle="#343b41";x.fillRect(0,0,900,1200);x.fillStyle="#dedddf";x.fillRect(80,70,740,1050);for(const [px,py,color] of [[170,220,"#567bbc"],[450,530,"#84a782"],[170,810,"#a95542"]]){x.fillStyle=color;x.fillRect(px,py,180,190);}const blob=await new Promise(r=>c.toBlob(r,"image/png"));')+'const input=document.querySelector("#file-input"),dt=new DataTransfer();dt.items.add(new File([blob],"导入验收照片",{type:blob.type}));input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
   // The busy state can finish before the browser harness starts polling. Wait
@@ -92,7 +92,7 @@ try {
   assert.equal(reviewControls.selects,0);
   assert.equal(reviewControls.inputs.length,reviewControls.candidates);
   assert.equal(reviewControls.labels,0);
-  assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='numeric'&&input.value==='1'));
+  assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='decimal'&&input.value==='1'));
   const reviewIntakeLayout=await evaluate(`(()=>{const card=document.querySelector('.review-photo-intake');
     const head=card?.querySelector('.review-photo-intake-head');
     const series=head?.querySelector('.record-series-label');

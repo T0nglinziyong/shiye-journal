@@ -18,9 +18,10 @@ export function ImportCandidateDialog({candidate,recordIndex,candidateIndex,onCl
   useEffect(()=>{
     const modal=document.querySelector('#modal');
     const closed=()=>closeRef.current();
+    modal?.setAttribute('data-press-surface','');
     modal?.addEventListener('close',closed);
     if(modal&&!modal.open)modal.showModal();
-    return ()=>{modal?.removeEventListener('close',closed);if(modal?.open)modal.close();};
+    return ()=>{modal?.removeAttribute('data-press-surface');modal?.removeEventListener('close',closed);if(modal?.open)modal.close();};
   },[]);
   const host=document.querySelector('#modal-body');
   if(!host)return null;
@@ -76,9 +77,10 @@ export function ImportBackgroundDialog({pattern,color,onChange,onClose}){
   useEffect(()=>{
     const modal=document.querySelector('#modal');
     const closed=()=>closeRef.current();
+    modal?.setAttribute('data-press-surface','');
     modal?.addEventListener('close',closed);
     if(modal&&!modal.open)modal.showModal();
-    return ()=>{modal?.removeEventListener('close',closed);if(modal?.open)modal.close();};
+    return ()=>{modal?.removeAttribute('data-press-surface');modal?.removeEventListener('close',closed);if(modal?.open)modal.close();};
   },[]);
   const host=document.querySelector('#modal-body');
   if(!host)return null;
