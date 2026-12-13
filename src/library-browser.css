@@ -79,7 +79,8 @@
 .folder-editor-preview{width:min(100%,300px);margin:auto}
 .collection-overlay .collection-editor{width:min(460px,100%);display:flex;flex-direction:column;max-height:min(88dvh,820px);overflow:hidden;min-height:0;padding:clamp(16px,5vw,24px)}
 .collection-editor .dialog-head,.collection-editor footer{flex:none}
-.collection-editor .collection-fields{overflow:auto;overscroll-behavior:contain;min-height:0;min-width:0;padding:3px;margin:-3px}
+.collection-editor #series-name:read-only{background:#f0f1ed;color:#747c71;-webkit-text-fill-color:currentColor;border-color:#e2e5dd;cursor:default}
+.collection-editor .collection-fields{grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);align-content:start;overflow:auto;overscroll-behavior:contain;min-height:0;min-width:0;padding:3px;margin:-3px}
 .collection-editor .collection-fields>label{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .collection-editor .collection-fields :is(input,textarea,select){max-width:100%;min-width:0;width:100%;font-size:16px}
 .collection-editor .collection-fields select{text-overflow:ellipsis;font-size:14px}
@@ -166,7 +167,6 @@ body:has(.library-overlay) #toast{visibility:hidden}
 #view .asset-grid:not(.list-grid) .card-image{width:100%;min-width:0}
 
 #view .stable .library-view-trigger{height:40px;padding:0 6px;gap:5px;font-size:15px;font-weight:600;color:#36553c}
-#view .stable .filtered-view{display:inline-flex;align-items:center}
 #view .stable .library-view-trigger[aria-expanded=true]{background:#e9eee3}
 #view .stable .library-view-menu[hidden]{display:none}
 #view .stable .library-view-menu{right:clamp(0px,13vw,76px);min-width:148px}

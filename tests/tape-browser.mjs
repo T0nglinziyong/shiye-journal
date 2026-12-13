@@ -160,6 +160,17 @@ try{
   await evaluate('document.querySelector(".swift-tape-picker .canvas-material-search").focus()');
   await command('Input.insertText',{text:'连续'});
   assert.equal(await evaluate('document.querySelectorAll(".swift-tape-picker [data-tape-id]").length'),1);
+  assert.ok(await evaluate(`(async()=>{
+    const canvas=document.querySelector('.swift-tape-picker [data-tape-id="demo-repeat-tape"] canvas.tape-flat-preview');
+    for(let i=0;canvas&&i<120;i++){
+      const box=canvas.getBoundingClientRect(),slot=canvas.parentElement.getBoundingClientRect();
+      if(getComputedStyle(canvas).visibility==='visible'&&canvas.width>canvas.height&&box.width>0&&box.height>0&&
+        box.left>=slot.left-1&&box.right<=slot.right+1&&box.top>=slot.top-1&&box.bottom<=slot.bottom+1&&
+        getComputedStyle(canvas).objectFit==='contain')return true;
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+    return false;
+  })()`),'The picker must fit the entire straightened strip within its thumbnail');
   await click('.swift-tape-picker [data-tape-id="demo-repeat-tape"]');
   assert.equal(await evaluate('!!document.querySelector(".swift-tape-picker")'),false);
   await wait('.canvas-context-tools button');

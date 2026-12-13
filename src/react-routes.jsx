@@ -1,6 +1,6 @@
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
-import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,scopedAssets,folderSamples,folderCountLabel} from './library-hierarchy.js';
+import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,folderSamples,folderCountLabel} from './library-hierarchy.js';
 import {FolderCover,FolderEditor} from './react-folder-cover.jsx';
 import {EditorWeavePanel} from './react-editor-weave.jsx';
 import {EditorMaskPanel} from './react-editor-mask.jsx';
@@ -22,8 +22,8 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {cloudbaseEnabled} from './cloud-session.js';
 import {AI_PROVIDERS,supportsVision} from './ai-settings.js';
-import {seriesContentsModel} from './series-contents.js';
-import {libraryPageData} from './library-page-data.js';
+import {catalogScope,catalogBranches} from './series-contents.js';
+import {libraryPageData,libraryMatches} from './library-page-data.js';
 import {materialReviewStatus} from './material-classification.js';
 import {normalizeStatusFilter} from './catalog-filter-state.js';
 import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
@@ -64,8 +64,7 @@ import {compareWorksForCatalog} from './work-catalog-sort.js';
 import {WorkPageOverview} from './react-work-pages.jsx';
 import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
-import {searchableSeries,seriesInventoryTotals} from './library-model.js';
-import {assetSearchTerms,assetRelevanceScore,searchAssets} from './asset-query.js';
+import {assetSearchTerms,searchAssets} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
@@ -225,9 +224,7 @@ function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelection
 }
 
 const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
-const materialSortOptions=[['added','最近添加'],['updated','最近修改'],['name','名称'],
-  ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
-const seriesSortOptions=[['created','最近创建'],['updated','最近修改'],['name','名称'],
+const librarySortOptions=[['added','最近创建'],['updated','最近修改'],['name','名称'],
   ['relevance','相关度'],['usage','使用次数'],['stock','剩余库存']];
 
 export function RecentlyDeletedPage({kind,state,source,localCover,loadLocalCover,cloudEnabled,onTabChange,
@@ -667,7 +664,6 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
 function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,onTabChange,
   selection,onSelectionToggle,onFilter,onBatchAction,onBatchError,onEditAsset,inventoryDialogProps}){
   const [,setRevision]=useState(0);
-  const [query,setQuery]=useState(state.query||'');
   const inventoryIndex=inventoryCountIndex(state.inventoryRecords);
   useEffect(()=>{
     const refresh=()=>setRevision(revision=>revision+1);
@@ -678,9 +674,10 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
   },[]);
   const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
   const {review,index,plan,id}=browser;
+  const scope=id||browser.filtered||state.query?.trim()?catalogScope(state,index,id):state;
   const page=selectedOnly?catalogVisibleItems('library:selected',state.assets.filter(asset=>
     (review?plan.included:selection.selected).has(asset.id)&&!asset.isProjectInternal&&!asset.hidden),state.preferences.maxPageItems):
-    libraryPageData(id||browser.filtered?{...state,seriesID:'all',assets:scopedAssets(index,id)}:state);
+    browser.view==='group'?{items:libraryMatches(scope)}:libraryPageData(scope);
   const pageKey=selectedOnly?'library:selected':'library';
   const allItems=page.items;
   const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${state.query}:${state.kind}:${state.status}:${state.seriesID}:${state.catalogKindFilter}:${state.catalogStatusFilter}:${state.sort}`,allItems.length);
@@ -690,25 +687,11 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
   const addingSeries=state.addingToSeries?
     state.series.find(entry=>entry.id===state.addingToSeries):null;
   const choosing=!!addingSeries;
-  const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
-    state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
-    state.sort.startsWith('stock')?'stock':'added';
-  const sortOrder=['name','oldest','updated-oldest','relevance-asc','usage-asc','stock-asc'].includes(state.sort)?'asc':'desc';
-  const change=(key,value)=>onFilter(key,value);
-  const changeSort=(basis,order)=>change('sort',basis==='relevance'?
-    order==='asc'?'relevance-asc':'relevance':basis==='name'?
-    order==='asc'?'name':'name-desc':basis==='updated'?
-    order==='asc'?'updated-oldest':'updated':basis==='usage'||basis==='stock'?
-    order==='asc'?`${basis}-asc`:basis:order==='asc'?'oldest':'newest');
+  const inSeries=browser.view==='group'&&!!id;
   return <><div className="catalog-toolbar material-catalog-toolbar">
     {header}
     {review?<div className="library-summary">所选范围内的素材<span>{plan.included.size} 件</span></div>:
-    <CatalogControls id="search" placeholder="搜索素材" query={query} total={page.total}
-      onQueryChange={value=>{setQuery(value);change('query',value);}}
-      filters={browser.filters} menuState={browser.menuState} sortOptions={materialSortOptions}
-      sortValue={sortBasis} ascending={sortOrder==='asc'}
-      onSortChange={value=>changeSort(value,sortOrder)}
-      onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>}
+    <LibraryControls browser={browser} inSeries={inSeries} total={page.total??allItems.length}/>}
   </div>
     <div {...selectionBrush} className={`grid asset-grid ${selecting?'batch-brush-enabled':''} ${selection.showOnlySelected&&selecting?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
       {!publicSite&&!browser.filtered&&!browser.id&&!choosing&&!(selecting&&selection.showOnlySelected)?<button className="card action-card" data-act="import" data-react-action="true"
@@ -721,8 +704,8 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
         onClick={()=>onAction('match-materials')}>
         <div className="card-image">⌕</div><div className="card-body"><h3>使用素材</h3><p>在完成的手账中找出库内素材</p></div>
       </button>:null}
-      {!items.length&&browser.filtered&&<p className="library-empty">当前范围没有符合筛选条件的素材</p>}
-      {!items.length&&!browser.filtered&&browser.id===OUTSIDE&&<p className="library-empty">所有素材都已归入系列</p>}
+      {!items.length&&(browser.filtered||state.query?.trim())&&<p className="library-empty">当前范围没有符合筛选条件的素材</p>}
+      {!items.length&&!browser.filtered&&!state.query?.trim()&&inSeries&&<p className="library-empty">{id===OUTSIDE?'所有素材都已归入系列':'点右上角「···」添加素材'}</p>}
       {items.map(asset=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);
@@ -882,6 +865,28 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   </div>;
 }
 
+const sortAscending=sort=>['name','oldest','updated-oldest','relevance-asc','usage-asc','stock-asc'].includes(sort);
+function LibraryControls({browser,total,group=false,inSeries=false}){
+  const {state,onFilter}=browser;
+  const [query,setQuery]=useState(state.query||'');
+  useEffect(()=>setQuery(state.query||''),[state.query]);
+  const sortBasis=state.sort.startsWith('name')?'name':state.sort.startsWith('updated')?'updated':
+    state.sort.startsWith('relevance')?'relevance':state.sort.startsWith('usage')?'usage':
+    state.sort.startsWith('stock')?'stock':'added';
+  const sortOrder=sortAscending(state.sort)?'asc':'desc';
+  const change=(key,value)=>onFilter(key,value);
+  const changeSort=(basis,order)=>change('sort',basis==='relevance'?
+    order==='asc'?'relevance-asc':'relevance':basis==='name'?
+    order==='asc'?'name':'name-desc':basis==='updated'?
+    order==='asc'?'updated-oldest':'updated':basis==='usage'||basis==='stock'?
+    order==='asc'?`${basis}-asc`:basis:order==='asc'?'oldest':'newest');
+  return <CatalogControls id={group||inSeries?'series-search':'search'} placeholder={inSeries?'搜索此系列':'搜索素材'}
+    query={query} total={total} onQueryChange={value=>{setQuery(value);change('query',value);}}
+    filters={browser.filters} menuState={browser.menuState} sortOptions={librarySortOptions}
+    sortValue={sortBasis} ascending={sortOrder==='asc'} onSortChange={value=>changeSort(value,sortOrder)}
+    onAscendingChange={value=>changeSort(sortBasis,value?'asc':'desc')}/>;
+}
+
 export function LibraryBrowser(props){
   const browser=useLibraryBrowser(props);
   const {state,selection,kindName}=props;
@@ -889,7 +894,6 @@ export function LibraryBrowser(props){
     if(!browser.filtered)selection.preFilterScroll=window.scrollY;
     return props.onFilter(key,value);
   };
-  // The same open menu survives switching from hierarchy to material results.
   browser.menuState=useState(null);
   const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
     ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
@@ -915,10 +919,12 @@ export function LibraryBrowser(props){
   </LibraryHeader>;
   const shared={...props,browser,header};
   return <>
-    {view==='flat'||pending||filtering||(id===OUTSIDE&&view==='group')?
+    {view==='flat'||pending?
       <LibraryPage {...shared} key={'flat:'+(id||'')+':'+review+':'+pending+':'+!!choosing} tab={selection.libraryTab}/>:
       view==='group'&&current&&!isFolder(current)?
-      <SeriesContentsPage {...shared} key={id}/>:
+      <section className="series-contents" data-react-page="seriesContents" key={id}>
+        <LibraryPage {...shared}/>
+      </section>:
       <SeriesPage {...shared} key={view+':'+(id||'')+':'+review}/>}
     {browser.notice}
     {task?.type==='edit'?<FolderEditor browser={browser}/>:task&&<LibraryDialog browser={browser}/>}
@@ -927,38 +933,29 @@ export function LibraryBrowser(props){
 
 function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction,kindName}){
   const {index,id,view,review,plan,pick,enter}=browser;
-  const {members,groups,children,materials,parent}=index;
+  const {groups,materials,parent}=index;
   const current=groups.get(id),tree=view==='tree',active=selectionActive(selection,'series');
   const [opened,setOpened]=useState(()=>new Set(review?[]:selection.expandedGroups));
-  const [query,setQuery]=useState(review?'':selection.seriesQuery||'');
-  const [sort,setSort]=useState(seriesSortOptions.some(([v])=>v===selection.seriesSort)?selection.seriesSort:'created');
-  const [ascending,setAscending]=useState(!!selection.seriesAscending);
   const drag=useGroupDrag(browser);
-  const terms=assetSearchTerms(query),filtering=terms.length>0;
-  const totals=useMemo(()=>seriesInventoryTotals([...materials.values()],state.projects,state.inventoryRecords),
-    [materials,state.projects,state.inventoryRecords]);
-  const folderCovers=useMemo(()=>tree?null:folderSamples(index),[tree,index]);
+  const query=review?'':state.query,sort=state.sort||'newest';
+  const filtering=!review&&(browser.filtered||assetSearchTerms(query).length>0);
+  const projection=review?{...index,rank:new Map(),totals:new Map()}:catalogBranches(state,index,id,filtering);
+  const {members,children,rank,totals}=projection;
+  const folderCovers=tree?null:folderSamples({...index,members});
   const kind=x=>isFolder(x)?'folder':groups.has(x.id)?'series':'asset';
-  const score=new Map();
-  const searchable=x=>kind(x)==='series'?searchableSeries(x,members.get(x.id)||[]):x.title.toLowerCase();
-  function compare(a,b){
-    const av=totals.get(a.id),bv=totals.get(b.id);
-    const diff=sort==='usage'||sort==='stock'?(av?.[sort]||0)-(bv?.[sort]||0):
-      sort==='name'?a.title.localeCompare(b.title,'zh-CN'):
-      sort==='relevance'&&terms.length?(score.get(a.id)||0)-(score.get(b.id)||0):
-      (sort==='updated'?a.updatedAt||'':a.createdAt||'').localeCompare(sort==='updated'?b.updatedAt||'':b.createdAt||'');
+  const priority={folder:0,series:1,asset:2};
+  const ascending=sortAscending(sort);
+  function order(a,b){
+    const type=priority[kind(a)]-priority[kind(b)];
+    if(type)return type;
+    if(!review&&kind(a)==='asset')return rank.get(a.id)-rank.get(b.id);
+    if(sort.startsWith('relevance')&&query?.trim())return (rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity);
+    const date=x=>sort.startsWith('updated')?x.updatedAt||x.createdAt||'':x.createdAt||'';
+    const timestamp=x=>x.virtual?date(members.get(x.id)?.[0]||{}):date(x);
+    const diff=sort.startsWith('usage')||sort.startsWith('stock')?(totals.get(a.id)||0)-(totals.get(b.id)||0):
+      sort.startsWith('name')?a.title.localeCompare(b.title,'zh-CN'):timestamp(a).localeCompare(timestamp(b));
     return (ascending?diff:-diff)||a.id.localeCompare(b.id);
   }
-  function matches(x){
-    if(!terms.length)return true;
-    const text=searchable(x);
-    if(!terms.every(t=>text.includes(t)))return false;
-    score.set(x.id,terms.reduce((n,t)=>n+(x.title.toLowerCase().includes(t)?10:1),0));return true;
-  }
-  // The direction applies only within a type, including flattened search hits.
-  const priority={folder:0,series:1,asset:2};
-  const order=(a,b)=>priority[kind(a)]-priority[kind(b)]||
-    Number(b.id===OUTSIDE)-Number(a.id===OUTSIDE)||compare(a,b);
   const selectedTree=new Map();
   if(review&&tree){
     for(const x of [...plan.objects,...[...plan.included].map(k=>materials.get(k))]){
@@ -972,19 +969,13 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
     children.get(id)||[];
   const rows=[];
   function visit(entries,depth){
-    for(const x of entries.filter(matches).sort(order)){
+    for(const x of [...entries].sort(order)){
       rows.push({x,depth});
       if(tree&&opened.has(x.id))visit(next(x.id),depth+1);
     }
   }
-  if(filtering&&tree){
-    const candidates=rootRows.slice();
-    for(const x of candidates)if(groups.has(x.id)){
-      for(const child of next(x.id))candidates.push(child);
-    }
-    for(const x of candidates.filter(matches).sort(order))rows.push({x,depth:0});
-  }else visit(rootRows,0);
-  const reveal=useCatalogReveal([state.accountId,view,id,query,sort,ascending,review].join(':'),rows.length);
+  if(!filtering||!current||isFolder(current)||projection.visible.has(id))visit(rootRows,0);
+  const reveal=useCatalogReveal([state.accountId,view,id,query,sort,state.catalogKindFilter,state.catalogStatusFilter,review].join(':'),rows.length);
   const visible=rows.slice(0,reveal.count);
   const selectionBrush=useCatalogSelectionBrush(active&&!tree,visible.map(r=>r.x),selection);
   const toggle=k=>{
@@ -993,7 +984,6 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
     if(!review)selection.expandedGroups=[...changed];
     setOpened(changed);
   };
-  const change=(key,set)=>value=>{if(!review)selection[key]=value;set(value);};
   function open(x){
     if(kind(x)==='asset')return active?pick(x.id):onAction('detail',x.id);
     if(review||x.id===id)return toggle(x.id);
@@ -1002,11 +992,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   return <><div className="catalog-toolbar material-catalog-toolbar">
     {header}
     {review?<div className="library-summary">{tree?'所选对象及其素材':'已选文件夹与系列'}<span>{tree?plan.objects.length+plan.included.size:rows.length} 项</span></div>:
-      <CatalogControls id="series-search" placeholder={tree?'搜索此目录':'搜索分组'} query={query} total={rows.length}
-        onQueryChange={change('seriesQuery',setQuery)}
-        filters={browser.filters} menuState={browser.menuState}
-        sortOptions={seriesSortOptions} sortValue={sort} ascending={ascending}
-        onSortChange={change('seriesSort',setSort)} onAscendingChange={change('seriesAscending',setAscending)}/>}
+      <LibraryControls browser={browser} group total={rows.length}/>}
   </div>
   {!rows.length&&<p className="library-empty">{review?'当前视图没有选中的项目':filtering?'没有匹配的项目':'这里还是空的，点右上角「···」添加'}</p>}
   <div {...drag.events} className="library-entries">
@@ -1015,7 +1001,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
       const checked=selection.selected.has(x.id),inherited=review&&!checked;
       return <div className={'node6 n9 '+k+(checked?' checked':'')+(drag.target===x.id?' drop-here':'')}
         key={x.id} data-group-id={asset?undefined:x.id} style={{'--depth':Math.min(depth,5)}}>
-        {child.length&&!filtering?<button className="twist" aria-expanded={opened.has(x.id)}
+        {child.length?<button className="twist" aria-expanded={opened.has(x.id)}
           aria-label={(opened.has(x.id)?'折叠':'展开')+x.title} onClick={()=>toggle(x.id)}><Icon name="right"/></button>:<i/>}
         <button type="button" className="tree-label" onClick={()=>open(x)}>
           {image?<span className="tiny-print"><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
@@ -1048,63 +1034,6 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   <div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
   {browser.choosing?<AddSeriesSelectionTray selection={selection} visibleIDs={[]} onAction={onAction}/>:browser.tray(rows.map(({x})=>x.id))}
   </>;
-}
-
-function SeriesContentsPage({browser,header,state,source,kindName,format,onAction,selection,onSelectionToggle,
-  onEditSeries,onAddSeries,onBatchAction,onBatchError,onEditAsset,inventoryDialogProps}){
-  const [,setRevision]=useState(0);
-  useEffect(()=>{
-    const refresh=()=>setRevision(revision=>revision+1);
-    window.addEventListener('shiye-selection-refresh',refresh);
-    window.addEventListener('shiye-library-refresh',refresh);
-    return ()=>{window.removeEventListener('shiye-selection-refresh',refresh);window.removeEventListener('shiye-library-refresh',refresh);};
-  },[]);
-  const model=seriesContentsModel(state);
-  if(!model)return <p>系列已移走</p>;
-  const {series,filter,members}=model;
-  const addingSeries=state.addingToSeries?
-    state.series.find(entry=>entry.id===state.addingToSeries):null;
-  const selectedOnly=selectionActive(selection,'asset')&&selection.showOnlySelected;
-  const pageKey='series:'+series.id+(selectedOnly?':selected':'');
-  const sourceItems=selectedOnly?members.filter(asset=>selection.selected.has(asset.id)):members;
-  const reveal=useCatalogReveal(`${state.accountId}:${pageKey}:${filter.query}:${filter.kind}:${filter.status}:${filter.sort}:${filter.ascending}`,sourceItems.length);
-  const visible=sourceItems.slice(0,reveal.count);
-  const selectionBrush=useCatalogSelectionBrush(selectionActive(selection,'asset'),visible,selection);
-  const change=(key,value)=>{filter[key]=value;
-    setRevision(revision=>revision+1);};
-  return <section className="series-contents" data-react-page="seriesContents"><div className="catalog-toolbar material-catalog-toolbar">
-    {header}
-    <CatalogControls id="series-search" placeholder="搜索此系列" query={filter.query} total={sourceItems.length}
-      onQueryChange={value=>change('query',value)}
-      filters={browser.filters} menuState={browser.menuState} sortOptions={materialSortOptions} sortValue={filter.sort==='recent'?'added':filter.sort}
-      ascending={filter.ascending} onSortChange={value=>change('sort',value==='added'?'recent':value)}
-      onAscendingChange={value=>change('ascending',value)}/>
-  </div>
-    <div {...selectionBrush} className={`grid asset-grid ${selectionActive(selection,'asset')?'batch-brush-enabled':''} ${selection.showOnlySelected&&selectionActive(selection,'asset')?'selection-results':''} ${state.preferences.display==='list'?'list-grid':''}`}>
-      {!model.all.length&&<p className="library-empty">点右上角「···」添加素材</p>}
-      {visible.map(asset=><PressCard key={asset.id}
-        className={`card ${selectionActive(selection,'asset')&&selection.selected.has(asset.id)?'batch-selected':''}`}
-        aria-pressed={selectionActive(selection,'asset')?selection.selected.has(asset.id):undefined}
-        data-card-revision={JSON.stringify([asset.title,asset.kind,
-        asset.physicalWidthMM,asset.physicalHeightMM,asset.reviewStatus,asset.isFavorite,asset.blobId])}
-        data-act="detail" data-id={asset.id} data-react-action="true"
-        holdDisabled={selectionActive(selection,'asset')||asset.isCreativePreset} onHold={()=>onEditAsset?.(asset.id)}
-        onActivate={()=>{
-          if(selectionActive(selection,'asset')){toggleSelected(selection,asset.id);
-            window.dispatchEvent(new Event('shiye-selection-refresh'));}
-          else onAction('detail',asset.id);}}>
-        <div className="card-image"><RouteImage asset={asset} source={source}/>
-          {selectionActive(selection,'asset')?<span className="batch-check">
-            {selection.selected.has(asset.id)?'☑':'□'}</span>:null}</div>
-        <div className="card-body"><h3>{asset.title}{asset.isFavorite?<span className="card-favorite" aria-label="已收藏">♥</span>:null}</h3>
-          <p>{kindName(asset.kind)} · {asset.physicalWidthMM?`${format(asset.physicalWidthMM)} × ${format(asset.physicalHeightMM)} mm`:'尺寸待确认'}</p>
-          <span className={`chip ${materialReviewStatus(asset)==='ready'?'':'warn'}`}>{asset.isCreativePreset?'预设':materialReviewStatus(asset)==='ready'?'已整理':'待检查'}</span>
-        </div>
-      </PressCard>)}
-    </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    {addingSeries?<AddSeriesSelectionTray selection={selection} visibleIDs={visible.map(asset=>asset.id)} onAction={onAction}/>:
-      browser.tray(sourceItems.map(a=>a.id))}
-  </section>;
 }
 
 const matchingPurposes=purposeGroups.flatMap(group=>group.options);

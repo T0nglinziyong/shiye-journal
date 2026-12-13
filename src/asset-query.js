@@ -10,7 +10,7 @@ export const assetSearchTerms=query=>normalized(query).split(/[\s+]+/u).filter(B
 const date=value=>{const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0;};
 function assetSearchFields(asset,seriesById){
   const label=(list,id)=>list.find(([value])=>value===id)?.[1]||id;
-  const series=seriesById?.get(asset.seriesID);
+  const series=seriesById?.get(asset.seriesID??null);
   return {name:normalized(asset.title),series:normalized(series?.title),tags:normalized([
     materialKindName(asset.kind),label(materialKindDetails,asset.kindDetail),
     materialRoleName(asset.role),...(asset.secondaryRoles||[]).map(materialRoleName),
