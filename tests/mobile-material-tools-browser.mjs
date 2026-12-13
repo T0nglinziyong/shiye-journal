@@ -8,7 +8,10 @@ try{
   await wait('.series-grid');
   await command("Emulation.setDeviceMetricsOverride",{width:390,height:844,mobile:true,deviceScaleFactor:2});await command("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
   await evaluate(`(async()=>{
-    const image=await (await fetch('/samples/demo-repeat-tape.png')).blob();
+    const source=await createImageBitmap(await (await fetch('/samples/demo-repeat-tape.png')).blob());
+    const strip=document.createElement('canvas');strip.width=source.height;strip.height=source.width;
+    const paint=strip.getContext('2d');paint.translate(strip.width,0);paint.rotate(Math.PI/2);paint.drawImage(source,0,0);
+    const image=await new Promise(resolve=>strip.toBlob(resolve));
     const db=await new Promise(resolve=>{const request=indexedDB.open('shiye-pwa-full-v1');
       request.onsuccess=()=>resolve(request.result)});
     const canvas=document.createElement('canvas');canvas.width=120;canvas.height=100;
@@ -17,8 +20,9 @@ try{
     const stamp=await new Promise(resolve=>canvas.toBlob(resolve));
     await new Promise((resolve,reject)=>{const tx=db.transaction(['assets','blobs'],'readwrite');
       tx.objectStore('assets').put({id:'demo-repeat-tape',blobId:'demo-repeat-tape',
-        title:'连续花纹胶带示例',kind:'tape',role:'support',physicalWidthMM:120,physicalHeightMM:16,
-        tapeAxis:'x',tapeRepeatMode:'repeatablePattern',tapeRepeatPeriodMM:20,
+        title:'连续花纹胶带示例',kind:'tape',role:'support',physicalWidthMM:35.4,physicalHeightMM:185.3,reviewStatus:'ready',tags:[],supply:{quantity:1},
+        tapeAxis:'y',tapeStraightenRad:-Math.PI/2,tapeEffectiveLengthMM:181.7,
+        tapeRepeatMode:'repeatablePattern',tapeRepeatStartMM:12.3,tapeRepeatEndMM:52.6,tapeRepeatPeriodMM:40.3,
         createdAt:new Date().toISOString()});
       tx.objectStore('blobs').put({id:'demo-repeat-tape',data:image});
       tx.objectStore('assets').put({id:'raw-stamp',blobId:'raw-stamp',kind:'seal',title:'未处理印章',
@@ -30,7 +34,7 @@ try{
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });db.close();
   })()`);
-  await command('Page.reload');await wait('.series-grid');
+  await command('Page.reload');await wait('.series-grid .entry-cover');
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
   await click('#blank-create-confirm','#canvas-page');
@@ -158,6 +162,25 @@ try{
   await assertInk(shelf+' .centered-material-preview');
   await click(shelf+' [data-act=basket]');
   await assertInk('.match-canvas-scene canvas.lower-canvas');
+  const tapeButton='[data-match-asset="demo-repeat-tape"] [data-act=basket]';
+  await click(tapeButton);
+  await wait(tapeButton+'[aria-busy="false"]');
+  assert.equal(await evaluate(`document.querySelector('${tapeButton}').textContent`),'移出本页');
+  assert.ok(await evaluate(`(async()=>{
+    const db=await new Promise(resolve=>{const q=indexedDB.open('shiye-device-session-v1');q.onsuccess=()=>resolve(q.result)});
+    try{
+      for(let i=0;i<50;i++){
+        const record=await new Promise(resolve=>{
+          const q=db.transaction('records').objectStore('records').get(JSON.stringify(['browser','matching-session-v1']));
+          q.onsuccess=()=>resolve(q.result?.record);
+        });
+        const layers=record?.context?.matchCanvasProject?.drafts[0].layers||[];
+        if(layers.some(n=>n.tapeStrip?.physicalWidthMM===35.4)&&layers.some(n=>n.imprintPlacement))return true;
+        await new Promise(resolve=>setTimeout(resolve,50));
+      }
+      return false;
+    }finally{db.close();}
+  })()`),'Matching preserves the imprint and the wide tape strip');
   assert.deepEqual(browser.errors,[]);
   console.log('Touch stamp and tape placement passed');
 }finally{await browser.close()}

@@ -130,7 +130,8 @@ import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
 import {MaterialPostprocessDialog} from './react-material-postprocess.jsx';
-import {automaticImprint,materialProcessingSource,mergeMaterialProcessing} from './material-postprocess.js';
+import {prepareCreationImprint} from './automatic-imprint-client.js';
+import {materialProcessingSource,mergeMaterialProcessing} from './material-postprocess.js';
 import {userMaterialClassification} from './material-classification.js';
 import {createAIRecorder,publicAIDiagnosticReport} from './ai-diagnostics.js';
 import {saveImportBatch,importPaperDimensions,importHasMeasuredPaper,reviewedImportCandidates,primeImportCandidateStorage} from './import-save.js';
@@ -2060,18 +2061,23 @@ async function runAppAction(action,id,value){try{
       await ensureCreationImprint(record);
       if(state.basket.includes(id)||asset(id)!==record)break;
     }
-    await actionStore.dispatch({type:'matching/basket',payload:{id}});
-    const existingPage=matchingCanvasPage(state.matchCanvasProject);
-    const page=existingPage||matchingCanvasPage(matchingCanvasProject());
-    if(page){
-      if(before){
-        for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
-          removeSceneNode(page,entry.value.id);
+    // Publish one consistent basket + canvas snapshot after both mutations.
+    await actionStore.dispatch({type:'matching/basket',payload:{id,deferRefresh:true}});
+    try{
+      const existingPage=matchingCanvasPage(state.matchCanvasProject);
+      const page=existingPage||matchingCanvasPage(matchingCanvasProject());
+      if(page){
+        if(before){
+          for(const entry of sceneLayerEntries(page,{hidden:true}).filter(row=>row.kind==='material'&&row.value.assetID===id))
+            removeSceneNode(page,entry.value.id);
+        }
+        addMissingMatchingMaterials(page,state.assets,state.basket);
+        reconcileMatchingMaterialPresence(page,state.assets);
+        state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
       }
-      addMissingMatchingMaterials(page,state.assets,state.basket);
-      reconcileMatchingMaterialPresence(page,state.assets);
-      state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
-      void matchingSession.persist();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    }finally{
+      if(state.route==='matching')updateMatchingRegions();
+      else{void matchingSession.persist();render();}
     }
     break;
   }
@@ -2850,8 +2856,10 @@ async function runAppAction(action,id,value){try{
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){
       toast('请先在素材详情确认胶带的真实宽度和样段长度');break;
     }
+    const width=tapeDimensions(a).widthMM;
+    if(width<.5||width>200){toast('胶带宽度须在 0.5–200 mm 之间，请检查素材尺寸和方向');break;}
     state.tapeAssetID=a.id;state.tapeEditID=null;
-    state.tapeOptions={limitSample:true,widthMM:tapeDimensions(a).widthMM,
+    state.tapeOptions={limitSample:true,widthMM:width,
       textureMode:a.tapeRepeatMode==='repeatablePattern'?'repeat':
         a.tapeRepeatMode==='stretch'?'stretch':'sample',
       startCap:'square',endCap:'square'};
@@ -3882,7 +3890,7 @@ async function ensureCreationImprint(record){
     const url=record.blobId?await privateImages.load(record.blobId,true):record.staticPath;
     if(!url)throw Error('印章原图尚未同步，请稍后重试');
     const raw=await decodeSceneImage(url);
-    const request=await automaticImprint(raw,record.kindDetail,source);
+    const request=await prepareCreationImprint(raw,record.kindDetail,source);
     if(state.accountId!==account||asset(record.id)!==record||record.kind!=='seal')
       throw Error('素材已变化，请重新选择');
     if(!confirmedImprint(record))await saveMaterialProcessing(record.id,request);

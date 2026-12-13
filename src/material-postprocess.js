@@ -22,11 +22,13 @@ export function mergeMaterialProcessing(asset,type,result,expectedSource){
   return next;
 }
 
+const imprintCanvas=()=>typeof document==='undefined'?new OffscreenCanvas(1,1):document.createElement('canvas');
+
 // Generate a transparent stamp at first use. Bound readback memory on mobile.
 export async function automaticImprint(image,kindDetail,source){
   const ratio=Math.min(1,2048/Math.max(image.width,image.height));
   if(ratio<1){
-    const small=document.createElement('canvas');
+    const small=imprintCanvas();
     small.width=Math.max(1,Math.round(image.width*ratio));
     small.height=Math.max(1,Math.round(image.height*ratio));
     small.getContext('2d').drawImage(image,0,0,small.width,small.height);
@@ -39,7 +41,8 @@ export async function automaticImprint(image,kindDetail,source){
     params.mode='auto';out=prepareImprint(image,params);
   }
   if(!out)throw Error('未识别到印迹，请在专用素材处理中调整范围');
-  const blob=await new Promise(resolve=>out.canvas.toBlob(resolve,'image/png'));
+  const blob=out.canvas.convertToBlob?await out.canvas.convertToBlob({type:'image/png'}):
+    await new Promise(resolve=>out.canvas.toBlob(resolve,'image/png'));
   if(!blob?.size)throw Error('无法生成印迹，请重试');
   return {type:'imprint',source,blob,value:{version:MATERIAL_POSTPROCESS_VERSION,source,
     automatic:true,params:{...params,crop:out.crop},mode:out.mode,
@@ -65,7 +68,7 @@ export function prepareImprint(image,{mode='auto',threshold=.16,color='#ad493a',
   const sx=Math.floor(image.width*region.left),sy=Math.floor(image.height*region.top);
   const sw=Math.max(8,Math.ceil(image.width*region.right)-sx),
     sh=Math.max(8,Math.ceil(image.height*region.bottom)-sy);
-  const input=document.createElement('canvas');input.width=sw;input.height=sh;
+  const input=imprintCanvas();input.width=sw;input.height=sh;
   const ctx=input.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(image,sx,sy,sw,sh,0,0,sw,sh);
   const pixels=ctx.getImageData(0,0,sw,sh);
@@ -82,14 +85,14 @@ export function prepareImprint(image,{mode='auto',threshold=.16,color='#ad493a',
   const tinted=tintImprint(alpha,channels,opacity);
   const bounds=imprintContentBounds(alpha,sw,sh);
   if(!bounds)return null;
-  const output=document.createElement('canvas');output.width=sw;output.height=sh;
+  const output=imprintCanvas();output.width=sw;output.height=sh;
   const out=output.getContext('2d');
   out.putImageData(new ImageData(tinted,sw,sh),0,0);
   let finished=output;
-  if(mirror){const flipped=document.createElement('canvas');flipped.width=sw;flipped.height=sh;
+  if(mirror){const flipped=imprintCanvas();flipped.width=sw;flipped.height=sh;
     const paint=flipped.getContext('2d');paint.translate(sw,0);paint.scale(-1,1);paint.drawImage(output,0,0);
     finished=flipped;}
-  const trimmed=document.createElement('canvas');
+  const trimmed=imprintCanvas();
   trimmed.width=bounds.right-bounds.left;trimmed.height=bounds.bottom-bounds.top;
   const trimmedLeft=mirror?sw-bounds.right:bounds.left;
   trimmed.getContext('2d').drawImage(finished,trimmedLeft,bounds.top,trimmed.width,trimmed.height,

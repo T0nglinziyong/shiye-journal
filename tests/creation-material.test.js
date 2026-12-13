@@ -5,7 +5,7 @@ import {materialProcessingSource} from '../src/material-postprocess.js';
 import {creationMaterial} from '../src/creation-material.js';
 import {applyMatchingStage} from '../src/matching-stage.js';
 import {draft} from '../src/domain.js';
-import {createTapeStrip,validateTapeStrip} from '../src/tape-strip.js';
+import {createTapeStrip,tapeBandPixels,validateTapeStrip} from '../src/tape-strip.js';
 
 test('seal default follows category changes and respects subsequent overrides',()=>{
   const a=initialMaterialClassification({kind:'sticker'});
@@ -49,4 +49,15 @@ test('direct placement creates the same editable strip as a drag for unprocessed
   assert.deepEqual(placed.tapeStrip,pulled.tapeStrip);
   assert.equal(placed.tapeStrip.textureMode,'sample');
   validateTapeStrip(placed.tapeStrip,asset);
+});
+
+test('tape preview and placement share physical widths independent of pen limits',()=>{
+  const page=draft(),asset={id:'wide',kind:'tape',physicalWidthMM:35.4,physicalHeightMM:185.3};
+  for(const widthMM of [.5,16,30,35.4,200]){
+    const options={widthMM};
+    const node=createTapeStrip(asset,page,[[10,10],[100,10]],10,options);
+    assert.equal(tapeBandPixels(asset,page,options),node.tapeStrip.bandWidthScene);
+    assert.equal(validateTapeStrip(node.tapeStrip,asset),widthMM);
+  }
+  for(const widthMM of [.49,201])assert.throws(()=>tapeBandPixels(asset,page,{widthMM}),/胶带宽度/);
 });
