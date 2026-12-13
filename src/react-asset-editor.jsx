@@ -44,7 +44,8 @@ export function AssetEditorDialog({asset,series,used,src,onClose,onSave}){
     if(bounds){setVisibleBounds(bounds);setImageRatio(bounds.visibleWidth/bounds.visibleHeight);}
   },[]);
   const set=(key,value)=>setForm(old=>key==='kind'?{...old,kind:value,
-    kindDetail:''}:{...old,[key]:value});
+    kindDetail:'',...(value==='seal'&&old.kind!=='seal'?{nonConsumable:true,nonConsumableTouched:false}:{})}:
+    {...old,[key]:value,...(key==='nonConsumable'?{nonConsumableTouched:true}:{})});
   const setMeasured=(key,value)=>setForm(old=>{
     const ratio=Number(old.width)>0&&Number(old.height)>0?Number(old.width)/Number(old.height):imageRatio;
     const paired=lockRatio&&ratio>0&&Number(value)>0

@@ -1,3 +1,4 @@
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {stockCount,setStockCount} from './material-inventory.js';
 import {normalizePurchaseDetails,purchaseAmountCents,purchaseMethodLabel,formatPurchaseAmount} from './purchase-details.js';
 
@@ -20,8 +21,8 @@ export const inventoryRecords=rows=>(rows||[]).filter(isInventoryRecord)
 function validQuantity(value){
   const number=Number(value);
   if(value===''||value===null||typeof value==='boolean'||
-    !Number.isSafeInteger(number)||number<1||number>999999999)
-    throw Error('每种素材的数量须为 1 到 999999999 的整数');
+    !validInventoryQuantity(number)||number<=0||number>999999999)
+    throw Error('每种素材的数量须为 0.01 到 999999999，最多两位小数');
   return number;
 }
 
@@ -30,7 +31,7 @@ export function normalizeInventoryLines(lines){
   const totals=new Map();
   for(const line of lines){
     if(typeof line?.assetId!=='string'||!line.assetId)throw Error('关联素材无效');
-    const total=(totals.get(line.assetId)||0)+validQuantity(line.quantity);
+    const total=addQuantity(totals.get(line.assetId)||0,validQuantity(line.quantity));
     if(total>999999999)throw Error('单种素材的数量不能超过 999999999');
     totals.set(line.assetId,total);
   }
@@ -81,10 +82,10 @@ export function applyInventoryRecordMutation(changes,assets,{at=new Date().toISO
     for(const [record,sign] of [[before,-1],[after,1]])for(const line of record?.lines||[]){
       const direction=record.direction;
       if(!directions.has(line.assetId))directions.set(line.assetId,{intake:0,outflow:0});
-      directions.get(line.assetId)[direction]+=sign*line.quantity;
+      directions.get(line.assetId)[direction]=addQuantity(directions.get(line.assetId)[direction],sign*line.quantity);
       // Legacy assets retain their existing stock baseline until their data is converted.
       const legacyFactor=direction==='intake'?1:record.deductStock===false?0:-1;
-      deltas.set(line.assetId,(deltas.get(line.assetId)||0)+sign*line.quantity*legacyFactor);
+      deltas.set(line.assetId,addQuantity(deltas.get(line.assetId)||0,sign*line.quantity*legacyFactor));
     }
   }
   const byId=new Map((assets||[]).map(asset=>[asset.id,asset]));
@@ -99,13 +100,13 @@ export function applyInventoryRecordMutation(changes,assets,{at=new Date().toISO
       throw Error('记录关联了不存在或不可用的素材');
     if(asset.inventoryRecordTracking===true)return null;
     const delta=deltas.get(id);
-    return delta?setStockCount(asset,stockCount(asset)+delta,at):null;
+    return delta?setStockCount(asset,addQuantity(stockCount(asset),delta),at):null;
   }).filter(Boolean);
 }
 
 export function recordedIntakeCount(assetId,records){
-  return (records||[]).filter(row=>row.direction==='intake').reduce((count,row)=>count+
-    (row.lines||[]).filter(line=>line.assetId===assetId).reduce((sum,line)=>sum+line.quantity,0),0);
+  return (records||[]).filter(row=>row.direction==='intake').reduce((count,row)=>addQuantity(count,
+    (row.lines||[]).filter(line=>line.assetId===assetId).reduce((sum,line)=>addQuantity(sum,line.quantity),0)),0);
 }
 
 export function applyMaterialConsumptionMode(asset,nonConsumable){
@@ -116,7 +117,11 @@ export function createMatchedInventoryRecord(ids,matchJobId,{deductStock=true,co
   at=new Date().toISOString()}={}){
   if(!/^[a-f0-9-]{36}$/i.test(matchJobId||''))throw Error('匹配任务编号无效');
   const quantities=new Map();
-  for(const id of ids)quantities.set(id,(quantities.get(id)||0)+1);
+  for(const item of ids){
+    const id=typeof item==='string'?item:item.assetId;
+    const quantity=typeof item==='string'?1:validQuantity(item.uses);
+    quantities.set(id,addQuantity(quantities.get(id)||0,quantity));
+  }
   return createInventoryRecord({direction:'outflow',reason:'使用',
     lines:[...quantities].map(([assetId,quantity])=>({assetId,quantity})),
     at,deductStock,sourceMatchJobIds:[matchJobId],
@@ -124,8 +129,8 @@ export function createMatchedInventoryRecord(ids,matchJobId,{deductStock=true,co
 }
 
 export function recordedOutflowCount(assetId,records){
-  return (records||[]).filter(row=>row.direction==='outflow').reduce((count,row)=>count+
-    (row.lines||[]).filter(line=>line.assetId===assetId).reduce((sum,line)=>sum+line.quantity,0),0);
+  return (records||[]).filter(row=>row.direction==='outflow').reduce((count,row)=>addQuantity(count,
+    (row.lines||[]).filter(line=>line.assetId===assetId).reduce((sum,line)=>addQuantity(sum,line.quantity),0)),0);
 }
 
 // A default never overrides information explicitly entered by the user.
@@ -160,7 +165,7 @@ export function mergeInventoryRecordValues(target,source,resolutions={}){
   if(conflicts.length)return {conflicts,record:null};
   const quantities=new Map();
   for(const line of [...target.lines,...source.lines])
-    quantities.set(line.assetId,(quantities.get(line.assetId)||0)+line.quantity);
+    quantities.set(line.assetId,addQuantity(quantities.get(line.assetId)||0,line.quantity));
   const record=editInventoryRecord(target,{...values,fieldSources,
     reason:resolutions.reason??target.reason,
     sourceMatchJobIds:[...new Set([...(target.sourceMatchJobIds||[]),...(source.sourceMatchJobIds||[])])],

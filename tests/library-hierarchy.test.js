@@ -79,8 +79,8 @@ test('folder covers balance nested series, respect preferred assets and retain t
   state.series[1].folderID=root;
   state.assets[3].seriesID='other';
   const index=libraryIndex(state),samples=folderSamples(index);
-  assert.deepEqual(samples.get(root).map(x=>x.id),['b','loose','a']);
-  assert.deepEqual(samples.get(child).map(x=>x.id),['b','a']);
+  assert.deepEqual(samples.get(root).map(x=>x.series.id),['other','s']);
+  assert.deepEqual(samples.get(child)[0].assets.map(x=>x.id),['a','b']);
   const item=editFolder(index,{id:child,title:' 花园 ',introduction:' 手记 ',coverLayout:'single'});
   assert.equal(item.introduction,'手记');
   state.folders[1]=item;

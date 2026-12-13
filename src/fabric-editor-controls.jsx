@@ -1,3 +1,4 @@
+import {confirmedImprint} from './creation-material.js';
 import {journalSelectableFonts} from './journal-font-catalog.js';
 import {journalFontPresets} from './journal-fonts.js';
 import {PaintEffectsPanel} from './react-text-effects.jsx';
@@ -203,17 +204,18 @@ function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSid
     <div className="canvas-picker-grid" onScroll={event=>{
       const node=event.currentTarget;
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)setShown(count=>Math.min(rows.length,count+40));
-    }}>{rows.slice(0,shown).map(({asset,item})=><button type="button" key={item?.id||asset.id}
-      data-material-id={asset.id} data-picker-item={item?.id} onClick={()=>onPick(asset.id,item?.id)}>
-      <MaterialPieceImage asset={asset} item={item} source={source}/>
-      <span>{asset.title}{item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
-        {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>)}
-      {rows.slice(0,shown).filter(({asset,item})=>!item&&asset.imprintProcessing?.confirmed&&
-        asset.imprintProcessing?.blobId).map(({asset})=><button type="button" key={'imprint:'+asset.id}
-        data-imprint-id={asset.id} onClick={()=>onStamp(asset.id)}>
-        <span className="material-piece-image"><img src={source(asset.imprintProcessing.blobId)}
-          data-asset-image-id={asset.id} alt=""/></span>
-        <span>盖章 · {asset.title}</span></button>)}
+    }}>{rows.slice(0,shown).map(({asset,item})=>{
+      const stamp=asset.kind==='seal'&&(!item||item.imprintPlacement);
+      const imprint=stamp&&confirmedImprint(asset);
+      return <button type="button" key={item?.id||asset.id} data-material-id={asset.id}
+        data-imprint-id={stamp?asset.id:undefined} data-picker-item={item?.id}
+        onClick={()=>stamp?onStamp(asset.id):onPick(asset.id,item?.id)}>
+        {imprint?<span className="material-piece-image"><img src={source(imprint.blobId)}
+          alt=""/></span>:<MaterialPieceImage asset={asset} item={item} source={source}/>}
+        <span>{stamp?(imprint?'盖章 · ':'待处理 · '):asset.kind==='tape'?'拖动铺贴 · ':''}{asset.title}
+          {item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
+          {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>;
+    })}
     </div>{!rows.length?<p>没有符合条件的素材</p>:rows.length>shown?<small>下滑继续显示 · 共 {rows.length} 件</small>:null}</>;
 }
 
@@ -468,7 +470,16 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
         <button type="button" className="shape-detail-quick" onClick={()=>onAction('fabric-inspector-open')}>更多设置</button>
       </>:selectedNode?selectedKind==='material'?<>
         <button type="button" onClick={()=>onAction('fabric-inspector-open')}>☷ 素材操作</button>
-        {selectedNode.tapeStrip?<button type="button" onClick={()=>onAction('fabric-tape-redraw')}>重画胶带路径</button>:null}
+        {selectedNode.tapeStrip?<>
+          <label style={{whiteSpace:'nowrap'}}>长度 <input type="number" inputMode="decimal" min="2" max="10000"
+            aria-label="胶带长度（毫米）" step="0.01" style={{width:'6em'}} key={selectedNode.id+':'+selectedNode.tapeStrip.pathLengthMM}
+            defaultValue={Number(selectedNode.tapeStrip.pathLengthMM.toFixed(2))}
+            onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}
+            onBlur={event=>{const el=event.currentTarget;
+              if(el.value!==el.defaultValue){editObject('inspector-tape-length',el.value);el.value=el.defaultValue;}
+            }}/> mm</label>
+          <button type="button" onClick={()=>onAction('fabric-tape-redraw')}>重画路径</button>
+        </>:null}
       </>:null:
       activeTool==='shape'?<span className="canvas-tool-hint">选择图形，或再次点击左侧图形退出</span>:
       activeTool==='lasso'?<button type="button" data-popover-anchor="lasso-quick" onClick={event=>setMenu({kind:'lasso',anchor:event.currentTarget})}>◌ 套索选择</button>:
