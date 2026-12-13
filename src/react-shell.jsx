@@ -1,4 +1,4 @@
-import React,{Component,useLayoutEffect,useState} from 'react';
+import React,{Component,useLayoutEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync,createPortal} from 'react-dom';
 import './shell-viewport.css';
@@ -44,6 +44,18 @@ function Icon({name}){
 }
 
 function AppShell(){
+  const header=useRef(null);
+  useLayoutEffect(()=>{
+    const bar=header.current,root=bar.parentElement;
+    const align=()=>{
+      const height=bar.getBoundingClientRect().height;
+      if(height)root.style.setProperty('--catalog-top',height+'px');
+    };
+    align();
+    const observer=new ResizeObserver(align);
+    observer.observe(bar,{box:'border-box'});
+    return ()=>{observer.disconnect();root.style.removeProperty('--catalog-top');};
+  },[]);
   const [shell,setShell]=useState(currentShellState);
   const [overlay,setOverlay]=useState(currentOverlay);
   const [mobile,setMobile]=useState(false);
@@ -79,7 +91,7 @@ function AppShell(){
       {!mobile?<button type="button" className={`main-nav-add${addOpen?' active':''}`} aria-expanded={addOpen} onClick={toggleAdd}><Icon name="plus"/><span>添加</span></button>:null}
     </nav>;
   return <>
-    <header className={`topbar${publicSite?' public-topbar':''}`}><div className="brand"><b dangerouslySetInnerHTML={{__html:iconMarkup('leaf')}}/><div><strong>拾页</strong><small>COLLECT. COMPOSE.</small></div></div>{mobile?createPortal(navigation,document.body):navigation}<div className="top-actions">{!publicSite&&<button type="button" id="top-basket" aria-label="本次创作" onClick={()=>shellActions.basket?.()}><span dangerouslySetInnerHTML={{__html:iconMarkup('archive')}}/>本次创作 <span id="basket-count">{shell.basketCount}</span></button>}<button type="button" id="top-settings" aria-label="设置" onClick={()=>shellActions.settings?.()} dangerouslySetInnerHTML={{__html:iconMarkup('settings')}}/><button type="button" id="sync-indicator" className="sync-indicator" hidden={!shell.sync} data-status={shell.sync?.status} title={shell.sync?.title} aria-label={shell.sync?.label} onClick={()=>shellActions.sync?.()}><span className="sync-indicator-symbol" aria-hidden="true"/><span className="sync-indicator-label" aria-live="polite">{shell.sync?.label||'正在核对'}</span></button>{!publicSite&&<span id="save-state" className="save-state" onClick={()=>shellActions.save?.()}>{shell.saveStatus}</span>}{shell.account?<CloudAccountMenu account={shell.account}/>:null}</div></header>
+    <header ref={header} className={`topbar${publicSite?' public-topbar':''}`}><div className="brand"><b dangerouslySetInnerHTML={{__html:iconMarkup('leaf')}}/><div><strong>拾页</strong><small>COLLECT. COMPOSE.</small></div></div>{mobile?createPortal(navigation,document.body):navigation}<div className="top-actions">{!publicSite&&<button type="button" id="top-basket" aria-label="本次创作" onClick={()=>shellActions.basket?.()}><span dangerouslySetInnerHTML={{__html:iconMarkup('archive')}}/>本次创作 <span id="basket-count">{shell.basketCount}</span></button>}<button type="button" id="top-settings" aria-label="设置" onClick={()=>shellActions.settings?.()} dangerouslySetInnerHTML={{__html:iconMarkup('settings')}}/><button type="button" id="sync-indicator" className="sync-indicator" hidden={!shell.sync} data-status={shell.sync?.status} title={shell.sync?.title} aria-label={shell.sync?.label} onClick={()=>shellActions.sync?.()}><span className="sync-indicator-symbol" aria-hidden="true"/><span className="sync-indicator-label" aria-live="polite">{shell.sync?.label||'正在核对'}</span></button>{!publicSite&&<span id="save-state" className="save-state" onClick={()=>shellActions.save?.()}>{shell.saveStatus}</span>}{shell.account?<CloudAccountMenu account={shell.account}/>:null}</div></header>
     {addOpen?<div className="shell-add-backdrop" onClick={()=>setAddOpen(false)}><section className="shell-add-sheet" role="dialog" aria-modal="true" aria-label="添加到拾页" onClick={event=>event.stopPropagation()}><div className="shell-add-heading"><strong>添加到拾页</strong><button type="button" aria-label="关闭添加菜单" onClick={()=>setAddOpen(false)}><Icon name="close"/></button></div><button type="button" className="shell-add-option" onClick={()=>startImport('material')}><Icon name="material"/><span><strong>导入素材</strong><small>拍摄或上传照片，识别纸上的素材</small></span><Icon name="next"/></button><button type="button" className="shell-add-option" onClick={()=>startImport('direct')}><Icon name="material"/><span><strong>直接导入</strong><small>每张照片作为一件素材，无需抠图</small></span><Icon name="next"/></button><button type="button" className="shell-add-option" onClick={()=>startImport('match')}><Icon name="book"/><span><strong>使用素材</strong><small>上传完成的手账，查找已有素材</small></span><Icon name="next"/></button></section></div>:null}
     {!publicSite&&shell.updateReady?<aside role="status" className="shiye-update-prompt" aria-label="拾页有新版本">
       <span>发现新版本</span><button type="button" onClick={()=>shellActions.update?.()} disabled={!!shell.updateStatus}>{shell.updateStatus||'立即更新'}</button>

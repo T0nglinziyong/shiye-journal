@@ -1,5 +1,5 @@
 /* Material catalog: one compact navigation row and one shared control row. */
-#view .material-catalog-toolbar{padding:7px 0 10px;background:#faf9f5;top:69px}
+#view .material-catalog-toolbar{padding:7px 0 10px;background:#faf9f5}
 #view .material-topbar{display:flex;align-items:center;justify-content:space-between;min-width:0;gap:12px;min-height:48px}
 #view .material-topbar .swift-tabs{display:flex;align-items:center;gap:5px;min-width:0;margin:0;padding:0;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
 #view .material-topbar .swift-tabs::-webkit-scrollbar{display:none}
@@ -60,8 +60,6 @@
 .cloud-admin-panel.similar-assets-dialog .material-dialog-head h2{grid-column:2;flex:none;text-align:center}
 .cloud-admin-panel.similar-assets-dialog .material-dialog-head .material-back{width:auto;min-width:0;padding:0 4px;border-radius:0;background:transparent;font-size:15px}
 @media(max-width:699px){
-  #view:has(.material-catalog-toolbar){padding-top:0}
-  #view .material-catalog-toolbar{top:59px}
   #view .material-catalog-toolbar{padding-top:4px}
   #view .material-topbar{gap:6px}
   #view .material-topbar .swift-tabs button{min-height:38px;padding:6px 8px;font-size:15px}
@@ -81,4 +79,4 @@
   .cloud-admin-panel .material-dialog-head .material-back{font-size:14px}
   .catalog-control-popover{padding:14px;max-height:calc(100dvh - 110px)}
 }
-@media(min-width:700px) and (max-width:900px){#view .material-catalog-toolbar{top:63px}}
+#app #view:has(.material-catalog-toolbar){padding-top:0}
