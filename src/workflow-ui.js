@@ -174,15 +174,6 @@ async function classifySelectedWorks(c,records){
 
 export function mountWorkflowControls(c) {
   mountWorkPreviews(c);
-  mountCatalogSticky(c.view,c.state.route);
-
-}
-function mountCatalogSticky(view,route){
-  if(!['library','series','works'].includes(route))return;
-  const root=view.querySelector('.series-contents,.works-page')||view;
-  const toolbar=[...root.children].find(child=>child.classList?.contains('catalog-toolbar'));
-  const top=document.querySelector('.topbar');
-  if(toolbar&&top)toolbar.style.setProperty('--catalog-top',top.getBoundingClientRect().height+'px');
 }
 export async function runSeriesBatchAction(c,selection,action,value){
   switch(action){

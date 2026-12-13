@@ -51,7 +51,7 @@ try{
     tx.objectStore('assets').put({...a,id:'loose',seriesID:null,createdAt:'2030-01-01'});
     tx.objectStore('assets').put(a);tx.objectStore('blobs').put({id:a.blobId,data});tx.objectStore('series').put({id:a.seriesID,title:'缓存测试系列',introduction:'synthetic',createdAt:now,updatedAt:now});tx.objectStore('projects').put(p);tx.oncomplete=r;tx.onerror=()=>j(tx.error);});db.close();const local=await new Promise((resolve,reject)=>{const q=indexedDB.open('shiye-device-session-v1',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('records'))q.result.createObjectStore('records',{keyPath:'key'});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{const tx=local.transaction('records','readwrite');tx.objectStore('records').put({key:JSON.stringify(['browser','matching-session-v1']),record:session});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});local.close();
  })()`);
- await b.command('Page.reload');await b.wait('.series-grid');
+ await b.command('Page.reload');await b.wait('.series-grid .entry-cover');
  assert.equal(await b.evaluate("document.querySelector('.entry-cover').dataset.act"),'folder-detail');
  assert.equal(await b.evaluate("!!document.querySelector('.sy-folder .folder-cover')&&!document.querySelector('.sy-folder .series-cover')"),true);
  assert.ok(await b.evaluate(`(async()=>{
@@ -83,6 +83,21 @@ try{
   await trip();
   const after=await b.evaluate('window.__cacheBlobReads');assert.equal(after,before,'warm route revisit read image again');
   await b.click('[data-route="library"]','.series-grid');
+  const gaps=await b.evaluate(`(async()=>{
+    const view=document.querySelector('#view'),prior=view.style.minHeight,offset=scrollY;
+    const gaps=[];
+    try{
+      view.style.minHeight='250vh';
+      for(const y of [0,320,0]){
+        window.scrollTo({top:y,behavior:'instant'});
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        gaps.push([scrollY,document.querySelector('.material-catalog-toolbar').getBoundingClientRect().top-
+          document.querySelector('#app>.topbar').getBoundingClientRect().bottom]);
+      }
+    }finally{view.style.minHeight=prior;window.scrollTo(0,offset);}
+    return gaps;
+  })()`);
+  assert.deepEqual(gaps,[[0,0],[320,0],[0,0]],'catalog header gap at '+width);
   const position=await libraryPosition();
   assert.ok(await b.evaluate(`document.querySelector('.series-cover').getBoundingClientRect().top-
     document.querySelector('.material-catalog-toolbar').getBoundingClientRect().bottom>=10`));
