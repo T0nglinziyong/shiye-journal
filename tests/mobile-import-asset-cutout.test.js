@@ -34,6 +34,9 @@ test('import quantity sets physical stock independently of legacy tape quantity'
  const four=candidateMetadata({kind:'sticker',width:40,height:80,importQuantity:4}, {},null);
  assert.equal(one.stockCount,1);
  assert.equal(four.stockCount,4);
+ assert.equal(candidateMetadata({kind:"tape",importQuantity:.25},{},null).stockCount,.25);
+ assert.equal(candidateMetadata({kind:"seal"},{},null).nonConsumable,true);
+ assert.throws(()=>candidateMetadata({kind:"tape",importQuantity:.125},{},null),/两位小数/);
  assert.throws(()=>candidateMetadata({kind:'sticker',importQuantity:0},{},null),/导入数量/);
 });
 test('direct and explicitly electronic imports default to non-consumable',()=>{

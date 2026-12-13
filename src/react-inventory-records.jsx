@@ -332,7 +332,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
                 disabled={!Number(splitQty[line.assetId])} onClick={()=>adjustSplitQuantity(line.assetId,-1,line.quantity)}>−</button>
               <input type="text" inputMode="decimal" value={splitQty[line.assetId]??''}
                 placeholder="0" aria-label={`${byId.get(line.assetId)?.title||'素材'}拆分数量`}
-                onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value}))}/>
+                onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value.replace(/[^0-9.]/g,'')}))}/>
               <button type="button" aria-label={`增加${byId.get(line.assetId)?.title||'素材'}拆分数量`}
                 disabled={Number(splitQty[line.assetId])>=line.quantity}
                 onClick={()=>adjustSplitQuantity(line.assetId,1,line.quantity)}>＋</button>
