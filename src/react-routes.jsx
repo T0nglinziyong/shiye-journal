@@ -1161,6 +1161,16 @@ export function MatchingSessionPanel({session,state,source,onAction}){
       </article>):<p>尚未生成方案。</p>}</div>
   </section>;
 }
+function MatchingBasketButton({asset,isUsed,onToggle}){
+  const [busy,setBusy]=useState(false);
+  return <button data-act="basket" data-id={asset.id} data-react-action="true"
+    disabled={busy} aria-busy={busy} onClick={async()=>{
+      if(busy)return;
+      setBusy(true);
+      try{await onToggle();}finally{setBusy(false);}
+    }}>{busy?(isUsed?'移出中…':asset.kind==='seal'?'生成印迹…':'加入中…'):isUsed?'移出本页':'加入本页'}</button>;
+}
+
 export function MatchingPage({state,source,loadAsset,kindName,session,onAction,onMatchingChange}){
   const [,refresh]=useState(0);
   const [shelfTab,setShelfTab]=useState(state.matchView?.shelfTab??'recommend');
@@ -1275,7 +1285,10 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
             <RouteImage asset={asset} source={source} viewMode={asset.kind==='seal'?'imprint':undefined}/><div><strong>{asset.title}</strong><small className="match-type">{kindName(asset.kind)}</small>
             {materialSizeLabel(asset)?<small className="match-material-size">{materialSizeLabel(asset)}</small>:null}
             {isExcluded?<small className="match-priority excluded">已换下</small>:null}
-            <div className="match-rec-actions"><button data-act="basket" data-id={asset.id} data-react-action="true" onClick={()=>{if(isUsed&&activeNodeAsset?.id===asset.id){setActiveNodeID(null);}onAction('basket',asset.id);}}>{isUsed?'移出本页':'加入本页'}</button>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
+            <div className="match-rec-actions"><MatchingBasketButton asset={asset} isUsed={isUsed} onToggle={()=>{
+              if(isUsed&&activeNodeAsset?.id===asset.id)setActiveNodeID(null);
+              return onAction('basket',asset.id);
+            }}/>{shelfTab==='recommend'?<button data-act={isExcluded?'match-allow':'match-skip'} data-id={asset.id} data-react-action="true" onClick={action(isExcluded?'match-allow':'match-skip',asset.id)}>{isExcluded?'重新推荐':'换一个'}</button>:null}{shelfTab==='used'?<button data-act="match-core" data-id={asset.id} data-react-action="true" aria-pressed={state.coreIDs.includes(asset.id)} onClick={action('match-core',asset.id)}>{state.coreIDs.includes(asset.id)?'★ 已标星':'☆ 标星'}</button>:null}</div></div></div>;
         }):<p className="match-shelf-empty">{query?'没有匹配的素材':shelfTab==='used'?'本页尚未选择素材':'这一方向暂时没有候选'}</p>}</div>
         {shelfRows.length>shelfLimit?<button className="btn match-shelf-more" type="button" onClick={()=>setShelfLimit(value=>value+80)}>继续显示</button>:null}
       </div></details></div>

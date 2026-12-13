@@ -2,7 +2,8 @@
 // 缓存 field，调整底纹抑制只重算 Alpha，换印泥只重算颜色。
 const clamp01 = x => Math.max(0, Math.min(1, x));
 function quantile(samples, q) {
-  samples.sort((a, b) => a - b);
+  if(ArrayBuffer.isView(samples))samples.sort();
+  else samples.sort((a, b) => a - b);
   return samples[Math.floor(q * samples.length)];
 }
 const rgbOK=c=>c?.length===3 && Array.from(c).every(v=>Number.isFinite(v)&&v>=0&&v<=255);
@@ -41,16 +42,20 @@ export function estimateInkField(rgba,w,h,{mode='auto',backgroundRGB,inkRGB}={})
   }
   const base=[peak>>8,(peak>>4)&15,peak&15].map(x=>16*x+8);
   if(mode==='auto'||mode==='color'){
-    const distances=valid.map(i=>rgb(i).reduce((s,x,k)=>s+(x-base[k])**2,0));
-    const cut=quantile(distances,.975);
+    // Integer squared RGB distances allow exact percentile lookup in one pass.
+    const counts=new Uint32Array(3*255*255+1);
+    const distance=p=>(rgba[p]-base[0])**2+(rgba[p+1]-base[1])**2+(rgba[p+2]-base[2])**2;
+    for(const i of valid)counts[distance(i*4)]++;
+    let cut=0,rank=Math.floor(valid.length*.975);
+    while(rank>=counts[cut])rank-=counts[cut++];
     if(cut<24**2)return null;
     const d=[0,0,0];
     let count=0;
     for(const i of valid){
-      const v=rgb(i).map((x,k)=>x-base[k]);
-      if(v[0]**2+v[1]**2+v[2]**2<cut)continue;
+      const p=i*4;
+      if(distance(p)<cut)continue;
       count++;
-      for(let k=0;k<3;k++)d[k]+=v[k];
+      for(let k=0;k<3;k++)d[k]+=rgba[p+k]-base[k];
     }
     const delta=d.map(x=>x/count);
     if(mode==='color'||Math.abs(luma(delta))<.32*Math.hypot(...delta))
@@ -66,7 +71,8 @@ export function estimateInkField(rgba,w,h,{mode='auto',backgroundRGB,inkRGB}={})
     const p=i*4,v=.26*rgba[p]+.66*rgba[p+1]+.08*rgba[p+2];
     Y[i]=mode==='light'?255-v:v;
   }
-  const levels=valid.map(i=>Y[i]);
+  const levels=new Float32Array(valid.length);
+  for(let j=0;j<valid.length;j++)levels[j]=Y[valid[j]];
   const ink=quantile(levels,.025),typical=levels[Math.floor(.7*levels.length)];
   if(typical-ink<24)return null;
   const scale = Math.max(1, Math.max(w, h) / 180);

@@ -18,7 +18,7 @@ import {createFabricSelectionPreview} from './fabric-selection-preview.js';
 import {createFabricLayoutPreview} from './fabric-layout-preview.js';
 import {configureFabricEditorFrame} from './fabric-editor-frame.js';
 import {selectableFabricObjectAt,selectableTextFrameAt,installSelectionFramePriority} from './fabric-hit-test.js';
-import {createTapeStrip,paintTapeStrip,tapeDimensions} from './tape-strip.js';
+import {createTapeStrip,paintTapeStrip,tapeBandPixels} from './tape-strip.js';
 import {sourceOutline,localPointToScene} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
 
@@ -243,7 +243,11 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           width:initialDisplay.canvas.width,height:initialDisplay.canvas.height,
           backgroundColor:draft.paperColor,preserveObjectStacking:true,
           selection:!readOnly,perPixelTargetFind:true,targetFindTolerance:8,
-          enableRetinaScaling:true,renderOnAddRemove:false
+          // The matching surface is already scaled down from a full scene.
+          // Avoid a second DPR multiplication when it covers all display pixels.
+          enableRetinaScaling:!matchingPreview||
+            canvasRef.current.closest('.match-canvas-scene')?.clientWidth*(window.devicePixelRatio||1)>initialDisplay.canvas.width,
+          renderOnAddRemove:false
         });
         sessionRef.current=canvas;
         installFabricPointer(canvas,fabric.Point);
@@ -272,6 +276,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         callbacks.current.onReady?.(canvas);
         const bridge=createFabricSceneBridge(fabric,{
           includeParked:matchingPreview,editableText:!matchingPreview,
+          tapeBitmapLimit:matchingPreview?1024:4096,
           assetURL:(id,node)=>callbacks.current.assetURL?.(id,node,()=>{
             if(disposed||!projected().some(item=>renderKey(item)===renderKey(node)&&
               snapshot(item)===snapshot(node)))return;
@@ -715,10 +720,9 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             mode==='highlighter'?callbacks.current.marker:callbacks.current.eraser;
           gesture={id:event.pointerId,tool:mode,points:samples(event),
             startX:event.clientX,startY:event.clientY,moved:false,
-            width:['lasso','scissors'].includes(mode)?2:paperWidthPixels(callbacks.current.draft,
-              mode==='tape'?(callbacks.current.tapeOptions?.widthMM||
-                tapeDimensions(callbacks.current.tapeAsset).widthMM):
-                settings?.widthMM??(mode==='pen'?.5:mode==='highlighter'?2:4)),
+            width:['lasso','scissors'].includes(mode)?2:mode==='tape'?
+              tapeBandPixels(callbacks.current.tapeAsset,callbacks.current.draft,callbacks.current.tapeOptions):
+              paperWidthPixels(callbacks.current.draft,settings?.widthMM??(mode==='pen'?.5:mode==='highlighter'?2:4)),
             color:settings?.color||'#2b5245',style:settings?.style,
             straight:settings?.straight};
           if(mode==='tape'){
@@ -917,7 +921,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           if(!touch)return;
           if(event.type==='touchstart'&&(!gesture||gesture.tool==='tape'&&gesture.contact!=null)){
             gesture={tool:'tape',points:[pointer(touch)],startX:touch.clientX,startY:touch.clientY,
-              width:paperWidthPixels(draft,tapeOptions?.widthMM||tapeDimensions(tapeAsset).widthMM)};
+              width:tapeBandPixels(tapeAsset,draft,tapeOptions)};
           }
           if(gesture?.tool!=='tape')return;
           if(event.type==='touchstart')gesture.contact=touch.identifier;
