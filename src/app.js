@@ -2055,6 +2055,11 @@ async function runAppAction(action,id,value){try{
   case 'snapshot-export-rebuild':await exportOfflineCreation({snapshot:state.projects.find(p=>p.id===state.previewProjectID)});break;
   case 'basket':{
     const before=state.basket.includes(id);
+    const record=asset(id);
+    if(!before&&record?.kind==='seal'){
+      await ensureCreationImprint(record);
+      if(state.basket.includes(id)||asset(id)!==record)break;
+    }
     await actionStore.dispatch({type:'matching/basket',payload:{id}});
     const existingPage=matchingCanvasPage(state.matchCanvasProject);
     const page=existingPage||matchingCanvasPage(matchingCanvasProject());
@@ -2071,7 +2076,12 @@ async function runAppAction(action,id,value){try{
     break;
   }
   case 'match-canvas-ensure':{
-    matchingCanvasProject();window.dispatchEvent(new Event('shiye-matching-refresh'));
+    const project=matchingCanvasProject();
+    if(await prepareMatchingImprints(matchingCanvasPage(project))&&state.matchCanvasProject===project){
+      state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+      void matchingSession.persist();
+    }
+    window.dispatchEvent(new Event('shiye-matching-refresh'));
     break;
   }
   case 'match-canvas-changed':{
@@ -2815,36 +2825,23 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-add-material':{
     const a=asset(id),d=current();if(!a||!d)break;
-    if(a.kind==='seal')return runAppAction('fabric-add-imprint',id);
-    if(a.kind==='tape')return runAppAction('fabric-start-tape',id);
     if(a.kind!=='tape'&&!a.isCreativePreset&&d.items.some(item=>item.assetID===a.id)){
       toast('此方案已取用这件素材；可以编辑或裁切已有素材');break;
     }
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){
       toast('请先确认素材实物尺寸');break;
     }
-    checkpoint();
+    if(a.kind==='seal'&&!confirmedImprint(a)){
+      await ensureCreationImprint(a);
+      if(state.route!=='editor'||current()!==d||asset(id)!==a||!confirmedImprint(a)||
+        d.items.some(item=>item.assetID===a.id))break;
+    }
     const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
       Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
+    checkpoint();
     item.materialUnitIndex=a.kind==='tape'||a.isCreativePreset
       ?Math.max(-1,...d.items.filter(existing=>existing.assetID===a.id)
         .map(existing=>existing.materialUnitIndex??0))+1:0;
-    insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
-    state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
-  }
-  case 'fabric-add-imprint':{
-    const a=asset(id),d=current();
-    if(a?.kind!=='seal'||!d)break;
-    if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){toast('请先确认素材实物尺寸');break;}
-    if(!confirmedImprint(a)){
-      try{await ensureCreationImprint(a);}catch(error){toast(error.message);break;}
-      if(state.route!=='editor'||current()!==d||asset(id)!==a||!confirmedImprint(a))break;
-    }
-    checkpoint();
-    const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
-      Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
-    item.materialUnitIndex=Math.max(-1,...d.items.filter(node=>node.assetID===a.id)
-      .map(node=>node.materialUnitIndex??0))+1;
     insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
   }
@@ -2860,7 +2857,7 @@ async function runAppAction(action,id,value){try{
       startCap:'square',endCap:'square'};
     state.tool=state.toolHighlight='tape';
     state.selected=null;state.multiSelected=[];render();
-    toast(state.tapeOptions.textureMode==='sample'?'拖动铺贴胶带，最长为实拍段长度':'在画布上拖动铺贴胶带，iPad 请用笔拖动');break;
+    toast(state.tapeOptions.textureMode==='sample'?'拖动铺贴胶带，最长为实拍段长度':'用手指或笔在画布上拖动铺贴胶带');break;
   }
   case 'fabric-place-tape':{
     const a=asset(state.tapeAssetID),d=current();if(!a||!d)break;
@@ -3259,6 +3256,7 @@ async function prepareMatchingImprints(page){
     placements.push([node,confirmedImprint(a)]);
   }
   for(const [node,imprint] of placements)applyImprint(node,imprint);
+  return placements.length;
 }
 async function enterMatchingCanvas(){
   captureMatchingDirection();

@@ -24,6 +24,9 @@ try{
       tx.objectStore('assets').put({id:'raw-stamp',blobId:'raw-stamp',kind:'seal',title:'未处理印章',
         role:'support',physicalWidthMM:30,physicalHeightMM:25,createdAt:new Date().toISOString()});
       tx.objectStore('blobs').put({id:'raw-stamp',data:stamp});
+      tx.objectStore('assets').put({id:'shelf-stamp',blobId:'raw-stamp',kind:'seal',title:'搭配印章',
+        reviewStatus:'ready',tags:[],supply:{quantity:1},coverView:'original',
+        role:'support',physicalWidthMM:30,physicalHeightMM:25,createdAt:new Date().toISOString()});
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });db.close();
   })()`);
@@ -35,23 +38,39 @@ try{
   const rect=sel=>evaluate('document.querySelector('+JSON.stringify(sel)+').getBoundingClientRect().toJSON()');
   const tap=async sel=>{
     await wait(sel,3500);
+    await evaluate('document.querySelector('+JSON.stringify(sel)+').scrollIntoView({inline:"center",block:"nearest"})');
+    await sleep(100);
     const r=await rect(sel);
     await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
     await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await sleep(400);
   };
   await sleep(700);
-  for(let i=0;i<2;i++){
-    await tap('[data-val="material"]');
-    await tap('[data-imprint-id="raw-stamp"]');
-    await sleep(500);
-  }
+  await tap('[data-val="material"]');
+  await tap('[data-imprint-id="raw-stamp"]');
+  await sleep(500);
+  await tap('[data-val="material"]');
+  await tap('[data-imprint-id="raw-stamp"][data-picker-item]');
+  await tap('[data-val="material"]');
+  await tap('.swift-material-picker .swift-segments button:last-child');
+  await tap('[data-material-id="demo-repeat-tape"]');
+  assert.equal(await evaluate('document.querySelector("[data-val=select]").getAttribute("aria-pressed")'),'true');
   await tap('[data-val="tape"]');
   await tap('[data-tape-id="demo-repeat-tape"]');
   const r=await rect('.upper-canvas');
   for(let i=0;i<=9;i++)await command('Input.dispatchTouchEvent',{
     type:i===0?'touchStart':i<9?'touchMove':'touchEnd',
     touchPoints:i<9?[{x:r.x+r.width*(.25+.06*i),y:r.y+r.height*.44}]:[]});
+  await sleep(400);
+  // WebViews may deliver only native touch events, without a PointerEvent stream.
+  await evaluate(`(()=>{
+    const el=document.querySelector('.upper-canvas'),r=el.getBoundingClientRect();
+    for(const [type,x] of [['touchstart',.2],['touchmove',.31],['touchend',.45]]){
+      const t=new Touch({identifier:8,target:el,clientX:r.x+x*r.width,clientY:r.y+.72*r.height});
+      el.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,
+        touches:type==='touchend'?[]:[t],changedTouches:[t]}));
+    }
+  })()`);
   await sleep(800);
   await click('[data-act="back-works"]','.works-grid');
   const result=await evaluate(`(async()=>{
@@ -67,8 +86,9 @@ try{
   })()`);
   assert.equal(result.raw,'raw-stamp');
   assert.ok(result.imprint&&result.imprint!==result.raw,JSON.stringify(result));
-  assert.deepEqual(result.stamps,[result.imprint,result.imprint]);
-  assert.ok(result.tapes.length===1&&result.tapes[0]>90);
+  assert.deepEqual(result.stamps,[result.imprint]);
+  assert.equal(result.tapes.length,3,JSON.stringify(result));
+  assert.ok(result.tapes[0]>110&&result.tapes[1]>90&&result.tapes[2]>40);
   await wait('.work-book-card[data-id]');
   await sleep(350);
   const book=await rect('.work-book-card[data-id]');
@@ -82,6 +102,29 @@ try{
     return [getComputedStyle(panel.querySelector('h2')).userSelect,
       getComputedStyle(panel.querySelector('input')).userSelect,window.getSelection().toString()];
   })()`),['none','text','']);
+  await click('#project-dialog-close');
+  await click('[data-route="matching"]','.matching-page');
+  await click('.match-shelf-tabs button:nth-child(2)');
+  const shelf='[data-match-asset="shelf-stamp"]';
+  await wait(shelf);
+  await evaluate(`document.querySelector('${shelf}').scrollIntoView()`);
+  const assertInk=async selector=>{
+    for(let i=0;i<50;i++){
+      if(await evaluate(`(()=>{
+        const el=document.querySelector('${selector}');
+        if(!el||!el.width||!el.height)return false;
+        const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+        for(let j=0;j<pixels.length;j+=16)
+          if(pixels[j]>150&&pixels[j]<190&&pixels[j+1]<95&&pixels[j+2]<80&&pixels[j+3]>200)return true;
+        return false;
+      })()`))return;
+      await sleep(100);
+    }
+    assert.fail('Missing stamp ink on '+selector);
+  };
+  await assertInk(shelf+' .centered-material-preview');
+  await click(shelf+' [data-act=basket]');
+  await assertInk('.match-canvas-scene canvas.lower-canvas');
   assert.deepEqual(browser.errors,[]);
   console.log('Touch stamp and tape placement passed');
 }finally{await browser.close()}

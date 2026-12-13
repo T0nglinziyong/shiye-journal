@@ -203,8 +203,8 @@ try{
   assert.ok(scene.every(item=>item.points===2&&item.width>0));
   await click('[data-val="material"]','.swift-material-picker');
   await click('.swift-segments button:first-child');
-  assert.equal(await evaluate('document.querySelectorAll(".swift-material-picker [data-material-id=demo-repeat-tape]").length'),0,
-    'A tape roll remains available through its own searchable picker');
+  assert.equal(await evaluate('document.querySelectorAll(".swift-material-picker [data-material-id=demo-repeat-tape]").length'),2,
+    'Each placed strip can be selected from the used materials tab');
   assert.deepEqual(browser.errors,[]);
   console.log('Tape picker, live gesture, two independent editable strips and saved Scene passed');
 }finally{await browser.close();}

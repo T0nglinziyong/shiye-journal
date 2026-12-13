@@ -41,3 +41,12 @@ test('dragging a short sample stops at its edge, while repeatable tape extends',
   const repeat={...a,tapeRepeatMode:'repeatablePattern',tapeRepeatPeriodMM:15};
   assert.ok(createTapeStrip(repeat,page,path,1,{...sample,textureMode:'repeat'}).tapeStrip.pathLengthMM>30);
 });
+test('direct placement creates the same editable strip as a drag for unprocessed tape',()=>{
+  const page=draft(),asset={id:'plain',kind:'tape',physicalWidthMM:12,physicalHeightMM:45};
+  const placed=creationMaterial(asset,page,300,300);
+  const half=22.5*page.canvas.height/(page.physicalPageHeightMM||297);
+  const pulled=createTapeStrip(asset,page,[[300-half,300],[300+half,300]]);
+  assert.deepEqual(placed.tapeStrip,pulled.tapeStrip);
+  assert.equal(placed.tapeStrip.textureMode,'sample');
+  validateTapeStrip(placed.tapeStrip,asset);
+});
