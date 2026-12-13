@@ -43,7 +43,7 @@ try{
       tx.oncomplete=resolve;});db.close();})()`);
   await browser.command('Page.reload');await browser.wait('.works-grid');
   await browser.click('[data-route="library"]','.series-grid');
-  await browser.click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await browser.click('[data-view=flat]','.asset-grid');
   const immediate=await browser.evaluate('scrollTo(0,650);scrollY');await browser.sleep(80);
   const assetPosition=await browser.evaluate('scrollY');assert.ok(assetPosition>400,
     JSON.stringify(await browser.evaluate(`({height:document.documentElement.scrollHeight,
@@ -91,13 +91,12 @@ try{
   await browser.sleep(250);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-assetPosition)<12,
     'Returning from material detail restores the previous catalogue position');
-  await browser.click('.swift-tabs button:nth-child(1)','.series-grid');
+  await browser.click('[data-view=group]','.series-grid');
   assert.ok(await browser.evaluate('scrollY')<12,
     'Switching to the series page does not inherit the material catalogue position');
-  await browser.click('.swift-tabs button:nth-child(2)','.asset-grid');await browser.sleep(100);
-  assert.ok(Math.abs(await browser.evaluate('scrollY')-assetPosition)<12,
-    'Returning to all materials restores its independent position');
-  await browser.click('.swift-tabs button:nth-child(1)','.series-grid');
+  await browser.click('[data-view=flat]','.asset-grid');await browser.sleep(100);
+  assert.ok(await browser.evaluate("scrollY")<12, "Changing view starts at the top of the current scope");
+  await browser.click('[data-view=group]','.series-grid');
   await browser.evaluate('scrollTo(0,450)');await browser.sleep(80);
   const seriesPosition=await browser.evaluate('scrollY');assert.ok(seriesPosition>250);
   await browser.click('[data-id="navigation-series-0"][data-act="series-detail"]','.series-contents');
@@ -143,7 +142,8 @@ try{
   assert.ok(Math.abs(await browser.evaluate('scrollY')-addScrollBefore)<2,
     'Closing Add restores the same page position');
   await browser.command('Emulation.clearDeviceMetricsOverride');
-  await browser.click('[data-act="detail-back"]','.series-grid');
+  await browser.click('[data-act="detail-back"]','.series-contents');
+  assert.equal(await browser.evaluate('document.querySelector(".here7").textContent'),'返回位置系列 0');
   assert.equal(await browser.evaluate('!!document.querySelector(".inventory-data-page")'),false,
     'Opening Add clears the previous detail return chain');
   await browser.click('[data-route="works"]','.works-grid');
