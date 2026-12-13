@@ -107,8 +107,7 @@ try{
     });db.close();
   })()`);
   await command('Page.reload');await wait('.series-grid');
-  await click('[data-route="library"]','.swift-tabs');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view="flat"]','.asset-grid');
   const tapeCover=await evaluate(`(async()=>{
     const card=document.querySelector('[data-id="demo-repeat-tape"]');
     for(let attempt=0;attempt<40;attempt++){
@@ -136,14 +135,14 @@ try{
   assert.ok(detailTape,'Tape detail preview must remain inside its image frame');
   assert.equal(await evaluate('!!document.querySelector("[data-act=detail-tape]")'),false);
   await click('[data-act="detail-edit"]','[aria-label="编辑素材"]');
-  assert.ok(await evaluate('!!document.querySelector("#asset-usageStatus")'));
+  assert.ok(await evaluate('!!document.querySelector("#asset-non-consumable")'));
   assert.equal(await evaluate('!!document.querySelector("#tape-pattern")'),false,
     'Tape postprocessing is separate from general material metadata');
   await click('#asset-dialog-close');
-  await click('[data-act="detail-process"]','.material-postprocess');
-  assert.equal(await evaluate('document.querySelector(".postprocess-tabs [aria-selected=true]").textContent'),'平铺胶带');
-  assert.ok(await evaluate('!!document.querySelector(".postprocess-fields select")'));
-  await click('.postprocess-actions button:first-child');
+  await click('[data-act="detail-process"]','.material-postprocess-v4');
+  assert.equal(await evaluate('document.querySelector(".material-postprocess-v4").getAttribute("aria-label")'),'胶带处理');
+  await wait('.mp-stage');
+  await click('.mp-head .material-dialog-cancel');
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
   await click('#blank-create-confirm','#canvas-page');
@@ -180,6 +179,14 @@ try{
   };
   await drag(.40);await sleep(250);
   await drag(.58);await sleep(250);
+  await click('[data-val="select"]');
+  const center={x:rect.left+rect.width*.5,y:rect.top+rect.height*.40+7};
+  for(const type of ['mousePressed','mouseReleased'])
+    await command('Input.dispatchMouseEvent',{type,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1,...center});
+  await wait('input[aria-label="胶带长度（毫米）"]',4000);
+  await evaluate(`(()=>{const input=document.querySelector('input[aria-label="胶带长度（毫米）"]');
+    input.focus();input.value='163.25';input.blur();})()`);
+  await sleep(500);
   const scene=await evaluate(`(async()=>{
     const db=await new Promise(resolve=>{const request=indexedDB.open('shiye-pwa-full-v1');
       request.onsuccess=()=>resolve(request.result)});
@@ -188,8 +195,9 @@ try{
     const latest=projects.filter(p=>p.drafts?.length).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
     return latest.drafts[0].layers.filter(item=>item.assetID==='demo-repeat-tape')
       .map(item=>({unit:item.materialUnitIndex,points:item.tapeStrip?.points.length,
-        width:item.tapeStrip?.bandWidthScene,asset:item.assetID}));
+        length:item.tapeStrip?.pathLengthMM,width:item.tapeStrip?.bandWidthScene,asset:item.assetID}));
   })()`);
+  assert.ok(scene.some(item=>Math.abs(item.length-163.25)<.001),JSON.stringify(scene));
   assert.equal(scene.length,2,JSON.stringify(scene));
   assert.deepEqual(scene.map(item=>item.unit),[0,1]);
   assert.ok(scene.every(item=>item.points===2&&item.width>0));

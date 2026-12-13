@@ -1,3 +1,4 @@
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
 import {isFolder,isGroupTrash,libraryIndex,folderSamples,folderCountLabel} from './library-hierarchy.js';
 import {FolderCover,FolderEditor} from './react-folder-cover.jsx';
@@ -1013,7 +1014,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
           <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
             aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
-            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} folder={x} account={state.accountId} source={source} priority={i<2}/>:
+            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
               <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
             {active&&<span className="batch-check">{checked?'☑':'□'}</span>}
@@ -2247,7 +2248,7 @@ export function SettingsRecognitionPage({preferences,onAction}){
         help="浅色边界不明显时尝试开启。"/>
     </SettingsGroup>
     <SettingsGroup title="4 · 轮廓后处理" description="在识别后处理 Mask 和最终素材边缘；更改此处无需再次运行分割模型。">
-      <SettingsToggle id="setting-postprocess-fill-holes" label="填充素材内部空间" checked={p.recognitionFillMaskHoles!==false}
+      <SettingsToggle id="setting-postprocess-fill-holes" label="填充分割内部空间" checked={p.recognitionFillMaskHoles!==false}
         help="填满 Mask 内完全封闭的透明区域；外轮廓和与外部相通的缺口保持不变。"/>
     </SettingsGroup>
     <SettingsGroup title="5 · 高清输出与颜色" description="由识别 Mask 提取高清素材；颜色还原不改变数量、边界或实际尺寸。">
@@ -2353,11 +2354,10 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     [available,insights,keywordMetric,includeColorMaterial]);
   const selectedKeywords=focus?.type==='keywords'?focus.values:[];
   const inventoryIndex=inventoryCountIndex(records);
-  const totalStock=available.reduce((count,asset)=>count+stockCount(asset,inventoryIndex),0);
+  const totalStock=available.reduce((count,asset)=>addQuantity(count,stockCount(asset,inventoryIndex)),0);
   const totalAmountCents=records.filter(record=>record.direction==='intake'&&
     Number.isSafeInteger(record.purchaseAmountCents)).reduce((sum,record)=>sum+record.purchaseAmountCents,0);
-  const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>sum+
-    record.lines.reduce((count,line)=>count+line.quantity,0),0);
+  const totalUsage=records.filter(record=>record.direction==='outflow').reduce((sum,record)=>record.lines.reduce((count,line)=>addQuantity(count,line.quantity),sum),0);
   const activityItem=focus?.type==='activity'?insights.activity.buckets.find(item=>item.key===focus.value):
     focus?.type==='day'?insights.activity.days.get(focus.value):null;
   const activityIDs=activityItem?new Set(activityItem[focus.direction?focus.direction+'IDs':'assetIDs']):null;
@@ -2809,22 +2809,22 @@ function ImportQuantityStepper({label,value,onChange,disabled=false}){
   useEffect(()=>setDraft(String(value)),[value]);
   const commit=()=>{
     const next=Number(draft);
-    if(Number.isSafeInteger(next)&&next>=1&&next<=99999)onChange(next);
+    if(validInventoryQuantity(next)&&next>0&&next<=99999)onChange(next);
     else setDraft(String(value));
   };
   return <div className="import-quantity-stepper" aria-label={label}
     onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>event.stopPropagation()}>
     <button type="button" aria-label={`${label}减一`} disabled={disabled||value<=1}
-      onClick={()=>onChange(value-1)}>−</button>
-    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength="5"
+      onClick={()=>onChange(addQuantity(value,-1))}>−</button>
+    <input type="text" inputMode="decimal" maxLength="8"
       aria-label={`${label}数量`} value={draft} disabled={disabled}
-      onChange={event=>{if(/^\d{0,5}$/.test(event.target.value))setDraft(event.target.value);}}
+      onChange={event=>{if(/^\d{0,5}(?:\.\d{0,2})?$/.test(event.target.value))setDraft(event.target.value);}}
       onFocus={event=>event.target.select()}
       onBlur={commit} onKeyDown={event=>{
         if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur();}
       }}/>
     <button type="button" aria-label={`${label}加一`} disabled={disabled||value>=99999}
-      onClick={()=>onChange(value+1)}>＋</button>
+      onClick={()=>onChange(Math.min(99999,addQuantity(value,1)))}>＋</button>
   </div>;
 }
 
@@ -2847,7 +2847,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
   const waiting=records.some(record=>!['ready','empty','skipped'].includes(record.matchStatus));
   const byId=new Map(state.assets.filter(asset=>!asset.hidden&&!asset.isProjectInternal&&!asset.isCreativePreset)
     .map(asset=>[asset.id,asset]));
-  const total=records.reduce((sum,record)=>sum+selectedMatchUses(record).reduce((count,item)=>count+item.uses,0),0);
+  const total=records.reduce((sum,record)=>selectedMatchUses(record).reduce((count,item)=>addQuantity(count,item.uses),sum),0);
   return <><ImportNavigation state={state} onAction={onAction}/>
     <section className="import-review import-match-page" data-react-page="importMatch" aria-busy={!!state.importSaving}>
       <h1>确认要处理的素材</h1>
@@ -2867,7 +2867,7 @@ export function ImportMatchPage({state,onAction,source,onMatchToggle,onMatchQuan
         const collapsed=collapsedRecords.has(ri);
         return <div className="review-record" key={ri}>
           <div className="review-record-head"><img src={record.correctedURL||record.url} alt={`照片 ${ri+1} 的校正结果`}/><div><h2>照片 {ri+1}</h2>
-            <small>{chosen.reduce((sum,item)=>sum+item.uses,0)} 次使用 · {chosen.length} 件素材</small></div>
+            <small>{chosen.reduce((sum,item)=>addQuantity(sum,item.uses),0)} 次使用 · {chosen.length} 件素材</small></div>
             <div className="review-record-actions">
               <button type="button" className="review-record-select-all" disabled={!presented.length||!!state.importSaving}
                 onClick={()=>presented.filter(id=>selectedUses.has(id)===allSelected).forEach(id=>onMatchToggle(ri,id))}>
@@ -3064,7 +3064,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             disabled={busy} onChange={onSettingChange}/>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
-              <label className="toggle-row">填充素材内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
+              <label className="toggle-row">填充分割内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
@@ -3194,8 +3194,8 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   </option>)}</>;
   const merchants=useMemo(()=>merchantHistory(state.inventoryRecords||[],state.series||[]),
     [state.inventoryRecords,state.series]);
-  const count=records.reduce((total,record)=>total+(record.selectedCandidates||[])
-    .filter(c=>c.selected).reduce((sum,c)=>sum+(c.importQuantity||1),0),0);
+  const count=records.reduce((total,record)=>(record.selectedCandidates||[])
+    .filter(c=>c.selected).reduce((sum,c)=>addQuantity(sum,c.importQuantity||1),total),0);
   const seriesOptions=(record=false)=><>
     <option value="__new__">＋ 新建系列…</option>
     <option value="">{record?'沿用本批默认':'不归入系列'}</option>

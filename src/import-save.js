@@ -1,3 +1,4 @@
+import {validInventoryQuantity} from './inventory-quantity.js';
 import {project,uid} from './domain.js';
 import {paperDimensions} from './paper-sizes.js';
 import {markProjectAssetsUsed} from './library-model.js';
@@ -65,8 +66,8 @@ export function candidateMetadata(c,record,batchSeriesID) {
   if(c.kindSource==='user')classification.categoryEvidence.kind={source:'user',confidence:1};
   if(c.roleSource==='user')classification.categoryEvidence.role={source:'user',confidence:1};
   const stockCount=Number(c.importQuantity??1);
-  if(!Number.isSafeInteger(stockCount)||stockCount<1||stockCount>99999)
-    throw Error('导入数量须为 1 到 99999 的整数');
+  if(!validInventoryQuantity(stockCount)||stockCount<=0||stockCount>99999)
+    throw Error('导入数量须为 0.01 到 99999，最多两位小数');
   const electronicText=[c.title,...(c.tags||[]),...(c.contentTags||[]),...(c.themeTags||[])]
     .filter(value=>typeof value==='string').join(' ');
   const electronic=/(?:电子|数字|数码)(?:手帐|手账)?(?:素材|贴纸|胶带|纸张|图片|图案|模板)|digital\s*(?:material|asset|sticker|paper)/i.test(electronicText);
@@ -75,7 +76,7 @@ export function candidateMetadata(c,record,batchSeriesID) {
     palette:[],physicalWidthMM:c.width??null,physicalHeightMM:c.height??null,
     dimensionSource:c.width&&c.height?(c.dimensionSource||'paper'):'unmeasured',processingRecord:c.processingRecord?structuredClone(c.processingRecord):null,reviewStatus:'pendingReview',
     reviewStatusSource:'import',usageStatus:'unused',stockCount,
-    inventoryRecordTracking:true,nonConsumable:c.nonConsumable===true||electronic,
+    inventoryRecordTracking:true,nonConsumable:c.nonConsumable===true||electronic||classification.kind==='seal',
     nonConsumableSource:'import-default',
     seriesID:choice==='__none__'||choice==='__no_library__'?null:choice||null};
 }

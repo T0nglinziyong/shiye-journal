@@ -1,3 +1,4 @@
+import {addQuantity} from './inventory-quantity.js';
 import {searchableAssetText} from './asset-query.js';
 import {materialUsageCount,stockCount,inventoryCountIndex} from './material-inventory.js';
 import {purchaseMethodLabel} from './purchase-details.js';
@@ -7,15 +8,15 @@ export function seriesInventoryTotals(assets,projects=[],records=[]){
   for(const asset of assets){
     if(!asset.seriesID||asset.isProjectInternal)continue;
     const total=totals.get(asset.seriesID)||{usage:0,stock:0};
-    total.usage+=materialUsageCount(asset,projects,records,inventoryIndex);
-    total.stock+=stockCount(asset,inventoryIndex);
+    total.usage=addQuantity(total.usage,materialUsageCount(asset,projects,records,inventoryIndex));
+    total.stock=addQuantity(total.stock,stockCount(asset,inventoryIndex));
     totals.set(asset.seriesID,total);
   }
   return totals;
 }
 // A tidy cover has nine cells; a layered cover may use every selected item.
 export function seriesCovers(series, assets) {
-  const members = series.kind==='libraryFolder'?assets:assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
+  const members = assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
   const byID=new Map(members.map(asset=>[asset.id,asset]));
   const chosen=[...new Set(series.coverAssetIDs||[])].filter(id=>byID.has(id));
   const selected=chosen.length?chosen.map(id=>byID.get(id)):members;

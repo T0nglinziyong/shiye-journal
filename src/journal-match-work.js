@@ -1,4 +1,5 @@
-import {project,itemFromAsset,primitive} from './domain.js';
+import {creationMaterial} from './creation-material.js';
+import {project,primitive} from './domain.js';
 import {importPaperDimensions} from './import-save.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 
@@ -41,7 +42,7 @@ export function buildMatchedJournalWork(record,assets,title='导入手账'){
       p.candidateAssetIDs.push(asset.id);continue;
     }
     const at=bounds(box,result,d);
-    const item=itemFromAsset(asset,d,at.x,at.y,d.items.length+10);
+    const item=creationMaterial(asset,d,at.x,at.y,d.items.length+10);
     item.rotation=Math.atan2(match.polygon[1][1]-match.polygon[0][1],
       match.polygon[1][0]-match.polygon[0][0])*180/Math.PI;
     item.generationBaseline={x:item.x,y:item.y,width:item.width,height:item.height,

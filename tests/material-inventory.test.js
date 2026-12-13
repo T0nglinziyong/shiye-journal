@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {stockCount,setStockCount,consumeMatchedAssets,materialUsageCount,setMaterialUsageCount} from '../src/material-inventory.js';
 
 const matchId='16c82090-08f3-4765-8ea8-7ee6576df07d';
-test('legacy materials have one copy; the editor accepts only whole nonnegative stock',()=>{
+test('legacy materials have one copy; the editor accepts nonnegative stock in hundredths',()=>{
   assert.equal(stockCount({id:'a'}),1);
   assert.equal(setStockCount({id:'a'},0).stockCount,0);
-  for(const invalid of ['',null,-1,1.5,100000])
+  for(const invalid of ['',null,-1,1.005,100000])
     assert.throws(()=>setStockCount({id:'a'},invalid));
 });
 

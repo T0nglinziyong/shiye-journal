@@ -92,7 +92,7 @@ try {
   assert.equal(reviewControls.selects,0);
   assert.equal(reviewControls.inputs.length,reviewControls.candidates);
   assert.equal(reviewControls.labels,0);
-  assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='numeric'&&input.value==='1'));
+  assert.ok(reviewControls.inputs.every(input=>input.type==='text'&&input.inputMode==='decimal'&&input.value==='1'));
   const reviewIntakeLayout=await evaluate(`(()=>{const card=document.querySelector('.review-photo-intake');
     const head=card?.querySelector('.review-photo-intake-head');
     const series=head?.querySelector('.record-series-label');

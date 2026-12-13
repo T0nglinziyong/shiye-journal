@@ -1,3 +1,4 @@
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {createInventoryRecord,editInventoryRecord,mergeInventoryRecordValues,
@@ -171,25 +172,25 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
   const adjustQuantity=(assetId,delta)=>setDraft(old=>({...old,lines:old.lines.map(line=>{
     if(line.assetId!==assetId)return line;
     const current=Number(line.quantity);
-    const next=Math.max(1,Math.min(999999999,(Number.isSafeInteger(current)&&current>0?current:1)+delta));
+    const next=Math.max(.01,Math.min(999999999,addQuantity(validInventoryQuantity(current)&&current>0?current:1,delta)));
     return {...line,quantity:next};
   })}));
   const adjustSplitQuantity=(assetId,delta,max)=>setSplitQty(old=>({
-    ...old,[assetId]:String(Math.max(0,Math.min(max,(Number(old[assetId])||0)+delta)))}));
+    ...old,[assetId]:String(Math.max(0,Math.min(max,addQuantity(Number(old[assetId])||0,delta))))}));
   const startSplit=()=>{setSplitQty({});setSplitAmounts({left:moneyInput(selected.purchaseAmountCents),right:''});
     showScreen('split');setError('');};
   const confirmSplit=()=>{
     try{
       for(const line of selected.lines){
         const quantity=Number(splitQty[line.assetId]||0);
-        if(!Number.isSafeInteger(quantity)||quantity<0||quantity>line.quantity)
-          throw Error('拆分数量不能超过原记录数量');
+        if(!validInventoryQuantity(quantity)||quantity<0||quantity>line.quantity)
+          throw Error('拆分数量最多两位小数，不能超过原记录数量');
       }
       const moved=selected.lines.map(line=>({assetId:line.assetId,quantity:Number(splitQty[line.assetId]||0)}))
         .filter(line=>line.quantity>0);
       if(!moved.length)throw Error('请选择要拆出的素材数量');
       const left=selected.lines.map(line=>({assetId:line.assetId,
-        quantity:line.quantity-Number(splitQty[line.assetId]||0)})).filter(line=>line.quantity>0);
+        quantity:addQuantity(line.quantity,-Number(splitQty[line.assetId]||0))})).filter(line=>line.quantity>0);
       if(!left.length)throw Error('不能把整笔记录全部拆走；请直接编辑或合并');
       if(selected.direction==='intake'&&selected.purchaseAmountCents!==null&&
         (splitAmounts.left===''||splitAmounts.right===''))
@@ -267,7 +268,7 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
               <span className="inventory-record-quantity">
                 <button type="button" aria-label={`减少${byId.get(line.assetId)?.title||'素材'}数量`}
                   disabled={Number(line.quantity)<=1} onClick={()=>adjustQuantity(line.assetId,-1)}>−</button>
-                <input type="number" min="1" max="999999999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" max="999999999" value={line.quantity} aria-label={`${byId.get(line.assetId)?.title||'素材'}数量`}
                   onChange={event=>setField({lines:draft.lines.map(row=>row.assetId===line.assetId?
                     {...row,quantity:event.target.value}:row)})}/>
                 <button type="button" aria-label={`增加${byId.get(line.assetId)?.title||'素材'}数量`}
@@ -329,9 +330,9 @@ export function InventoryRecordsDialog({assets=[],series=[],records=[],initialAs
             <span className="inventory-record-quantity">
               <button type="button" aria-label={`减少${byId.get(line.assetId)?.title||'素材'}拆分数量`}
                 disabled={!Number(splitQty[line.assetId])} onClick={()=>adjustSplitQuantity(line.assetId,-1,line.quantity)}>−</button>
-              <input type="text" inputMode="numeric" pattern="[0-9]*" value={splitQty[line.assetId]??''}
+              <input type="text" inputMode="decimal" value={splitQty[line.assetId]??''}
                 placeholder="0" aria-label={`${byId.get(line.assetId)?.title||'素材'}拆分数量`}
-                onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value.replace(/\D/g,'')}))}/>
+                onChange={event=>setSplitQty(old=>({...old,[line.assetId]:event.target.value.replace(/[^0-9.]/g,'')}))}/>
               <button type="button" aria-label={`增加${byId.get(line.assetId)?.title||'素材'}拆分数量`}
                 disabled={Number(splitQty[line.assetId])>=line.quantity}
                 onClick={()=>adjustSplitQuantity(line.assetId,1,line.quantity)}>＋</button>

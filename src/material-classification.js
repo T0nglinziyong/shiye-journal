@@ -33,7 +33,7 @@ export function validateMaterialClassification(record){
 }
 export function initialMaterialClassification({kind='other',role='focal',tags=[]}={}){
   const type=isMaterialKind(kind)?kind:'other',main=isMaterialRole(role)?role:'focal';
-  return {classificationVersion:MATERIAL_TAXONOMY_VERSION,kind:type,kindDetail:defaultKindDetail(type),
+  return {classificationVersion:MATERIAL_TAXONOMY_VERSION,kind:type,...(type==='seal'?{nonConsumable:true}:{}),kindDetail:defaultKindDetail(type),
     role:main,secondaryRoles:[],contentCategories:[],layoutFits:[],
     ...Object.fromEntries(TAG_FIELDS.map(key=>[key,key==='tags'?boundedTags(tags):[]])),
     categoryEvidence:{kind:{source:'default'},kindDetail:{source:'default'},role:{source:'default'}},
@@ -61,6 +61,9 @@ export function userMaterialClassification(old,changes,{confirm=false}={}){
       tagEvidence[key]=Object.fromEntries(next[key].map(value=>[value,{source:'user',confidence:1}]));
       tagGroupEvidence[key]={source:'user'};
     }
+  }
+  if(old.kind!=='seal'&&next.kind==='seal'){
+    next.nonConsumable=true;next.nonConsumableSource='category-default';
   }
   return {...next,categoryEvidence,tagEvidence,tagGroupEvidence};
 }
@@ -122,5 +125,8 @@ export function applyAIClassification(old,result){
   if(old.autoOrganizationAttempts)delete next.autoOrganizationAttempts;
   if(old.autoOrganizationFailedAt)delete next.autoOrganizationFailedAt;
   if(old.autoOrganizationLastError)delete next.autoOrganizationLastError;
+  if(old.kind!=='seal'&&next.kind==='seal'){
+    next.nonConsumable=true;next.nonConsumableSource='category-default';
+  }
   return validateMaterialClassification(next);
 }

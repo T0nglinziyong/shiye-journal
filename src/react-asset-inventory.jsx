@@ -1,3 +1,4 @@
+import {addQuantity} from './inventory-quantity.js';
 import {TapeAssetImage} from './tape-asset-image.jsx';
 import React,{useEffect,useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -10,8 +11,8 @@ const labels={intake:'入库',use:'使用', 'correct-stock':'修正余量',
 const localDate=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const timeText=value=>value?new Date(value).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'时间未知';
 const changeText=item=>{const delta=item.stockBefore!==undefined&&item.stockAfter!==undefined?
-  item.stockAfter-item.stockBefore:item.usageBefore!==undefined&&item.usageAfter!==undefined?
-  item.usageAfter-item.usageBefore:item.kind==='match'&&item.deductStock?-item.quantity:item.quantity;
+  addQuantity(item.stockAfter,-item.stockBefore):item.usageBefore!==undefined&&item.usageAfter!==undefined?
+  addQuantity(item.usageAfter,-item.usageBefore):item.kind==='match'&&item.deductStock?-item.quantity:item.quantity;
   return `${delta>=0?'+':''}${delta}`;};
 
 export function inventoryHistory(asset){
@@ -59,9 +60,9 @@ export function AssetInventoryDialog({asset,series,projects=[],records=[],source
   },[photo]);
   const heading=screen==='entry'?'记一笔':screen==='list'?'库存记录':'记录详情';
   const goBack=()=>{setError('');if(screen==='detail')setScreen('list');else onClose();};
-  const amount=Number(quantity),nextStock=kind==='intake'?stock+amount:
-    kind==='use'?stock-amount:kind==='correction'&&target==='stock'?amount:stock;
-  const nextUsage=kind==='use'?usage+amount:
+  const amount=Number(quantity),nextStock=kind==='intake'?addQuantity(stock,amount):
+    kind==='use'?addQuantity(stock,-amount):kind==='correction'&&target==='stock'?amount:stock;
+  const nextUsage=kind==='use'?addQuantity(usage,amount):
     kind==='correction'&&target==='usage'?amount:usage;
   const save=async()=>{if(saving)return;setSaving(true);setError('');try{
     await onSave({kind:kind==='correction'?`correct-${target}`:kind,
@@ -86,7 +87,7 @@ export function AssetInventoryDialog({asset,series,projects=[],records=[],source
           <div className="asset-inventory-tabs"><button type="button" className={target==='stock'?'active':''} onClick={()=>setTarget('stock')}>余量</button>
           <button type="button" className={target==='usage'?'active':''} onClick={()=>setTarget('usage')}>使用数量</button></div></div>:null}
         <label className="asset-inventory-field"><span>{kind==='intake'?'入库数量':kind==='use'?'使用数量':'修正为'}</span>
-          <span className="asset-inventory-control asset-inventory-number"><input type="number" min={kind==='correction'?0:1} max="99999" step="1" inputMode="numeric" value={quantity}
+          <span className="asset-inventory-control asset-inventory-number"><input type="number" min={kind==='correction'?0:.01} max="99999" step="0.01" inputMode="decimal" value={quantity}
             onChange={event=>setQuantity(event.target.value)}/><small>件</small></span></label>
         {kind!=='correction'?<label className="asset-inventory-field asset-inventory-photo"><span>{kind==='intake'?'导入原图':'使用照片'}</span>
           <span className="asset-inventory-control">{photoURL?<img src={photoURL} alt="本次照片预览"/>:null}

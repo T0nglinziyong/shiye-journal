@@ -1,3 +1,4 @@
+import {validInventoryQuantity} from './inventory-quantity.js';
 import {journalMatchPresentation,journalMatchResultWithOverrides,polygonBox} from './journal-match-policy.js';
 
 export function matchRecordDeductsStock(record,batchDeductStock=true){
@@ -26,6 +27,6 @@ export function selectedMatchUses(record){
   return [...selected].map(assetId=>{
     const detected=Math.max(1,locations.get(assetId)?.length||0);
     const override=record.matchUseOverrides?.[assetId];
-    return {assetId,uses:Number.isSafeInteger(override)&&override>=1&&override<=99999?override:detected};
+    return {assetId,uses:validInventoryQuantity(override)&&override>0&&override<=99999?override:detected};
   });
 }

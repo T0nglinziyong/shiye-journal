@@ -1,3 +1,4 @@
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {materialUsageCount,stockCount} from './material-inventory.js';
 import {createInventoryRecord,editInventoryRecord} from './inventory-records.js';
 
@@ -18,8 +19,8 @@ export function planLegacyInventoryConversion(asset,records=[],projects=[],nonCo
   if(asset.inventoryRecordTracking===true)return null;
   const related=records.filter(row=>(row.lines||[]).some(line=>line.assetId===asset.id));
   const stock=stockCount(asset),used=materialUsageCount(asset,projects,records);
-  const intake=asset.nonConsumable===true&&nonConsumable===true?stock:stock+used;
-  if(!Number.isSafeInteger(intake)||intake>999999999||used>999999999)
+  const intake=asset.nonConsumable===true&&nonConsumable===true?stock:addQuantity(stock,used);
+  if(!validInventoryQuantity(intake)||intake>999999999||used>999999999)
     throw Error(`「${asset.title||'素材'}」的历史数量超过记录范围`);
   const now=new Date().toISOString(),added=[];
   const add=(direction,quantity)=>{

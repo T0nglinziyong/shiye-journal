@@ -3,7 +3,6 @@ import {createPortal} from 'react-dom';
 import {editFolder,folderLayout,folderLayouts,folderSamples} from './library-hierarchy.js';
 import {CollectionEditor} from './react-series-editor.jsx';
 import {SeriesCover} from './react-series-cover.jsx';
-import {SeriesArtwork} from './react-series-artwork.jsx';
 import {seriesCovers} from './library-model.js';
 import {useUnsavedInput} from './unsaved-inputs.js';
 
@@ -14,9 +13,9 @@ function Sprig(){
   </svg>;
 }
 
-export function FolderCover({layout,samples=[],folder,account,source,priority=false}){
+export function FolderCover({layout,samples=[],defaultCoverLayout,account,source,priority=false}){
   const mode=folderLayout(layout);
-  const display=mode==='plain'?[]:mode==='single'?samples.slice(0,1):samples;
+  const display=mode==='plain'?[]:mode==='single'?samples.slice(0,1):samples.slice(0,4);
   return <div className="folder-cover" data-layout={mode} aria-hidden="true">
     <svg className="folder-outline" viewBox="0 0 228 200" preserveAspectRatio="none">
       <path fill="#98af91" d="M0 18Q0 0 18 0H75Q83 0 89 7L100 19H210Q228 19 228 37V182Q228 200 210 200H18Q0 200 0 182Z"/>
@@ -24,10 +23,11 @@ export function FolderCover({layout,samples=[],folder,account,source,priority=fa
       <path fill="#c1d1b6" d="M0 42Q0 25 17 25H211Q228 25 228 42V182Q228 200 210 200H18Q0 200 0 182Z"/>
       <path stroke="#688162" strokeWidth="3" strokeLinecap="round" d="M19 12H49"/>
     </svg>
-    {!display.length?<Sprig/>:folder?
-      <SeriesCover className="folder-prints" series={{...folder,coverLayout:mode}} assets={display}
-        seriesCovers={seriesCovers} account={account} source={source} priority={priority}/>:
-      <div className="folder-prints"><SeriesArtwork members={display} mode={mode} source={source} priority/></div>}
+    {!display.length?<Sprig/>:<div className="folder-prints" data-count={display.length}>
+      {display.map(({series,assets})=><SeriesCover key={series.id} className="folder-tile"
+        series={series} assets={assets} seriesCovers={seriesCovers} account={account}
+        defaultCoverLayout={defaultCoverLayout} source={source} priority={priority}/>)}
+    </div>}
   </div>;
 }
 
@@ -53,9 +53,9 @@ export function FolderEditor({browser}){
     <label>封面排版<select id="folder-cover-layout" value={layout} onChange={e=>setLayout(e.target.value)}>
       {folderLayouts.map(([key,label])=><option key={key} value={key}>{label}</option>)}
     </select></label>
-    <div className="folder-editor-preview"><FolderCover layout={layout} samples={samples} source={source}/></div>
+    <div className="folder-editor-preview"><FolderCover layout={layout} samples={samples} account={browser.state.accountId} defaultCoverLayout={browser.state.preferences.seriesCoverLayout} source={source}/></div>
     <p className="collection-hint">{layout==='plain'?'仅显示文件夹底色与叶纹。':!samples?.length?
-      '添加系列和素材后会自动生成封面。':layout==='single'?'自动展示一件代表素材。':
-      `自动封面 · ${samples.length} 件`+(layout==='grid'&&samples.length>9?' · 当前排版显示前九件':'')}</p>
+      '添加系列和素材后会自动生成封面。':layout==='single'?'展示一个系列的封面。':
+      `展示 ${samples.length} 个系列封面，优先使用当前层级的系列。`}</p>
   </CollectionEditor>,document.body);
 }

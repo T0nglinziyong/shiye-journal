@@ -24,8 +24,10 @@ export function assetEditorValue(old,values) {
     seriesID:values.seriesID||null,reviewStatus:values.reviewStatus,
     reviewStatusSource:old.reviewStatus!==values.reviewStatus||values.reviewStatusTouched?'user':old.reviewStatusSource,
     updatedAt:new Date().toISOString()};
-  next.nonConsumable=values.nonConsumable===true;
-  if(next.nonConsumable!==old.nonConsumable)next.nonConsumableSource='user';
+  if(values.nonConsumableTouched||old.kind==='seal'||next.kind!=='seal'){
+    next.nonConsumable=(values.nonConsumable??old.nonConsumable)===true;
+    if(next.nonConsumable!==old.nonConsumable)next.nonConsumableSource='user';
+  }
   if(typeof values.description==='string'&&values.description.trim()!==(old.description||'')){
     next.description=values.description.trim();
     next.descriptionEvidence={source:'user',confidence:1};

@@ -1,4 +1,3 @@
-import {seriesCoverModes} from './series-cover-layout.js';
 // Folders are independent account metadata, like books. A missing parent
 // means the library root. Existing series need no conversion.
 export const folderRecords=rows=>(rows||[]).filter(r=>r.kind==='libraryFolder'&&r.id?.startsWith('library-folder:'));
@@ -66,29 +65,21 @@ function validateName(index,item,ignore=new Set()){
 export function folderCountLabel(folders,series){
   return [folders&&folders+' 个文件夹',(series||!folders)&&series+' 个系列'].filter(Boolean).join('，');
 }
-export const folderLayouts=[...seriesCoverModes,['single','单图'],['plain','素色']];
+export const folderLayouts=[['auto','系列拼图（最多四个）'],['single','单个系列'],['plain','素色']];
 export const folderLayout=value=>folderLayouts.some(([key])=>key===value)?value:'auto';
 
-// Alternate series so grid and single covers favor representative assets.
-export function folderSamples({members,groups,parent,path,materials}){
+// Prefer direct children, then draw from deeper levels, once per series.
+export function folderSamples({members,groups,parent,path}){
   const folders=new Map();
-  for(const [id,items] of members){
+  for(const [id,assets] of members){
     if(!id||!parent.get(id))continue;
-    const preferred=(groups.get(id).coverAssetIDs||[]).map(key=>materials.get(key)).filter(x=>x?.seriesID===id);
-    const samples=[...new Set([...preferred,...items])];
-    for(const ancestor of path(parent.get(id))){
-      if(!folders.has(ancestor))folders.set(ancestor,[]);
-      folders.get(ancestor).push(samples);
-    }
-  }
-  for(const [id,sets] of folders){
-    const result=[];
-    let active=sets;
-    for(let n=0;active.length;n++){
-      for(const items of active)result.push(items[n]);
-      active=active.filter(items=>items.length>n+1);
-    }
-    folders.set(id,result);
+    const ancestors=path(parent.get(id)).reverse();
+    ancestors.forEach((key,depth)=>{
+      const rows=folders.get(key)||[];
+      rows.push({series:groups.get(id),assets,depth});
+      rows.sort((a,b)=>a.depth-b.depth);
+      folders.set(key,rows.slice(0,4));
+    });
   }
   return folders;
 }

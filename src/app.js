@@ -1,4 +1,6 @@
-import {folderRecords,saveHierarchy} from './library-hierarchy.js';
+import {creationMaterial} from './creation-material.js';
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
+import {folderRecords,libraryIndex,saveHierarchy} from './library-hierarchy.js';
 import {applySceneWeave} from './scene-weave-edit.js';
 import {applyInspectorMask} from './scene-mask-edit.js';
 import {createEditorLettering,reflowEditorLettering} from './editor-lettering.js';
@@ -583,7 +585,9 @@ document.addEventListener('focusout',scheduleBackgroundReconcile);
 modal.addEventListener('close',scheduleBackgroundReconcile);
 let navigationScope=null;
 const navigationRoutes=new Set(['series','library','assetDetail','matching','works','projectPreview','editor','settings','import','trash','templates','data']);
-function captureNavigation(scrollY=window.scrollY){return {
+function captureNavigation(scrollY=window.scrollY){
+  if(state.addingToSeries&&state.seriesAddOrigin)return state.seriesAddOrigin;
+  return {
   route:state.route,seriesID:state.seriesID,detailAssetID:state.detailAssetID,
   detailOrigin:state.detailOrigin,inventoryDataView:state.inventoryDataView,
   previewProjectID:state.previewProjectID,activeProjectID:state.activeProject?.id||null,
@@ -682,7 +686,10 @@ window.addEventListener('popstate',event=>{
 function navigateBack(fallback='series'){
   const section=mainRoute(state.route);
   if(section&&section===mainRoute(fallback)){
-    const snapshot=mainNavigation.back(section,validNavigation);
+    const snapshot=mainNavigation.back(section,s=>validNavigation(s)&&
+      !(section==='library'&&s.route===state.route&&s.locationID===parity.locationID&&
+        s.libraryView===parity.libraryView&&s.libraryTab===parity.libraryTab&&
+        s.seriesID===state.seriesID&&(state.route!=='assetDetail'||s.detailAssetID===state.detailAssetID)));
     if(snapshot){
       // Going back from a series or material detail restores its filters and
       // scroll position, but must not roll back selections made in that detail.
@@ -692,7 +699,18 @@ function navigateBack(fallback='series'){
       route(snapshot.route,{restoreSnapshot:currentSelection?{...snapshot,...currentSelection}:snapshot,
         replaceHistory:true});return;
     }
-    route(section==='library'?'series':section,{replaceHistory:true});
+    if(section==='library'){
+      const index=libraryIndex(state);
+      if(state.route==='assetDetail'){
+        navigateCatalog('group',index.parent.get(state.detailAssetID)||null,true);
+      }else{
+        const location=index.groups.has(state.seriesID)?state.seriesID:parity.locationID;
+        const view=['flat','tree'].includes(parity.libraryView)?parity.libraryView:'group';
+        navigateCatalog(view,index.parent.get(location)||null,true);
+      }
+      return;
+    }
+    route(section,{replaceHistory:true});
     return;
   }
   const entry=history.state?.shiyeNavigation;
@@ -721,6 +739,11 @@ function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceH
     state.inspectorSession=null;state.fabricInspectorOpen=false;
   }
   cancelRouteScroll();
+  if(state.addingToSeries){
+    if(back||restoreSnapshot||!['library','series'].includes(name)){
+      state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
+    }else replaceHistory=true;
+  }
   mainNavigation.visit(catalogOrigin||captureNavigation(),name,{nested:!!catalogOrigin,back,replaceHistory,importMode:state.importMode});
   if(!back&&!replaceHistory&&(catalogOrigin||name!==state.route))rememberNavigation(catalogOrigin||captureNavigation());
   editorOpenSequence++;
@@ -745,7 +768,7 @@ function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceH
   if(state.route==='settings'&&name!=='settings'&&settingsSession){state.aiSettings=settingsSession.ai;state.preferences=settingsSession.preferences;settingsSession=null;state.settingsSection=null;if(cloudEnabled&&deferredSyncedPreferences)state.preferences=savePreferences(migrateStoredPreferences(deferredSyncedPreferences));if(cloudEnabled&&deferredSyncedAISettings)state.aiSettings=saveAISettings(deferredSyncedAISettings);deferredSyncedPreferences=null;deferredSyncedAISettings=null;}
 if(state.route==='editor'&&name!=='editor'&&aiController)aiController.abort(Error('已离开创作页面'));const priorRoute=state.route;if(name==='matching'&&priorRoute!=='matching'&&cloudMatchingDefaults&&!matchingDefaultsPending)applyMatchingDefaults(state,cloudMatchingDefaults);syncSelectionScope(parity,name);state.route=name;
 if(name!=='assetDetail')privateImages.focus(null);
-actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='library'&&name!=='series')state.addingToSeries=null;if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
+actionStore.publish('route/change',{scope:'route',keys:['route'],payload:{from:priorRoute,to:name}});if(name==='import'&&state.importMode!=='snapshot')preparePhotoImport();if(name==='series')state.seriesID='all';if(name!=='settings'&&!fromSettings)state.selected=null;if(restoreSnapshot)applyNavigation(restoreSnapshot);
 // Saved tab locations restore filters and scroll, never a selection from a
 // different main tab. Clear after applying the snapshot so it cannot revive.
 if(name!=='settings'&&mainRoute(selectionOrigin)!==mainRoute(name))finishSelection(parity);
@@ -867,7 +890,7 @@ async function commitInventoryRecordChanges(changes,{photoFiles=[],afterPersist}
 }
 function navigateCatalog(view,id=null,returning=false){
   const catalogOrigin=captureNavigation();
-  if(returning){
+  if(returning&&!state.addingToSeries){
     const prior=mainNavigation.returnTo('library',s=>validNavigation(s)&&
       ['library','series'].includes(s.route)&&(s.locationID||null)===id&&
       !['trash','pending'].includes(s.libraryTab));
@@ -975,7 +998,8 @@ function render(){
         onSave:async changes=>{await saveHierarchy(db,state,changes);render();},
         onNavigate:navigateCatalog,onLibraryBack:libraryBack,onAddSeries:id=>{
           if(parity.selectionMode&&parity.selected.size){toast('请先完成当前选择');return;}
-          rememberNavigation();state.addingToSeries=id;state.seriesID='all';parity.libraryTab='all';parity.locationID=null;parity.libraryView='flat';
+          state.seriesAddOrigin={...captureNavigation(),selectionMode:null,selected:[],showOnlySelected:false};
+          rememberNavigation(state.seriesAddOrigin);state.addingToSeries=id;state.seriesID='all';parity.libraryTab='all';parity.locationID=null;parity.libraryView='flat';
           state.query='';state.kind='all';state.status='all';state.libraryRecent=false;
           state.catalogKindFilter='all';state.catalogStatusFilter='all';
           beginSelection(parity,'asset');route('library');
@@ -1097,8 +1121,8 @@ function render(){
       ?createElement(ImportMatchPage,{state,onAction:handle,source:image,
         onMatchQuantityChange:(recordIndex,assetId,quantity)=>{
           const record=state.importRecords[recordIndex];
-          if(!record?.matchSelected?.has(assetId)||!Number.isSafeInteger(quantity)||
-            quantity<1||quantity>99999)return;
+          if(!record?.matchSelected?.has(assetId)||!validInventoryQuantity(quantity)||
+            quantity<=0||quantity>99999)return;
           record.matchUseOverrides={...record.matchUseOverrides,[assetId]:quantity};
           window.dispatchEvent(new Event('shiye-import-refresh'));
         },
@@ -1127,7 +1151,7 @@ function render(){
         onImportQuantityChange:(recordIndex,candidateIndex,quantity)=>{
           const record=state.importRecords[recordIndex];
           const candidate=record?.selectedCandidates?.[candidateIndex];
-          if(!candidate?.selected||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999)return;
+          if(!candidate?.selected||!validInventoryQuantity(quantity)||quantity<=0||quantity>99999)return;
           candidate.importQuantity=quantity;
           if(record.candidateData?.[candidateIndex])record.candidateData[candidateIndex].importQuantity=quantity;
           window.dispatchEvent(new Event('shiye-import-refresh'));
@@ -1418,12 +1442,20 @@ function updateEditorInspector(id,value){
     const angle=(node.rotation||0)*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
     const points=strip.points.map(([u,v])=>{const x=(u-.5)*node.width,y=(v-.5)*node.height;
       return [node.x+x*cos-y*sin,node.y+x*sin+y*cos];});
-    const options={...strip,widthMM:strip.physicalWidthMM};
+    const options={...strip,widthMM:strip.physicalWidthMM,pathMode:points.length>2?'polyline':'straight'};
+    if(id==='inspector-tape-length'){
+      const length=Number(value);
+      if(!Number.isFinite(length)||length<2||length>10000){toast('胶带长度须在 2 到 10000 mm 之间');return;}
+      const [x,y]=points[0],ratio=length/strip.pathLengthMM;
+      for(const p of points){p[0]=x+(p[0]-x)*ratio;p[1]=y+(p[1]-y)*ratio;}
+    }
     const key={'inspector-tape-width':'widthMM','inspector-tape-mode':'textureMode',
       'inspector-tape-start-cap':'startCap','inspector-tape-end-cap':'endCap'}[id];
-    if(!key)return;
-    options[key]=key==='widthMM'?Number(value):value;
-    checkpoint();reshapeEditableTape(d,node.id,record,points,options,state.assets,{policy:USER_SCENE_POLICY});saveProject();
+    if(!key&&id!=='inspector-tape-length')return;
+    if(key)options[key]=key==='widthMM'?Number(value):value;
+    try{
+      checkpoint();reshapeEditableTape(d,node.id,record,points,options,state.assets,{policy:USER_SCENE_POLICY});saveProject();
+    }catch(error){toast(error.message);return;}
     if(!state.inspectorSession)render();return;
   }
   if(id==='inspector-material-geometry'){
@@ -1891,7 +1923,7 @@ async function runAppAction(action,id,value){try{
     let confirmedCount=0;
     for(const record of state.importRecords){
       if(!record.matchResult)continue;
-      const ids=selectedMatchUses(record).flatMap(item=>Array(item.uses).fill(item.assetId));
+      const ids=selectedMatchUses(record);
       const deductStock=true;
       if(!ids.length)continue;
       let correctedPhoto;
@@ -1915,7 +1947,7 @@ async function runAppAction(action,id,value){try{
         Object.assign(source.find(asset=>asset.id===change.id),change);
       }
       matchRecords.push(outflow);
-      if(deductStock)confirmedCount+=outflow.lines.reduce((sum,line)=>sum+line.quantity,0);
+      if(deductStock)confirmedCount=outflow.lines.reduce((sum,line)=>addQuantity(sum,line.quantity),confirmedCount);
     }
     await db.transaction(['assets','blobs','meta'],tx=>{
         for(const change of updates.values())tx.objectStore('assets').put(change);
@@ -1980,11 +2012,10 @@ async function runAppAction(action,id,value){try{
   case 'series-add-cancel':{
     const seriesID=state.addingToSeries;
     if(!seriesID)break;
-    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    parity.locationID=seriesID;parity.libraryTab='series';parity.libraryView='group';
-    // Replace the temporary picker entry so browser Back cannot restore its
-    // selection after the user has explicitly cancelled the add operation.
-    route('library',{replaceHistory:true});
+    const origin=state.seriesAddOrigin;
+    state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
+    if(origin)route(origin.route,{restoreSnapshot:origin,replaceHistory:true});
+    else navigateCatalog('group',seriesID,true);
     toast('已取消添加素材');break;
   }
   case 'series-add-view-selected':{
@@ -2004,9 +2035,10 @@ async function runAppAction(action,id,value){try{
       .map(entry=>({...entry,seriesID}));
     await db.transaction(['assets'],tx=>{for(const entry of revised)tx.objectStore('assets').put(entry);});
     for(const entry of revised)Object.assign(state.assets.find(asset=>asset.id===entry.id),entry);
-    state.addingToSeries=null;finishSelection(parity);state.seriesID=seriesID;
-    parity.locationID=seriesID;parity.libraryTab='series';parity.libraryView='group';
-    route('library',{replaceHistory:true});
+    const origin=state.seriesAddOrigin;
+    state.addingToSeries=null;state.seriesAddOrigin=null;finishSelection(parity);
+    if(origin)route(origin.route,{restoreSnapshot:origin,replaceHistory:true});
+    else navigateCatalog('group',seriesID,true);
     toast('素材已加入系列');break;
   }
   case 'new-series':openSeriesEditor();break;case 'series-detail':state.seriesID=id;route('library');break;
@@ -2783,6 +2815,8 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-add-material':{
     const a=asset(id),d=current();if(!a||!d)break;
+    if(a.kind==='seal')return runAppAction('fabric-add-imprint',id);
+    if(a.kind==='tape')return runAppAction('fabric-start-tape',id);
     if(a.kind!=='tape'&&!a.isCreativePreset&&d.items.some(item=>item.assetID===a.id)){
       toast('此方案已取用这件素材；可以编辑或裁切已有素材');break;
     }
@@ -2790,7 +2824,7 @@ async function runAppAction(action,id,value){try{
       toast('请先确认素材实物尺寸');break;
     }
     checkpoint();
-    const item=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,
+    const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
       Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
     item.materialUnitIndex=a.kind==='tape'||a.isCreativePreset
       ?Math.max(-1,...d.items.filter(existing=>existing.assetID===a.id)
@@ -2804,17 +2838,8 @@ async function runAppAction(action,id,value){try{
     if(result.source!==materialProcessingSource(a)){toast('印章图案需要重新检查');break;}
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){toast('请先确认素材实物尺寸');break;}
     checkpoint();
-    const item=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,
+    const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
       Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
-    item.sourceBlobId=result.blobId;
-    const crop=result.params?.crop;
-    if(crop){item.width*=crop.right-crop.left;item.height*=crop.bottom-crop.top;
-      item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
-    const bounds=result.contentBounds;
-    if(bounds){item.width*=bounds.right-bounds.left;item.height*=bounds.bottom-bounds.top;
-      item.generationBaseline={...item.generationBaseline,width:item.width,height:item.height};}
-    item.manualVisualResize=true;
-    item.imprintPlacement={version:1,sourceBlobId:result.blobId};
     item.materialUnitIndex=Math.max(-1,...d.items.filter(node=>node.assetID===a.id)
       .map(node=>node.materialUnitIndex??0))+1;
     insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
@@ -3272,9 +3297,7 @@ async function openMatchingDestination(){
 function openMaterialPicker(){
   openOverlay(createElement(MaterialPickerDialog,{assets:visibleMaterials(state.assets),source:image,
     onClose:closeOverlay,onPick:id=>{
-      const a=asset(id),d=current();checkpoint();
-      const i=itemFromAsset(a,d,d.canvas.width/2,d.canvas.height/2,20,false);
-      d.items.push(i);state.selected=i.id;state.tool='select';saveProject();render();
+      closeOverlay();handle('fabric-add-material',id);
     }}));
 }
 function openCreativeJSON(){

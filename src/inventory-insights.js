@@ -1,9 +1,10 @@
+import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {materialKindName,materialKindDetails,materialRoleName,contentCategories,tagGroups} from './material-taxonomy.js';
 import {purchaseMethodLabel} from './purchase-details.js';
 
 const monthKey=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
 const dayKey=date=>`${monthKey(date)}-${String(date.getDate()).padStart(2,'0')}`;
-const safeQuantity=value=>Number.isSafeInteger(value)&&value>0?value:0;
+const safeQuantity=value=>validInventoryQuantity(value)&&value>0?value:0;
 const keywordWeights=Object.freeze({contentTags:1.4,themeTags:1.5,styleTags:1,
   moodTags:1.1,tags:1,semanticTags:1.1,colorTags:.65,materialTags:.7});
 const genericKeywords=new Set(['素材','手帐','手账','其他','普通','未分类','暂未归类',
@@ -170,15 +171,15 @@ export function inventoryInsights(assets=[],records=[],now=new Date(),range='hal
       if(inRange){
         if(!day){day={key,intake:0,outflow:0,spendCents:0,assetIDs:new Set(),
           intakeIDs:new Set(),outflowIDs:new Set()};days.set(key,day);}
-        day[record.direction]+=quantity;day.assetIDs.add(line.assetId);
+        day[record.direction]=addQuantity(day[record.direction],quantity);day.assetIDs.add(line.assetId);
         day[record.direction+'IDs'].add(line.assetId);
-        if(bucket){bucket[record.direction]+=quantity;bucket.assetIDs.add(line.assetId);
+        if(bucket){bucket[record.direction]=addQuantity(bucket[record.direction],quantity);bucket.assetIDs.add(line.assetId);
           bucket[record.direction+'IDs'].add(line.assetId);}
-        if(record.direction==='intake')totalIntake+=quantity;
-        else totalOutflow+=quantity;
+        if(record.direction==='intake')totalIntake=addQuantity(totalIntake,quantity);
+        else totalOutflow=addQuantity(totalOutflow,quantity);
       }
       if(record.direction==='outflow')
-        usageByAsset.set(line.assetId,(usageByAsset.get(line.assetId)||0)+quantity);
+        usageByAsset.set(line.assetId,addQuantity(usageByAsset.get(line.assetId)||0,quantity));
     }
   }
   return {

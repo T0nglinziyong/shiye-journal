@@ -39,8 +39,8 @@ try{
       ('user-id','assets','{"title":"Sticker"}'),
       ('user-id','assets','{"hidden":true}'),
       ('user-id','series','{}'),
-      ('user-id','meta','{"kind":"inventoryRecord","direction":"intake","lines":[{"quantity":3}]}'),
-      ('user-id','meta','{"kind":"inventoryRecord","direction":"outflow","lines":[{"quantity":1}]}');`);
+      ('user-id','meta','{"kind":"inventoryRecord","direction":"intake","lines":[{"quantity":3},{"quantity":0.25},{"quantity":0.001}]}'),
+      ('user-id','meta','{"kind":"inventoryRecord","direction":"outflow","lines":[{"quantity":1},{"quantity":0.1},{"quantity":0.02}]}');`);
   const migration=await readFile(new URL('../deploy/cloudbase/023-admin-statistics.sql',import.meta.url),'utf8');
   sql(migration);
   sql(migration); // idempotent retry
@@ -54,7 +54,7 @@ try{
     do $$ declare report jsonb; begin
       report:=public.shiye_admin_statistics_v1();
       if report->>'accountCount'<>'3' or report->>'materialCount'<>'1'
-        or report->>'intakeQuantity'<>'3' or report->>'outflowQuantity'<>'1'
+        or report->>'intakeQuantity'<>'3.25' or report->>'outflowQuantity'<>'1.12'
         then raise exception 'Incorrect report: %',report; end if;
     end $$;
     set app.user_id='user-id';

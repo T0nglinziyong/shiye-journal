@@ -1,3 +1,6 @@
+import {FolderCover} from './react-folder-cover.jsx';
+import {SeriesCover} from './react-series-cover.jsx';
+import {folderSamples} from './library-hierarchy.js';
 import React,{useEffect,useRef,useState,useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {isFolder,isGroupTrash,libraryIndex,resolveLibrarySelection,moveGroups,removalPlan} from './library-hierarchy.js';
@@ -296,16 +299,25 @@ export function useGroupDrag(browser){
     const move=ev=>{
       if(ev.pointerId!==e.pointerId)return;
       if(!s.armed){if(Math.hypot(ev.clientX-s.x,ev.clientY-s.y)>8)stop();return;}
+      if(!s.moved&&Math.hypot(ev.clientX-s.x,ev.clientY-s.y)<8)return;
+      s.moved=true;
       ev.preventDefault();
       const target=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('[data-group-id]')?.dataset.groupId;
       s.target=target!==id&&isFolder(index.groups.get(target))?target:null;
-      setDrag({id,target:s.target,x:ev.clientX,y:ev.clientY});
+      setDrag({id,cover:s.cover,target:s.target,x:ev.clientX,y:ev.clientY});
       if(ev.clientY<85||ev.clientY>innerHeight-100)window.scrollBy(0,ev.clientY<85?-15:15);
     };
     const end=ev=>{
       if(ev.pointerId!==e.pointerId)return;
       stop();
-      if(!s.armed||!s.target)return;
+      if(!s.armed)return;
+      if(!s.moved){
+        const item=index.groups.get(id);
+        if(isFolder(item))dialog({type:'edit',item});
+        else browser.onEditSeries(id);
+        return;
+      }
+      if(!s.target)return;
       const batch=selection.selected.has(id);
       dialog({type:batch&&plan.mixed?'mixed':'move',action:'move',destination:s.target,
         ids:batch?[...selection.selected]:[id],batch});
@@ -332,10 +344,17 @@ export function useGroupDrag(browser){
     document.addEventListener('visibilitychange',stop);
     window.addEventListener('touchstart',resetTouch,true);
     window.addEventListener('touchcancel',stop);
-    s.timer=setTimeout(()=>{s.armed=true;setDrag({id,x:s.x,y:s.y});},430);
+    s.timer=setTimeout(()=>{
+      s.armed=true;
+      const group=index.groups.get(id),{state,source,seriesCovers}=browser;
+      const props={source,account:state.accountId,defaultCoverLayout:state.preferences.seriesCoverLayout,priority:true};
+      s.cover=isFolder(group)?<FolderCover {...props} layout={group.coverLayout} samples={folderSamples(index).get(id)}/>:
+        <SeriesCover {...props} series={group} seriesCovers={seriesCovers} assets={index.members.get(id)||[]}/>;
+      setDrag({id,x:s.x,y:s.y,cover:s.cover});
+    },430);
   }
-  return {target:drag?.target,ghost:drag&&createPortal(<div className="library-drag" style={{left:drag.x,top:drag.y}}>
-    {index.groups.get(drag.id)?.title}</div>,document.body),
+  return {target:drag?.target,ghost:drag&&createPortal(<div className={'library-drag'+(drag.target?' over':'')} aria-hidden="true" style={{left:drag.x,top:drag.y}}>
+    {drag.cover}<strong>{index.groups.get(drag.id)?.title}</strong></div>,document.body),
     events:{onPointerDown:start,onDragStart:e=>e.preventDefault(),onContextMenu:e=>{if(session.current)e.preventDefault();},
       onClickCapture:e=>{if(Date.now()<suppress.current){e.preventDefault();e.stopPropagation();}}}};
 }
