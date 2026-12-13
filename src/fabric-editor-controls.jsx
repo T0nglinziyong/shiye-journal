@@ -371,7 +371,12 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
     if(['shape','tape'].includes(kind)&&state.tool===kind){
       close();onAction('fabric-tool',null,'select');return;
     }
-    if(state.tool!==nextTool)onAction('fabric-tool',null,nextTool);
+    // With a single usable roll, dismissing the picker by starting a
+    // stroke on the page must not leave a tape tool with no active asset.
+    const rolls=kind==='tape'?materials.filter(a=>a.kind==='tape'&&!a.isProjectInternal):[];
+    if(!state.inspectorSession&&!state.cutSession&&rolls.length===1&&rolls[0].physicalWidthMM>0&&rolls[0].physicalHeightMM>0)
+      onAction('fabric-start-tape',rolls[0].id);
+    else if(state.tool!==nextTool)onAction('fabric-tool',null,nextTool);
     setMenu(previous=>previous?.kind===kind?null:{kind,anchor});
   };
   const toggleMenu=(kind,event)=>{
@@ -411,7 +416,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
         state.tool===kind&&['pen','eraser','highlighter','lasso'].includes(kind)?
           toggleMenu(kind,event):
           (close(),onAction('fabric-tool',null,kind))} dangerouslySetInnerHTML={{__html:iconMarkup(toolIcons[kind])}}/>)}</div>
-    <div className="canvas-context-tools" aria-label="当前工具选项">
+    <div className="canvas-context-tools" aria-label="当前工具选项" key={selectedNode?.tapeStrip?'strip:'+selectedNode.id:'options'}>
       {state.tool==='lasso'&&(state.multiSelected||[]).length?<><span>已套选 {state.multiSelected.length} 项</span>
         {state.multiSelected.length>1?arrangeButton:null}
         <button type="button" onClick={()=>onAction('fabric-clear-selection')}>清空选择</button></>:
@@ -469,13 +474,13 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
       </>:selectedNode?selectedKind==='material'?<>
         <button type="button" onClick={()=>onAction('fabric-inspector-open')}>☷ 素材操作</button>
         {selectedNode.tapeStrip?<>
-          <label style={{whiteSpace:'nowrap'}}>长度 <input type="number" inputMode="decimal" min="2" max="10000"
-            aria-label="胶带长度（毫米）" step="0.01" style={{width:'6em'}} key={selectedNode.id+':'+selectedNode.tapeStrip.pathLengthMM}
+          <label className="tape-length-field"><span>长度</span><input type="number" inputMode="decimal" min="2" max="10000"
+            aria-label="胶带长度（毫米）" step="0.01" key={selectedNode.id+':'+selectedNode.tapeStrip.pathLengthMM}
             defaultValue={Number(selectedNode.tapeStrip.pathLengthMM.toFixed(2))}
             onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}
             onBlur={event=>{const el=event.currentTarget;
               if(el.value!==el.defaultValue){editObject('inspector-tape-length',el.value);el.value=el.defaultValue;}
-            }}/> mm</label>
+            }}/><span>mm</span></label>
           <button type="button" onClick={()=>onAction('fabric-tape-redraw')}>重画路径</button>
         </>:null}
       </>:null:

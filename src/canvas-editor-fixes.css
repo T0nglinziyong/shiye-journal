@@ -296,3 +296,21 @@
 .grid .card.batch-selected{position:relative;isolation:isolate;outline:0}
 .grid .card.batch-selected::after{content:'';position:absolute;inset:0;z-index:30;
   border:3px solid #52634b;border-radius:inherit;pointer-events:none}
+
+/* The length stays together even when the remaining tape actions scroll. */
+body.editing #view .canvas-context-tools .tape-length-field{
+  display:inline-flex;align-items:center;flex:none;order:-1;white-space:nowrap;
+  gap:4px;font-size:13px;line-height:1.2;margin:0;color:#354739;
+}
+body.editing #view .canvas-context-tools .tape-length-field input[type=number]{
+  appearance:textfield;box-sizing:border-box;min-width:0;width:74px;height:32px;
+  font-size:16px;font-variant-numeric:tabular-nums;text-align:center;padding:2px;
+  border:1px solid #cdd8cb;border-radius:8px;background:#fffefa;color:inherit;
+}
+.tape-length-field input::-webkit-inner-spin-button,.tape-length-field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:700px){
+  body.editing #view .swift-editor-toolbar:has(.tape-length-field) .editor-tools{
+    flex-basis:min(55vw,calc(100vw - 175px));min-width:0;
+  }
+  body.editing #view .swift-editor-toolbar:has(.tape-length-field) .canvas-context-tools{padding-left:6px}
+}

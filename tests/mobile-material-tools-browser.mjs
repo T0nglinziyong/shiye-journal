@@ -56,6 +56,7 @@ try{
   await tap('[data-material-id="demo-repeat-tape"]');
   assert.equal(await evaluate('document.querySelector("[data-val=select]").getAttribute("aria-pressed")'),'true');
   await tap('[data-val="tape"]');
+  assert.ok(await evaluate('document.querySelector(".canvas-context-tools").textContent.includes("连续花纹胶带示例")'));
   await tap('[data-tape-id="demo-repeat-tape"]');
   const r=await rect('.upper-canvas');
   for(let i=0;i<=9;i++)await command('Input.dispatchTouchEvent',{
@@ -71,7 +72,39 @@ try{
         touches:type==='touchend'?[]:[t],changedTouches:[t]}));
     }
   })()`);
+  // A native contact can outlive the matching pointer stream on mobile.
+  await evaluate(`(()=>{
+    const el=document.querySelector('.upper-canvas'),r=el.getBoundingClientRect();
+    const pen=(type,x)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,
+      pointerId:97,pointerType:'touch',isPrimary:true,clientX:r.x+r.width*x,clientY:r.y+.31*r.height}));
+    const finger=(type,x)=>{
+      const t=new Touch({identifier:12,target:el,clientX:r.x+x*r.width,clientY:r.y+.31*r.height});
+      el.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,
+        touches:type==='touchend'?[]:[t],changedTouches:[t]}));
+    };
+    pen('pointerdown',.22);finger('touchstart',.22);pen('pointercancel',.23);
+    finger('touchmove',.45);finger('touchend',.62);
+    // A cancelled native contact or a second finger must not commit a strip.
+    pen('pointerdown',.22);finger('touchstart',.22);finger('touchmove',.5);
+    pen('pointercancel',.5);finger('touchcancel',.5);
+    pen('pointerdown',.22);finger('touchstart',.22);finger('touchmove',.5);
+    el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',
+      pointerId:98,isPrimary:false,clientX:r.x+r.width*.7,clientY:r.y+r.height*.4}));
+    el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',pointerId:98}));
+    pen('pointerup',.5);finger('touchend',.5);
+  })()`);
   await sleep(800);
+  await tap('[data-val="select"]');
+  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width*.45,y:r.y+r.height*.31}]});
+  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait('.tape-length-field',4000);
+  const layout=await evaluate(`(()=>{
+    const field=document.querySelector('.tape-length-field'),bar=field.parentNode.getBoundingClientRect();
+    const boxes=[...field.children].map(el=>el.getBoundingClientRect());
+    return {left:bar.left,right:bar.right,fields:boxes.map(b=>[b.left,b.right,b.top+b.height/2])};
+  })()`);
+  assert.ok(layout.fields.every(([l,r,y],i)=>l>=layout.left-1&&r<=layout.right+1&&
+    (!i||l>=layout.fields[i-1][1])&&Math.abs(y-layout.fields[0][2])<2),JSON.stringify(layout));
   await click('[data-act="back-works"]','.works-grid');
   const result=await evaluate(`(async()=>{
     const db=await new Promise(r=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>r(q.result)});
@@ -87,7 +120,7 @@ try{
   assert.equal(result.raw,'raw-stamp');
   assert.ok(result.imprint&&result.imprint!==result.raw,JSON.stringify(result));
   assert.deepEqual(result.stamps,[result.imprint]);
-  assert.equal(result.tapes.length,3,JSON.stringify(result));
+  assert.equal(result.tapes.length,4,JSON.stringify(result));
   assert.ok(result.tapes[0]>110&&result.tapes[1]>90&&result.tapes[2]>40);
   await wait('.work-book-card[data-id]');
   await sleep(350);

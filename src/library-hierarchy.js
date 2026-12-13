@@ -41,9 +41,10 @@ export function libraryIndex({folders=[],series=[],assets=[]}){
 
 // This id exists only in the catalog projection. Never store it in asset.seriesID.
 export const OUTSIDE='library:unassigned';
+export const OUTSIDE_TITLE='未归入系列素材';
 export const OUTSIDE_META='library-unassigned-settings';
 export function outsideSeries(settings){
-  return {id:OUTSIDE,title:'未归入系列',folderID:null,virtual:true,
+  return {id:OUTSIDE,title:OUTSIDE_TITLE,folderID:null,virtual:true,
     styleTags:settings?.styleTags,semanticTags:settings?.semanticTags,
     introduction:settings?.introduction||'',coverLayout:settings?.coverLayout??null,
     coverAssetIDs:settings?.coverAssetIDs??null};
@@ -124,7 +125,7 @@ export function editFolder(index,{id,title,introduction='',folderID=null,coverLa
   return item;
 }
 export function moveGroups(index,roots,destination){
-  if(roots.some(g=>g.id===OUTSIDE))throw Error('“未归入系列”是固定分组，不能移动');
+  if(roots.some(g=>g.id===OUTSIDE))throw Error(`“${OUTSIDE_TITLE}”是固定分组，不能移动`);
   if(destination&&!isFolder(index.groups.get(destination)))throw Error('请选择目标文件夹');
   const ancestors=new Set(index.path(destination)),names=new Set();
   const changes=[];
@@ -143,7 +144,7 @@ export function moveGroups(index,roots,destination){
   return changes;
 }
 export function removalPlan(index,objects){
-  if(objects.some(g=>g.id===OUTSIDE))throw Error('“未归入系列”是固定分组，不能删除');
+  if(objects.some(g=>g.id===OUTSIDE))throw Error(`“${OUTSIDE_TITLE}”是固定分组，不能删除`);
   const ids=new Set(objects.map(g=>g.id)),groups=[],assets=[],trash=[];
   const date=new Date().toISOString();
   // A removed material can still be referenced by a project. Detach its
