@@ -35,7 +35,8 @@ try{
       tx.oncomplete=resolve;});db.close();
   })()`);
   await command('Page.reload');await wait('.series-grid');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('.library-view-trigger','.library-view-menu:not([hidden])');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-act="detail"][data-id="orientation-asset"]','.detail-columns');
   await click('[data-act="detail-edit"]','#asset-title');
   await click('.asset-editor-tabs button:nth-child(2)');await wait('#asset-rotation');
