@@ -166,6 +166,7 @@ body:has(.library-overlay) #toast{visibility:hidden}
 #view .asset-grid:not(.list-grid) .card-image{width:100%;min-width:0}
 
 #view .stable .library-view-trigger{height:40px;padding:0 6px;gap:5px;font-size:15px;font-weight:600;color:#36553c}
+#view .stable .filtered-view{display:inline-flex;align-items:center}
 #view .stable .library-view-trigger[aria-expanded=true]{background:#e9eee3}
 #view .stable .library-view-menu[hidden]{display:none}
 #view .stable .library-view-menu{right:clamp(0px,13vw,76px);min-width:148px}

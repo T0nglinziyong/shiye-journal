@@ -67,11 +67,14 @@ try{
  })()`));
  await b.click('[data-view="tree"]','.tree6');
  const order=()=>b.evaluate(`[...document.querySelectorAll('.node6')].map(x=>x.classList.contains('folder')?'folder':x.classList.contains('series')?'series':'asset')`);
- assert.deepEqual(await order(),['folder','series','asset']);
+ assert.deepEqual(await order(),['folder','series','series']);
+ await b.click('[aria-label="展开未归入系列"]','[aria-label="折叠未归入系列"]');
+ assert.deepEqual(await order(),['folder','series','asset','series']);
+ await b.click('[aria-label="折叠未归入系列"]','[aria-label="展开未归入系列"]');
  await b.click('.catalog-sort-pill','.catalog-sort-direction');
  await named('.catalog-sort-direction button','↑ 升序');
  await b.click('.catalog-sort-pill');
- assert.deepEqual(await order(),['folder','series','asset']);
+ assert.deepEqual(await order(),['folder','series','series']);
  await b.click('[data-view="group"]','.series-grid');
  for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
   await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});

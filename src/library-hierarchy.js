@@ -39,6 +39,33 @@ export function libraryIndex({folders=[],series=[],assets=[]}){
   return {groups,materials,parent,children,members,path,assets};
 }
 
+// This id exists only in the catalog projection. Never store it in asset.seriesID.
+export const OUTSIDE='library:unassigned';
+export const OUTSIDE_META='library-unassigned-settings';
+export function outsideSeries(settings){
+  return {id:OUTSIDE,title:'未归入系列',folderID:null,virtual:true,
+    introduction:settings?.introduction||'',coverLayout:settings?.coverLayout??null,
+    coverAssetIDs:settings?.coverAssetIDs??null};
+}
+export function catalogIndex(state,location){
+  const index=libraryIndex(state),loose=index.members.get(null)||[];
+  const series=outsideSeries(state.outsideSettings);
+  index.groups.set(OUTSIDE,series);
+  index.parent.set(OUTSIDE,null);
+  if(loose.length||location===OUTSIDE)
+    index.children.set(null,[...index.children.get(null)||[],series]);
+  for(const asset of loose)index.parent.set(asset.id,OUTSIDE);
+  // Normalize dangling references in the view only, keeping source records untouched.
+  index.members.set(OUTSIDE,loose.map(a=>a.seriesID?{...a,seriesID:null}:a));
+  index.members.delete(null);
+  return index;
+}
+export const storedSeriesID=id=>id===OUTSIDE?null:id;
+export function scopedAssets(index,id){
+  return [...index.materials.values()].filter(a=>!id||index.path(index.parent.get(a.id)).includes(id))
+    .map(a=>a.seriesID&&index.parent.get(a.id)===OUTSIDE?{...a,seriesID:null}:a);
+}
+
 export function resolveLibrarySelection(index,selected){
   const {groups,materials,parent,path}=index;
   const objects=[],single=[];
@@ -96,6 +123,7 @@ export function editFolder(index,{id,title,introduction='',folderID=null,coverLa
   return item;
 }
 export function moveGroups(index,roots,destination){
+  if(roots.some(g=>g.id===OUTSIDE))throw Error('“未归入系列”是固定分组，不能移动');
   if(destination&&!isFolder(index.groups.get(destination)))throw Error('请选择目标文件夹');
   const ancestors=new Set(index.path(destination)),names=new Set();
   const changes=[];
@@ -114,6 +142,7 @@ export function moveGroups(index,roots,destination){
   return changes;
 }
 export function removalPlan(index,objects){
+  if(objects.some(g=>g.id===OUTSIDE))throw Error('“未归入系列”是固定分组，不能删除');
   const ids=new Set(objects.map(g=>g.id)),groups=[],assets=[],trash=[];
   const date=new Date().toISOString();
   // A removed material can still be referenced by a project. Detach its

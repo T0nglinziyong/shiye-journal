@@ -1,3 +1,5 @@
+import {OUTSIDE} from './library-hierarchy.js';
+
 // Selection is transient UI state. A mode is the only source of truth; there
 // is deliberately no second `selection` flag to drift out of sync with it.
 const scopes={library:new Set(['series','library','assetDetail']),asset:new Set(['series','library','assetDetail']),series:new Set(['series']),work:new Set(['works'])};
@@ -31,6 +33,7 @@ export function toggleSelected(state,id){
 export function reconcileSelectedRecords(state,{assets=[],series=[],projects=[],folders=[]}){
   const records=state.selectionMode==='library'?[...folders,...series,...assets.filter(a=>!a.hidden&&!a.isProjectInternal)]:state.selectionMode==='asset'?assets:state.selectionMode==='series'?series:state.selectionMode==='work'?projects:[];
   const available=new Set(records.map(record=>record.id));let changed=false;
+  if(state.selectionMode==='library')available.add(OUTSIDE);
   for(const id of state.selected)if(!available.has(id)){state.selected.delete(id);changed=true;}
   return changed;
 }
