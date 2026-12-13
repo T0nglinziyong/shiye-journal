@@ -23,10 +23,13 @@ export function FolderCover({layout,samples=[],defaultCoverLayout,account,source
       <path fill="#c1d1b6" d="M0 42Q0 25 17 25H211Q228 25 228 42V182Q228 200 210 200H18Q0 200 0 182Z"/>
       <path stroke="#688162" strokeWidth="3" strokeLinecap="round" d="M19 12H49"/>
     </svg>
-    {!display.length?<Sprig/>:<div className="folder-prints" data-count={display.length}>
+    {mode==='plain'?<Sprig/>:<div className="folder-prints" data-count={display.length}>
       {display.map(({series,assets})=><SeriesCover key={series.id} className="folder-tile"
         series={series} assets={assets} seriesCovers={seriesCovers} account={account}
         defaultCoverLayout={defaultCoverLayout} source={source} priority={priority}/>)}
+      {mode==='auto'&&Array.from({length:4-display.length},(_,i)=>
+        <span className="folder-empty-slot" key={'empty:'+i}/>)}
+      {mode==='single'&&!display.length&&<span className="folder-empty-slot"/>}
     </div>}
   </div>;
 }

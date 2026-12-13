@@ -100,14 +100,23 @@ export function LibraryHeader({browser,children}){
   const jump=target=>review?browser.leaveReview():browser.onNavigate(pending?'group':view,target,true);
   return <div className={'material-topbar atlas stable'+(selection.selectionMode?' picking':'')}>
     <LibraryPath index={index} id={id} special={special} jump={jump} back={review?browser.leaveReview:!choosing?browser.onLibraryBack:undefined} seriesBack={series&&view==='group'&&!special}/>
-    {!pending&&<div className="views7" role="group" aria-label="切换视图">
-      {opts.map(([key,label])=><button type="button" key={key} data-view={key} disabled={!!choosing&&key==='tree'} title={label} aria-label={label}
-        aria-pressed={view===key} onClick={()=>changeView(key)}><Mark name={key} size={22}/><span>{label}</span></button>)}
-    </div>}
     <div className="tools7" ref={ref}>
-      {!choosing&&!special&&<button className="more-btn" aria-label="更多操作" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Mark name="more"/></button>}
-      <div className="material-topbar-select">{children}</div>
-      {menu&&!special&&<div role="group" aria-label="当前位置操作" className="atlas-pop context11" onClick={()=>setMenu(false)}>
+      {!choosing&&!special&&<button type="button" className="more-btn" aria-label="更多操作" aria-expanded={menu==='more'}
+        onClick={()=>setMenu(menu==='more'?false:'more')}><Mark name="more"/></button>}
+      {!pending&&<>
+        <button type="button" className="library-view-trigger" aria-label={'切换视图，当前为'+opts.find(([key])=>key===view)?.[1]}
+          aria-expanded={menu==='view'} onClick={()=>setMenu(menu==='view'?false:'view')}>
+          <Mark name={view} size={19}/>{opts.find(([key])=>key===view)?.[1]}<Mark name="down" size={14}/>
+        </button>
+        <div className="atlas-pop context11 library-view-menu" role="group" aria-label="切换视图" hidden={menu!=='view'}>
+          {opts.map(([key,label])=><button type="button" key={key} data-view={key} disabled={!!choosing&&key==='tree'}
+            aria-pressed={view===key} onClick={()=>{setMenu(false);changeView(key);}}>
+            <Mark name={key} size={20}/>{label}{view===key&&<Mark name="tick"/>}
+          </button>)}
+        </div>
+      </>}
+      <div className="material-topbar-select" onClick={()=>setMenu(false)}>{children}</div>
+      {menu==='more'&&!special&&<div role="group" aria-label="当前位置操作" className="atlas-pop context11" onClick={()=>setMenu(false)}>
         {!cur?<><button onClick={()=>enter(null,'pending')}><Mark name="inbox"/>待整理<small>{[...index.materials.values()].filter(a=>materialReviewStatus(a)==='pendingReview').length}</small></button>
           <button onClick={()=>enter(null,'trash')}><Mark name="trash"/>最近删除<small>{state.trash.filter(x=>x.kind==='asset'||isGroupTrash(x)).length}</small></button></>:
           <><button onClick={()=>series?onEditSeries(id):dialog({type:'edit',item:cur})}><Icon name="edit"/>编辑{series?'系列':'文件夹'}信息</button>

@@ -55,7 +55,7 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
       onBack={()=>{setCoverPickerOpen(false);setError('');}}
       onSelect={id=>{setCoverDesign({kind:'preset',id});setCoverFile(null);setPreviewUrl('');setError('');setCoverPickerOpen(false);}}
       onUpload={upload}/>:<>
-    <section ref={dialogPanel} tabIndex={-1} className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label={creating?'新建手帐本':'手帐信息'}>
+    <section ref={dialogPanel} data-press-surface="" tabIndex={-1} className="cloud-admin-panel" role="dialog" aria-modal="true" aria-label={creating?'新建手帐本':'手帐信息'}>
       <div className="dialog-head"><h2>{creating?'新建手帐本':'手帐信息'}</h2>
         <button type="button" id="project-dialog-close" aria-label="取消编辑" onClick={onClose}>取消</button></div>
       <div className="stack">
