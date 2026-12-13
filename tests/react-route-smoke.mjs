@@ -76,8 +76,13 @@ assert.equal(window.document.querySelector('.series-grid [data-act="series-detai
   'series must sort by creation, even when the older series was modified more recently');
 assert.match(window.document.querySelector('.catalog-sort-pill')?.textContent||'',/最近创建/);
 const nodes=()=>window.document.querySelectorAll('.tree6 .node6');
+const viewTrigger=window.document.querySelector('.library-view-trigger');
+assert.ok(viewTrigger.previousElementSibling.matches('.more-btn'));
+viewTrigger.click();
+await waitFor(()=>!!window.document.querySelector('.library-view-menu:not([hidden])'));
 window.document.querySelector('[data-view="tree"]').click();
 await waitFor(()=>nodes().length===2);
+assert.equal(window.document.querySelector('.library-view-trigger').getAttribute('aria-expanded'),'false');
 assert.doesNotMatch(window.document.querySelector('#view').textContent,/全部展开|全部折叠/);
 nodes()[0].querySelector('.twist').click();
 await waitFor(()=>nodes().length>2);

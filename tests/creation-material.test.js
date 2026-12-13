@@ -5,7 +5,7 @@ import {materialProcessingSource} from '../src/material-postprocess.js';
 import {creationMaterial} from '../src/creation-material.js';
 import {applyMatchingStage} from '../src/matching-stage.js';
 import {draft} from '../src/domain.js';
-import {validateTapeStrip} from '../src/tape-strip.js';
+import {createTapeStrip,validateTapeStrip} from '../src/tape-strip.js';
 
 test('seal default follows category changes and respects subsequent overrides',()=>{
   const a=initialMaterialClassification({kind:'sticker'});
@@ -29,4 +29,15 @@ test('matching preserves the imprint and repeatable tape geometry when serialize
   assert.equal(ribbon.tapeStrip.textureMode,'repeat');
   validateTapeStrip(ribbon.tapeStrip,tape);
   assert.equal(creationMaterial({...seal,blobId:'new'},page,10,10).imprintPlacement,undefined);
+});
+test('dragging a short sample stops at its edge, while repeatable tape extends',()=>{
+  const page=draft(),a={id:'sample',kind:'tape',physicalWidthMM:30,physicalHeightMM:8};
+  const path=[[0,0],[page.canvas.height/2,0]];
+  const sample={textureMode:'sample',limitSample:true};
+  const strip=createTapeStrip(a,page,path,1,sample).tapeStrip;
+  assert.ok(Math.abs(strip.pathLengthMM-30)<.01);
+  validateTapeStrip(strip,a);
+  assert.throws(()=>createTapeStrip(a,page,path,1,{textureMode:'sample'}),/只拍到/);
+  const repeat={...a,tapeRepeatMode:'repeatablePattern',tapeRepeatPeriodMM:15};
+  assert.ok(createTapeStrip(repeat,page,path,1,{...sample,textureMode:'repeat'}).tapeStrip.pathLengthMM>30);
 });

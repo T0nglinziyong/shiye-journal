@@ -23,17 +23,14 @@
 .node-pick[aria-pressed=true] b{border:none;background:#52714f;color:white}
 .node6.checked,.node6.spot{background:#eaf1e3}
 /* Reuse the catalog toolbar height, insets, selection and control row. */
-.stable .tools7,.stable .views7,.stable .path7,.stable .crumb7{display:flex;align-items:center}
-.stable .tools7,.stable .views7{flex:none}
+.stable .tools7,.stable .path7,.stable .crumb7{display:flex;align-items:center}
+.stable .tools7{flex:none}
 .stable .tools7{gap:6px}
 .stable .path7{flex:1;min-width:0;gap:3px}
 #view .stable .path7 .slot8{width:32px;min-width:0;flex:none;height:42px}
 #view .stable .base8{flex:none;gap:6px;height:42px;font-size:16px;font-weight:620;color:#334b35}
-#view .stable .views7 button,#view .stable .more-btn{min-height:42px;gap:5px;padding:0 12px;color:#366878;font-size:15px}
+#view .stable .more-btn{min-height:42px;gap:5px;padding:0 12px;color:#366878;font-size:15px}
 #view .stable .more-btn{color:#466043;width:40px;padding:0}
-#view .stable .views7 button[aria-pressed=true]{color:#11733c;font-weight:700}
-#view .stable .views7 button[aria-pressed=true] svg{stroke-width:2.6}
-#view .stable .views7 button:disabled{color:#969f92;opacity:.66}
 #view .stable .path7>svg,#view .stable .crumb7>svg{width:13px;color:#92a08b;flex:none}
 #view .stable .crumb7{min-width:0;flex:1}
 #view .stable .crumb7 button{padding:0 1px;gap:1px;justify-content:flex-start;max-width:100%;height:42px;font-size:14px;overflow:hidden}
@@ -50,20 +47,20 @@
   #view .stable{gap:4px}
   .stable .tools7{gap:3px}
   .stable .path7{gap:1px}
-  #view .stable .base8 span,#view .stable .views7 button span{display:none}
+  #view .stable .base8 span{display:none}
   #view .stable .base8{width:30px}
-  #view .stable .views7 button,#view .stable .more-btn{width:36px;padding:0}
+  #view .stable .more-btn{width:36px;padding:0}
   #view .stable .crumb7 .here7{font-size:15px}
 }
 @media(max-width:420px){
-  #view .stable .views7 button,#view .stable .more-btn{width:33px}
+  #view .stable .more-btn{width:33px}
   #view .stable .path7 .slot8,#view .stable .base8{width:28px}
   #view .stable .path7>svg{width:10px}
   #view .stable .here7 svg{display:none}
 }
 @media(max-width:374px){
   #view .stable .path7 .slot8,#view .stable .base8{width:26px}
-  #view .stable .views7 button,#view .stable .more-btn{width:31px}
+  #view .stable .more-btn{width:31px}
   #view .stable .crumb7 .here7{font-size:14px}
   #view .material-catalog-toolbar:has(.stable) .catalog-search-count{display:none}
 }
@@ -73,10 +70,11 @@
 .folder-cover{display:block;position:relative;width:100%;aspect-ratio:1.14;isolation:isolate;pointer-events:none}
 .folder-outline{position:absolute;inset:0;width:100%;height:100%}
 .folder-cover>.folder-sprig{position:absolute;width:44%;height:50%;left:28%;top:31%;color:#748f6b}
-.folder-prints{position:absolute;inset:16% 4% 5%;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:4%}
-.folder-prints[data-count="1"]{grid-template:100%/100%}
-.folder-prints[data-count="2"]{grid-template-rows:100%}
-.folder-tile{position:relative;overflow:hidden;border-radius:9%;background:#fffefa;box-shadow:0 1px 3px #34493025}
+.folder-prints{position:absolute;inset:16% 4% 5%;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));
+  gap:2%;background:#f2ede1;overflow:hidden;border-radius:9% / 11%}
+.folder-cover[data-layout=single] .folder-prints{grid-template:100%/100%}
+.folder-empty-slot{background:#efeff3}
+.folder-tile{position:relative;min-width:0;min-height:0;overflow:hidden;background:#fffefa}
 .folder-tile>.series-cover-snapshot{display:block;width:100%;height:100%;object-fit:contain}
 .folder-editor-preview{width:min(100%,300px);margin:auto}
 .collection-overlay .collection-editor{width:min(460px,100%);display:flex;flex-direction:column;max-height:min(88dvh,820px);overflow:hidden;min-height:0;padding:clamp(16px,5vw,24px)}
@@ -137,10 +135,6 @@
 .library-drag strong{display:block;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:#fffefa;color:#344834;border-radius:8px;padding:4px 7px;text-align:center;font-size:12px;margin-top:4px}
 @keyframes lift-cover{from{opacity:.4;transform:translate(-50%,-75%) scale(.7)}}
 @media(prefers-reduced-motion:reduce){.library-drag{animation:none;transition:none}}
-#view .stable .views7{border-radius:12px;box-shadow:inset 0 0 0 1px #ced9cf;background:#fffefa}
-#view .stable .views7 button[aria-pressed=true]{background:#e3eee3;border-radius:10px}
-#view .stable .views7 button+button{position:relative}
-#view .stable .views7 button+button:before{content:'';position:absolute;left:0;height:14px;border-left:1px solid #d3ddd2}
 .library-entries [data-group-id]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .library-empty{text-align:center;margin:56px auto;color:#677a61;grid-column:1/-1}
 .library-trash-cover{display:flex;align-items:center;justify-content:center;color:#48674b;gap:8px}
@@ -170,3 +164,17 @@
 body:has(.library-overlay) #toast{visibility:hidden}
 /* Reserve space before a lazy image has intrinsic dimensions. */
 #view .asset-grid:not(.list-grid) .card-image{width:100%;min-width:0}
+
+#view .stable .library-view-trigger{height:40px;padding:0 6px;gap:5px;font-size:15px;font-weight:600;color:#36553c}
+#view .stable .library-view-trigger[aria-expanded=true]{background:#e9eee3}
+#view .stable .library-view-menu[hidden]{display:none}
+#view .stable .library-view-menu{right:clamp(0px,13vw,76px);min-width:148px}
+#view .stable .library-view-menu button[aria-pressed=true]{background:#eef2e8;color:#23693c;font-weight:650}
+#view .stable .library-view-menu button svg:nth-of-type(2){margin-left:auto}
+#view .stable .library-view-menu button:disabled{opacity:.45}
+@media(max-width:374px){#view .stable .library-view-trigger{gap:3px;padding:0 2px;font-size:14px}}
+:is([data-press-surface],[data-group-id],.collection-editor,.material-editor-dialog,.library-drag),
+:is([data-press-surface],[data-group-id],.collection-editor,.material-editor-dialog,.library-drag) img{
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+:is([data-press-surface],.collection-editor,.material-editor-dialog) :is(input,textarea,[contenteditable=true]){
+  -webkit-touch-callout:default;-webkit-user-select:text;user-select:text}

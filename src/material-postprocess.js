@@ -22,6 +22,30 @@ export function mergeMaterialProcessing(asset,type,result,expectedSource){
   return next;
 }
 
+// Generate a transparent stamp at first use. Bound readback memory on mobile.
+export async function automaticImprint(image,kindDetail,source){
+  const ratio=Math.min(1,2048/Math.max(image.width,image.height));
+  if(ratio<1){
+    const small=document.createElement('canvas');
+    small.width=Math.max(1,Math.round(image.width*ratio));
+    small.height=Math.max(1,Math.round(image.height*ratio));
+    small.getContext('2d').drawImage(image,0,0,small.width,small.height);
+    image=small;
+  }
+  const params={mode:['seal.imprint','imprint'].includes(kindDetail)?'alpha':'auto',
+    threshold:.16,opacity:1,color:'#ad493a',mirror:false};
+  let out=prepareImprint(image,params);
+  if(!out&&params.mode==='alpha'){
+    params.mode='auto';out=prepareImprint(image,params);
+  }
+  if(!out)throw Error('未识别到印迹，请在专用素材处理中调整范围');
+  const blob=await new Promise(resolve=>out.canvas.toBlob(resolve,'image/png'));
+  if(!blob?.size)throw Error('无法生成印迹，请重试');
+  return {type:'imprint',source,blob,value:{version:MATERIAL_POSTPROCESS_VERSION,source,
+    automatic:true,params:{...params,crop:out.crop},mode:out.mode,
+    coverage:out.coverage,contentBounds:out.contentBounds}};
+}
+
 export function imprintContentBounds(alpha,width,height){
   let left=width,top=height,right=-1,bottom=-1;
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){

@@ -212,7 +212,7 @@ function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSid
         onClick={()=>stamp?onStamp(asset.id):onPick(asset.id,item?.id)}>
         {imprint?<span className="material-piece-image"><img src={source(imprint.blobId)}
           alt=""/></span>:<MaterialPieceImage asset={asset} item={item} source={source}/>}
-        <span>{stamp?(imprint?'盖章 · ':'待处理 · '):asset.kind==='tape'?'拖动铺贴 · ':''}{asset.title}
+        <span>{stamp?(imprint?'盖章 · ':'自动盖章 · '):asset.kind==='tape'?'拖动铺贴 · ':''}{asset.title}
           {item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
           {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>;
     })}

@@ -138,12 +138,13 @@ function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
   const cancel=()=>{clearTimeout(press.current.timer);press.current.timer=null;};
   const fire=()=>{cancel();if(!press.current.start||press.current.consumed||holdDisabled)return;
     press.current.consumed=true;onHold?.();};
-  return <button type="button" {...props}
+  return <button type="button" {...props} data-press-surface=""
     onPointerDown={event=>{cancel();press.current.start=null;press.current.consumed=false;
       if(holdDisabled||!onHold||event.button>0||event.isPrimary===false)return;
       press.current.start={x:event.clientX,y:event.clientY,id:event.pointerId,
         time:performance.now(),slop:event.pointerType==='touch'?28:12};
-      press.current.timer=setTimeout(fire,450);
+      // Keep the original touch target until release so iOS cannot select the new dialog.
+      if(event.pointerType==='mouse')press.current.timer=setTimeout(fire,450);
     }}
     onPointerMove={event=>{const start=press.current.start;
       if(start&&event.pointerId===start.id&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>start.slop){
@@ -157,7 +158,8 @@ function PressCard({onActivate,onHold,holdDisabled=false,children,...props}){
     onPointerCancel={()=>{cancel();press.current.start=null;}}
     onPointerLeave={()=>{cancel();press.current.start=null;}}
     onContextMenu={event=>{if(holdDisabled||!onHold)return;event.preventDefault();
-      cancel();press.current.start=null;press.current.consumed=false;onHold();}}
+      if(press.current.start||press.current.consumed)return;
+      onHold();}}
     onKeyDown={event=>{if(!holdDisabled&&onHold&&
       (event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){
       event.preventDefault();onHold();}}}
@@ -3165,15 +3167,23 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   },[]);
   const press=useRef(null);
   const suppressClick=useRef(false);
-  const clearPress=()=>{if(press.current?.timer)clearTimeout(press.current.timer);press.current=null;};
-  useEffect(()=>clearPress,[]);
-  const openMenu=(event,ri,ci)=>{event?.preventDefault();clearPress();setDialog({ri,ci});};
-  const pointerDown=(event,ri,ci)=>{
-    if(event.pointerType==='mouse'||event.button>0)return;
+  const clearPress=()=>{press.current=null;};
+  const openMenu=(event,ri,ci)=>{
+    event.preventDefault();
+    if(!press.current)setDialog({ri,ci});
+  };
+  const pointerDown=event=>{
+    suppressClick.current=false;
+    if(event.pointerType==='mouse'||event.button>0||!event.isPrimary)return;
+    press.current={x:event.clientX,y:event.clientY,id:event.pointerId,time:performance.now()};
+  };
+  const pointerUp=(event,ri,ci)=>{
+    const start=press.current;
     clearPress();
-    const start={x:event.clientX,y:event.clientY};
-    press.current={...start,timer:setTimeout(()=>{suppressClick.current=true;
-      setDialog({ri,ci});press.current=null;},600)};
+    if(start?.id===event.pointerId&&performance.now()-start.time>=600){
+      suppressClick.current=true;
+      setDialog({ri,ci});
+    }
   };
   const pointerMove=event=>{
     if(press.current&&Math.hypot(event.clientX-press.current.x,
@@ -3205,11 +3215,11 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
   </>;
   const action=(name,id,value)=>()=>onAction(name,id,value);
   const materialCard=(candidate,ri,ci)=><div className={`review-candidate ${candidate.selected?'selected':''}`}
-    data-index={ri} data-candidate={ci} key={`${ri}-${ci}`} tabIndex={0}
+    data-press-surface="" data-index={ri} data-candidate={ci} key={`${ri}-${ci}`} tabIndex={0}
     onContextMenu={event=>openMenu(event,ri,ci)}
     onKeyDown={event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')openMenu(event,ri,ci);}}
-    onPointerDown={event=>pointerDown(event,ri,ci)} onPointerMove={pointerMove}
-    onPointerUp={clearPress} onPointerCancel={clearPress}
+    onPointerDown={pointerDown} onPointerMove={pointerMove}
+    onPointerUp={event=>pointerUp(event,ri,ci)} onPointerCancel={clearPress}
     onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}>
     <button data-act="review-toggle" data-id={ri} data-val={ci} data-react-action="true"
       aria-label={`${candidate.title}，${candidate.selected?'已选择':'未选择'}`}

@@ -1,4 +1,4 @@
-import {creationMaterial} from './creation-material.js';
+import {creationMaterial,confirmedImprint,applyImprint} from './creation-material.js';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {folderRecords,libraryIndex,saveHierarchy} from './library-hierarchy.js';
 import {applySceneWeave} from './scene-weave-edit.js';
@@ -130,7 +130,7 @@ import {assetEditorValue} from './asset-editor.js';
 import {applyMaterialDisplayRotation} from './material-display-apply.js';
 import {AssetEditorDialog} from './react-asset-editor.jsx';
 import {MaterialPostprocessDialog} from './react-material-postprocess.jsx';
-import {materialProcessingSource,mergeMaterialProcessing} from './material-postprocess.js';
+import {automaticImprint,materialProcessingSource,mergeMaterialProcessing} from './material-postprocess.js';
 import {userMaterialClassification} from './material-classification.js';
 import {createAIRecorder,publicAIDiagnosticReport} from './ai-diagnostics.js';
 import {saveImportBatch,importPaperDimensions,importHasMeasuredPaper,reviewedImportCandidates,primeImportCandidateStorage} from './import-save.js';
@@ -2833,10 +2833,13 @@ async function runAppAction(action,id,value){try{
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
   }
   case 'fabric-add-imprint':{
-    const a=asset(id),d=current(),result=a?.imprintProcessing;
-    if(!a||!d||!result?.confirmed||!result.blobId){toast('请先在素材处理中确认印章图案');break;}
-    if(result.source!==materialProcessingSource(a)){toast('印章图案需要重新检查');break;}
+    const a=asset(id),d=current();
+    if(a?.kind!=='seal'||!d)break;
     if(!(a.physicalWidthMM>0&&a.physicalHeightMM>0)){toast('请先确认素材实物尺寸');break;}
+    if(!confirmedImprint(a)){
+      try{await ensureCreationImprint(a);}catch(error){toast(error.message);break;}
+      if(state.route!=='editor'||current()!==d||asset(id)!==a||!confirmedImprint(a))break;
+    }
     checkpoint();
     const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
       Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
@@ -2851,13 +2854,13 @@ async function runAppAction(action,id,value){try{
       toast('请先在素材详情确认胶带的真实宽度和样段长度');break;
     }
     state.tapeAssetID=a.id;state.tapeEditID=null;
-    state.tapeOptions={widthMM:tapeDimensions(a).widthMM,
+    state.tapeOptions={limitSample:true,widthMM:tapeDimensions(a).widthMM,
       textureMode:a.tapeRepeatMode==='repeatablePattern'?'repeat':
         a.tapeRepeatMode==='stretch'?'stretch':'sample',
       startCap:'square',endCap:'square'};
     state.tool=state.toolHighlight='tape';
     state.selected=null;state.multiSelected=[];render();
-    toast('用笔或鼠标在画布上拖出胶带段；iPad 手指可移动画布');break;
+    toast(state.tapeOptions.textureMode==='sample'?'拖动铺贴胶带，最长为实拍段长度':'在画布上拖动铺贴胶带，iPad 请用笔拖动');break;
   }
   case 'fabric-place-tape':{
     const a=asset(state.tapeAssetID),d=current();if(!a||!d)break;
@@ -3247,9 +3250,21 @@ function matchingCanvasProject(){
   void matchingSession.persist();
   return p;
 }
+async function prepareMatchingImprints(page){
+  const placements=[];
+  for(const node of page.items){
+    const a=asset(node.assetID);
+    if(a?.kind!=='seal'||node.imprintPlacement||node.splitParentId||node.cropRect||node.materialMask)continue;
+    await ensureCreationImprint(a);
+    placements.push([node,confirmedImprint(a)]);
+  }
+  for(const [node,imprint] of placements)applyImprint(node,imprint);
+}
 async function enterMatchingCanvas(){
   captureMatchingDirection();
   const p=matchingCanvasProject();
+  await prepareMatchingImprints(matchingCanvasPage(p));
+  if(state.matchCanvasProject!==p)return;
   state.activeProject=p;state.activeDraft=p.activeDraftID;
   state.zoom=1;state.selected=null;state.multiSelected=[];
   state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool='select';
@@ -3257,6 +3272,8 @@ async function enterMatchingCanvas(){
 }
 async function addMatchingCanvasToBook(targetID,{newBook=false}={}){
   const temporary=matchingCanvasProject(),source=matchingCanvasPage(temporary);
+  await prepareMatchingImprints(source);
+  if(state.matchCanvasProject!==temporary)return;
   let notebook=state.projects.find(work=>work.id===targetID);
   if(!notebook)throw Error('目标手帐本不存在');
   if(notebook.projectDocumentPath){
@@ -3838,6 +3855,43 @@ function openDetail(id){
       render();toast('素材信息已保存');
     }}));
 }
+async function saveMaterialProcessing(id,request){
+  const current=asset(id);
+  if(!current)throw Error('素材已不存在');
+  if(materialProcessingSource(current)!==request.source)
+    throw Error('素材抠图已改变，请重新打开素材处理');
+  const blobId=request.type==='imprint'?uid():null;
+  const result=request.type==='imprint'?{...request.value,blobId}:{...request.value};
+  const base=request.type==='tape'&&result.syncKind?
+    userMaterialClassification(current,{kind:'tape',kindDetail:null}):current;
+  if(request.type==='tape')delete result.syncKind;
+  const next=mergeMaterialProcessing(base,request.type,result,request.source);
+  const operations=blobId?[{store:'blobs',action:'put',item:{id:blobId,data:request.blob}}]:[];
+  operations.push({store:'assets',action:'put',item:next});
+  await db.stageImport({names:blobId?['blobs','assets']:['assets'],operations});
+  if(blobId){urls.set(blobId,URL.createObjectURL(request.blob));
+    void privateImages.primeLocal(blobId,request.blob).catch(console.warn);}
+  Object.assign(current,next);
+}
+
+const imprintJobs=new WeakMap();
+async function ensureCreationImprint(record){
+  if(confirmedImprint(record))return;
+  if(imprintJobs.has(record))return imprintJobs.get(record);
+  const source=materialProcessingSource(record),account=state.accountId;
+  const job=(async()=>{
+    const url=record.blobId?await privateImages.load(record.blobId,true):record.staticPath;
+    if(!url)throw Error('印章原图尚未同步，请稍后重试');
+    const raw=await decodeSceneImage(url);
+    const request=await automaticImprint(raw,record.kindDetail,source);
+    if(state.accountId!==account||asset(record.id)!==record||record.kind!=='seal')
+      throw Error('素材已变化，请重新选择');
+    if(!confirmedImprint(record))await saveMaterialProcessing(record.id,request);
+  })();
+  imprintJobs.set(record,job);
+  try{await job;}finally{imprintJobs.delete(record);}
+}
+
 async function openMaterialProcessing(id){
   const record=asset(id);if(!record?.blobId||!['tape','seal'].includes(record.kind))return;
   const row=await db.get('blobs',record.blobId);
@@ -3846,22 +3900,7 @@ async function openMaterialProcessing(id){
   const close=()=>{closeOverlay();URL.revokeObjectURL(source);};
   openOverlay(createElement(MaterialPostprocessDialog,{asset:record,source,onClose:close,
     onSave:async request=>{
-      const current=asset(id);
-      if(!current)throw Error('素材已不存在');
-      if(materialProcessingSource(current)!==request.source)
-        throw Error('素材抠图已改变，请重新打开素材处理');
-      const blobId=request.type==='imprint'?uid():null;
-      const result=request.type==='imprint'?{...request.value,blobId}:{...request.value};
-      const base=request.type==='tape'&&result.syncKind?
-        userMaterialClassification(current,{kind:'tape',kindDetail:null}):current;
-      if(request.type==='tape')delete result.syncKind;
-      const next=mergeMaterialProcessing(base,request.type,result,request.source);
-      const operations=blobId?[{store:'blobs',action:'put',item:{id:blobId,data:request.blob}}]:[];
-      operations.push({store:'assets',action:'put',item:next});
-      await db.stageImport({names:blobId?['blobs','assets']:['assets'],operations});
-      if(blobId){urls.set(blobId,URL.createObjectURL(request.blob));
-        void privateImages.primeLocal(blobId,request.blob).catch(console.warn);}
-      Object.assign(current,next);
+      await saveMaterialProcessing(id,request);
       render();toast(request.type==='imprint'?'印章图案已保存':'胶带纹样已保存');
     }}));
 }

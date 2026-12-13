@@ -71,6 +71,13 @@ export function createTapeStrip(asset,draft,rawPoints,zIndex=10,options={}){
   const path=options.pathMode==='polyline'?rawPoints.map(point):[point(rawPoints[0]),point(rawPoints.at(-1))];
   if(path.some(p=>!p.every(Number.isFinite)))throw Error('胶带轨迹坐标无效');
   if(distance(path[0],path[1])<.8)throw Error('请拖出一段胶带');
+  // A finger can easily overshoot the photographed length. Stop the live strip
+  // at its real end without relaxing validation of saved strips or typed lengths.
+  if(options.limitSample&&options.textureMode==='sample'&&path.length===2){
+    const max=(Number(asset.tapeEffectiveLengthMM)||tapeDimensions(asset).lengthMM)*scale;
+    const length=distance(...path);
+    if(length>max&&max>0)path[1]=path[0].map((start,i)=>start+(path[1][i]-start)*max/length);
+  }
   const lengthPx=path.slice(1).reduce((sum,p,i)=>sum+distance(path[i],p),0),pathLengthMM=lengthPx/scale;
   if(pathLengthMM<2)throw Error('胶带段至少要有 2 mm');
   const source=sourceOptions(asset,pathLengthMM,options);
