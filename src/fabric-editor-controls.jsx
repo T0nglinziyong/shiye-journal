@@ -159,13 +159,12 @@ export function MaterialPieceImage({asset,item,source}){
   },[src,item?.id,geometry,piece]);
   return <div ref={card} className="material-piece-image" data-piece-id={item?.id}>
     {src?(piece?<img src={src} data-asset-image-id={asset?.id} loading="lazy" decoding="async" alt="" style={{visibility:'hidden'}}/>:
-      <TapeAssetImage asset={asset} src={src} alt=""/>):<span>无预览</span>}
+      <TapeAssetImage asset={asset} src={src} viewMode={asset.kind==='seal'&&!item?'imprint':undefined} alt=""/>):<span>无预览</span>}
   </div>;
 }
 
-function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSide}){
-  const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
-    materials.find(asset=>asset.id===item.assetID)?.kind!=='tape')?'used':'all');
+function MaterialPicker({draft,materials,series,source,onPick,visibleSide}){
+  const [tab,setTab]=useState(draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide))?'used':'all');
   const [query,setQuery]=useState(''),[group,setGroup]=useState('all');
   const [kind,setKind]=useState('all'),[shown,setShown]=useState(40);
   const byID=useMemo(()=>new Map(materials.map(asset=>[asset.id,asset])),[materials]);
@@ -179,8 +178,7 @@ function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSid
     let list;
     if(tab==='standby')list=standbyMaterialRows(draft,materials,visibleSide)
       .filter(row=>matches(row.asset));
-    else if(tab==='used')list=draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide)&&
-      byID.get(item.assetID)?.kind!=='tape')
+    else if(tab==='used')list=draft.items.filter(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide))
       .map(item=>({asset:byID.get(item.assetID),item})).filter(row=>matches(row.asset));
     else list=materials.filter(asset=>!asset.isProjectInternal&&matches(asset))
       .map(asset=>({asset}));
@@ -206,13 +204,13 @@ function MaterialPicker({draft,materials,series,source,onPick,onStamp,visibleSid
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)setShown(count=>Math.min(rows.length,count+40));
     }}>{rows.slice(0,shown).map(({asset,item})=>{
       const stamp=asset.kind==='seal'&&(!item||item.imprintPlacement);
-      const imprint=stamp&&confirmedImprint(asset);
+      const imprint=stamp&&!item&&confirmedImprint(asset);
       return <button type="button" key={item?.id||asset.id} data-material-id={asset.id}
         data-imprint-id={stamp?asset.id:undefined} data-picker-item={item?.id}
-        onClick={()=>stamp?onStamp(asset.id):onPick(asset.id,item?.id)}>
+        onClick={()=>onPick(asset.id,item?.id)}>
         {imprint?<span className="material-piece-image"><img src={source(imprint.blobId)}
           alt=""/></span>:<MaterialPieceImage asset={asset} item={item} source={source}/>}
-        <span>{stamp?(imprint?'盖章 · ':'自动盖章 · '):asset.kind==='tape'?'拖动铺贴 · ':''}{asset.title}
+        <span>{asset.title}
           {item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
           {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>;
     })}
@@ -507,9 +505,7 @@ export function FabricEditorToolbar({state,draft,materials,source,selected,visib
     {menu.kind==='material'?<MaterialPicker draft={draft} materials={materials}
       series={state.series||[]} source={source}
       visibleSide={visibleSide}
-      onPick={(id,itemID)=>choose(itemID?'fabric-unpark':
-        materials.find(asset=>asset.id===id)?.kind==='tape'?'fabric-start-tape':'fabric-add-material',
-      itemID||id)} onStamp={id=>choose('fabric-add-imprint',id)}/>:null}
+      onPick={(id,itemID)=>choose(itemID?'fabric-unpark':'fabric-add-material',itemID||id)}/>:null}
     {menu.kind==='tape'?<TapePicker materials={materials} series={state.series||[]} source={source}
       onPick={id=>choose('fabric-start-tape',id)}/>:null}
     {menu.kind==='pen'?<div className="stack">{[['pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']]

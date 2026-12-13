@@ -41,7 +41,7 @@ try{
   await click('.match-rec[data-match-asset="red"] [data-act="basket"]');
   await waitColors(['red']);
   await click('[data-route="library"]','.series-grid');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-act="detail"][data-id="blue"]','[data-act="detail-add"]');
   await click('[data-act="detail-add"]');
   await click('[data-route="matching"]','.matching-page');
