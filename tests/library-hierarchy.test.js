@@ -98,7 +98,7 @@ test('unassigned series projects loose materials once without changing their sto
   state.outsideSettings={title:'忽略',introduction:'等归类',coverLayout:'grid'};
   state.assets.push({id:'missing',seriesID:'removed'},{id:'private',hidden:true});
   const index=catalogIndex(state),outside=index.groups.get(OUTSIDE);
-  assert.equal(outside.title,'未归入系列');
+  assert.equal(outside.title,'未归入系列素材');
   assert.equal(outside.introduction,'等归类');
   assert.equal(outside.coverLayout,'grid');
   assert.equal(index.children.get(null).filter(g=>g.id===OUTSIDE).length,1);

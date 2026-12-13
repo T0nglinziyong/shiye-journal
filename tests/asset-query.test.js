@@ -122,7 +122,7 @@ test('one query traverses matching folders and series before pagination without 
   }
   state.query='旅行 春天';
   assert.deepEqual(rows(null).children.get(null).map(g=>g.id),['f']);
-  state.query='未归入系列';
+  state.query='未归入系列素材';
   state.catalogStatusFilter='outside';
   assert.deepEqual(rows(null).members.get(OUTSIDE).map(a=>a.id),['d']);
   assert.equal(catalogBranches({...state,series:[],assets:[]},catalogIndex({}),null,false).members.size,0);

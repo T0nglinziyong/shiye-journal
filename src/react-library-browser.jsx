@@ -3,7 +3,7 @@ import {SeriesCover} from './react-series-cover.jsx';
 import {folderSamples} from './library-hierarchy.js';
 import React,{useEffect,useRef,useState,useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
-import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,storedSeriesID,resolveLibrarySelection,moveGroups,removalPlan} from './library-hierarchy.js';
+import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,OUTSIDE_TITLE,storedSeriesID,resolveLibrarySelection,moveGroups,removalPlan} from './library-hierarchy.js';
 import {finishSelection,toggleSelected} from './library-selection-model.js';
 import {ReactSelectionTray} from './react-selection-tray.jsx';
 import {materialReviewStatus} from './material-classification.js';
@@ -181,7 +181,7 @@ export function useLibraryBrowser(props){
   }
   async function batch(mode,action,value){
     if(action==='move'||action==='delete'){
-      if(selection.selected.has(OUTSIDE))throw Error('请取消选择固定分组“未归入系列”，再移动或删除其他对象');
+      if(selection.selected.has(OUTSIDE))throw Error(`请取消选择固定分组“${OUTSIDE_TITLE}”，再移动或删除其他对象`);
       dialog({type:plan.mixed?'mixed':action,action,ids:[...selection.selected],batch:true});return;
     }
     if(!plan.included.size)throw Error('所选范围没有素材');
@@ -277,7 +277,7 @@ export function LibraryDialog({browser}){
           {type==='delete'?<>
             <div className="delete-list">{task.ids.map(k=><div key={k}>{index.groups.get(k)?.title||index.materials.get(k)?.title}</div>)}</div>
             {deletion?.groups.length>0&&<p>{deletion.groups.length} 个未选子项将移至上级。</p>}
-            {deletion?.assets.length>0&&<p>{deletion.assets.length} 件素材将移至“未归入系列”。</p>}
+            {deletion?.assets.length>0&&<p>{deletion.assets.length} 件素材将移至“{OUTSIDE_TITLE}”。</p>}
             <p>{groups?'保留全部 '+included.size+' 件素材。':'文件夹和系列会保留。'}可从最近删除恢复。</p>
           </>:null}
       {(reason||error)&&<p role="alert">{reason||error}</p>}

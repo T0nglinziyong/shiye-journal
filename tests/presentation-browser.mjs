@@ -68,9 +68,9 @@ try{
  await b.click('[data-view="tree"]','.tree6');
  const order=()=>b.evaluate(`[...document.querySelectorAll('.node6')].map(x=>x.classList.contains('folder')?'folder':x.classList.contains('series')?'series':'asset')`);
  assert.deepEqual(await order(),['folder','series','series']);
- await b.click('[aria-label="展开未归入系列"]','[aria-label="折叠未归入系列"]');
+ await b.click('[aria-label="展开未归入系列素材"]','[aria-label="折叠未归入系列素材"]');
  assert.deepEqual(await order(),['folder','series','asset','series']);
- await b.click('[aria-label="折叠未归入系列"]','[aria-label="展开未归入系列"]');
+ await b.click('[aria-label="折叠未归入系列素材"]','[aria-label="展开未归入系列素材"]');
  await b.click('.catalog-sort-pill','.catalog-sort-direction');
  await named('.catalog-sort-direction button','↑ 升序');
  await b.click('.catalog-sort-pill');
@@ -86,6 +86,19 @@ try{
   const position=await libraryPosition();
   assert.ok(await b.evaluate(`document.querySelector('.series-cover').getBoundingClientRect().top-
     document.querySelector('.material-catalog-toolbar').getBoundingClientRect().bottom>=10`));
+  await named('.stable .library-select-toggle','选择');
+  await b.wait('.entry-cover .batch-check svg');
+  const checkBadge=async checked=>assert.ok(await b.evaluate(`(()=>{
+    const button=document.querySelector('${series}'),mark=button.querySelector('.batch-check');
+    const rect=mark.getBoundingClientRect(),cover=button.getBoundingClientRect();
+    return mark.querySelector('svg')?.dataset.shiyeIcon===${JSON.stringify(checked?'checkSquare':'square')}&&
+      rect.width>=24&&rect.height>=24&&Math.abs(cover.right-rect.right)<15&&Math.abs(rect.top-cover.top)<15&&
+      getComputedStyle(button.querySelector('.series-cover')).isolation==='isolate';
+  })()`));
+  await checkBadge(false);
+  await b.click(series);
+  await checkBadge(true);
+  await named('.stable .library-select-toggle','完成');
   await b.click(series,'.series-contents');
   await b.click('.stable .more-btn','.context11');
   await named('.context11 button','编辑系列信息');

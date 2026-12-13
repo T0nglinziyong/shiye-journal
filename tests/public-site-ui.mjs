@@ -152,7 +152,7 @@ $('.stable .more-btn').click();
 await waitFor(()=>!!$('.context11'));
 [...win.document.querySelectorAll('.context11 button')].find(button=>button.textContent==='编辑系列信息').click();
 await waitFor(()=>!!$('#series-name'));
-assert.equal($('#series-name').value,'未归入系列');
+assert.equal($('#series-name').value,'未归入系列素材');
 assert.equal($('#series-name').readOnly,true);
 assert.ok($('#series-about')&&$('#series-cover-layout')&&$('.series-editor-cover'));
 assert.equal($('#series-auto-cover'),null);

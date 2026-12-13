@@ -1,6 +1,6 @@
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
-import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,folderSamples,folderCountLabel} from './library-hierarchy.js';
+import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,OUTSIDE_TITLE,folderSamples,folderCountLabel} from './library-hierarchy.js';
 import {FolderCover,FolderEditor} from './react-folder-cover.jsx';
 import {EditorWeavePanel} from './react-editor-weave.jsx';
 import {EditorMaskPanel} from './react-editor-mask.jsx';
@@ -897,7 +897,7 @@ export function LibraryBrowser(props){
   browser.menuState=useState(null);
   const status=[['all','全部状态'],['favorite','已收藏'],['ready','已整理'],['pendingReview','未整理'],
     ['consumable','是耗材'],['nonConsumable','非耗材'],['inStock','有余量'],['outOfStock','无余量'],
-    ['inside','系列中'],['outside','未归入系列']];
+    ['inside','系列中'],['outside',OUTSIDE_TITLE]];
   browser.filters=[
         {label:'类型',hideLabel:true,value:state.catalogKindFilter||'all',options:[['all','全部类型'],...materialKinds.map(([kind])=>[kind,kindName(kind)])],onChange:value=>change('catalogKindFilter',value)},
         {label:'状态',hideLabel:true,multiple:true,value:normalizeStatusFilter(state.catalogStatusFilter),options:status,onChange:value=>change('catalogStatusFilter',value)}
@@ -1021,7 +1021,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
             {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
               <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
-            {active&&<span className="batch-check">{checked?'☑':'□'}</span>}
+            {active&&<span className="batch-check" aria-hidden="true"
+            dangerouslySetInnerHTML={{__html:iconMarkup(checked?'checkSquare':'square')}}/>}
           </button>
           <div className="card-body entry-info" data-no-batch-brush=""><button className="entry-open" aria-label={'进入'+x.title} onClick={()=>enter(x.id)}>
             <h3><span className="series-card-name">{x.title}</span><span className="enter-link">{active?'进入':''} →</span></h3></button>
@@ -1941,7 +1942,7 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
     </div>}
     <div className="detail-page" data-react-page="assetDetail">
     {!libraryDetail&&<><div className="detail-topline"><MaterialBackButton className="detail-back" label={fromSimilar?'返回找相似':'返回素材库'} data-act="detail-back" data-react-action="true" onClick={act('detail-back')}/>
-    <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||'未归入系列'}</span></div> </>}
+    <span className="detail-category">{asset.isCreativePreset?'预设素材':series?.title||OUTSIDE_TITLE}</span></div> </>}
     <section className="detail-columns"><div className="detail-gallery" data-view-mode={coverView}><div className="detail-picture"
       onPointerDown={event=>{if(event.target.closest('button')||coverView==='loop')return;
         coverSwipe.current={x:event.clientX,y:event.clientY};}}

@@ -122,6 +122,10 @@
 #view .library-entries .entry-card{display:block;min-width:0;text-align:left}
 #view .library-entries .entry-cover{position:relative;display:block}
 #view .library-entries .entry-cover .series-cover{position:relative;width:100%}
+/* Keep every collage slot below the selection indicator. */
+#view .library-entries .entry-cover>:is(.series-cover,.folder-cover){isolation:isolate;z-index:0}
+#view .library-entries .entry-cover>.batch-check{position:absolute;inset:8px 8px auto auto;z-index:2;display:grid;place-items:center;color:#52634b;background:#fffefa;width:28px;height:28px;border-radius:50%;pointer-events:none}
+#view .library-entries .entry-cover[aria-pressed=true]>.batch-check{background:#52634b;color:white}
 #view .library-entries .entry-info p{color:#73846b;font-size:12px}
 #view .entry-open h3{gap:4px}
 #view .library-entries .drop-here{background:#deecd4;outline:2px solid #64845c}

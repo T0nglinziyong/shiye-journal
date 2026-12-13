@@ -682,7 +682,13 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         const onPointerDown=event=>{
           const mode=callbacks.current.tool;
           if(readOnly||!['pen','highlighter','eraser','text','lasso','scissors','tape'].includes(mode)||event.button>0)return;
-          if(mode==='tape'&&!callbacks.current.tapeAsset)return;
+          if(mode==='tape'){
+            if(!callbacks.current.tapeAsset)return;
+            if(gesture?.tool==='tape'&&gesture.contact!=null&&event.pointerType==='touch'){
+              gesture.id=event.pointerId;
+              event.preventDefault();event.stopImmediatePropagation();return;
+            }
+          }
           event.preventDefault();event.stopImmediatePropagation();
           if(mode==='text'){
             textPointerID=event.pointerId;
@@ -779,6 +785,13 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }
           if(!gesture||gesture.id!==event.pointerId)return;
           event.preventDefault();event.stopImmediatePropagation();
+          // A pointer cancellation can precede native touchend. The identified
+          // contact still owns the strip until touchend, touchcancel or pinch.
+          // The viewport's synthetic pinch cancellation is non-primary.
+          if(gesture.tool==='tape'&&gesture.contact!=null&&event.type==='pointercancel'&&event.isPrimary){
+            gesture.id=null;
+            return;
+          }
           const finished=gesture;gesture=null;
           if(finished.tool==='lasso-move'||finished.tool==='lasso-transform'){
             layoutPreview.reset();
@@ -902,7 +915,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }
           const touch=event.changedTouches[0];
           if(!touch)return;
-          if(event.type==='touchstart'&&!gesture){
+          if(event.type==='touchstart'&&(!gesture||gesture.tool==='tape'&&gesture.contact!=null)){
             gesture={tool:'tape',points:[pointer(touch)],startX:touch.clientX,startY:touch.clientY,
               width:paperWidthPixels(draft,tapeOptions?.widthMM||tapeDimensions(tapeAsset).widthMM)};
           }
