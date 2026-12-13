@@ -1794,7 +1794,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
     <div className="actions">
-      <span className="swift-auto-saved">{temporary?'本机暂存 · 添加到手帐本后同步':document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
+      <span className="swift-auto-saved" data-local-only={temporary?"":undefined}>{temporary?'本机暂存 · 添加到手帐本后同步':document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         {!temporary?<button type="button" className="editor-page-overview-trigger" title="总览"
           aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}

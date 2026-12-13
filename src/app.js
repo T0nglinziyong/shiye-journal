@@ -365,7 +365,7 @@ const toast=s=>{const el=document.querySelector('#toast');el.textContent=/can't 
 let lastSaveStatus;
 const saveStatus=s=>{const label=cloudEnabled?({'已保存到本机':'已保存到云端','本机存储':'云端存储'}[s]||s):s;
   if(label===lastSaveStatus)return;lastSaveStatus=label;
-  updateShell({saveStatus:label});for(const el of document.querySelectorAll('.swift-auto-saved'))el.textContent=label;};
+  updateShell({saveStatus:label});for(const el of document.querySelectorAll('.swift-auto-saved:not([data-local-only])'))el.textContent=label;};
 const syncDisplay={pending:0,error:null,conflicts:0,uploading:false,progress:null,checking:true,localPending:false};
 let lastSyncView;
 function updateSyncIndicator(){
