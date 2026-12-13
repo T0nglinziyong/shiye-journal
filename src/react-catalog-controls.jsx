@@ -34,8 +34,9 @@ export function useCatalogReveal(key,total){
 }
 
 export function CatalogControls({id,placeholder,query,onQueryChange,total,filters=[],sortOptions=[],sortValue,onSortChange,
-  ascending=false,onAscendingChange,showFilter=true}){
-  const [open,setOpen]=useState(null),filterButton=useRef(null),sortButton=useRef(null);
+  ascending=false,onAscendingChange,showFilter=true,menuState}){
+  const localMenu=useState(null);
+  const [open,setOpen]=menuState||localMenu,filterButton=useRef(null),sortButton=useRef(null);
   const [position,setPosition]=useState(null);
   const active=filters.reduce((count,group)=>count+catalogFilterChoices(group.value)
     .filter(value=>value!==group.options[0]?.[0]).length,0);

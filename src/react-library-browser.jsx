@@ -3,7 +3,7 @@ import {SeriesCover} from './react-series-cover.jsx';
 import {folderSamples} from './library-hierarchy.js';
 import React,{useEffect,useRef,useState,useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
-import {isFolder,isGroupTrash,libraryIndex,resolveLibrarySelection,moveGroups,removalPlan} from './library-hierarchy.js';
+import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,storedSeriesID,resolveLibrarySelection,moveGroups,removalPlan} from './library-hierarchy.js';
 import {finishSelection,toggleSelected} from './library-selection-model.js';
 import {ReactSelectionTray} from './react-selection-tray.jsx';
 import {materialReviewStatus} from './material-classification.js';
@@ -103,7 +103,10 @@ export function LibraryHeader({browser,children}){
     <div className="tools7" ref={ref}>
       {!choosing&&!special&&<button type="button" className="more-btn" aria-label="更多操作" aria-expanded={menu==='more'}
         onClick={()=>setMenu(menu==='more'?false:'more')}><Mark name="more"/></button>}
-      {!pending&&<>
+      {browser.filtered&&!review&&!pending&&!choosing?
+        <span className="library-view-trigger filtered-view" title="清空筛选后恢复原视图">
+          <Mark name="flat" size={19}/>平铺
+        </span>:!pending&&<>
         <button type="button" className="library-view-trigger" aria-label={'切换视图，当前为'+opts.find(([key])=>key===view)?.[1]}
           aria-expanded={menu==='view'} onClick={()=>setMenu(menu==='view'?false:'view')}>
           <Mark name={view} size={19}/>{opts.find(([key])=>key===view)?.[1]}<Mark name="down" size={14}/>
@@ -120,9 +123,9 @@ export function LibraryHeader({browser,children}){
         {!cur?<><button onClick={()=>enter(null,'pending')}><Mark name="inbox"/>待整理<small>{[...index.materials.values()].filter(a=>materialReviewStatus(a)==='pendingReview').length}</small></button>
           <button onClick={()=>enter(null,'trash')}><Mark name="trash"/>最近删除<small>{state.trash.filter(x=>x.kind==='asset'||isGroupTrash(x)).length}</small></button></>:
           <><button onClick={()=>series?onEditSeries(id):dialog({type:'edit',item:cur})}><Icon name="edit"/>编辑{series?'系列':'文件夹'}信息</button>
-          <button onClick={()=>dialog({type:'move',ids:[id]})}><Icon name="move"/>移动{series?'系列':'文件夹'}</button></>}
-        <hr/>
-        {series?<button id="series-add-assets" onClick={()=>onAddSeries(id)}><Mark name="assetPlus"/>添加素材</button>:
+          {id!==OUTSIDE&&<button onClick={()=>dialog({type:'move',ids:[id]})}><Icon name="move"/>移动{series?'系列':'文件夹'}</button>}</>}
+        {id!==OUTSIDE&&<hr/>}
+        {id===OUTSIDE?null:series?<button id="series-add-assets" onClick={()=>onAddSeries(id)}><Mark name="assetPlus"/>添加素材</button>:
           <><button onClick={()=>dialog({type:'edit'})}><Mark name="folderPlus"/>添加文件夹</button>
           <button onClick={()=>onEditSeries(null,id)}><Mark name="seriesPlus"/>添加系列</button></>}
       </div>}
@@ -146,7 +149,7 @@ export function useLibraryBrowser(props){
     window.addEventListener('shiye-library-refresh',update);
     return ()=>{window.removeEventListener('shiye-selection-refresh',update);window.removeEventListener('shiye-library-refresh',update);};
   },[]);
-  const index=libraryIndex(state);
+  const index=catalogIndex(state,selection.locationID);
   const choosing=state.series.find(s=>s.id===state.addingToSeries);
   const pending=state.route==='library'&&selection.libraryTab==='pending'&&!choosing;
   const review=!choosing&&selection.showOnlySelected&&selection.selectionMode==='library';
@@ -181,6 +184,7 @@ export function useLibraryBrowser(props){
   }
   async function batch(mode,action,value){
     if(action==='move'||action==='delete'){
+      if(selection.selected.has(OUTSIDE))throw Error('请取消选择固定分组“未归入系列”，再移动或删除其他对象');
       dialog({type:plan.mixed?'mixed':action,action,ids:[...selection.selected],batch:true});return;
     }
     if(!plan.included.size)throw Error('所选范围没有素材');
@@ -198,7 +202,7 @@ export function useLibraryBrowser(props){
       if(!index.parent.has(key)||index.parent.get(key)!==to||from&&!index.groups.has(from))
         throw Error('位置已变更，无法撤销这次移动');
       if(index.groups.has(key))groups.push(...moveGroups(index,[index.groups.get(key)],from));
-      else assets.push({...index.materials.get(key),seriesID:from,updatedAt:new Date().toISOString()});
+      else assets.push({...index.materials.get(key),seriesID:storedSeriesID(from),updatedAt:new Date().toISOString()});
     }
     await onSave({groups,assets});
     setReceipt(null);refresh();
@@ -206,7 +210,7 @@ export function useLibraryBrowser(props){
   async function commit(changes){
     await onSave(changes);
     setReceipt(task.type==='move'?[...changes.groups||[],...changes.assets||[]].map(x=>[
-      x.id,index.parent.get(x.id),index.groups.has(x.id)?x.folderID:x.seriesID]):null);
+      x.id,index.parent.get(x.id),index.groups.has(x.id)?x.folderID:x.seriesID||OUTSIDE]):null);
     if(task.batch)finishSelection(selection);
     dialog(null);
     if(changes.remove?.some(x=>x.id===location)){
@@ -248,7 +252,7 @@ export function LibraryDialog({browser}){
       else if(type==='move'){
         if(!index.groups.has(target)||isFolder(index.groups.get(target)))throw Error('目标系列已移除');
         const assets=single.filter(k=>index.parent.get(k)!==target).map(k=>({
-          ...index.materials.get(k),seriesID:target,updatedAt:new Date().toISOString()}));
+          ...index.materials.get(k),seriesID:storedSeriesID(target),updatedAt:new Date().toISOString()}));
         if(!assets.length)throw Error('已在该系列中');
         await commit({assets});
       }else if(type==='delete'){
@@ -276,7 +280,7 @@ export function LibraryDialog({browser}){
           {type==='delete'?<>
             <div className="delete-list">{task.ids.map(k=><div key={k}>{index.groups.get(k)?.title||index.materials.get(k)?.title}</div>)}</div>
             {deletion?.groups.length>0&&<p>{deletion.groups.length} 个未选子项将移至上级。</p>}
-            {deletion?.assets.length>0&&<p>{deletion.assets.length} 件素材将移出系列，可在素材库平铺查看。</p>}
+            {deletion?.assets.length>0&&<p>{deletion.assets.length} 件素材将移至“未归入系列”。</p>}
             <p>{groups?'保留全部 '+included.size+' 件素材。':'文件夹和系列会保留。'}可从最近删除恢复。</p>
           </>:null}
       {(reason||error)&&<p role="alert">{reason||error}</p>}
@@ -308,6 +312,7 @@ export function useGroupDrag(browser){
     const move=ev=>{
       if(ev.pointerId!==e.pointerId)return;
       if(!s.armed){if(Math.hypot(ev.clientX-s.x,ev.clientY-s.y)>8)stop();return;}
+      if(id===OUTSIDE)return;
       if(!s.moved&&Math.hypot(ev.clientX-s.x,ev.clientY-s.y)<8)return;
       s.moved=true;
       ev.preventDefault();

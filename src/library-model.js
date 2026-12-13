@@ -16,7 +16,7 @@ export function seriesInventoryTotals(assets,projects=[],records=[]){
 }
 // A tidy cover has nine cells; a layered cover may use every selected item.
 export function seriesCovers(series, assets) {
-  const members = assets.filter(a => a.seriesID === series.id && !a.isProjectInternal);
+  const members = assets.filter(a => (series.virtual?!a.seriesID:a.seriesID===series.id)&&!a.isProjectInternal);
   const byID=new Map(members.map(asset=>[asset.id,asset]));
   const chosen=[...new Set(series.coverAssetIDs||[])].filter(id=>byID.has(id));
   const selected=chosen.length?chosen.map(id=>byID.get(id)):members;
@@ -29,7 +29,7 @@ export function searchableSeries(series, assets) {
   return [series.title, series.introduction,series.purchaseMerchant,
     series.purchaseMethod?purchaseMethodLabel(series.purchaseMethod):'',
     ...(series.styleTags || []), ...(series.semanticTags || []),
-    ...assets.filter(a => a.seriesID === series.id && !a.isProjectInternal).flatMap(a =>
+    ...assets.filter(a => (series.virtual?!a.seriesID:a.seriesID===series.id)&&!a.isProjectInternal).flatMap(a =>
       [searchableAssetText(a)])]
     .join(' ').normalize('NFKC').toLocaleLowerCase();
 }

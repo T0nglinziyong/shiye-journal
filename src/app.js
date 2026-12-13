@@ -1,6 +1,6 @@
 import {creationMaterial,confirmedImprint,applyImprint} from './creation-material.js';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
-import {folderRecords,libraryIndex,saveHierarchy} from './library-hierarchy.js';
+import {folderRecords,catalogIndex,OUTSIDE,OUTSIDE_META,outsideSeries,saveHierarchy} from './library-hierarchy.js';
 import {applySceneWeave} from './scene-weave-edit.js';
 import {applyInspectorMask} from './scene-mask-edit.js';
 import {createEditorLettering,reflowEditorLettering} from './editor-lettering.js';
@@ -597,7 +597,7 @@ function captureNavigation(scrollY=window.scrollY){
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
   workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
   libraryView:parity.libraryView,locationID:parity.locationID,
-  expandedGroups:parity.expandedGroups||[],groupFilter:parity.groupFilter||'all',
+  preFilterScroll:parity.preFilterScroll,expandedGroups:parity.expandedGroups||[],
   seriesQuery:parity.seriesQuery||'',seriesSort:parity.seriesSort||'created',
   seriesAscending:!!parity.seriesAscending,seriesFilters:snapshotSeriesContentFilters(),
   selectionMode:parity.selectionMode,selected:[...parity.selected],
@@ -628,7 +628,7 @@ function validNavigation(snapshot){
     if(!project?.drafts?.length)return false;
   }
   if(snapshot.route==='import'&&!state.importRecords.length)return false;
-  if(snapshot.route==='library'&&snapshot.seriesID!=='all'&&snapshot.seriesID!=='none'&&
+  if(snapshot.route==='library'&&snapshot.seriesID!=='all'&&snapshot.seriesID!=='none'&&snapshot.seriesID!==OUTSIDE&&
     !state.series.some(series=>series.id===snapshot.seriesID))return false;
   return true;
 }
@@ -647,7 +647,7 @@ function applyNavigation(snapshot){
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
   parity.workFilters=snapshot.workFilters||null;
-  parity.expandedGroups=snapshot.expandedGroups||[];parity.groupFilter=snapshot.groupFilter||'all';
+  parity.preFilterScroll=snapshot.preFilterScroll;parity.expandedGroups=snapshot.expandedGroups||[];
   parity.locationID=snapshot.locationID||null;parity.libraryView=snapshot.libraryView;
   parity.seriesQuery=snapshot.seriesQuery||'';parity.seriesSort=snapshot.seriesSort||'created';
   parity.seriesAscending=!!snapshot.seriesAscending;
@@ -700,7 +700,7 @@ function navigateBack(fallback='series'){
         replaceHistory:true});return;
     }
     if(section==='library'){
-      const index=libraryIndex(state);
+      const index=catalogIndex(state);
       if(state.route==='assetDetail'){
         navigateCatalog('group',index.parent.get(state.detailAssetID)||null,true);
       }else{
@@ -900,8 +900,8 @@ function navigateCatalog(view,id=null,returning=false){
       route(prior.route,{restoreSnapshot,replaceHistory:true});return;
     }
   }
-  parity.expandedGroups=[];parity.groupFilter='all';
-  const nested=view==='group'&&state.series.some(x=>x.id===id);
+  parity.preFilterScroll=null;parity.expandedGroups=[];
+  const nested=view==='group'&&(id===OUTSIDE||state.series.some(x=>x.id===id));
   const flat=['flat','pending','trash'].includes(view);
   if(view==='trash')finishSelection(parity);
   parity.libraryTab=view==='flat'?'all':flat?view:'series';
@@ -994,7 +994,10 @@ function render(){
       ?createElement(LibraryBrowser,{state,selection:parity,source:image,kindName,format:fmt,onAction:handle,
         onSelectionToggle:selectionToggle,onBatchAction,onBatchError,inventoryDialogProps,
         onEditAsset:openDetail,onEditSeries:openSeriesEditor,seriesCovers,
-        onFilter:(key,value)=>actionStore.dispatch({type:'library/filter',payload:{key,value}}),
+        onFilter:async(key,value)=>{
+          await actionStore.dispatch({type:'library/filter',payload:{key,value}});
+          if(state.route==='series')window.dispatchEvent(new Event('shiye-library-refresh'));
+        },
         onSave:async changes=>{await saveHierarchy(db,state,changes);render();},
         onNavigate:navigateCatalog,onLibraryBack:libraryBack,onAddSeries:id=>{
           if(parity.selectionMode&&parity.selected.size){toast('请先完成当前选择');return;}
@@ -3447,6 +3450,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
       state.userTemplates=journalTemplateRecords(rows.meta);
       state.books=journalBookRecords(rows.meta);
       state.folders=folderRecords(rows.meta);
+      state.outsideSettings=rows.meta?.find(x=>x.id===OUTSIDE_META);
       state.inventoryRecords=inventoryRecords(rows.meta);
       if(state.openBookID&&!state.books.some(book=>book.id===state.openBookID))state.openBookID=null;
     }
@@ -3903,11 +3907,18 @@ async function openMaterialProcessing(id){
     }}));
 }
 function openSeriesEditor(id,folderID=null){
-  const existing=state.series.find(item=>item.id===id);
-  const members=existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
+  const virtual=id===OUTSIDE;
+  const existing=virtual?outsideSeries(state.outsideSettings):state.series.find(item=>item.id===id);
+  const members=virtual?catalogIndex(state).members.get(OUTSIDE):existing?state.assets.filter(item=>item.seriesID===id&&!item.isProjectInternal):[];
   openOverlay(createElement(SeriesEditorDialog,{series:existing,members,
     defaultCoverLayout:state.preferences.seriesCoverLayout,
     source:image,onClose:closeOverlay,onSave:async values=>{
+      if(virtual){
+        const settings={id:OUTSIDE_META,kind:'libraryOutsideSettings',introduction:values.introduction,
+          coverLayout:values.coverLayout,coverAssetIDs:values.coverAssetIDs,updatedAt:new Date().toISOString()};
+        await db.put('meta',settings);
+        state.outsideSettings=settings;render();toast('系列已保存');return;
+      }
       const next={folderID,...existing,id:existing?.id||uid(),
         createdAt:existing?.createdAt||new Date().toISOString(),
         title:values.title,introduction:values.introduction,
@@ -5667,7 +5678,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     state.similarReturnStack=[];state.similarReturnToken=0;
     similarIndexSignature=null;similarIndexPromise=null;similarFirstSyncPromise=null;similarResultCache.clear();
     state.activeProject=null;state.activeDraft=null;
-    state.assets=[];state.folders=[];state.series=[];parity.locationID=null;parity.libraryView=null;state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
+    state.assets=[];state.outsideSettings=null;state.folders=[];state.series=[];parity.locationID=null;parity.libraryView=null;state.projects=[];state.books=[];state.inventoryRecords=[];state.openBookID=null;state.trash=[];state.basket=[];
     privateImages.invalidate();staticSources.clear();
     deferredSyncedPreferences=null;deferredSyncedAISettings=null;
     clearTimeout(matchingDefaultsTimer);matchingDefaultsTimer=null;
@@ -5688,6 +5699,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     if(cachedMeta){
       state.books=journalBookRecords(cachedMeta);
       state.folders=folderRecords(cachedMeta);
+      state.outsideSettings=cachedMeta.find(x=>x.id===OUTSIDE_META);
       state.inventoryRecords=inventoryRecords(cachedMeta);
       const preferences=cloudPreferencesFromMeta(cachedMeta);
       const aiSettings=cloudAISettingsFromMeta(cachedMeta);

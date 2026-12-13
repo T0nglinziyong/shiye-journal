@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {libraryIndex,folderCountLabel,folderSamples,folderRecords,editFolder,moveGroups,removalPlan,resolveLibrarySelection,saveHierarchy} from '../src/library-hierarchy.js';
+import {OUTSIDE,catalogIndex,scopedAssets,storedSeriesID,libraryIndex,folderCountLabel,folderSamples,folderRecords,editFolder,moveGroups,removalPlan,resolveLibrarySelection,saveHierarchy} from '../src/library-hierarchy.js';
 import {changeTrash} from '../src/trash-actions.js';
 import {validateRestoredRecords} from '../src/backup-integrity.js';
 import {beginSelection,syncSelectionScope,reconcileSelectedRecords} from '../src/library-selection-model.js';
@@ -92,4 +92,29 @@ test('folder covers balance nested series, respect preferred assets and retain t
 test('folder subtitles hide empty categories',()=>{
   assert.deepEqual([[0,0],[0,2],[3,0],[3,2]].map(args=>folderCountLabel(...args)),
     ['0 个系列','2 个系列','3 个文件夹','3 个文件夹，2 个系列']);
+});
+test('unassigned series projects loose materials once without changing their stored ownership',()=>{
+  const state=fixture();
+  state.outsideSettings={title:'忽略',introduction:'等归类',coverLayout:'grid'};
+  state.assets.push({id:'missing',seriesID:'removed'},{id:'private',hidden:true});
+  const index=catalogIndex(state),outside=index.groups.get(OUTSIDE);
+  assert.equal(outside.title,'未归入系列');
+  assert.equal(outside.introduction,'等归类');
+  assert.equal(outside.coverLayout,'grid');
+  assert.equal(index.children.get(null).filter(g=>g.id===OUTSIDE).length,1);
+  assert.equal(index.members.has(null),false);
+  assert.equal(index.parent.get('missing'),OUTSIDE);
+  assert.equal(state.assets.at(-2).seriesID,'removed');
+  assert.deepEqual(scopedAssets(index,null).map(a=>a.id),['a','b','loose','missing']);
+  assert.deepEqual(scopedAssets(index,root).map(a=>a.id),['a','b']);
+  assert.deepEqual(scopedAssets(index,'s').map(a=>a.id),['a','b']);
+  assert.deepEqual(scopedAssets(index,OUTSIDE).map(a=>a.id),['loose','missing']);
+  assert.deepEqual([...resolveLibrarySelection(index,new Set([OUTSIDE])).included],['loose','missing']);
+  assert.throws(()=>moveGroups(index,[outside],root),/不能移动/);
+  assert.throws(()=>removalPlan(index,[outside]),/不能删除/);
+  assert.equal(storedSeriesID(OUTSIDE),null);
+  assert.equal(storedSeriesID('s'),'s');
+  state.assets[3].seriesID='s';state.assets[4].seriesID='s';
+  assert.ok(!catalogIndex(state).children.get(null).some(g=>g.id===OUTSIDE));
+  assert.equal(state.series.length,2);
 });
