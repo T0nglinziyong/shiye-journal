@@ -92,7 +92,9 @@ import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
 import {submitSegmentationJob,submitMaskRefinementJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
-import {syncImageVectors,cachedImageVectors,rankImageSimilarity} from './image-similarity.js';
+import {loadMatchingProfiles,refineMatchingProfiles} from './matching-profile-sync.js';
+import {devOrigin as matchingDevOrigin} from './matching-experiment-access.js';
+import {syncImageVectors,cachedImageVectors,rankImageSimilarity,cacheMatchingProfiles} from './image-similarity.js';
 import {setMatchingVectors} from './matching-view.js';
 import {selectedMatchUses} from './journal-match-uses.js';
 import {planLegacyInventoryConversion} from './legacy-inventory-conversion.js';
@@ -312,6 +314,16 @@ async function prepareMatchingVectorIndex(){
       return (data||[]).map(row=>({...row,embedding:JSON.parse(row.embedding)}));
     });
     await publish();
+    if(location.origin===matchingDevOrigin&&account===state.accountId){
+      const active=()=>state.accountId===account&&cloudSessionReady&&signature===materialImageSignature();
+      const local=await cachedImageVectors(account,state.assets);
+      const records=await loadMatchingProfiles(account,local,cloudClient(),active);
+      if(records.length&&active()){
+        const refined=await refineMatchingProfiles(account,local,state.assets,records);
+        await cacheMatchingProfiles(account,refined,active);
+        await publish();
+      }
+    }
   }catch(error){
     matchingVectorNextCheck=Date.now()+15000;
     recordRuntimeIssue('handled',error,'matching',{phase:'vector-index'});

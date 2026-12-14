@@ -8,7 +8,7 @@ const recommendationCache=new WeakMap();
 const matchingVectorCache=new WeakMap();
 export function setMatchingVectors(state,account,rows){
  const previous=matchingVectorCache.get(state);
- const signature=rows.map(row=>`${row.assetId}:${row.revision}`).join('|');
+ const signature=rows.map(row=>`${row.assetId}:${row.revision}:${row.profileVersion||''}`).join('|');
  if(previous?.account===account&&previous.signature===signature)return;
  matchingVectorCache.set(state,{account,rows,signature,revision:(previous?.revision||0)+1});
 }

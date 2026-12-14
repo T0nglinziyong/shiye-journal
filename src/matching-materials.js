@@ -129,13 +129,14 @@ function directionScores(asset,selected,anchors,vector,intent,styles,purposes,pa
   ?Math.min(2,Math.max(0,contrast-.5)*4):0;
  const visualScore=x=>x==null?null:scoreCos(x);
  return {
-  '配色协调':meanSignals([[visualScore(color),.60],[physical.histogram,.30],[fallbackColor,.9],[textColor,.10]]),
-  '主题呼应':meanSignals([[visualScore(semantic),.35],[visualScore(theme),.17],[physical.theme,.18],[fallbackTheme,.7],[textTheme,.30]]),
+  '配色协调':meanSignals([[visualScore(color),.60],[physical.histogram,.30],[physical.palette,.20],[physical.color,.10],[fallbackColor,.9],[textColor,.10]]),
+  '主题呼应':meanSignals([[visualScore(semantic),.35],[visualScore(theme),.17],[physical.theme,.18],[physical.content,.25],[fallbackTheme,.7],[textTheme,.30]]),
   '结构补足':clamp(roleGain(asset,vector)+purposeBoost(asset,purposes)),
   '风格氛围':meanSignals([[visualScore(style),.30],[visualScore(mood),.18],[physical.style,.18],[physical.mood,.12],
     [indexed?null:Math.max(fallbackStyle,styleHint?9:0),.78],[textStyle,.22]]),
   '材质层次':meanSignals([[visualScore(texture),.30],[physical.texture,.25],[physical.grain,.45],[fallbackTexture,1]]),
-  '尺寸节奏':clamp(sizeFit(asset,selected,pageSize)*.75+(shape!==null?scoreCos(shape):5)*.25-crowding)
+  '尺寸节奏':clamp(meanSignals([[sizeFit(asset,selected,pageSize),.75],[shape!==null?scoreCos(shape):5,.25],
+   [physical.shape,.08],[physical.layout,.12]])-crowding)
  };
 }
 // Shared with the isolated five-direction control used by the dev experiment.

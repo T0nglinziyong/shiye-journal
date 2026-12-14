@@ -8,8 +8,9 @@ function Results({data}){
  const {control,current}=data;
  return <>
   <p>个人素材 {data.library} 件 · 待整理 {data.pending} · 已用完且已整理 {data.used}</p>
-  <p>可推荐 {data.eligible} 件，其中 {data.indexed} 件有图像向量。</p>
+  <p>可推荐 {data.eligible} 件，其中 {data.indexed} 件有图像向量，{data.profiled} 件有完整推荐特征。</p>
   {data.indexed<data.eligible&&<p>缺少向量的素材使用标签等信息。索引同步后可重跑。</p>}
+  {data.profiled<data.indexed&&<p>部分推荐特征尚未同步，本次对这些素材使用基础向量。</p>}
   {!data.queries?<p>需要至少两件可推荐素材。</p>:<>
    <p>共 {data.queries} 轮，每轮取前 {data.k} 件，平均替换 {data.replaced} 件。</p>
    <table style={{width:'100%',fontSize:'inherit',textAlign:'left'}}>

@@ -53,7 +53,7 @@ export function evaluateLibrary({assets,vectors=[],includePresets=false},notify=
  }
  const prepared=[...indexed.values()];
  const report={library:library.length,pending:library.length-eligible.length,used:eligible.length-pool.length,
-  eligible:pool.length,indexed:indexed.size,queries:0};
+  eligible:pool.length,indexed:indexed.size,profiled:prepared.filter(item=>item.profile).length,queries:0};
  if(pool.length<2)return report;
  const five=empty(),six=empty(),removed=Object.fromEntries(dimensions.map(([name])=>[name,0]));
  let replaced=0;
