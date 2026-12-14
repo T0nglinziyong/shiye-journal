@@ -23,9 +23,15 @@ export function projectedAttributes(embedding){
  projectCache.set(embedding,result);
  return result;
 }
+const validEmbeddings=new WeakSet();
 export function preparedMatchingVector(row){
  if(row?.modelKey!==matchingVectorModel||row.embedding?.length!==dimensions)return null;
- return {...row,projected:row.projected||projectedAttributes(row.embedding)};
+ const vector=row.embedding;
+ if(!validEmbeddings.has(vector)){
+  if(!(Array.isArray(vector)||ArrayBuffer.isView(vector))||!vector.every(Number.isFinite)||!vector.some(x=>x!==0))return null;
+  validEmbeddings.add(vector);
+ }
+ return {...row,projected:row.projected||projectedAttributes(vector)};
 }
 const attributePatterns={
   color:{red:/红|赤|朱|crimson|\bred\b/,coral:/珊瑚|鲑|coral|salmon/,pink:/粉|玫瑰|pink|rose/,orange:/橙|桔|orange/,yellow:/黄|柠檬|yellow/,gold:/金|姜黄|赭|gold|ochre/,green:/绿|草色|green/,mint:/薄荷|mint/,teal:/青|湖蓝|蓝绿|turquoise|teal|cyan/,blue:/蓝|蔚蓝|blue/,navy:/藏蓝|海军蓝|深蓝|navy/,purple:/紫|薰衣草|purple|violet|lilac/,brown:/棕|褐|咖色|brown/,beige:/米色|米白|奶油|象牙|beige|cream|ivory/,gray:/灰|银|gray|grey|silver/,black:/黑|black/,white:/白|white/,pastel:/浅淡|低饱和|柔和|马卡龙|pastel/,vivid:/鲜明|亮色|高饱和|撞色|vivid/,earth:/大地|泥土|土色|earth/,monochrome:/单色|同色系|monochrome/},

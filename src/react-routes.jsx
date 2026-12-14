@@ -31,6 +31,7 @@ import {importPaperDimensions} from './import-save.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
+import {MatchingExperiment} from './react-matching-experiment.jsx';
 import {matchingViewModel} from './matching-view.js';
 import {normalizeRecommendationDirection,recommendationDirections} from './matching-materials.js';
 import {styleGroups,purposeGroups,matchingContentOptions,matchingIntentPlaceholder} from './matching-directions.js';
@@ -1039,7 +1040,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
 
 const matchingPurposes=purposeGroups.flatMap(group=>group.options);
 const recommendationFilters=recommendationDirections;
-const recommendationDescriptions={全部:'综合属性向量、用途互补与尺寸的加权评分',结构补足:'补充画面作用与版面承载关系',配色协调:'按颜色属性子空间寻找协调素材',主题呼应:'按图像语义和页面想法寻找呼应素材',风格材质:'按风格、材质和氛围属性子空间搭配',尺寸节奏:'结合形状属性与真实尺寸形成层次',换一个:'查看换下的素材，也可重新加入推荐'};
+const recommendationDescriptions={全部:'综合属性向量、用途互补与尺寸的加权评分',结构补足:'优先补足本页缺少的画面作用',配色协调:'根据色调与颜色分布寻找协调素材',主题呼应:'按图像语义和页面想法寻找呼应素材',风格氛围:'结合画风和情绪选择素材',材质层次:'结合材质、纹理与局部对比度寻找搭配',尺寸节奏:'结合形状属性与真实尺寸形成层次',换一个:'查看换下的素材，也可重新加入推荐'};
 function DirectionGroup({groups,values,type,onChange}){
   return groups.map(group=><label key={group.id}>{group.label}<select className="match-direction-choice"
     data-direction={type} data-group={group.id} aria-label={group.label}
@@ -1273,6 +1274,7 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
     </div></details>
       <details className="panel match-recommendations" open><summary className="match-panel-head"><h2>素材架</h2><small>{shelfRows.length} 件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary><div className="match-fold-body">
         <div className="match-shelf-tabs" role="tablist" aria-label="素材来源">{[['recommend','智能搭配'],['all','全部素材'],['used','已使用素材']].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={shelfTab===id} onClick={()=>{setShelfTab(id);setShelfLimit(80);}}>{label}</button>)}</div>
+        {shelfTab==='recommend'?<MatchingExperiment key={state.accountId} state={state}/>:null}
         <input className="match-shelf-search" type="search" value={shelfQuery} onChange={event=>{setShelfQuery(event.target.value);setShelfLimit(80);}} placeholder="搜索名称、标签或类型" aria-label="搜索素材"/>
         {shelfTab==='all'?<div className="match-shelf-filters"><select aria-label="筛选系列" value={shelfSeries} onChange={event=>{setShelfSeries(event.target.value);setShelfLimit(80);}}><option value="all">全部系列</option><option value="none">系列外</option>{state.series.map(series=><option key={series.id} value={series.id}>{series.title}</option>)}</select>
           <select aria-label="筛选类型" value={shelfKind} onChange={event=>{setShelfKind(event.target.value);setShelfLimit(80);}}><option value="all">全部类型</option>{shelfKinds.map(kind=><option key={kind} value={kind}>{kindName(kind)}</option>)}</select></div>:null}
