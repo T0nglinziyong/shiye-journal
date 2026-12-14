@@ -15,6 +15,6 @@ export function experimentSnapshot(assets,vectors,account){
   assets:rows.map(x=>({...Object.fromEntries(fields.map(k=>[k,x[k]])),
    categoryEvidence:{role:{source:x.categoryEvidence?.role?.source}}})),
   vectors:vectors.filter(x=>x.account===account&&ids.has(x.assetId)).map(
-   ({assetId,embedding,modelKey,projected,texture,labHistogram})=>({assetId,embedding,modelKey,projected,texture,labHistogram}))
+   ({assetId,embedding,modelKey,projected,texture,labHistogram,profile,profileVersion})=>({assetId,embedding,modelKey,projected,texture,labHistogram,profile,profileVersion}))
  };
 }

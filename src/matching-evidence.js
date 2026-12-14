@@ -16,6 +16,7 @@ function normalize(v){
 // relative strengths, never calibrated class probabilities.
 export function appearance(row){
  if(!row)return null;
+ if(row.profile?.groups)return row.profile.groups;
  const signature=row.projected||row.embedding;
  if(cache.has(signature))return cache.get(signature);
  const profile={};
@@ -35,8 +36,26 @@ function overlap(a,b){
  for(let i=0;i<a.length;i++)total+=Math.sqrt(a[i]*b[i]);
  return clip(total);
 }
+// Bidirectional coverage in 8-bit Lab. Weights come from the alpha grid.
+function coverage(source,target){
+ let total=0;
+ for(const {lab:x,weight} of source){
+  let best=0;
+  for(const {lab:y,weight:w} of target){
+   const d=((x[0]-y[0])/46)**2+((x[1]-y[1])/19)**2+((x[2]-y[2])/19)**2;
+   best=Math.max(best,Math.exp(-.5*d)*Math.min(1,Math.sqrt(w/.16)));
+  }
+  total+=weight*best;
+ }
+ return clip(total);
+}
 function pair(a,b){
  const left=appearance(a),right=appearance(b),result={};
+ if(a.profile&&b.profile){
+  for(const key of ['content','layout','color','shape'])result[key]=overlap(left[key],right[key]);
+  const x=a.profile.zones,y=b.profile.zones;
+  result.palette=(coverage(x,y)+coverage(y,x))/2;
+ }
  for(const name of ['theme','style','texture','mood']){
   if(left[name]&&right[name])result[name]=overlap(left[name],right[name]);
  }
@@ -87,7 +106,13 @@ export function roleMass(asset,row){
   add('accent',.5*signal('compact'));
   add('support',.5*signal('organic'));
  }
- return normalize(role);
+ const geometryPrior=normalize(role);
+ if(override||!row?.profile)return geometryPrior;
+ const prediction=row.profile.groups.role;
+ const label=roles.indexOf(asset.role);
+ const catalog=label>=0&&asset.categoryEvidence?.role?.source==='ai' ? .4 : 0;
+ const mix=geometryPrior.map((x,i)=>.25*x+(.75-catalog)*prediction[i]+(i===label?catalog:0));
+ return normalize(mix);
 }
 
 // Marginal gain of sum_r (1-exp(-count_r/tau_r))/(1-exp(-1/tau_r)).
