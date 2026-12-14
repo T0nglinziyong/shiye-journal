@@ -1,0 +1,24 @@
+name: Encode public material descriptions
+on:
+  push:
+    branches: [feat/encode-public-matching-text-v1]
+permissions:
+  contents: read
+jobs:
+  encode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install --quiet torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet 'transformers==4.55.4' sentencepiece protobuf pillow
+      - run: python scripts/build-matching-prototypes.py
+        env:
+          HF_HUB_DISABLE_XET: '1'
+          PRINT_MODEL_INDEX: '1'
