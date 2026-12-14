@@ -17,3 +17,38 @@
 模型名中的 `224` / `384` 是输入分辨率，不是向量维度；两版 Base 均为 768 维。当前采用 384 像素版；224 像素版只用于对照测试，不与当前索引混用。SigLIP 2 文本编码只在构建搭配属性索引时离线运行；搭配页复用该图像索引与预编码投影基，不在每次推荐时运行模型。详见 [搭配向量推荐](../docs/MATCHING_VECTOR_RECOMMENDATIONS.md)。
 
 缺少模型配置时 SIFT 索引和手账匹配仍可运行；“找相似”会明确提示图像模型尚未配置。只准备模型而没有数据库迁移会使索引任务失败，故必须按上述顺序部署。图片语义向量是“外观相似”的候选排序，不应被当作同一实物的证据。
+
+## 独立搭配特征服务
+
+沿用原计算进程生成的 768 维图像向量、颜色与纹理统计。新进程用 CPU 将向量与仓库中固定版本的 SigLIP 2 文本向量比较，生成 9 组共 121 项分布，写入独立推荐表。它不下载图片，不修改素材分类，不需要模型密钥。前端按素材和图像版本同步，选材时在本地进行近邻修正和六项打分。
+
+### 首次配置数据库
+
+在隔离环境运行 `node scripts/test-material-image-vectors-db.mjs`。备份后应用 `deploy/cloudbase/024-matching-profiles.sql`，确认 019 已安装。默认没有账号加入。仅在私有数据库控制台为明确授权的单个账号运行以下初始化 SQL，替换示例 ID。先确认图像索引已就绪，且 pgvector 位于 shiye_extensions。固定参考均值可避免每次入库都使旧缓存失效。保持图像向量单位化，均值本身不再归一化。不要将账号、均值或密钥提交到仓库。
+
+```sql
+insert into public.shiye_matching_scopes_v1(scope,user_id,center)
+select 'personal',user_id,shiye_extensions.avg(embedding)::real[]
+from public.shiye_matching_sources_v1
+where user_id='REPLACE_WITH_CONSENTED_ACCOUNT_ID'
+group by user_id;
+```
+
+检查恰好插入一行。已初始化的账号不要重复初始化。其他独立实例可配置不同的 SHIYE_MATCHING_SCOPE。仅原计算服务器服务角色可调用两个 RPC，客户端只读本人结果。更换校准集、模型或文本向量时须升级版本并重新回填，同版不覆盖现有有效行。
+
+### 在计算主机上启动
+
+使用原计算服务的 Linux 用户、Node 24 和原有 `~/.config/shiye-compute/worker.env`。复用 SHIYE_CLOUDBASE_ENV_ID 和 SHIYE_CLOUDBASE_SERVICE_KEY。无需重启原来的 GPU 服务。进入新代码的仓库根目录执行下列命令。
+
+```sh
+bash compute-server/start-matching-profiles.sh
+journalctl --user -u shiye-matching-profiles.service -n 20 --no-pager
+```
+
+脚本先用只读模式校验配置和待处理数据，成功后安装并启动用户级 systemd 服务。服务每 90 秒检查一次，失败时逐步退避到 15 分钟。可用 `systemctl --user disable --now shiye-matching-profiles.service` 单独停止。手动诊断可用以下命令，替换为 `--once` 会写入一轮。
+
+```sh
+node --env-file="$HOME/.config/shiye-compute/worker.env" compute-server/matching-profiles.mjs --check
+```
+
+pending 只包含已完成图像索引且推荐记录缺失或过期的素材。新图等待原服务索引完成，待处理为零不能证明上游已完成。written 是本轮落库数量，stale 是写入时已过期或已处理的数量，invalid 是缺少合格向量或测量值的数量。异常条目留到下一轮，应检查原图索引。换图时客户端忽略旧特征，数据库提交前再次比对版本。删除向量会级联删除独立特征。移除授权时应先停用服务，并由数据库管理员清理该账号的校准记录。

@@ -82,7 +82,7 @@ jobs:
                 *) creative_only=false; break ;;
               esac
             done < <(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")
-            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -qx 'deploy/cloudbase/018-material-image-vectors.sql'; then
+            if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Exq 'deploy/cloudbase/(018-material-image-vectors|019-siglip2-image-vectors|024-matching-profiles)\.sql|scripts/test-material-image-vectors-db\.mjs|tests/sql/matching-profiles\.assert\.sql'; then
               image_vectors_changed=true
             fi
             if git diff --name-only "$BASE_SHA" "$GITHUB_SHA" | grep -Eq '^deploy/cloudbase/(020-material-match-shortlist|021-manual-material-match|022-material-match-all-regions)\.sql$'; then
