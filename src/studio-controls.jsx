@@ -29,15 +29,8 @@ const erasers=[['fine','精细','只修最上层命中的一笔，保留交叠�
 export function EraserTypes({tools,setting}){
   const style=tools.fabricEraserStyle||'standard';
   return <>
-    <div className="desk-samples">{erasers.map(([id,label])=>
-      <button key={id} type="button" aria-label={label+'橡皮擦'} aria-pressed={style===id}
-        onClick={()=>setting('fabricEraserStyle',id)}>
-        <svg viewBox="0 0 92 38" fill="none" strokeLinecap="round">
-          <path stroke="#dbaf73" strokeWidth="5" d={id==='fine'?'M12 27L79 10':id==='standard'?'M12 27L36 21M57 16L79 10':'M12 27L79 10'} opacity={id==='brush'?.2:1}/>
-          <path stroke="currentColor" strokeWidth="3.5" d={id==='brush'?'M12 11Q24 6 36 13T79 27':'M12 11Q24 6 36 13M56 23Q68 31 79 27'} opacity={id==='brush'?.2:1}/>
-          <circle cx="46" cy="19" r="9" stroke="currentColor" strokeDasharray={id==='brush'?'3 3':undefined}/>
-          {id==='fine'?<circle cx="46" cy="19" r="1.8" fill="currentColor"/>:null}
-        </svg>{label}</button>)}</div>
+    <Choices label="橡皮擦模式" options={erasers.map(([id,label])=>[id,label])}
+      value={style} change={id=>setting('fabricEraserStyle',id)}/>
     <p className="desk-note">{erasers.find(e=>e[0]===style)?.[2]}</p>
     <Choices label="擦除范围" options={[[ 'all','全部笔迹'],['pen','仅画笔'],['marker','仅荧光笔']]}
       value={tools.fabricEraserScope||'all'} change={v=>setting('fabricEraserScope',v)}/>
@@ -46,42 +39,36 @@ export function EraserTypes({tools,setting}){
 
 // Draw small swatches in the chosen ink, keeping previews independent of canvas zoom.
 function InkSample({kind,color}){
-  const marker=kind==='straight'||kind==='free';
   const stroke={
     pressure:'M6 29C21 8 28 8 33 20S42 31 52 15Q44 38 34 28T25 17Q21 15 6 29',
     ballpoint:'M6 26Q18 12 23 20T35 20Q39 14 42 20T52 15',
-    brush:'M5 29Q24 0 36 17Q43 27 51 15Q45 37 29 23Q24 18 5 29',
-    straight:'M8 24L50 18',free:'M7 26Q22 12 32 19T51 17'
+    brush:'M5 29Q24 0 36 17Q43 27 51 15Q45 37 29 23Q24 18 5 29'
   }[kind];
   return <svg viewBox="0 0 92 42" aria-hidden="true">
-    <path d={stroke} fill={marker||kind==='ballpoint'?'none':color} stroke={color}
-      strokeWidth={marker?9:kind==='ballpoint'?1.8:.7} opacity={marker?.78:1} strokeLinecap={marker?'square':'round'}/>
+    <path d={stroke} fill={kind==='ballpoint'?'none':color} stroke={color}
+      strokeWidth={kind==='ballpoint'?1.8:.7} strokeLinecap="round"/>
     <g transform="translate(54 19) rotate(-33)" stroke="#574d3e" strokeWidth=".8" strokeLinejoin="round">
       {kind==='pressure'?<>
         <path d="M0 0L12-6 18-4V4L12 6Z" fill="#e5bd78"/><path d="M0 0H11"/><circle cx="11" r="1.15" fill="#594634"/>
-      </>:kind==='brush'?<path d="M0 0Q3-7 16-4V4Q7 5 0 0" fill={color}/>:marker?
-        <path d="M1-1L8-6H16V6H1Z" fill={color}/>:<path d="M0 0L14-4V4Z" fill="#d8cdb9"/>}
-      <rect x="14" y={marker?-7:-5} width="34" height={marker?14:10} rx="1" fill={marker?'#ebe3d4':color}/>
+      </>:kind==='brush'?<path d="M0 0Q3-7 16-4V4Q7 5 0 0" fill={color}/>:<path d="M0 0L14-4V4Z" fill="#d8cdb9"/>}
+      <rect x="14" y="-5" width="34" height="10" rx="1" fill={color}/>
       <path d="M15-4V4M18-4V4" stroke="#edd6a8" strokeWidth="1.45"/>
       <path d="M20-2H44" stroke="#fff" opacity=".52" strokeWidth="1.5"/>
     </g>
   </svg>;
 }
 
-function InkChoices({choices,value,change,color,label}){
-  return <div className="desk-samples" role="group" aria-label={label}>{choices.map(([id,name])=>
-    <button type="button" key={id} aria-pressed={value===id} onClick={()=>change(id)}>
+export function PenTypes({tools,setting,color}){
+  const choices=[['pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']];
+  return <div className="desk-samples" role="group" aria-label="画笔类型">{choices.map(([id,name])=>
+    <button type="button" key={id} aria-pressed={(tools.fabricPenStyle||'pressure')===id}
+      onClick={()=>setting('fabricPenStyle',id)}>
       <InkSample color={color} kind={id}/>{name}</button>)}</div>;
 }
 
-export function PenTypes({tools,setting,color}){
-  return <InkChoices label="画笔类型" choices={[[ 'pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']]}
-    value={tools.fabricPenStyle||'pressure'} change={id=>setting('fabricPenStyle',id)} color={color}/>;
-}
-
-export function MarkerTypes({tools,setting,color}){
-  return <InkChoices label="荧光笔模式" choices={[[ 'free','自由绘制'],['straight','直线绘制']]}
-    value={tools.fabricMarkerStraight?'straight':'free'} change={id=>setting('fabricMarkerStraight',id==='straight')} color={color}/>;
+export function MarkerTypes({tools,setting}){
+  return <Choices label="荧光笔模式" options={[[false,'自由绘制'],[true,'直线绘制']]}
+    value={!!tools.fabricMarkerStraight} change={straight=>setting('fabricMarkerStraight',straight)}/>;
 }
 
 export function LassoOptions({state,onAction}){
