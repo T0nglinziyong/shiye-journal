@@ -171,6 +171,9 @@ export function MaterialPieceImage({asset,item,source}){
 function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
   sceneRevision,selected,onAction}){
   const [scope,setScope]=useState('focus');
+  const [searchOpen,setSearchOpen]=useState(false);
+  const search=useRef(null);
+  useLayoutEffect(()=>{if(searchOpen)search.current?.focus();},[searchOpen]);
   const [direction,setDirection]=useState('全部');
   const [batch,setBatch]=useState(0);
   const [revision,refresh]=useState(0);
@@ -217,14 +220,19 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
     return list;
   },[tab,draft.items,materials,byID,group,kind,query,ranked,visibleSide,matching,suggestions]);
   useEffect(()=>{setShown(40);setBatch(0);},[tab,query,group,kind,basis,direction,focusID,sceneRevision]);
-  const stride=innerWidth<700?Math.max(3,Math.floor((innerWidth-20)/84)):6;
+  const stride=innerWidth<700?Math.max(4,Math.floor((innerWidth-16)/65)):6;
   const start=matching&&rows.length?batch%rows.length:0;
   const ordered=start?rows.slice(start).concat(rows.slice(0,start)):rows;
   return <><div className="swift-segments">
     {[['used','本页使用'],['standby','本页备选'],['match','智能搭配'],['all','所有素材']].map(([id,label])=><button
       key={id} type="button" data-material-tab={id} data-val={id==='all'?'material':undefined} aria-pressed={tab===id}
       className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
-  </div><div className="studio-search"><input className="canvas-material-search" type="search" value={query}
+  </div><div className="picker-controls" data-match={matching} data-searching={searchOpen||!!query}>
+    {matching?<button type="button" className="picker-search-toggle" aria-expanded={searchOpen||!!query}
+      aria-label={searchOpen||query?'关闭搜索':'搜索推荐素材'} onClick={()=>{
+        if(searchOpen||query){setSearchOpen(false);setQuery('');}else setSearchOpen(true);
+      }}><Glyph name={searchOpen||query?'close':'search'}/></button>:null}
+    <div className="studio-search"><input ref={search} className="canvas-material-search" type="search" value={query}
     onChange={event=>setQuery(event.target.value)} placeholder="搜索素材" aria-label="搜索可用素材"/>
     {matching&&rows.length>1?<button type="button" onClick={()=>setBatch(b=>b+Math.min(stride,Math.ceil(rows.length/2))>=rows.length?0:b+Math.min(stride,Math.ceil(rows.length/2)))}>换一组</button>:null}</div>
     {matching?<div className="canvas-material-filters">
@@ -244,13 +252,14 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
     </select><select aria-label="过滤素材类型" value={kind} onChange={event=>setKind(event.target.value)}>
       {[['all','全部类型'],...materialKinds].map(([id,label])=><option key={id} value={id}>{label}</option>)}
     </select></div>}
+    </div>
     <div className="canvas-picker-grid" data-matching={matching} key={JSON.stringify([tab,basis,direction,query,group,kind,start])} onScroll={event=>{
       const node=event.currentTarget;
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)setShown(count=>Math.min(rows.length,count+40));
     }}>{ordered.slice(0,shown).map(({asset,item})=>{
       const stamp=asset.kind==='seal'&&(!item||item.imprintPlacement);
       const imprint=stamp&&!item&&confirmedImprint(asset);
-      return <button type="button" key={item?.id||asset.id} data-material-id={asset.id}
+      return <button type="button" key={item?.id||asset.id} data-material-id={asset.id} aria-label={matching?asset.title:undefined}
         data-imprint-id={stamp?asset.id:undefined} data-picker-item={item?.id} data-no-drop={item&&!item.isParked||item?.isLocked||matching&&basis==='replace'?'':undefined}
         onClick={()=>{
           if(matching&&basis==='replace'){
@@ -572,7 +581,7 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
         {['select','pen','eraser','highlighter','lasso','text','shape','tape','layers','paper'].map(kind=>{
           const label=kind==='select'?'推荐':labels[kind];
           return <button type="button" key={kind} data-val={kind} data-act={kind==='select'?undefined:'tool'} data-tooltip={labelForTool(kind)} data-react-action="true"
-            className="btn" title={label} aria-label={label} aria-pressed={active===kind}
+            className="btn" title={label} aria-label={label} aria-pressed={!busy&&panel!=='object'&&active===kind}
             onClick={()=>activate(kind)} dangerouslySetInnerHTML={{__html:iconMarkup(kind==='select'?'sparkles':toolIcons[kind])}}/>;
         })}
       </div></div>

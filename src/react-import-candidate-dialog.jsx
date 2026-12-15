@@ -1,3 +1,4 @@
+import {showDialog} from './input-focus.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {materialKinds,materialRoles} from './material-taxonomy.js';
@@ -20,7 +21,7 @@ export function ImportCandidateDialog({candidate,recordIndex,candidateIndex,onCl
     const closed=()=>closeRef.current();
     modal?.setAttribute('data-press-surface','');
     modal?.addEventListener('close',closed);
-    if(modal&&!modal.open)modal.showModal();
+    if(modal&&!modal.open)showDialog(modal);
     return ()=>{modal?.removeAttribute('data-press-surface');modal?.removeEventListener('close',closed);if(modal?.open)modal.close();};
   },[]);
   const host=document.querySelector('#modal-body');
@@ -79,7 +80,7 @@ export function ImportBackgroundDialog({pattern,color,onChange,onClose}){
     const closed=()=>closeRef.current();
     modal?.setAttribute('data-press-surface','');
     modal?.addEventListener('close',closed);
-    if(modal&&!modal.open)modal.showModal();
+    if(modal&&!modal.open)showDialog(modal);
     return ()=>{modal?.removeAttribute('data-press-surface');modal?.removeEventListener('close',closed);if(modal?.open)modal.close();};
   },[]);
   const host=document.querySelector('#modal-body');

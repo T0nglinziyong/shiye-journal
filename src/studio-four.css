@@ -102,7 +102,6 @@ body.editing .journal-tray .canvas-font-size-stepper input{width:48px;min-width:
 .desk-papers [data-paper=lines] span{background-image:linear-gradient(#a8b6ae77 1px,transparent 1px)!important;background-size:10px 10px!important}
 .desk-papers [data-paper=dots] span{background-image:radial-gradient(#9caf9e 1px,transparent 1px)!important;background-size:10px 10px!important}
 body.editing .journal-tray .fabric-selected-actions button[aria-label]{font-size:12px;height:57px;gap:5px;white-space:nowrap}
-body.editing .journal-tray .fabric-selected-actions button[aria-label=编辑对象]{background:#dfebdf;color:#254e3c}
 body.editing .journal-tray .fabric-selected-actions{gap:6px;margin-bottom:14px}
 .journal-tray .floating-editor-inspector-body .editor-inspector-fields{gap:13px}
 .journal-tray .editor-inspector-fields h3,.journal-tray .editor-inspector-fields h4{font-size:14px;margin:6px 0}
@@ -232,7 +231,7 @@ body.editing .journal-tray .studio-props .studio-row>button:disabled{opacity:.44
 
 /* The empty slot, outline and caption share the actual single-page footprint. */
 .journal-reader [data-page-mode=single] .work-pages-list{
- --page-preview-height:224px;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:20px 16px}
+ grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
 .journal-reader [data-page-mode=single] :is(.work-page-preview,.work-page-add-preview){
  width:min(100%,calc(var(--page-preview-height) * var(--reader-ratio)));height:auto;
  aspect-ratio:var(--reader-ratio);margin-inline:auto;box-sizing:border-box;border-radius:6px}
@@ -241,10 +240,79 @@ body.editing .journal-tray .studio-props .studio-row>button:disabled{opacity:.44
 .journal-reader [data-page-mode=single] :is(.work-page-select,.work-page-add-tile){align-items:center;gap:12px}
 @media(max-width:699px){
  .journal-reader [data-page-mode=single] .work-pages-list{
-  --page-preview-height:min(52vw,212px);grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;padding:14px 5vw 80px}
+  /* Match one leaf of the two-column spread after gutters and tile padding. */
+  --page-preview-height:min(115px,calc((25vw - 10.5px) / var(--reader-ratio)));
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}
 }
 body.editing .journal-tray .collage-picker .popover-content .canvas-picker-grid[data-matching=true]{
  grid-template-columns:repeat(auto-fill,minmax(78px,1fr))!important;gap:6px}
 body.editing .journal-tray .collage-picker .canvas-picker-grid[data-matching=true]>button[data-material-id]{
  grid-template-rows:76px auto;min-height:104px;padding:3px;gap:3px;min-width:0}
 body.editing .journal-tray .collage-picker .canvas-picker-grid[data-matching=true]>button>.material-piece-image{height:76px}
+
+/* Editing and cutting are both staged operations in the same tray. */
+body.editing .journal-tray .floating-scene-panel>header.scene-panel-header{
+ padding:0 12px 8px;min-height:44px;background:transparent;border:0;cursor:default;touch-action:auto}
+body.editing .journal-tray .scene-panel-header .floating-scene-panel-actions{
+ display:grid;width:100%;grid-template-columns:64px minmax(0,1fr) 64px;gap:4px;align-items:center}
+body.editing .journal-tray .scene-panel-header .floating-scene-panel-actions h2{
+ margin:0;text-align:center;font-size:15px;font-weight:600;color:var(--desk-ink)}
+body.editing .journal-tray .scene-panel-header .floating-scene-panel-actions button{
+ display:flex;align-items:center;justify-content:center;gap:1px;width:64px;height:36px;min-height:36px;
+ border:0;border-radius:11px;padding:0;font-size:14px;font-weight:500;line-height:1}
+body.editing .journal-tray .scene-panel-header .floating-scene-panel-actions button:first-child{
+ background:transparent;color:var(--desk-ink);justify-content:flex-start}
+.scene-panel-header button span{display:flex}
+.scene-panel-header button svg{width:20px;height:20px}
+body.editing .journal-tray .scene-panel-header .floating-scene-panel-actions button.primary{
+ background:var(--desk-active);color:white}
+body.editing .journal-tray :is(.fabric-cut-body,.floating-editor-inspector-body){
+ padding:2px 14px 22px;overscroll-behavior:contain}
+body.editing .journal-tray .fabric-cut-body{gap:10px}
+body.editing .journal-tray .fabric-cut-body>*{flex-shrink:0}
+body.editing .journal-tray :is(.studio-props>strong,.fabric-cut-target){
+ font-weight:500;font-size:13px;line-height:18px;color:#6e7b71;padding:0}
+body.editing .journal-tray .studio-props>strong{padding-bottom:10px}
+body.editing .journal-tray .fabric-cut-row button:not(.primary):not([aria-pressed=true]){
+ background:#f1f3ed;color:var(--desk-ink);border:0}
+body.editing .journal-tray .fabric-cut-row button{
+ border:0;border-radius:10px;min-height:36px;font-weight:500;font-size:13px}
+body.editing .journal-tray .floating-scene-panel .studio-tabs{
+ display:flex;gap:3px;padding:3px;border-radius:12px;background:#eeefe9}
+body.editing .journal-tray .floating-scene-panel .studio-tabs button[type=button]{
+ color:var(--desk-ink);background:transparent;border:none;font-size:13px;min-height:32px;padding:4px 8px}
+body.editing .journal-tray .floating-scene-panel .studio-tabs button[aria-pressed=true]{
+ background:#fff;box-shadow:0 1px 5px #314f331a}
+.journal-tray .fabric-cut-help{font-size:12px;line-height:1.55;color:#667469}
+.journal-tray .fabric-cut-inset input{accent-color:var(--desk-active)}
+@media(min-width:700px){
+ body.editing .journal-tray .floating-scene-panel>header.scene-panel-header{padding-block:10px}
+}
+
+.picker-controls{display:contents}
+.picker-search-toggle{display:none}
+@media(max-width:699px){
+ body.editing .journal-tray .collage-picker .popover-content:has(.picker-controls[data-match=true]){
+  padding:0 9px 4px;gap:5px}
+ body.editing .journal-tray .picker-controls[data-match=true]{
+  display:flex;align-items:center;gap:5px;min-width:0}
+ body.editing .journal-tray .picker-controls[data-match=true] .studio-search{display:contents}
+ body.editing .journal-tray .picker-controls[data-match=true] .studio-search button{order:2;padding-inline:8px}
+ body.editing .journal-tray .picker-controls[data-match=true] .canvas-material-filters{
+  flex:1;min-width:0;margin:0;gap:5px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.editing .journal-tray .picker-controls[data-match=true] select{min-width:0;flex:1;width:100%}
+ body.editing .journal-tray .picker-controls[data-match=true][data-searching=false] .canvas-material-search,
+ body.editing .journal-tray .picker-controls[data-match=true][data-searching=true] .canvas-material-filters{display:none}
+ body.editing .journal-tray .picker-controls[data-match=true] .canvas-material-search{font-size:16px}
+ .journal-tray .picker-search-toggle{display:grid;place-items:center;flex:0 0 34px;height:34px;
+  border:0;border-radius:10px;background:var(--desk-soft);padding:0;color:var(--desk-ink)}
+ .journal-tray .picker-search-toggle svg{width:18px;height:18px}
+ body.editing .journal-tray .collage-picker .popover-content .canvas-picker-grid[data-matching=true]{
+  grid-template-columns:repeat(auto-fill,minmax(60px,1fr))!important;gap:5px}
+ body.editing .journal-tray .collage-picker .canvas-picker-grid[data-matching=true]>button[data-material-id]{
+  display:grid;grid-template-rows:1fr;min-height:0;height:clamp(54px,15vw,64px);padding:3px;gap:0;border-radius:10px}
+ body.editing .journal-tray .collage-picker .canvas-picker-grid[data-matching=true]>button>.material-piece-image{
+  width:100%;height:100%;min-height:0;overflow:hidden}
+ .journal-tray .canvas-picker-grid[data-matching=true]>button[data-material-id]>span:last-child,
+ .journal-tray .canvas-picker-grid[data-matching=true]+small{display:none}
+}

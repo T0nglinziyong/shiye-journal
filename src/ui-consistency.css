@@ -586,3 +586,15 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
 .inventory-kind-callout[aria-pressed="true"] text{font-weight:700;fill:#254c32}
 .inventory-kind-callout:focus-visible{outline:none;filter:drop-shadow(0 0 2px #354f39)}
 .inventory-kind-pie-total{font-size:16px}.inventory-kind-pie-label{font-size:7px}
+
+/* Pointer focus is not a persistent selection. Keep text/input focus,
+   keyboard rings and explicit checked/current/pressed controls intact. */
+:where(button,a[href],summary,[role=button],[role=tab],[role=menuitem]){
+  -webkit-tap-highlight-color:transparent;
+}
+:root[data-pointer-input] :is(button,a[href],summary,[role=button],[role=tab],[role=menuitem],dialog):focus{
+  outline:none!important;
+}
+:root:not([data-pointer-input]) :is(button,a[href],summary,[role=button],[role=tab],[role=menuitem]):focus-visible{
+  outline:2px solid currentColor;outline-offset:2px;
+}

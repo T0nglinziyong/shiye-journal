@@ -1,3 +1,4 @@
+import {showDialog} from './input-focus.js';
 import {splitMaterialInDraft,splitMaterialRegions} from './material-split.js';
 import {onDialogClosed} from './dialog-lifecycle.js';
 
@@ -105,6 +106,6 @@ export function showMaterialSplitEditor(c,item,{onBack}={}){
  };
  modal.classList.add('material-split-dialog');
  onDialogClosed(modal,()=>modal.classList.remove('material-split-dialog'));
- if(!modal.open)modal.showModal();
+ if(!modal.open)showDialog(modal);
  outline();
 }

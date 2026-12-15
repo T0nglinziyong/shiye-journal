@@ -1,3 +1,4 @@
+import {showDialog} from './input-focus.js';
 import {popupPlacement} from './popover-placement.js';
 import {drawBook} from './book-turn.js';
 import React,{useLayoutEffect,useRef,useState} from 'react';
@@ -27,7 +28,7 @@ export function JournalBrowser({project,projects,pages,initial,entryRect,returnP
     if(mode==='grid')dialog.current?.querySelector('.work-page-tile.active')?.scrollIntoView?.({block:'nearest'});
   },[mode,hashes]);
   useLayoutEffect(()=>{
-    const modal=dialog.current;modal.showModal();
+    const modal=dialog.current;showDialog(modal);
     function key(e){
       // Let the inner dialog handle Escape without closing the reader.
       if(latest.current.menu){e.stopPropagation();return;}
@@ -280,7 +281,7 @@ function ReaderActions({kind,anchor,pages,at,close,edit,onAction}){
       box.style.setProperty('--reader-tip',center-left+'px');
       box.style.setProperty('--reader-max',maxHeight+'px');
     };
-    box.showModal();position();box.focus({preventScroll:true});
+    showDialog(box);position();box.focus({preventScroll:true});
     const observer=new ResizeObserver(position);
     observer.observe(anchor);observer.observe(anchor.closest('footer'));
     window.addEventListener('resize',position);
