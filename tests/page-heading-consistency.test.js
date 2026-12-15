@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 
 const load=name=>readFile(new URL('../src/'+name,import.meta.url),'utf8');
 
-test('materials and works use compact navigation while matching retains its heading',async()=>{
+test('materials use compact navigation, notebooks lead with covers and matching retains its heading',async()=>{
  const [react,css]=await Promise.all([
    load('react-routes.jsx'),load('page-heading.css')
  ]);
@@ -12,7 +12,10 @@ test('materials and works use compact navigation while matching retains its head
  assert.match(react,/unified-heading-copy/);
  assert.match(react,/FROM YOUR DESK TO YOUR PAGES/);
  assert.match(react,/<LibraryHeader browser=\{browser\}/);
- assert.match(react,/<MaterialTopbar tabs=\{WORK_TABS\} active=\{tab\}/);
+ const shelf=react.slice(react.indexOf('export function WorksPage('),react.indexOf('const sortAscending='));
+ assert.match(shelf,/<header className="shelf-head">[\s\S]*?<h1>我的手帐<\/h1>[\s\S]*?id="work-create"/);
+ assert.match(shelf,/work-book-gallery/);
+ assert.doesNotMatch(shelf,/MaterialTopbar|CatalogControls|ReactSelectionTray|work-search/);
  assert.match(react,/<h1>素材搭配<\/h1>/);
  assert.match(css,/\.unified-page-heading \.unified-heading-copy h1/);
  assert.match(css,/--shiye-heading-title-size:32px/);

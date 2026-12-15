@@ -8,24 +8,18 @@ const browser=await browserHarness('shiye-navigation-history',target);
 try{
   await browser.wait('.series-grid');
   await browser.click('[data-route="works"]','.works-grid');
-  await browser.evaluate(`(()=>{
-    const input=document.querySelector('#work-search');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'春天');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  })()`);
-  await browser.sleep(250);
   await browser.click('#top-settings');
   await browser.wait('[data-act="settings-back"]');
   await browser.command('Page.reload');
   await browser.wait('[data-act="settings-back"]');
   await browser.evaluate('history.back()');
-  await browser.wait('#work-search');
-  assert.equal(await browser.evaluate('document.querySelector("#work-search").value'),'春天');
+  await browser.wait('.shelf-head #work-create');
+  assert.equal(await browser.evaluate('!!document.querySelector(".works-page #work-search")'),false);
   await browser.evaluate('history.back()');
   await browser.wait('.series-grid');
   await browser.evaluate('history.forward()');
-  await browser.wait('#work-search');
-  assert.equal(await browser.evaluate('document.querySelector("#work-search").value'),'春天');
+  await browser.wait('.shelf-head #work-create');
+  assert.equal(await browser.evaluate('!!document.querySelector(".works-page #work-search")'),false);
   await browser.evaluate(`(async()=>{
     const {project}=await import('/src/domain.js');
     const db=await new Promise(resolve=>{const open=indexedDB.open('shiye-pwa-full-v1');open.onsuccess=()=>resolve(open.result)});
@@ -154,9 +148,6 @@ try{
   await browser.click('[data-route="works"]','.works-grid');
   assert.equal(await browser.evaluate('document.querySelector("[data-id=navigation-work-0][data-act=open-project]")===window.__retainedWorkCard'),true,
     'returning to Works must reuse the same card node');
-  await browser.evaluate(`(()=>{const input=document.querySelector('#work-search');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'');
-    input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await browser.sleep(100);
   await browser.evaluate('scrollTo(0,500)');await browser.sleep(80);
   const workPosition=await browser.evaluate('scrollY');assert.ok(workPosition>250);

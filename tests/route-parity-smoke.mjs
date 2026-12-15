@@ -78,9 +78,8 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.equal(win.document.querySelector('[data-act="match-generate"]'),null,'AI creation is hidden');
   assert.equal($('[data-act="create-from-basket"]').disabled,false,'manual creation can start with a blank page');
   click('[data-route="works"]');assert.ok($('.works-grid'));
-  assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(button=>button.textContent),
-    ['手帐','最近删除']);
-  click('.works-page .swift-tabs button:first-child');
+  assert.equal(win.document.querySelector('.works-page :is(.swift-tabs,#work-search,.material-topbar-select)'),null);
+  assert.ok(win.document.querySelector('.shelf-head #work-create:not([hidden])'));
   assert.ok($('.card[data-act="open-project"]'));
   await waitFor(()=>!!win.document.querySelector('.work-card-more'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));
@@ -98,7 +97,6 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.ok($('.import-empty-inspect [data-act="select-file"]'));
   assert.equal(win.document.querySelector('.import-empty-inspect .import-photo-tools'),null);
   click('[data-act="import-exit"]');
-  click('.swift-tabs button:nth-child(1)');
   click('[data-act="open-project"]');await waitFor(()=>!!win.document.querySelector('.journal-fan'));
   assert.equal(win.document.querySelector('.swift-editor-workspace'),null);
   click('.journal-modes button:last-child');

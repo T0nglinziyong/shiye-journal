@@ -33,8 +33,8 @@ await waitUpTo(()=>win.document.querySelector('#sync-indicator')?.getAttribute('
   'Initial account and matching state did not finish loading');
 $('[data-route="works"]').click();
 await waitFor(()=>!!win.document.querySelector('.works-page'));
-assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(node=>node.textContent),
-  ['手帐','最近删除']);
+assert.equal(win.document.querySelector('.works-page :is(.swift-tabs,#work-search,.material-topbar-select)'),null);
+  assert.ok(win.document.querySelector('.shelf-head #work-create:not([hidden])'));
 assert.ok(win.document.querySelector('[data-act="open-project"]'));
 $('[data-route="matching"]').click();
 await waitFor(()=>!!win.document.querySelector('.matching-page'));

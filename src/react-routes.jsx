@@ -67,7 +67,7 @@ import {JournalBrowser} from './journal-browser.jsx';
 import {WorkbenchTray,useMobileEditor} from './mobile-workbench.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {assetSearchTerms,searchAssets} from './asset-query.js';
-import {selectionActive,toggleSelected} from './library-selection-model.js';
+import {selectionActive} from './library-selection-model.js';
 import {useBatchSelectionGesture} from './use-batch-selection-gesture.js';
 import {ReactFilterMenu} from './react-filter-menu.jsx';
 import {CatalogControls,useCatalogReveal} from './react-catalog-controls.jsx';
@@ -79,7 +79,6 @@ import {journalTemplatePanel} from './journal-source-panels.js';
 import {loadJournalPresetPanel,loadJournalTemplateCase} from './journal-preset-images.js';
 import {ImportCandidateDialog} from './react-import-candidate-dialog.jsx';
 import {SettingsDiagnosticsDialog} from './react-ai-diagnostics.jsx';
-import {ReactSelectionTray} from './react-selection-tray.jsx';
 import {ManualBoxEditor} from './react-manual-box-editor.jsx';
 import {SamRegionOverlay} from './react-sam-region-overlay.jsx';
 import {PaperCorrection} from './react-paper-correction.jsx';
@@ -212,17 +211,6 @@ function CatalogSearchInput({id,placeholder,value,onChange,ariaLabel}){
 function MaterialBackButton({onClick,className='',label='返回',...props}){
   return <button type="button" className={`material-back ${className}`.trim()}
     onClick={onClick} {...props}><svg className="shiye-icon" data-shiye-icon="back" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><span>{label}</span></button>;
-}
-
-function MaterialTopbar({tabs,active,onChange,selection,mode='asset',onSelectionToggle,selectionDisabled=false,back,title,onEdit,onBack,addingSeries,onCancel}){
-  return <div className="material-topbar">
-    {back?<div className="material-topbar-identity"><MaterialBackButton className="series-back" id="series-return"
-      data-react-action="true" onClick={onBack}/><h1>{title}</h1>
-      <button type="button" className="material-edit" aria-label="编辑系列信息与标签"
-        id="series-edit-title" onClick={onEdit}>✎</button></div>:<CatalogTabs tabs={tabs} active={active}
-          onChange={onChange} disabledTabs={addingSeries?['trash']:[]}/>}
-    <div className="material-topbar-select">{addingSeries?<CancelSeriesAddButton onAction={onCancel}/>:<SelectionToggle mode={mode} selection={selection} onToggle={onSelectionToggle} disabled={selectionDisabled}/>}</div>
-  </div>;
 }
 
 const materialTabs=[['series','系列'],['all','全部素材'],['pending','待整理'],['trash','最近删除']];
@@ -756,63 +744,38 @@ function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
     </div>;
 }
 
-export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExample,assets:initialAssets,localCover,loadLocalCover,cloudEnabled,source,onAction,onCardsChanged,tab,onTabChange,
-  selection,onSelectionToggle,viewState,onBatchAction,onBatchError,onEditWork,onPrefetchWork}){
+export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExample,assets:initialAssets,localCover,loadLocalCover,cloudEnabled,source,onAction,onCardsChanged,tab,onEditWork,onPrefetchWork}){
   const [revision,setRevision]=useState(0);
   const projects=state?.projects||initialProjects,assets=state?.assets||initialAssets;
-  const [filters,setFilters]=useState(()=>{
-    const saved=viewState.workFilters||{query:'',kind:'all',status:'all',sort:'created-desc'};
-    return {...saved,sort:saved.sort?.startsWith('access-')?
-      saved.sort.replace('access-','created-'):saved.sort||'created-desc'};
-  });
   useEffect(()=>{
     const refresh=()=>setRevision(value=>value+1);
     window.addEventListener('shiye-works-refresh',refresh);
-    window.addEventListener('shiye-selection-refresh',refresh);
-    return ()=>{
-      window.removeEventListener('shiye-works-refresh',refresh);
-      window.removeEventListener('shiye-selection-refresh',refresh);
-    };
+    return ()=>window.removeEventListener('shiye-works-refresh',refresh);
   },[]);
   useEffect(()=>{void import('fabric').catch(()=>{});},[]);
   const asset=id=>assets.find(entry=>entry.id===id);
   const list=projects.filter(project=>!isUntouchedLegacyExample(project)&&workInTab(project,tab))
-    .filter(project=>{
-      if(selection.selectionMode==='work'&&selection.showOnlySelected&&!selection.selected.has(project.id))return false;
-      const query=filters.query.trim().toLocaleLowerCase();
-      if(query&&!`${project.title} ${(project.styleTags||project.tags||[]).join(' ')}`.toLocaleLowerCase().includes(query))return false;
-      return true;
-    }).sort((a,b)=>compareWorksForCatalog(a,b,filters.sort));
-  const reveal=useCatalogReveal(`${state.accountId}:works:${tab}:${filters.query}:${filters.kind}:${filters.status}:${filters.sort}`,list.length);
+    .sort((a,b)=>compareWorksForCatalog(a,b,'created-desc'));
+  const reveal=useCatalogReveal(`${state.accountId}:works:${tab}`,list.length);
   const visible=list.slice(0,reveal.count);
-  const selectionBrush=useCatalogSelectionBrush(selectionActive(selection,'work'),visible,selection);
   const visibleCardKeys=visible.map(project=>project.id).join('\u0000');
   useEffect(()=>{onCardsChanged?.();},[revision,visibleCardKeys,tab]);
-  const sortBasis=filters.sort.split('-')[0],sortOrder=filters.sort.split('-')[1];
-  const change=(key,value)=>{
-    const next={...filters,[key]:value};viewState.workFilters=next;setFilters(next);
-  };
-  const sorts=[['created','最近创建'],['updated','最近修改'],['name','名称']];
-  return <div className="works-page"><div className="catalog-toolbar material-catalog-toolbar">
-    <MaterialTopbar tabs={WORK_TABS} active={tab} onChange={onTabChange}
-      mode="work" selection={selection} onSelectionToggle={onSelectionToggle}
-      selectionDisabled={false}/>
-    <button hidden data-act="new-project" data-react-action="true" id="work-create" onClick={()=>onAction('new-project')}/>
+  return <div className="works-page journal-shelf">
+    <header className="shelf-head">
+      <h1>我的手帐</h1><span>{list.length} 本</span>
+      <button type="button" data-act="new-project" data-react-action="true" id="work-create"
+        aria-label="新建手帐本" onClick={()=>onAction('new-project')}>
+        新建</button>
+    </header>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
-    <CatalogControls id="work-search" placeholder="搜索手帐名称或标签" query={filters.query}
-      onQueryChange={value=>change('query',value)} total={list.length}
-      sortOptions={sorts} sortValue={sortBasis} ascending={sortOrder==='asc'}
-      onSortChange={value=>change('sort',value+'-'+sortOrder)}
-      onAscendingChange={value=>change('sort',sortBasis+'-'+(value?'asc':'desc'))}/>
-    </div><div {...selectionBrush} className={`grid works-grid work-book-gallery ${selectionActive(selection,'work')?'batch-brush-enabled':''}`}>
-      {tab==='all'?<>
-        <button type="button" className="card work-entry work-book-card" disabled={selectionActive(selection,'work')}
-          onClick={()=>onAction('new-project')}>
-          <div className="card-image"><span className="work-book-create-cover" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 7v26M7 20h26"/></svg></span></div>
-          <div className="card-body"><h3>新建手帐本</h3></div>
-        </button></>:null}
+    {!list.length?<button type="button" className="shelf-empty" onClick={()=>onAction('new-project')}>
+      <svg viewBox="0 0 96 112" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+        <rect x="14" y="10" width="68" height="92" rx="5" fill="#ebefe3"/><path d="M24 10v92M43 56h20M53 46v20"/>
+        <path d="M61 10v23l6-5 6 5V10" fill="#c79d6b" stroke="none"/>
+      </svg>新建第一本手帐</button>:null}
+    <div className="grid works-grid work-book-gallery">
       {tab!=='templates'&&visible.map((project,index)=>{
-        const draft=workPages(project)[0]||project.drafts[0];
+        const pages=workPages(project),draft=pages[0]||project.drafts[0];
         const size=draft&&paperDimensions(draft.pageRatio);
         const pageWidth=size?.width||Math.round((draft?.physicalPageHeightMM||297)*
           (draft?.canvas?.width||0)/(draft?.canvas?.height||1)/(draft?.pageMode==='spread'?2:1));
@@ -822,7 +785,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           height:`${Math.min(1,(3/4)/coverRatio)*100}%`,aspectRatio:coverRatio};
         const sizeName=paperPreset(draft?.pageRatio)?.name||'自定义尺寸';
         const sizeLabel=draft&&!project.isSnapshot&&pageWidth&&pageHeight?
-          `${workDisplayMode(project)==='spread'?'双页':'单页'} · ${sizeName} · ${pageWidth} × ${pageHeight} mm`:null;
+          `${workDisplayMode(project)==='spread'?'双页':'单页'} · ${sizeName} · ${pages.length} 页`:null;
         const revision=JSON.stringify([project.title,project.updatedAt,project.lastOpenedAt,
           project.isSnapshot,project.isDraft,project.isUsed,project.isFavorite,
           project.coverStaticPath,project.coverBaselineUpdatedAt,project.snapshotBlobId,
@@ -830,24 +793,18 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         const independent=!project.isSnapshot;
         const coverDesign=workCoverDesign(project);
         const staticCover=project.isSnapshot?source(project.snapshotBlobId):null;
-        const choosing=selectionActive(selection,'work');
-        return <PressCard key={project.id} className={`card work-book-card ${choosing&&selection.selected.has(project.id)?'batch-selected':''}`}
-          data-work-revision={revision} aria-pressed={choosing?selection.selected.has(project.id):undefined}
+        return <PressCard key={project.id} className="card work-book-card" data-work-revision={revision}
           data-act="open-project" data-id={project.id} data-react-action="true"
           onPointerEnter={()=>onPrefetchWork?.(project.id)}
           onTouchStart={()=>onPrefetchWork?.(project.id)}
           onFocus={()=>onPrefetchWork?.(project.id)}
-          holdDisabled={choosing} onHold={()=>onEditWork?.(project.id)}
+          onHold={()=>onEditWork?.(project.id)}
           onActivate={event=>{
-            if(choosing){toggleSelected(selection,project.id);
-              window.dispatchEvent(new Event('shiye-selection-refresh'));}
-            else{
               const cover=event.currentTarget.querySelector('.work-reference');
               onAction('open-project',project.id,{
                 entryRect:event.currentTarget.querySelector('.work-book-shell')?.getBoundingClientRect(),
                 entryPreview:!independent&&cover?.complete&&cover.naturalWidth>1?
                 cover.currentSrc:null});
-            }
           }}>
           <div className="card-image"><div className="work-book-shell" style={coverGeometry}><div className="thumb-sheet" style={{background:draft?paperBackgroundCSS(draft):'#fff'}}>
             {independent?<IndependentWorkCover design={coverDesign} title={project.title} source={source}/>:null}
@@ -863,9 +820,6 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         </PressCard>;
       })}
     </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
-    <ReactSelectionTray selection={selection} mode="work" projects={projects}
-      workTab={tab} visibleIDs={list.map(project=>project.id)}
-      onAction={onBatchAction} onError={onBatchError}/>
   </div>;
 }
 

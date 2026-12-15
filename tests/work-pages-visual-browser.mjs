@@ -55,9 +55,9 @@ try{
     await b.click('[data-route="works"]','.works-grid');
     assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
       'work import entry stays hidden');
-    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".work-book-create-cover"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:parseFloat(getComputedStyle(grid).columnGap),cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
-    assert.ok(gallery&&gallery.ratio>0&&gallery.ratio<1&&gallery.createWidth>=gallery.coverWidth*.85&&gallery.overflow<=1,
-      `works gallery should show full portrait notebooks without a narrow create tile or horizontal overflow: ${JSON.stringify(gallery)}`);
+    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".shelf-head #work-create"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:parseFloat(getComputedStyle(grid).columnGap),cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
+    assert.ok(gallery&&gallery.ratio>0&&gallery.ratio<1&&gallery.createWidth>=44&&gallery.overflow<=1,
+      `works gallery should show full portrait notebooks with a visible header action or horizontal overflow: ${JSON.stringify(gallery)}`);
     if(width<=600){
       assert.equal(gallery.columns,2,'phone catalog should show two notebooks per row');
       assert.ok(gallery.columnGap>=20&&gallery.stageWidth<=150,

@@ -26,8 +26,8 @@ const click=selector=>$(selector).click();
 await waitFor(()=>!!win.document.querySelector('[data-route="works"]'));
 click('[data-route="works"]');
 await waitFor(()=>!!win.document.querySelector('.card[data-act="open-project"]'));
-assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(node=>node.textContent),
-  ['手帐','最近删除']);
+assert.equal(win.document.querySelector('.works-page :is(.swift-tabs,#work-search,.material-topbar-select)'),null);
+  assert.ok(win.document.querySelector('.shelf-head #work-create:not([hidden])'));
 const card=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
   .find(node=>node.textContent.includes('秋日手帐'));
 assert.ok(card);
@@ -86,6 +86,17 @@ click('.journal-home');
 await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
 assert.equal(win.document.querySelectorAll('.editor-tools [aria-label="推荐"]').length,1);
 assert.equal(win.document.querySelector('.editor-tools [data-val=material]'),null);
+for(const tab of ['used','standby','all','match']){
+  click(`[data-material-tab="${tab}"]`);
+  await waitFor(()=>win.document.querySelector(`[data-material-tab="${tab}"][aria-pressed=true]`));
+  assert.ok($('.tray-section[data-family=gallery] .picker-search-toggle'));
+  assert.equal(win.document.querySelectorAll('.picker-controls select').length,2);
+  assert.equal(win.document.querySelector('.tray-section .desk-title'),null);
+  click('.picker-search-toggle');
+  await waitFor(()=>win.document.querySelector('.picker-controls[data-searching=true]'));
+  click('.picker-search-toggle');
+  await waitFor(()=>win.document.querySelector('.picker-controls[data-searching=false]'));
+}
 click('[data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.journal-fan'));
 assert.equal($('.journal-home').getAttribute('aria-label'),'返回作品');

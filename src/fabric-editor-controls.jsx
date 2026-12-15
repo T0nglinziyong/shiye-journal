@@ -1,4 +1,4 @@
-import {Choices,EraserTypes,Glyph,LassoOptions,PenTypes,QuickObject,Slider,Swatches,TextFormat} from './studio-controls.jsx';
+import {Choices,EraserTypes,Glyph,LassoOptions,MarkerTypes,PenTypes,QuickObject,Slider,Swatches,TextFormat} from './studio-controls.jsx';
 import {Grip} from './editor-studio.jsx';
 import {EditorMaterialPanel} from './editor-collage.jsx';
 import {confirmedImprint} from './creation-material.js';
@@ -139,11 +139,11 @@ function ShapePicker({draft,onPick}){
     tab==='advanced'?advancedShapes:commonShapes;
   return <><div className="swift-segments">
     {[['used','已使用图形'],['common','基础图形'],['advanced','高级图形']].map(([id,label])=><button key={id}
-      className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
-  </div><div className="canvas-picker-grid">{choices.length?choices.map(([id,label,copy])=>{
+      aria-pressed={tab===id} className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
+  </div><div key={tab} className="canvas-picker-grid">{choices.length?choices.map(([id,label,copy])=>{
     const sample=copy||configureShape(primitive(id,draft),id);
     const image='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(shapeThumbnailSVG(sample));
-    return <button key={id} type="button" data-shape-kind={copy?'used':id}
+    return <button key={id} aria-label={label} title={label} type="button" data-shape-kind={copy?'used':id}
       onClick={event=>{event.stopPropagation();if(picked.current)return;
         picked.current=true;onPick(copy||id);}}>
       <img src={image} alt=""/><span>{label}</span></button>;
@@ -228,13 +228,13 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
       key={id} type="button" data-material-tab={id} data-val={id==='all'?'material':undefined} aria-pressed={tab===id}
       className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
   </div><div className="picker-controls" data-match={matching} data-searching={searchOpen||!!query}>
-    {matching?<button type="button" className="picker-search-toggle" aria-expanded={searchOpen||!!query}
-      aria-label={searchOpen||query?'关闭搜索':'搜索推荐素材'} onClick={()=>{
+    <button type="button" className="picker-search-toggle" aria-expanded={searchOpen||!!query}
+      aria-label={searchOpen||query?'关闭搜索':'搜索素材'} onClick={()=>{
         if(searchOpen||query){setSearchOpen(false);setQuery('');}else setSearchOpen(true);
-      }}><Glyph name={searchOpen||query?'close':'search'}/></button>:null}
+      }}><Glyph name={searchOpen||query?'close':'search'}/></button>
     <div className="studio-search"><input ref={search} className="canvas-material-search" type="search" value={query}
     onChange={event=>setQuery(event.target.value)} placeholder="搜索素材" aria-label="搜索可用素材"/>
-    {matching&&rows.length>1?<button type="button" onClick={()=>setBatch(b=>b+Math.min(stride,Math.ceil(rows.length/2))>=rows.length?0:b+Math.min(stride,Math.ceil(rows.length/2)))}>换一组</button>:null}</div>
+    {matching?<button type="button" disabled={rows.length<2} onClick={()=>setBatch(b=>b+Math.min(stride,Math.ceil(rows.length/2))>=rows.length?0:b+Math.min(stride,Math.ceil(rows.length/2)))}>换一组</button>:<span className="picker-count">{rows.length} 件</span>}</div>
     {matching?<div className="canvas-material-filters">
       <select aria-label="搭配依据" value={basis} onChange={event=>setScope(event.target.value)}>
         <option value="page">{context.visible.size?'根据本页':'选第一件'}</option>
@@ -259,7 +259,7 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
     }}>{ordered.slice(0,shown).map(({asset,item})=>{
       const stamp=asset.kind==='seal'&&(!item||item.imprintPlacement);
       const imprint=stamp&&!item&&confirmedImprint(asset);
-      return <button type="button" key={item?.id||asset.id} data-material-id={asset.id} aria-label={matching?asset.title:undefined}
+      return <button type="button" key={item?.id||asset.id} data-material-id={asset.id} aria-label={asset.title} title={[asset.title,materialSizeLabel(asset,item)].filter(Boolean).join(" · ")}
         data-imprint-id={stamp?asset.id:undefined} data-picker-item={item?.id} data-no-drop={item&&!item.isParked||item?.isLocked||matching&&basis==='replace'?'':undefined}
         onClick={()=>{
           if(matching&&basis==='replace'){
@@ -273,7 +273,8 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
           {item?.splitParentId?' · 裁片 '+((item.splitPartIndex??0)+1):''}
           {materialSizeLabel(asset,item)?<small className="picker-material-size">{materialSizeLabel(asset,item)}</small>:null}</span></button>;
     })}
-    </div>{!rows.length?<p>{matching&&!query?'暂无可搭配素材，可到「所有素材」查看':'没有符合条件的素材'}</p>:rows.length>shown?<small>下滑继续显示 · 共 {rows.length} 件</small>:null}</>;
+    </div>{!rows.length?<p role="status">{query||(!matching&&(group!=='all'||kind!=='all'))?'没有符合条件的素材':
+      {used:'这页还没使用素材',standby:'这页还没有备选素材',match:'暂无搭配建议，可以从「所有素材」挑选',all:'素材库里还没有素材'}[tab]}</p>:null}</>;
 }
 
 function TapePicker({materials,series,source,onPick}){
@@ -283,18 +284,18 @@ function TapePicker({materials,series,source,onPick}){
     if(!query)list.sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
     return list;},[materials,query,series]);
   useEffect(()=>setShown(40),[query]);
-  return <><input className="canvas-material-search" type="search" value={query}
-    onChange={event=>setQuery(event.target.value)} placeholder="搜索胶带" aria-label="搜索胶带"/>
+  return <><div className="tape-search"><Glyph name="search"/><input className="canvas-material-search" type="search" value={query}
+    onChange={event=>setQuery(event.target.value)} placeholder="搜索胶带" aria-label="搜索胶带"/><span className="picker-count">{rows.length} 卷</span></div>
     <div className="canvas-picker-grid" onScroll={event=>{
       const node=event.currentTarget;
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)
         setShown(count=>Math.min(rows.length,count+40));
     }}>{rows.slice(0,shown).map(asset=><button type="button" key={asset.id}
-      data-tape-id={asset.id} onClick={()=>onPick(asset.id)}>
+      data-tape-id={asset.id} aria-label={asset.title} title={asset.title} onClick={()=>onPick(asset.id)}>
       <MaterialPieceImage asset={asset} source={source}/><span>{asset.title}
         {materialSizeLabel(asset)?<small className="picker-material-size">{materialSizeLabel(asset)}</small>:null}</span>
     </button>)}</div>
-    {!rows.length?<p>没有符合条件的胶带</p>:rows.length>shown?<small>下滑继续显示 · 共 {rows.length} 件</small>:null}
+    {!rows.length?<p role="status">{query?'没有符合条件的胶带':'素材库里还没有胶带'}</p>:null}
   </>;
 }
 
@@ -567,6 +568,7 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
     }
     const actions=selectionActions((action,...args)=>action==='show-match'?showPanel('match'):onAction(action,...args));
     const isPicker=panel==='match';
+    const family=menu||panel==='object'?'object':['match','shape','tape'].includes(panel)?'gallery':'settings';
     const single=selected&&!(state.multiSelected?.length>1);
     const title=menu?({arrange:'排列选区',lettering:'艺术标题','text-style':'文字效果'}[menu.kind]):
       panel==='object'?(!single?'所选对象':{material:selectedNode.tapeStrip?'胶带':'素材',text:'文字',group:'组合',ink:'笔迹',shape:'图形'}[selectedKind]):
@@ -575,7 +577,8 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
     const widthIndex=brush?slotIndex(panel,'width'):0,colorIndex=brush?slotIndex(panel,'color'):0;
     const color=brush&&panel!=='eraser'?slotValue(panel,'color',colorIndex):null;
     const mm=brush?Number(slotValue(panel,'width',widthIndex)):0;
-    const name=panel==='object'&&single&&selectedKind==='material'?materials.find(a=>a.id===selectedNode.assetID)?.title:'';
+    const mmPerPixel=draft.physicalPageHeightMM/draft.canvas.height;
+    const currentMaterial=panel==='object'&&single&&selectedKind==='material'?materials.find(a=>a.id===selectedNode.assetID):null;
     return <><div className={'swift-editor-toolbar '+(mobile?'mobile-journal-tools':'desktop-journal-tools')} aria-label="创作工具">
       <div className="editor-tools" inert={busy?true:undefined}>
         {['select','pen','eraser','highlighter','lasso','text','shape','tape','layers','paper'].map(kind=>{
@@ -585,11 +588,13 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
             onClick={()=>activate(kind)} dangerouslySetInnerHTML={{__html:iconMarkup(kind==='select'?'sparkles':toolIcons[kind])}}/>;
         })}
       </div></div>
-      {tray&&!busy?createPortal(<div key={panel+':'+(menu?.kind||'')} className="tray-section" data-tool={panel}>
-        {(!mobile||!isPicker)?<header className="desk-title">
+      {tray&&!busy?createPortal(<div key={panel+':'+(menu?.kind||'')} className="tray-section" data-tool={panel} data-family={family} role="region" aria-label={title}>
+        {(family==='object'||panel==='layers')?<header className="desk-title">
           {menu?<button type="button" onClick={close} aria-label="返回工具"><Glyph name="back"/></button>:
-            <Glyph name={panel==='object'?toolIcons[selectedKind]||'layers':panel==='match'?'sparkles':toolIcons[active]||'sparkles'}/>}
-          <strong>{title}</strong><small>{name||(panel==='object'&&!single?selection.split(',').length+' 项':
+            currentMaterial?<MaterialPieceImage asset={currentMaterial} item={selectedNode} source={source}/>:
+              <Glyph name={toolIcons[selectedKind]||'layers'}/>}
+          <strong>{!menu&&currentMaterial?.title||title}</strong><small>{(!menu&&currentMaterial&&materialSizeLabel({
+            physicalWidthMM:selectedNode.width*mmPerPixel,physicalHeightMM:selectedNode.height*mmPerPixel}))||(panel==='object'&&!single?selection.split(',').length+' 项':
             panel==='layers'?draft.layers.length+' 个图层':'')}</small>
           {panel==='object'&&!menu?<button type="button" aria-label="取消选择" onClick={()=>onAction('fabric-clear-selection')}><Glyph name="close"/></button>:null}
         </header>:null}
@@ -604,7 +609,7 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
           brush?<div className="desk-brush">
             {panel==='pen'?<PenTypes tools={tools} color={color} setting={setting}/>:
               panel==='eraser'?<EraserTypes tools={tools} setting={setting}/>:
-              <Choices label="荧光笔模式" options={[[false,'自由绘制'],[true,'直线绘制']]} value={!!tools.fabricMarkerStraight} change={v=>setting('fabricMarkerStraight',v)}/>}
+              <MarkerTypes tools={tools} color={color} setting={setting}/>}
             <Slider name={panel==='eraser'?'直径':'粗细'} min={panel==='pen'?.2:panel==='highlighter'?.5:1}
               max={panel==='pen'?3:panel==='highlighter'?8:12} step={.1} unit="mm" value={mm}
               change={v=>editSlot(panel,'width',widthIndex,v)}/>
