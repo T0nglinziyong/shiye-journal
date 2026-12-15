@@ -1,5 +1,5 @@
 import {
-  createElement, Pin, Leaf, Folder, Sparkles, Book, Archive, Settings, MousePointer2,
+  createElement, Leaf, Folder, Pin, Sparkles, Book, Archive, Settings, MousePointer2,
   SquareDashed, PenLine, Highlighter, Eraser, Lasso, Type, Shapes, Images, Layers,
   Grid3x3, Grid2x2, ListFilter, ArrowDownWideNarrow, ArrowUp, ArrowDown, ListOrdered,
   FileSearch, Search, Plus, Check, CircleCheck, SquareCheck, Square, X, ChevronLeft,

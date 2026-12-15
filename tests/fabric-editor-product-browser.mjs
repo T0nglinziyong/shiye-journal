@@ -87,8 +87,10 @@ try{
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='ink').length,1);
   assert.ok(await paintedPixels()>20);
-  await click('[data-act="back-works"]','.works-grid');
-  await click('[data-act="open-project"]','#canvas-page');
+  await click('[data-act="back-works"]','.journal-fan');
+  await click('.journal-home','.works-grid');
+  await click('[data-act="open-project"]','.journal-fan');
+  await click('.journal-cta button','#canvas-page');
   await wait('.upper-canvas');
   await sleep(1000);
   const reopen=await evaluate(`(()=>{const canvas=document.querySelector('.lower-canvas');
@@ -120,8 +122,10 @@ try{
     'Text-tool property replacement keeps the selected text for consecutive edits');
 
   await click('[data-val="select"]');
-  await click('[data-act="back-works"]','.works-grid');
-  await click('[data-act="open-project"]','#canvas-page');
+  await click('[data-act="back-works"]','.journal-fan');
+  await click('.journal-home','.works-grid');
+  await click('[data-act="open-project"]','.journal-fan');
+  await click('.journal-cta button','#canvas-page');
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.find(layer=>layer.type==='text').content,'拾页文字');
   const beforeReedit=(await projects())[0].drafts[0].layers.length;
@@ -448,8 +452,10 @@ try{
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='group').length,1,
     'Deleting the selected copy leaves the original group intact');
   const savedGroupID=(await projects())[0].drafts[0].layers.find(layer=>layer.type==='group').id;
-  await click('[data-act="back-works"]','.works-grid');
-  await click('[data-act="open-project"]','#canvas-page');
+  await click('[data-act="back-works"]','.journal-fan');
+  await click('.journal-home','.works-grid');
+  await click('[data-act="open-project"]','.journal-fan');
+  await click('.journal-cta button','#canvas-page');
   await wait('.upper-canvas');
   await click('[data-val="layers"]','.scene-layer-tree');
   await click(`[data-scene-node="${savedGroupID}"] .scene-layer-pick`);
