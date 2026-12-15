@@ -1,12 +1,10 @@
 import React from 'react';
 import {createPortal} from 'react-dom';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
-import {useFloatingPanel} from './use-floating-panel.js';
+import {Grip} from './editor-studio.jsx';
 
-// Only the title bar drags this UI. The canvas transform never changes when
-// the panel opens, moves, or closes.
-export function FabricCutPanel({state,draft,onAction}){
-  const floating=useFloatingPanel(190);
+export function FabricCutPanel({tray,state,draft,onAction}){
+
   const settings={operation:'split',scope:'object',inset:.18,
     hideRegion:true,...state.cutSettings};
   const preview=state.cutPreview,node=findSceneNode(draft,state.selected);
@@ -26,9 +24,9 @@ export function FabricCutPanel({state,draft,onAction}){
     (entryIndex>=0?` · 图层 ${entryIndex+1}`:''):'未选择对象';
   const set=(key,value)=>onAction('fabric-cut-setting',key,value);
   if(state.tool!=='scissors')return null;
-  return createPortal(<section ref={floating.panel} className="fabric-cut-panel floating-scene-panel" aria-label="剪刀与局部显示"
-    style={floating.style}>
-    <header {...floating.moveProps}>
+  return createPortal(<section className="fabric-cut-panel floating-scene-panel" aria-label="剪刀与局部显示"
+    ><Grip label="剪刀"/>
+    <header>
       <strong>剪刀 · {settings.operation==='mask'?'蒙版':'裁剪'}</strong>
       <div className="floating-scene-panel-actions">
         <button type="button" onPointerDown={event=>event.stopPropagation()}
@@ -79,7 +77,5 @@ export function FabricCutPanel({state,draft,onAction}){
       </div>:null}
       <p className="fabric-cut-help">每次应用后可继续操作；完成才保存整次剪刀操作，放弃会恢复进入前的画面。</p>
     </div>
-    <div className="floating-panel-resize" role="separator" tabIndex={0}
-      aria-label="拖动调整剪刀窗口高度" {...floating.resizeProps} aria-orientation="horizontal"/>
-  </section>,document.body);
+</section>,tray||document.body);
 }

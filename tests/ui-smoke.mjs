@@ -47,6 +47,8 @@ assert.ok(window.document.querySelector('.swift-editor-toolbar'),'Fabric is the 
 assert.ok(window.document.body.classList.contains('editing'));
 assert.ok(window.document.querySelector('.swift-editor-head .mobile-editor-more'),window.happyDOM.virtualConsolePrinter.readAsString());
 window.document.querySelector('.swift-editor-head [data-act="back-works"]').click();
+await waitFor(()=>!!window.document.querySelector('.journal-fan'));
+window.document.querySelector('.journal-home').click();
 try{await waitFor(()=>window.document.querySelector('#view').dataset.renderedRoute==='works');}
 catch(error){console.error('Blank exit diagnostic',window.document.querySelector('#view')?.dataset.renderedRoute,window.document.querySelector('#toast')?.textContent,window.happyDOM.virtualConsolePrinter.readAsString());throw error;}
 assert.equal(window.document.querySelectorAll('[data-act="open-project"]').length,1,

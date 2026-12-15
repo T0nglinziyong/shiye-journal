@@ -33,7 +33,8 @@ try{
       physicalWidthMM:25,physicalHeightMM:25,createdAt:new Date().toISOString(),
       staticPath:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22%3E%3Crect width=%2240%22 height=%2240%22 fill=%22%2392b87b%22/%3E%3C/svg%3E'
     });tx.oncomplete=resolve;});db.close()})()`);
-  await command('Page.reload');await wait('.series-grid');
+  await evaluate('document.documentElement.dataset.beforeStudioReload="1"');
+  await command('Page.reload');await wait('html:not([data-before-studio-reload]) .series-grid');
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
   await click('#blank-create-confirm','#canvas-page');
@@ -86,8 +87,10 @@ try{
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='ink').length,1);
   assert.ok(await paintedPixels()>20);
-  await click('[data-act="back-works"]','.works-grid');
-  await click('[data-act="open-project"]','#canvas-page');
+  await click('[data-act="back-works"]','.journal-fan');
+  await click('.journal-home','.works-grid');
+  await click('[data-act="open-project"]','.journal-fan');
+  await click('.journal-cta button','#canvas-page');
   await wait('.upper-canvas');
   await sleep(1000);
   const reopen=await evaluate(`(()=>{const canvas=document.querySelector('.lower-canvas');
@@ -119,8 +122,10 @@ try{
     'Text-tool property replacement keeps the selected text for consecutive edits');
 
   await click('[data-val="select"]');
-  await click('[data-act="back-works"]','.works-grid');
-  await click('[data-act="open-project"]','#canvas-page');
+  await click('[data-act="back-works"]','.journal-fan');
+  await click('.journal-home','.works-grid');
+  await click('[data-act="open-project"]','.journal-fan');
+  await click('.journal-cta button','#canvas-page');
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.find(layer=>layer.type==='text').content,'拾页文字');
   const beforeReedit=(await projects())[0].drafts[0].layers.length;
@@ -201,8 +206,9 @@ try{
       [...bar.querySelectorAll('button')].every(button=>!button.textContent.trim());})()`),true,
     'The floating copy, edit, scissors and delete actions must have one glyph each');
   await click('[aria-label="编辑对象"]','.floating-editor-inspector');
-  assert.ok(await evaluate('document.querySelector(".floating-editor-inspector").getBoundingClientRect().width<=301'),
-    'Object inspector uses the compact scissors panel width');
+  const inspectorDock=await evaluate('document.querySelector(".floating-editor-inspector").getBoundingClientRect().toJSON()');
+  assert.ok(inspectorDock.width<=404&&inspectorDock.left>800&&inspectorDock.right<=1280,
+    'Object inspector docks on the right of the current canvas');
   assert.equal(await evaluate('document.querySelectorAll(".floating-editor-inspector .floating-scene-panel-actions button").length'),2);
   assert.ok(await evaluate('!!document.querySelector("#inspector-fill")&&!!document.querySelector("#inspector-stroke-dash")&&!!document.querySelector("#inspector-opacity")&&!document.querySelector("#inspector-blend-mode")'),
     'Shape inspector retains its visual controls and hides the blend setting');
@@ -446,8 +452,10 @@ try{
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='group').length,1,
     'Deleting the selected copy leaves the original group intact');
   const savedGroupID=(await projects())[0].drafts[0].layers.find(layer=>layer.type==='group').id;
-  await click('[data-act="back-works"]','.works-grid');
-  await click('[data-act="open-project"]','#canvas-page');
+  await click('[data-act="back-works"]','.journal-fan');
+  await click('.journal-home','.works-grid');
+  await click('[data-act="open-project"]','.journal-fan');
+  await click('.journal-cta button','#canvas-page');
   await wait('.upper-canvas');
   await click('[data-val="layers"]','.scene-layer-tree');
   await click(`[data-scene-node="${savedGroupID}"] .scene-layer-pick`);
@@ -521,18 +529,11 @@ try{
   assert.equal(await evaluate('window.__resizeConfirmations.length'),0);
   await evaluate('window.confirm=window.__originalConfirm');
   await click('[aria-label="编辑对象"]','.floating-editor-inspector');
-  const inspectorGrip=await evaluate('document.querySelector(".floating-editor-inspector .floating-panel-resize").getBoundingClientRect().toJSON()');
-  const inspectorHeight=await evaluate('document.querySelector(".floating-editor-inspector").getBoundingClientRect().height');
-  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,
-    x:inspectorGrip.left+inspectorGrip.width/2,y:inspectorGrip.top+inspectorGrip.height/2});
-  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
-    x:inspectorGrip.left+inspectorGrip.width/2,y:inspectorGrip.top+inspectorGrip.height/2+55});
-  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,
-    x:inspectorGrip.left+inspectorGrip.width/2,y:inspectorGrip.top+inspectorGrip.height/2+55});
-  await sleep(100);
+  await sleep(150);
   const inspectorAfter=await evaluate('document.querySelector(".floating-editor-inspector").getBoundingClientRect().toJSON()');
-  assert.ok(inspectorAfter.height>inspectorHeight+25,
-    'Dragging the bottom-right inspector handle must increase panel height: '+JSON.stringify({inspectorHeight,inspectorAfter,inspectorGrip}));
+  assert.ok(inspectorAfter.height>700&&inspectorAfter.right<=1280&&
+    await evaluate('document.querySelector(".editor-stage").getBoundingClientRect().right')<=inspectorAfter.left,
+    'The dock reserves the canvas while editing material properties');
   assert.equal(await evaluate('!!document.querySelector(".editor-crop-slider")'),false,
     'Crop range editing belongs to scissors, not the object inspector');
   await evaluate(`(()=>{const input=document.querySelector('#inspector-opacity');

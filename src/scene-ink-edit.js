@@ -6,15 +6,20 @@ import {sceneLayerEntries,findSceneNode,assertSceneEditable} from './scene-v2.js
 import {spatialPath,inverseMatrix,transformPoint} from './scene-spatial.js';
 import {assertNoLinkedDependents,solveSceneLayout} from './scene-layout.js';
 import {AI_SCENE_POLICY,requireScenePolicy,assertPolicyOwnership} from './scene-edit-policy.js';
-export function eraseSceneInk(page,points,radius,{policy=AI_SCENE_POLICY,wholeStroke=false}={}){
+export function eraseSceneInk(page,points,radius,{policy=AI_SCENE_POLICY,wholeStroke=false,style,scope='all'}={}){
  requireScenePolicy(policy);
  if(!Array.isArray(points)||!points.length||!points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))||!(radius>0&&Number.isFinite(radius)))throw Error('橡皮路径或半径无效');
  const changes=[],roots=new Set(),added=new Set();
- for(const entry of sceneLayerEntries(page)){
+ // Leaves are returned in paint order, including nested group children.
+ const entries=sceneLayerEntries(page);
+ if(style==='fine')entries.reverse();
+ for(const entry of entries){
   if(entry.kind!=='ink')continue;
+  const marker=entry.value.penStyle==='marker';
+  if((scope==='marker'&&!marker)||(scope==='pen'&&marker))continue;
   try{assertSceneEditable(page,entry.value.id);}catch{continue;}
   const raw=findSceneNode(page,entry.value.id),world={...raw,points:entry.value.points};
-  const fragments=erasePressureStroke(world,points,radius),parts=wholeStroke&&fragments[0]!==world?[]:fragments;
+  const fragments=erasePressureStroke(world,points,radius),parts=(style==='brush'||wholeStroke)&&fragments[0]!==world?[]:fragments;
   if(parts.length===1&&parts[0]===world)continue;
   assertPolicyOwnership(raw,policy);assertNoLinkedDependents(page,raw.id);
   const path=spatialPath(page.layers,raw.id),parent=path.ancestors.at(-1),siblings=parent?.children||page.layers;
@@ -22,6 +27,7 @@ export function eraseSceneInk(page,points,radius,{policy=AI_SCENE_POLICY,wholeSt
   const local=parts.map(part=>({...part,points:part.points.map(p=>({...p,...transformPoint(inverse,p.x,p.y)}))}));
   changes.push({siblings,index:siblings.indexOf(raw),raw,local});
   roots.add(path.ancestors[0]?.id||raw.id);if(!parent)local.forEach(part=>added.add(part.id));
+  if(style==='fine')break;
  }
  // All validation occurs before any array is touched. Stable IDs/pressure and
  // local coordinates are preserved, including rotated/nested groups.

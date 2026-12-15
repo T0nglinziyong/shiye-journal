@@ -84,6 +84,10 @@ import './work-cover-design.css';
 import './catalog-navigation.css';
 import './wide-workflows.css';
 import './browser-scanner.css';
+import './editor-collage.css';
+import './editor-studio.css';
+import './journal-workbench.css';
+import './studio-four.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -759,7 +763,7 @@ function route(name,{catalogOrigin=null,back=false,restoreSnapshot=null,replaceH
   const fromSettings=state.route==='settings';
   const selectionOrigin=fromSettings?settingsSession?.returnRoute:state.route;
   if(state.route==='editor'&&name!=='editor'){
-    state.editorEntryPreview=null;
+    state.journalPreviewMode=null;state.editorEntryPreview=null;
     view.flushInkCommit?.({renderUI:false,force:true});
     view.endTextEditing?.();
     if(editorSessionHasEdits(state.activeProject,editorSessionBaseline,saveVersions))
@@ -1494,7 +1498,20 @@ function updateEditorInspector(id,value){
   let changed=false;const values={};
   checkpoint();
   if(entry){
-    if(['inspector-material-reset-size','inspector-material-reset-ratio'].includes(id)&&entry.kind==='material'){
+    if(entry.kind==='material'&&id.startsWith('inspector-studio-')){
+      const item=entry.value;
+      if(id==='inspector-studio-size'&&!item.tapeStrip){
+        if(![value.width,value.height].every(v=>Number.isFinite(v)&&v>0&&v<=1000*d.canvas.height/d.physicalPageHeightMM))return;
+        values.width=value.width;values.height=value.height;
+        if(value.stretch)values.manualVisualStretch=true;
+      }else if(id==='inspector-studio-shadow')values.shadow=value||undefined;
+      else if(id==='inspector-studio-align'){values.x=value.x;values.y=value.y;}
+      else if(id==='inspector-studio-vertical'){
+        values.rotation=((item.rotation||0)+360)%360-180;
+        values.isFlippedHorizontally=!item.isFlippedHorizontally;
+      }else return;
+      changed=true;
+    }else if(['inspector-material-reset-size','inspector-material-reset-ratio'].includes(id)&&entry.kind==='material'){
       const node=entry.value,record=asset(node.assetID),crop=node.cropRect||{width:1,height:1};
       const ratio=record?.physicalWidthMM*crop.width/(record?.physicalHeightMM*crop.height);
       if(!(ratio>0&&Number.isFinite(ratio)))throw Error('素材缺少原始尺寸');
@@ -1503,6 +1520,7 @@ function updateEditorInspector(id,value){
         if(!size)throw Error('素材缺少原始尺寸');
         Object.assign(values,size);
       }else values.height=node.width/ratio;
+      values.manualVisualStretch=undefined;
       changed=true;
     }else if(['inspector-material-width-mm','inspector-material-height-mm'].includes(id)&&entry.kind==='material'){
       const mm=Number(value);
@@ -2166,6 +2184,21 @@ async function runAppAction(action,id,value){try{
     state.pageOverviewOpen=!state.pageOverviewOpen;render();break;
   }
   case 'work-display-mode':toast('手帐本的单双页规格在创建后不可更改');break;
+  case 'journal-browse':{
+    if(!state.activeProject||state.activeProject.matchingTemporary)break;
+    view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    state.journalPreviewMode=id==='grid'?'grid':'fan';
+    state.editorEntryPreview=null;state.pageOverviewOpen=false;render();break;
+  }
+  case 'journal-edit':{
+    if(!state.activeProject||!resolveWorkLeaf(state.activeProject,id))break;
+    state.journalPreviewMode=null;state.editorEntryPreview=null;state.pageOverviewOpen=false;
+    if(id!==state.activeDraft||value){
+      state.tool=state.toolHighlight='select';state.selected=null;state.multiSelected=[];
+      await handle(value?'work-page-add':'work-page-open',id,{animated:true});
+    }else render();
+    break;
+  }
   case 'work-page-open':{
     const p=state.activeProject,leaf=resolveWorkLeaf(p,id);
     if(!p||!leaf)break;
@@ -2242,7 +2275,7 @@ async function runAppAction(action,id,value){try{
   case 'work-page-delete':{
     const p=state.activeProject;if(!p)break;
     if(state.cutSession||state.inspectorSession){toast('请先完成当前对象操作');break;}
-    if(!confirm('删除这一页？此操作无法撤销。'))break;
+    if(!(state.journalPreviewMode&&value?.confirmedPage===id)&&!confirm('删除这一页？此操作无法撤销。'))break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
     state.activeDraft=removeWorkPage(p,id);state.selected=null;state.multiSelected=[];
     state.fabricInspectorOpen=false;resetEditorHistory(state);saveProject();render();break;
@@ -2267,7 +2300,7 @@ async function runAppAction(action,id,value){try{
     else if(value==='goodnotes')await exportGoodnotesPages(pages,`${p.title}-所选页面.goodnotes`);
     else if(value==='pptx')await exportPowerPointPages(pages,`${p.title}-所选页面.pptx`);
     else await exportPDFPages(pages,`${p.title}-所选页面.pdf`);
-    break;
+    return true;
   }
   case 'open-project':{const opening=++editorOpenSequence;let p=state.projects.find(p=>p.id===id);if(!p)break;
     // A different work's local stage must not delay the clicked cover/detail.
@@ -2284,6 +2317,7 @@ async function runAppAction(action,id,value){try{
     const normalized=normalizeWorkPageFormat(p);
     state.pageOverviewOpen=false;
     if(normalized)saveSpecificProject(p);else rememberProjectSaveBaseline(p);
+    state.journalPreviewMode='fan';
     state.editorEntryPreview=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID?
       {draftID:p.activeDraftID,src:value.entryPreview}:null;
     state.activeProject=p;state.activeDraft=p.activeDraftID;state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=state.canvasViewports?.get(p.id+':'+state.activeDraft)?.scale||1;route('editor');break;}
@@ -2493,7 +2527,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-inspector-open':{
     const d=current();
-    if(!d||!state.selected||state.cutSession)break;
+    if(!d||!state.selected||state.cutSession||state.inspectorSession)break;
     state.inspectorSession=beginSceneEditSession(d,{
       projectID:state.activeProject.id,
       saveRevision:saveVersions.get(state.activeProject.id)||0,
@@ -2503,6 +2537,18 @@ async function runAppAction(action,id,value){try{
   case 'fabric-inspector-select':{
     if(!state.inspectorSession||!findSceneNode(current(),id))break;
     flushInspectorSnapshot();state.selected=id;state.multiSelected=[id];render();break;
+  }
+  case 'fabric-inspector-order':{
+    const d=current(),entry=inspectorSelection(d,state.selected);
+    if(!state.inspectorSession||entry?.kind!=='material')break;
+    const parent=entry.parents?.at(-1);
+    const siblings=[...(parent?.children||d.layers)].sort((a,b)=>(a.zIndex||0)-(b.zIndex||0));
+    const from=siblings.findIndex(n=>n.id===entry.value.id),last=siblings.length-1;
+    const to=[last,from+1,from-1,0][id];
+    if(from<0||to<0||to>last||from===to)break;
+    siblings.splice(from,1);
+    moveEditableScene(d,entry.value.id,{parentID:parent?.id||null,beforeID:siblings[to]?.id||null},{policy:USER_SCENE_POLICY});
+    saveProject();break;
   }
   case 'fabric-inspector-weave':{
     const page=current();if(!page||!state.inspectorSession||!state.selected)break;
@@ -2625,6 +2671,7 @@ async function runAppAction(action,id,value){try{
         Math.min(id==='fabricPenWidthMM'?3:id==='fabricMarkerWidthMM'?8:12,Number(value)||1));
     else if(id==='fabricMarkerStraight')state.canvasTools[id]=!!value;
     else if(id==='fabricPenStyle'&&['pressure','ballpoint','brush'].includes(value))state.canvasTools[id]=value;
+    else if(id==='fabricEraserScope'&&['all','pen','marker'].includes(value))state.canvasTools[id]=value;
     else if(id==='fabricEraserStyle'&&['fine','standard','brush'].includes(value))state.canvasTools[id]=value;
     else break;
     try{localStorage.setItem('shiye-canvas-tools-v1',JSON.stringify(state.canvasTools));}catch{}
@@ -2632,8 +2679,8 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-selection-mode':state.selectionMode=id==='intersect'?'intersect':'contain';render();break;
   case 'fabric-selection-filter':{
-    if(!['material','shape','text','lockInk'].includes(id))break;
-    state.selectionFilter={material:true,shape:true,text:true,ink:true,lockInk:false,...state.selectionFilter,[id]:!!value};
+    if(!['material','shape','text','ink','lockInk'].includes(id))break;
+    state.selectionFilter={material:true,shape:true,text:true,ink:true,lockInk:false,...state.selectionFilter,[id]:!!value,...(id==='ink'?{lockInk:!value}:{})};
     render();break;
   }
   case 'fabric-lasso-copy':{
@@ -2841,6 +2888,10 @@ async function runAppAction(action,id,value){try{
     insertSceneLayer(d,shape,{policy:USER_SCENE_POLICY});
     state.selected=shape.id;state.multiSelected=[shape.id];state.tool='select';saveProject();render();break;
   }
+  case 'fabric-prepare-matching':{
+    if(state.route==='editor')void prepareMatchingVectorIndex();
+    break;
+  }
   case 'fabric-add-material':{
     const a=asset(id),d=current();if(!a||!d)break;
     if(a.kind!=='tape'&&!a.isCreativePreset&&d.items.some(item=>item.assetID===a.id)){
@@ -2854,14 +2905,26 @@ async function runAppAction(action,id,value){try{
       if(state.route!=='editor'||current()!==d||asset(id)!==a||!confirmedImprint(a)||
         d.items.some(item=>item.assetID===a.id))break;
     }
-    const item=creationMaterial(a,d,d.canvas.width/2,d.canvas.height/2,
+    if(value?.pageID&&value.pageID!==d.id)break;
+    const point=value?.placement;
+    if(point&&!(Number.isFinite(point.x)&&Number.isFinite(point.y)&&point.x>=0&&
+      point.y>=0&&point.x<=d.canvas.width&&point.y<=d.canvas.height))break;
+    const n=value?.continuous?d.items.filter(i=>!i.isParked).length%9:0;
+    const x=point?.x??d.canvas.width*(.5+[0,1,-1][n%3]*.18);
+    const y=point?.y??d.canvas.height*(.5+[0,1,-1][Math.floor(n/3)]*.16);
+    const item=creationMaterial(a,d,x,y,
       Math.max(0,...d.layers.map(node=>node.zIndex||0))+1);
     checkpoint();
     item.materialUnitIndex=a.kind==='tape'||a.isCreativePreset
       ?Math.max(-1,...d.items.filter(existing=>existing.assetID===a.id)
         .map(existing=>existing.materialUnitIndex??0))+1:0;
     insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
-    state.selected=item.id;state.multiSelected=[item.id];state.tool='select';saveProject();render();break;
+    if(value?.keepPicker){
+      state.selected=null;state.multiSelected=[];state.fabricSelectionBounds=null;
+    }else if(!['pen','highlighter','eraser'].includes(state.tool)){
+      state.selected=item.id;state.multiSelected=[item.id];state.tool='select';
+    }
+    saveProject();render();break;
   }
   case 'fabric-start-tape':{
     const a=asset(id);if(a?.kind!=='tape'||!current())break;
@@ -2919,6 +2982,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-replace-material':{
     const d=current(),selectedID=state.selected;if(!d||!selectedID)break;
+    if(value?.targetID&&(value.targetID!==selectedID||value.pageID!==d.id))break;
     try{
       const trial=attachSceneV2(structuredClone(d));
       replaceEditableMaterial(trial,selectedID,id,state.assets,{policy:USER_SCENE_POLICY});
@@ -2930,8 +2994,10 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-unpark':{
     const d=current(),item=d&&findSceneNode(d,id);if(!item)break;
+    if(value?.pageID&&value.pageID!==d.id)break;
     if(item.isParked){checkpoint();
-      if(state.activeProject?.matchingTemporary&&!materialTouchesPaper(d,item,asset(item.assetID)))
+      if(value?.placement&&!item.isLocked)setWorldPosition(d,item.id,value.placement);
+      else if(state.activeProject?.matchingTemporary&&!materialTouchesPaper(d,item,asset(item.assetID)))
         setWorldPosition(d,item.id,{x:d.canvas.width/2,y:d.canvas.height/2});
       applySceneNodePatch(d,item.id,{isParked:false},{policy:USER_SCENE_POLICY});saveProject();}
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';render();break;

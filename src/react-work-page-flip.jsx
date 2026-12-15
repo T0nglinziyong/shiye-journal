@@ -145,15 +145,15 @@ export function WorkPageFlip({frames,number,total,onDone,onTouchStart,onTouchMov
         width:frames.spread?frames.width/2:frames.width,
         height:frames.height,size:'fixed',layout:frames.spread?'spread':'single',
         cover:false,startPage:frames.forward?0:(frames.spread?2:1),
-        flipDuration:220,easing:t=>t*t*(3-2*t),autoSize:false,
+        flipDuration:frames.duration||320,easing:t=>t*t*(3-2*t),autoSize:false,
         click:'off',drag:false,swipe:false,hover:false,shadows:true
       });
       const run=()=>{
         if(!active)return;
         const motion=frames.forward?book.flipNext():book.flipPrev();
         // Some mobile browsers never settle the animation promise when a new
-        // flip interrupts it. Always release the overlay after its 220 ms turn.
-        watchdog=setTimeout(done,600);
+        // flip interrupts it. Always release the overlay after the turn.
+        watchdog=setTimeout(done,(frames.duration||320)+450);
         Promise.resolve(motion).then(done,done);
       };
       // The decoded source image is already visible under the book. One frame

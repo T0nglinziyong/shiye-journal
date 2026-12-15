@@ -12,6 +12,10 @@ export function setMatchingVectors(state,account,rows){
  if(previous?.account===account&&previous.signature===signature)return;
  matchingVectorCache.set(state,{account,rows,signature,revision:(previous?.revision||0)+1});
 }
+export function matchingVectorsForState(state){
+ const cached=matchingVectorCache.get(state);
+ return cached&&cached.account===state.accountId?cached.rows:[];
+}
 const recommendationFields=['id','updatedAt','sourceIdentifier','hidden','categoryEvidence','title','kind','kindDetail','role','secondaryRoles','contentCategories','layoutFits','tags','contentTags','themeTags','styleTags','colorTags','materialTags','moodTags','palette','semanticColorNames','physicalWidthMM','physicalHeightMM','seriesID','reviewStatus','autoOrganized','usageStatus','isProjectInternal','isCreativePreset','isBuiltinMaterial'];
 function rankingForState(state,direction='全部'){
  const styles=selectedDirections(styleGroups,state.matchStyles||[]),purposes=selectedDirections(purposeGroups,state.matchPurposes||[]);
@@ -26,7 +30,7 @@ function rankingForState(state,direction='全部'){
   cached={key,baseKey,contextKey,basket:[...(state.basket||[])],coreIDs:[...(state.coreIDs||[])],scored:scoreRecommendationCandidates({assets:state.assets,basket:state.basket,coreIDs:state.coreIDs,
    styles,purposes,excluded:state.excludedAssetIDs||[],intent:state.matchIntent,
    pageSize:paper?{...paper,width:paper.width*(state.matchMode==='spread'?2:1)}:null,
-   vectors:vectorCache&&vectorCache.account===state.accountId?vectorCache.rows:[]}),rankings:new Map()};
+   vectors:matchingVectorsForState(state)}),rankings:new Map()};
   // A run of adding the first suggestion preserves the initial list. Explicit
   // star, removal, intent, library or vector changes start a new ranking.
   const previousAll=previous?.rankings.get('全部');

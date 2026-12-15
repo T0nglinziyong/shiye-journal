@@ -314,3 +314,18 @@ body.editing #view .canvas-context-tools .tape-length-field input[type=number]{
   }
   body.editing #view .swift-editor-toolbar:has(.tape-length-field) .canvas-context-tools{padding-left:6px}
 }
+
+/* Reserve space only while the two material actions are present. */
+@media(max-width:700px){
+  body.editing #view .swift-editor-toolbar:has([data-popover-anchor="editor-match"]):not(:has(.tape-length-field)) .editor-tools{
+    flex-basis:min(62vw,calc(100vw - 168px));min-width:0;
+  }
+  body.editing #view .canvas-context-tools:has([data-popover-anchor="editor-match"]):not(:has(.tape-length-field)) button{
+    font-size:14px;padding-inline:3px;
+  }
+}
+.swift-material-picker .swift-segments [data-material-tab]{padding-inline:2px}
+@media(min-width:1024px){
+  /* Leave the center of the sheet visible while choosing a companion. */
+  .swift-material-picker:has([data-material-tab="match"].selected){left:auto!important;right:12px}
+}

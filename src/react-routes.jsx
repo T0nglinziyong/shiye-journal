@@ -1,3 +1,4 @@
+import {BookReader} from './editor-collage.jsx';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
 import {isFolder,isGroupTrash,catalogIndex,OUTSIDE,OUTSIDE_TITLE,folderSamples,folderCountLabel} from './library-hierarchy.js';
@@ -7,7 +8,6 @@ import {EditorMaskPanel} from './react-editor-mask.jsx';
 import {EditorLetteringPanel} from './react-editor-lettering.jsx';
 import {commonShapes,advancedShapes} from './editor-tools-model.js';
 import {EditorLayoutPanel} from './react-editor-layout.jsx';
-import {editorActionPosition} from './editor-action-position.js';
 import {inspectorSelection,inspectorPenStyles} from './editor-inspector-model.js';
 import {SeriesCover} from './react-series-cover.jsx';
 import {seriesCoverModes} from './series-cover-layout.js';
@@ -40,7 +40,7 @@ import {FabricSceneStage} from './fabric-scene-stage.jsx';
 import {FabricEditorToolbar} from './fabric-editor-controls.jsx';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {FabricCutPanel} from './fabric-cut-panel.jsx';
-import {useFloatingPanel} from './use-floating-panel.js';
+import {useStudioInsets,MaterialProperties,Grip} from './editor-studio.jsx';
 import {FabricPageViewport} from './fabric-page-viewport.jsx';
 import {iconMarkup} from './icons.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
@@ -62,8 +62,8 @@ import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
   spreadHasCrossPageContent,
   compatibleWorkPageTarget} from './work-pages.js';
 import {compareWorksForCatalog} from './work-catalog-sort.js';
-import {WorkPageOverview} from './react-work-pages.jsx';
-import {WorkPageFlip,pageFlipFrames,warmPageFlipPages} from './react-work-page-flip.jsx';
+import {JournalBrowser} from './journal-browser.jsx';
+import {WorkbenchTray,useMobileEditor} from './mobile-workbench.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {assetSearchTerms,searchAssets} from './asset-query.js';
 import {selectionActive,toggleSelected} from './library-selection-model.js';
@@ -1340,7 +1340,7 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
     {parentLink}<h3>组合属性</h3>
     {item.lettering?<EditorLetteringPanel page={draft} nodeID={item.id} onAction={onAction}/>:null}
     <label>组合名称<input id="inspector-group-name" value={item.name||''} maxLength={100} onChange={event=>onChange('inspector-group-name',event.target.value)}/></label>
-    {field('inspector-opacity','整体透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
+    {field('inspector-opacity','整体不透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
     {choice('inspector-blend-mode','叠加方式',item.blendMode||'normal',[['normal','正常'],['multiply','正片叠底']])}
     {check('inspector-group-shadow-enabled','组合阴影',!!item.shadow)}
     {item.shadow?<div className="form-grid">
@@ -1361,7 +1361,7 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {choice('inspector-ink-style','笔迹样式',item.penStyle||'fountain',inspectorPenStyles)}
     </div>
     <PaintEffectsPanel node={item} page={draft} onChange={style=>onAction('fabric-paint-effects',style)}/>
-    {field('inspector-opacity','整体透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
+    {field('inspector-opacity','整体不透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
   </div>;
   return <div className="stack editor-inspector-fields">
     {parentLink}
@@ -1413,23 +1413,19 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {(item.vectorPaths?.length||item.vectorLayers?.length||item.svgPaths?.length)?<EditorVectorPanel key={item.id} node={item} onAction={onAction}/>:null}
       <PaintEffectsPanel node={item} page={draft} onChange={style=>onAction('fabric-paint-effects',style)}/>
     </>:null}
-    {selected.kind==='material'?<><h3>素材属性</h3>
-      {check('inspector-flipped','左右镜像',item.isFlippedHorizontally)}
-      <div className="editor-inspector-checks">
-        <button type="button" className="btn mini" onClick={()=>onChange('inspector-material-reset-size',true)}>恢复原尺寸</button>
-        <button type="button" className="btn mini" onClick={()=>onChange('inspector-material-reset-ratio',true)}>恢复原比例</button>
-      </div>
-    </>:null}
-    {field('inspector-opacity','透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
+    {selected.kind==='material'?<MaterialProperties item={item} page={draft} asset={asset(item.assetID)}
+      onChange={onChange} onAction={onAction}>
+      {field('inspector-opacity','不透明度',item.opacity??1,'range',{min:0,max:1,step:.01})}
+    </MaterialProperties>:field('inspector-opacity','透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
   </div>;
 }
 
-function FloatingInspectorPanel({selected,draft,asset,format,materials,onChange,onAction}){
-  const floating=useFloatingPanel(210),body=useRef(null);
+function FloatingInspectorPanel({tray,selected,draft,asset,format,materials,onChange,onAction}){
+  const body=useRef(null);
   useLayoutEffect(()=>{body.current?.scrollTo({top:0});},[selected?.value?.id]);
-  return createPortal(<section ref={floating.panel} className="editor-inspector floating-editor-inspector floating-scene-panel" role="dialog"
-    aria-label="对象编辑" style={floating.style}>
-    <header className="fabric-inspector-head" {...floating.moveProps}>
+  return createPortal(<section className="editor-inspector floating-editor-inspector floating-scene-panel" role="dialog"
+    aria-label="对象编辑"><Grip label="对象编辑"/>
+    <header className="fabric-inspector-head">
       <h2>{selected?`${{material:'素材',text:'文字',shape:'图形',ink:'笔迹',group:'组合'}[selected.kind]||'对象'} · 图层属性`:'对象已移除'}</h2>
       <div className="floating-scene-panel-actions">
         <button type="button" onPointerDown={event=>event.stopPropagation()}
@@ -1441,73 +1437,40 @@ function FloatingInspectorPanel({selected,draft,asset,format,materials,onChange,
     <div ref={body} className="floating-editor-inspector-body">{selected?<EditorInspector key={selected.value.id} selected={selected}
       draft={draft} asset={asset} format={format} materials={materials} onChange={onChange}
       onAction={onAction}/>:<p>对象已从本次编辑中移除。</p>}</div>
-    <div className="floating-panel-resize" role="separator" tabIndex={0}
-      aria-label="拖动调整对象编辑窗口高度" aria-orientation="horizontal" {...floating.resizeProps}/>
-  </section>,document.body);
+  </section>,tray||document.body);
 }
 
-function FabricSelectedActions({bounds,draft,onAction,mode='object',canUngroup=false,count=0,temporary=false}){
-  const [position,setPosition]=useState(null);
-  useEffect(()=>{
-    if(!bounds){setPosition(null);return;}
-    const canvas=document.querySelector('.upper-canvas');
-    const page=document.querySelector('#canvas-page');
-    if(!canvas||!page)return;
-    let currentBounds=bounds,frame=0;
-    const place=()=>{
-      const rect=canvas.getBoundingClientRect();
-      const selected=editorFabricCanvases.get(draft.id)?.getActiveObject();
-      const corners=selected?.calcACoords?.();
-      const anchor=mode!=='selection'&&corners?.tl&&corners?.tr?{x:(corners.tl.x+corners.tr.x)/2,
-        y:(corners.tl.y+corners.tr.y)/2}:{x:currentBounds.x+currentBounds.width/2,y:currentBounds.y};
-      const center=rect.left+anchor.x*rect.width/draft.canvas.width;
-      const edge=rect.top+anchor.y*rect.height/draft.canvas.height;
-      const toolbarBottom=Math.max(0,...['.swift-editor-head','.swift-editor-toolbar'].map(selector=>document.querySelector(selector)?.getBoundingClientRect().bottom||0));
-      setPosition(editorActionPosition({x:center,y:edge,width:innerWidth,height:innerHeight,toolbarBottom,group:mode==='group'}));
-    };
-    const move=event=>{
-      currentBounds=event.detail.bounds;
-      if(frame)return;
-      frame=requestAnimationFrame(()=>{frame=0;place();});
-    };
-    place();
-    const observer=new MutationObserver(place);observer.observe(page,{attributes:true,attributeFilter:['style']});
-    const resize=new ResizeObserver(place);resize.observe(canvas);
-    const toolbar=document.querySelector('.swift-editor-toolbar');if(toolbar)resize.observe(toolbar);
-    addEventListener('resize',place);addEventListener('scroll',place,true);
-    canvas.addEventListener('shiye:fabric-object-transform',move);
-    page.addEventListener('panzoomchange',place);
-    return ()=>{cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();removeEventListener('resize',place);
-      removeEventListener('scroll',place,true);canvas.removeEventListener('shiye:fabric-object-transform',move);
-      page.removeEventListener('panzoomchange',place);};
-  },[bounds?.x,bounds?.y,bounds?.width,bounds?.height,draft.id,draft.canvas.width,draft.canvas.height,mode]);
-  if(!position)return null;
+function FabricSelectedActions({material=false,onAction,mode='object',canUngroup=false,count=0,temporary=false}){
   const collective=mode==='selection',group=mode==='group';
-  return createPortal(<div className="fabric-selected-actions" style={position}
+  return <div className="fabric-selected-actions"
     aria-label={collective?'选区操作':group?'组合操作':'选中对象操作'}>
-    <button type="button" aria-label={collective?'复制套选对象':group?'复制组合':'复制对象'}
+    <button type="button" title="复制" aria-label={collective?'复制套选对象':group?'复制组合':'复制对象'}
       onClick={()=>onAction(collective?'fabric-lasso-copy':group?'fabric-group-copy':'duplicate')}
       dangerouslySetInnerHTML={{__html:iconMarkup('copy')}}/>
-    {group&&!temporary?<button type="button" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
-    {!temporary?<button type="button" aria-label={collective||group?
+    {group&&!temporary?<button type="button" title="编辑" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
+    {!temporary?<button type="button" title={collective||group?canUngroup?'解开组合':'组合':'编辑'} aria-label={collective||group?
       canUngroup?'解开组合':'组合所选对象':'编辑对象'}
       disabled={collective&&!canUngroup&&count<2}
       onClick={()=>onAction(collective||group?'fabric-selection-toggle-group':'fabric-inspector-open')}
       dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>:
-      <button type="button" aria-label="对象属性" onClick={()=>onAction('fabric-inspector-open')}
+      <button type="button" title="编辑" aria-label="对象属性" onClick={()=>onAction('fabric-inspector-open')}
         dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>}
-    {!temporary?<button type="button" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
+    {!temporary?<button type="button" title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
       dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>:null}
-    <button type="button" aria-label={collective?'删除套选对象':group?'删除组合':'删除对象'}
+    {material&&!temporary?<button type="button" className="collage-match" title="找搭配" aria-label="找搭配"
+      onClick={()=>onAction('show-match')}
+      dangerouslySetInnerHTML={{__html:iconMarkup('sparkles')}}/>:null}
+    <button type="button" title="删除" aria-label={collective?'删除套选对象':group?'删除组合':'删除对象'}
       onClick={()=>onAction(collective?'fabric-lasso-delete':group?'fabric-group-delete':'delete-object')}
       dangerouslySetInnerHTML={{__html:iconMarkup('trash')}}/>
-  </div>,document.body);
+  </div>;
+
 }
 
 // Fabric owns the single editable canvas; React owns its surrounding controls.
 const editorFabricCanvases=new Map();
 let editorFittedViewportHeight=0;
-let editorPageSwipe=null;
+
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
 function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
@@ -1564,41 +1527,32 @@ function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
     </div>:null}</>;
 }
 
-export function EditorPage({state,draft,editorEntry,asset,source,format,
+export function EditorPage(props){
+  const {state,draft,onAction,loadFabricAsset}=props,project=state.activeProject;
+  if(!project||!draft)return null;
+  if(!state.journalPreviewMode||project.matchingTemporary)return <EditorCanvas {...props}/>;
+  const pages=workVisiblePages(project).map(view=>view.page);
+  return <JournalBrowser key={project.id} project={project} projects={state.projects} pages={pages}
+    initial={Math.max(0,pages.findIndex(p=>p.id===draft.id))} startMode={state.journalPreviewMode}
+    loadAsset={loadFabricAsset} onExit={()=>onAction('back-works')}
+    onEdit={(id,add)=>onAction('journal-edit',id,add)} onAction={onAction}/>;
+}
+
+function EditorCanvas({state,draft,editorEntry,asset,source,format,
   onAction,onInspectorChange,onTitleCommit,
   sceneRevision,onFabricSelection,onFabricBeforeChange,onFabricChange,onFabricIssue,
   onFabricViewportChange,loadFabricAsset,retainFabricAssets,materials=[]}){
-  const [pageTurn,setPageTurn]=useState(null);
-  const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
-  const turnBusy=useRef(false),turnTicket=useRef(0),settleTimer=useRef(null);
-  const turnComplete=useRef(null),pendingTurns=useRef([]);
-  const releaseTurnRef=useRef(null);
-  const paintedTurnDraft=useRef(null);
-  const stageBlankPress=useRef(null);
-  const flipCache=useRef(new Map()),warmTimer=useRef(null);
-  useEffect(()=>()=>{turnTicket.current++;clearTimeout(settleTimer.current);
-    clearTimeout(warmTimer.current);flipCache.current.clear();},[]);
+  const inset=useStudioInsets();
+  const [reading,setReading]=useState(false);
   const project=state.activeProject;
-  useEffect(()=>{
-    if(!draft||pageTurn?.phase!=='settling')return;
-    const side='page';
-    if(workLeafID(draft,side)!==pageTurn.fromID&&
-      (paintedTurnDraft.current===draft.id||pageTurn.fromDraftID===draft.id))
-      releaseTurnRef.current?.(pageTurn);
-  },[draft?.id,project?.activeLeafSide,pageTurn?.phase,pageTurn?.ticket]);
-  useEffect(()=>{flipCache.current.clear();},[project?.id]);
-  useEffect(()=>{
-    if(!project||!draft||pageTurn||turnBusy.current||!pendingTurns.current.length)return;
-    const currentPages=workVisiblePages(project);
-    const currentIndex=currentPages.findIndex(page=>page.leaves.some(leaf=>
-      leaf.draftID===draft.id));
-    while(pendingTurns.current.length){
-      const forward=pendingTurns.current.shift();
-      if(!forward&&currentIndex<=0)continue;
-      void openAdjacentPage(forward);
-      break;
-    }
-  },[draft?.id,project?.activeLeafSide,pageTurn]);
+  const preview=state.inspectorSession||state.cutSession?null:()=>{
+    document.activeElement?.blur?.();
+    if(project.matchingTemporary)setReading(true);else onAction('journal-browse','fan');
+  };
+  const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
+  const stageBlankPress=useRef(null);
+  const mobile=useMobileEditor();
+  const [tray,setTray]=useState(null);
   if(!project||!draft)return null;
   const temporary=!!project.matchingTemporary;
   const selected=inspectorSelection(draft,state.selected);
@@ -1609,69 +1563,17 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
   const typing=!!state.editingTextID||document.activeElement?.matches?.('textarea[data-fabric="textarea"], .canvas-inline-text');
   if(!typing)editorFittedViewportHeight=visibleHeight;
   const viewportHeight=typing?Math.max(visibleHeight,editorFittedViewportHeight):visibleHeight;
-  const availableWidth=Math.max(180,window.innerWidth-(window.innerWidth<700?24:72)-
+  const availableWidth=Math.max(180,window.innerWidth-inset.left-inset.right-(window.innerWidth<700?24:72)-
     (state.pageOverviewOpen&&window.innerWidth>700?264:0));
-  const availableHeight=Math.max(180,viewportHeight-(window.innerWidth<700?154:166));
-  const pages=workVisiblePages(project),displayMode=workDisplayMode(project),activeSide='page';
+  const availableHeight=Math.max(180,viewportHeight-inset.bottom-(window.innerWidth<700?146:120));
+  const pages=workVisiblePages(project),activeSide='page';
   const pageIndex=Math.max(0,pages.findIndex(page=>page.leaves.some(leaf=>
     leaf.draftID===draft.id&&leaf.side===activeSide)));
-  const currentView=pages[pageIndex];
   const leafCount=pages.length;
   const pageNumber=`${pageIndex+1}`;
   const activeLeafID=workLeafID(draft,activeSide);
   const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
-  const openAdjacentPage=async(forward)=>{
-    if(temporary)return;
-    if(turnBusy.current){
-      pendingTurns.current.push(forward);
-      turnComplete.current?.();
-      return;
-    }
-    const next=pages[pageIndex+(forward?1:-1)];
-    if(!next&&!forward)return;
-    turnBusy.current=true;
-    paintedTurnDraft.current=null;
-    const ticket=++turnTicket.current;
-    let completed=false;
-    const complete=()=>{
-      if(completed)return;
-      completed=true;
-      turnComplete.current=null;
-      if(ticket!==turnTicket.current)return;
-      setPageTurn(turn=>turn?.ticket===ticket?{...turn,phase:'settling'}:turn);
-      settleTimer.current=setTimeout(()=>{if(ticket===turnTicket.current){
-        turnTicket.current++;turnBusy.current=false;setPageTurn(null);
-      }},8000);
-      void Promise.resolve(next?onAction('work-page-open',next.leaves[0].id,{animated:true}):
-        onAction('work-page-add',activeLeafID,{animated:true})).catch(()=>{
-        if(ticket===turnTicket.current){clearTimeout(settleTimer.current);
-          turnTicket.current++;turnBusy.current=false;setPageTurn(null);}
-      });
-    };
-    try{
-      const frames=await pageFlipFrames(currentView,next,{width,loadAsset:loadFabricAsset,
-        height,forward,cache:flipCache.current,displayMode});
-      if(ticket!==turnTicket.current)return;
-      turnComplete.current=complete;
-      setPageTurn({frames,number:pageIndex+1,total:next?pages.length:pages.length+1,
-        fromID:activeLeafID,fromDraftID:draft.id,ticket,phase:'turning',complete});
-    }catch(error){
-      console.warn('页面翻页预览不可用，直接打开相邻页面',error);
-      setPageTurn({frames:null,fromID:activeLeafID,fromDraftID:draft.id,ticket,phase:'turning',complete});
-      complete();
-    }
-  };
-  const releaseTurnOverlay=turn=>{
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(turn.ticket!==turnTicket.current)return;
-      clearTimeout(settleTimer.current);turnTicket.current++;turnBusy.current=false;
-      // Let the next render choose the target from the committed active leaf.
-      // This callback may still close over the page index from the old leaf.
-      setPageTurn(null);
-    }));
-  };
-  releaseTurnRef.current=releaseTurnOverlay;
   const canTransformSelected=event=>{
     if(!state.selected&&(state.multiSelected||[]).length<2)return false;
     const canvas=editorFabricCanvases.get(draft.id);
@@ -1686,36 +1588,6 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     }
     if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
     return !!(active?.sceneID===state.selected&&active.containsPoint(point));
-  };
-  const pageSwipeStart=event=>{
-    editorPageSwipe=null;
-    if(event.touches.length!==1||state.tool!=='select'||state.zoom>1.05||
-      state.pageOverviewOpen||state.cutSession||state.inspectorSession)return;
-    const touch=event.touches[0];
-    if(event.target.closest('#canvas-page')&&canTransformSelected({clientX:touch.clientX,
-      clientY:touch.clientY,pointerType:'touch',button:0}))return;
-    editorPageSwipe={x:touch.clientX,y:touch.clientY,id:touch.identifier};
-  };
-  const pageSwipeEnd=event=>{
-    const start=editorPageSwipe;editorPageSwipe=null;
-    if(!start||event.touches.length)return;
-    const touch=[...event.changedTouches].find(item=>item.identifier===start.id);
-    if(!touch)return;
-    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-    if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
-    void openAdjacentPage(dx<0);
-  };
-  const pageSwipeMove=event=>{
-    const start=editorPageSwipe;
-    if(!start||event.touches.length!==1)return;
-    const touch=[...event.touches].find(item=>item.identifier===start.id);
-    if(!touch)return;
-    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-    if(Math.abs(dx)<72||Math.abs(dx)<Math.abs(dy)*1.6)return;
-    // The previous flip can replace its overlay before touchend fires. Queue
-    // the next turn as soon as the gesture is unambiguously horizontal.
-    editorPageSwipe=null;
-    void openAdjacentPage(dx<0);
   };
   const tapCutPreview=event=>{
     if(!state.cutPreview)return;
@@ -1733,8 +1605,20 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
     const piece=cutPreviewPieceAt(state.cutPreview,point,{topSourceID});
     if(piece)onAction('fabric-cut-keep',piece.key);
   };
+  const selectionActions=action=><>
+    {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
+      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={action} temporary={temporary}/>:null}
+    {state.tool==='select'&&selectedIDs.length>1?<FabricSelectedActions mode="selection"
+      count={selectedIDs.length} canUngroup={canUngroup} bounds={state.fabricSelectionBounds}
+      draft={draft} onAction={action} temporary={temporary}/>:null}
+    {selectedIDs.length<2&&selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions mode="group"
+      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={action} temporary={temporary}/>:null}
+    {selectedIDs.length<2&&selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions material={selected.kind==='material'} bounds={state.fabricSelectionBounds}
+      draft={draft} onAction={action} temporary={temporary}/>:null}
+  </>;
   return <><div className="view-head swift-editor-head">
-    <button className="btn" data-act="back-works">返回</button>
+    <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'返回翻阅'}
+      onClick={()=>onAction(temporary?'back-works':'journal-browse','fan')}>返回</button>
     <div><h1 contentEditable={!temporary&&!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>
@@ -1742,30 +1626,30 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
       <span className="swift-auto-saved" data-local-only={temporary?"":undefined}>{temporary?'本机暂存 · 添加到手帐本后同步':document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         {!temporary?<button type="button" className="editor-page-overview-trigger" title="总览"
           aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
-          aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('work-pages-toggle');}}
+          aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('journal-browse','grid');}}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:null}
+        {!mobile?<div className="book-status"><span>{pageNumber} / {leafCount}</span>
+          {preview?<button type="button" aria-label="翻阅手帐" onClick={preview}
+            dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>:null}</div>:null}
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
+        {!mobile?<button type="button" className="desk-redo" data-act="redo" aria-label="重做" dangerouslySetInnerHTML={{__html:iconMarkup('redo')}}/>:null}
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
           pageID={activeLeafID} temporary={temporary}/>
       </div></div>
-    <FabricEditorToolbar state={state} draft={draft} materials={materials} source={source}
+    <WorkbenchTray mobile={mobile} onHost={setTray}/>
+    <FabricEditorToolbar selectionActions={selectionActions} mobile={mobile} tray={tray} loadAsset={loadFabricAsset}
+      dropPoint={(clientX,clientY)=>{
+      const canvas=editorFabricCanvases.get(draft.id);
+      if(!canvas)return null;
+      const point=fabricPointer(canvas,{clientX,clientY}).scene;
+      return point.x>=0&&point.y>=0&&point.x<=draft.canvas.width&&point.y<=draft.canvas.height?point:null;
+    }} state={state} draft={draft} materials={materials} source={source} sceneRevision={sceneRevision}
       visibleSide={null}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
-    {!temporary?<FabricCutPanel state={state} draft={draft} onAction={onAction}/>:null}
-    {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
-      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction} temporary={temporary}/>:null}
-    {state.tool==='select'&&selectedIDs.length>1?<FabricSelectedActions mode="selection"
-      count={selectedIDs.length} canUngroup={canUngroup} bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={onAction} temporary={temporary}/>:null}
-    {selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions mode="group"
-      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={onAction} temporary={temporary}/>:null}
-    {selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={onAction} temporary={temporary}/>:null}
-    {!temporary&&state.pageOverviewOpen?<WorkPageOverview project={project} projects={state.projects}
-      loadAsset={loadFabricAsset} onAction={onAction}
-      onClose={()=>{document.activeElement?.blur?.();onAction('work-pages-toggle');}}/>:null}
+    {!temporary?<FabricCutPanel tray={tray} state={state} draft={draft} onAction={onAction}/>:null}
+
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
-      data-react-page="editor"><section className="editor-stage"
+      data-react-page="editor" data-book={draft.pageMode} style={{paddingLeft:inset.left,paddingRight:inset.right,paddingBottom:inset.bottom,boxSizing:'border-box'}}><section className="editor-stage"
       onPointerDown={event=>{
         stageBlankPress.current=event.target===event.currentTarget?
           {id:event.pointerId,x:event.clientX,y:event.clientY}:null;
@@ -1778,16 +1662,7 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
           onAction('fabric-clear-selection');
       }}
       onPointerCancel={()=>{stageBlankPress.current=null;}}
-      onTouchStartCapture={event=>{
-        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeStart(event);
-      }}
-      onTouchMoveCapture={event=>{
-        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeMove(event);
-      }}
-      onTouchEndCapture={event=>{
-        if(!event.target.closest('.work-page-flip-overlay'))pageSwipeEnd(event);
-      }}
-      onTouchCancelCapture={()=>{editorPageSwipe=null;}}><div className="object-toolbar">
+    ><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
       {!temporary?<button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>:null}
@@ -1847,45 +1722,23 @@ export function EditorPage({state,draft,editorEntry,asset,source,format,
             style:state.canvasTools?.fabricPenStyle||'pressure'}}
           marker={{widthMM:state.canvasTools?.fabricMarkerWidthMM??2,color:state.canvasTools?.fabricMarkerColor||'#f5cf45',
             straight:!!state.canvasTools?.fabricMarkerStraight}}
-          eraser={{widthMM:state.canvasTools?.fabricEraserWidthMM??4,style:state.canvasTools?.fabricEraserStyle||'standard'}}
+          eraser={{widthMM:state.canvasTools?.fabricEraserWidthMM??4,style:state.canvasTools?.fabricEraserStyle||'standard',scope:state.canvasTools?.fabricEraserScope||'all'}}
           selectionMode={state.selectionMode||'contain'} selectionFilter={state.selectionFilter}
           selectedIDs={state.multiSelected||[]}
           assetURL={loadFabricAsset} retainAssets={retainFabricAssets} onSelection={onFabricSelection}
           onBeforeChange={onFabricBeforeChange} onChange={onFabricChange} onIssue={onFabricIssue}
           onInitialPaint={readyID=>{
-            paintedTurnDraft.current=readyID;
             if(entryCover?.draftID===readyID)setEntryCover(null);
-            clearTimeout(warmTimer.current);
-            warmTimer.current=setTimeout(()=>{
-              if(turnBusy.current||document.visibilityState==='hidden')return;
-              void warmPageFlipPages([currentView,pages[pageIndex+1],pages[pageIndex-1],
-                pages[pageIndex+2],pages[pageIndex-2]],width,
-                loadFabricAsset,flipCache.current);
-            },100);
-            if(pageTurn?.phase==='settling'&&activeLeafID!==pageTurn.fromID&&
-              pageTurn.ticket===turnTicket.current){
-              // Fabric's callback means its pixels are ready, but WebKit may
-              // not have committed the frame yet. Keep the turn overlay until
-              // a painted frame is available underneath it.
-              releaseTurnOverlay(pageTurn);
-            }
           }}
           onReady={canvas=>{if(canvas)editorFabricCanvases.set(draft.id,canvas);
             else editorFabricCanvases.delete(draft.id);}}/>
         {entryCover?.draftID===draft.id?<img className="editor-entry-cover" src={entryCover.src} alt=""
           draggable="false" onError={()=>setEntryCover(null)}/>:null}
       </div></FabricPageViewport></div>
-      {pageTurn?.frames?<WorkPageFlip frames={pageTurn.frames} number={pageTurn.number}
-        total={pageTurn.total} onDone={pageTurn.complete}
-        onTouchStart={pageSwipeStart}
-        onTouchMove={pageSwipeMove}
-        onTouchEnd={pageSwipeEnd}
-        onTouchCancel={()=>{editorPageSwipe=null;}}/>:null}
-      {!temporary&&!pageTurn?<span className="editor-page-counter" key={draft.id}
-        aria-label={`第 ${pageNumber} 页，共 ${leafCount} 页`}>
-        {pageNumber} / {leafCount}</span>:null}
     </section></div>
-    {state.fabricInspectorOpen?<FloatingInspectorPanel selected={selected} draft={draft}
+    {reading?<BookReader pages={temporary?[draft]:pages.map(p=>p.page)} initial={temporary?0:pageIndex}
+      loadAsset={loadFabricAsset} onClose={()=>setReading(false)}/>:null}
+    {state.fabricInspectorOpen?<FloatingInspectorPanel tray={tray} selected={selected} draft={draft}
       asset={asset} format={format} materials={materials} onChange={onInspectorChange}
       onAction={onAction}/>:null}
   </>;
@@ -2536,7 +2389,7 @@ export function SettingsDataPage({state,cloudEnabled,storage,onAction,onInventor
   const backup=<SettingsGroup title="完整备份"><div className="actions">
     {button('backup','导出完整备份','btn primary')}{button('restore','从备份恢复')}
   </div>{cloudEnabled?<p>只接受拾页现行完整备份格式；恢复会替换当前资料。</p>:null}
-    
+
   </SettingsGroup>;
   const deleted=publicSite?state.trash.filter(item=>item.kind==='asset'):state.trash;
   const trash=<SettingsGroup title="最近删除">{deleted.length?deleted.map(item=><div className="rec-card" key={item.id}>
