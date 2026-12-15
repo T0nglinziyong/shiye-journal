@@ -98,7 +98,7 @@
 .entry-open{min-height:0}
 .entry-open .series-card-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .entry-open .enter-link{display:inline-flex;align-items:center;gap:1px;flex:none;font-size:12px;color:#526b4a!important}
-.entry-open:hover .series-card-name{text-decoration:underline;text-underline-offset:3px}
+@media (hover:hover) and (pointer:fine){.entry-open:hover .series-card-name{text-decoration:underline;text-underline-offset:3px}}
 #view .sy-grid .entry-card.batch-selected{border-radius:14px}
 #view .tree6{border:0;box-shadow:none;background:none;border-radius:0;margin:3px 0 120px;padding:0;overflow:visible}
 #view .node6{height:54px;border-radius:10px;padding-left:calc(var(--depth)*19px);padding-right:0}
@@ -117,7 +117,8 @@
 #view .atlas .context11{min-width:183px;right:2px;padding:6px;background:#fffefa;box-shadow:0 7px 27px #263a2821,0 2px 6px #244b2b08;border-radius:16px}
 #view .context11 button{color:#283f30;font-size:14px;font-weight:500;min-height:45px}
 #view .context11 button svg{color:#426849;flex:none}
-#view .context11 button:active,#view .context11 button:hover{background:#ecf2e7}
+@media (hover:hover) and (pointer:fine){#view .context11 button:hover{background:#ecf2e7}}
+#view .context11 button:active{background:#ecf2e7}
 #view .context11 small{font:13px system-ui;margin-left:auto;color:#588063}
 #view .library-entries .entry-card{display:block;min-width:0;text-align:left}
 #view .library-entries .entry-cover{position:relative;display:block}

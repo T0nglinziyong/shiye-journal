@@ -54,7 +54,7 @@ try{
   await writeFile(`${directory}/${width}x${height}-multimodal.png`,Buffer.from(shot.data,'base64'));
   report.viewports.push({width,height,...check,rendered:true});
   await b.click('[data-act="back-works"]','.journal-fan');
-  await b.click('.journal-home','.works-grid');
+  await b.click('.journal-reader>footer','.works-grid');
  }
  await b.command('Page.reload');await b.wait('.series-grid,.works-grid');
  const saved=await b.evaluate(`(async()=>{const {attachSceneV2}=await import('/src/scene-v2.js');const db=await new Promise(r=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>r(q.result);});const get=(store,id)=>new Promise(r=>{const q=db.transaction(store).objectStore(store).get(id);q.onsuccess=()=>r(q.result);});const p=await get('projects','multi-browser-project'),a=await get('assets','multi-words');db.close();const d=attachSceneV2(p.drafts[0]);return {pieces:d.items.length,slices:d.items.find(i=>i.creativePieceID==='strip').craftDisplaySlices.length,anatomy:a.anatomy||null};})()`);

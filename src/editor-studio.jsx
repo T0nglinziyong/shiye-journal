@@ -12,10 +12,13 @@ export function useStudioInsets(){
       const narrow=innerWidth<700;
       const panel=document.querySelector('.journal-tray');
       if(current!==panel){
+        current?.removeEventListener('tray-settled',measure);
         if(current)resize.unobserve(current);
+        panel?.addEventListener('tray-settled',measure);
         if(panel)resize.observe(panel);
         current=panel;
       }
+      if(panel?.dataset.resizing)return;
       const r=panel?.getBoundingClientRect();
       const left=narrow?0:76;
       const right=!narrow&&r?.width?Math.round(innerWidth-r.left+6):0;
@@ -25,7 +28,7 @@ export function useStudioInsets(){
     const resize=new ResizeObserver(measure),mutation=new MutationObserver(measure);
     mutation.observe(document.body,{childList:true});
     addEventListener('resize',measure);measure();
-    return ()=>{resize.disconnect();mutation.disconnect();removeEventListener('resize',measure);};
+    return ()=>{current?.removeEventListener('tray-settled',measure);resize.disconnect();mutation.disconnect();removeEventListener('resize',measure);};
   },[]);
   return inset;
 }

@@ -48,7 +48,7 @@ assert.ok(window.document.body.classList.contains('editing'));
 assert.ok(window.document.querySelector('.swift-editor-head .mobile-editor-more'),window.happyDOM.virtualConsolePrinter.readAsString());
 window.document.querySelector('.swift-editor-head [data-act="back-works"]').click();
 await waitFor(()=>!!window.document.querySelector('.journal-fan'));
-window.document.querySelector('.journal-home').click();
+window.document.querySelector('.journal-reader>footer').click();
 try{await waitFor(()=>window.document.querySelector('#view').dataset.renderedRoute==='works');}
 catch(error){console.error('Blank exit diagnostic',window.document.querySelector('#view')?.dataset.renderedRoute,window.document.querySelector('#toast')?.textContent,window.happyDOM.virtualConsolePrinter.readAsString());throw error;}
 assert.equal(window.document.querySelectorAll('[data-act="open-project"]').length,1,
@@ -111,7 +111,7 @@ await waitFor(()=>!!window.document.querySelector('.mobile-editor-more'));
 window.document.querySelector('.mobile-editor-more').click();
 await waitFor(()=>!!window.document.querySelector('.mobile-editor-more-menu'));
 assert.deepEqual([...window.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['将此页移至...','在此页前插入','在此页后插入',
+  ['重做','将此页移至...','在此页前插入','在此页后插入',
     '导出本页','导出全部','删除本页']);
 assert.equal(window.document.querySelector('#modal').open,false);
 await window.happyDOM.abort();

@@ -27,3 +27,26 @@ test('reversing direction uses the same visible pages in symmetric order',()=>{
     });
   }
 });
+
+import {drawBook} from '../src/book-turn.js';
+
+test('single-page books keep a blank verso and the same binding as spreads throughout a turn',()=>{
+  const slices=[];
+  const ctx=new Proxy({
+    createLinearGradient:()=>({addColorStop(){}}),
+    drawImage:(image,x,y,w,h,dx)=>slices.push({image,x,w,dx})
+  },{get:(target,key)=>target[key]??(()=>{})});
+  const canvas={width:800,height:600,getContext:()=>ctx};
+  const pages=mode=>Array.from({length:4},()=>({pageMode:mode,canvas:{width:mode==='single'?200:400,height:300}}));
+  const images=new Map([0,1,2,3].map(i=>[i,{width:200,height:300}]));
+  for(const pos of [0,.25,.75,1.7,3]){
+    slices.length=0;
+    const bounds=drawBook(canvas,pos,pages('single'),images,.5);
+    assert.ok(slices.length&&slices.every(s=>s.dx>=0));
+    assert.equal(Math.min(...slices.map(s=>s.x)),0);
+    assert.ok(Math.abs(Math.max(...slices.map(s=>s.x+s.w))-200)<.001);
+    slices.length=0;
+    assert.deepEqual(drawBook(canvas,pos,pages('spread'),images,.5),bounds);
+    assert.ok(slices.some(s=>s.dx<0));
+  }
+});

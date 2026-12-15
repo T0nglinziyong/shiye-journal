@@ -33,7 +33,7 @@ click('#blank-create-confirm');
 await waitForEditor();
 click('.swift-editor-head [data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.journal-fan'));
-click('.journal-home');
+click('.journal-reader>footer');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
 assert.equal(win.document.querySelectorAll('.card[data-act="open-project"]').length,1,
   'a new empty notebook remains available as a destination for drafted pages');
@@ -47,12 +47,12 @@ click('[data-shape-kind]');
 click('.mobile-editor-more');
 await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu button'));
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu button')].map(button=>button.textContent),
-  ['将此页移至...','在此页前插入','在此页后插入',
+  ['重做','将此页移至...','在此页前插入','在此页后插入',
     '导出本页','导出全部','删除本页']);
 click('.mobile-editor-more');
 click('.swift-editor-head [data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.journal-fan'));
-click('.journal-home');
+click('.journal-reader>footer');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
 assert.ok($('.card[data-act="open-project"]'));
 
@@ -131,7 +131,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.ok($('.swift-editor-toolbar'));
   click('.swift-editor-head [data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.journal-fan'));
-click('.journal-home');
+click('.journal-reader>footer');
   await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
   click('#top-settings');assert.ok($('.settings-list'));
   for(const label of ['AI 与创作','导入与识别','界面与素材库','数据与诊断']){

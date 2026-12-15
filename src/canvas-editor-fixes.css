@@ -200,7 +200,8 @@
 .fabric-selected-actions button{display:grid;place-items:center;min-width:36px;width:36px;min-height:36px;height:36px;
  border-radius:6px;font-size:17px;line-height:1}
 .fabric-selected-actions button>.shiye-icon{width:21px;height:21px;flex-basis:21px}
-.fabric-selected-actions button:hover,.fabric-selected-actions button:focus-visible{background:#e6f0e8}
+@media (hover:hover) and (pointer:fine){.fabric-selected-actions button:hover{background:#e6f0e8}}
+.fabric-selected-actions button:focus-visible{background:#e6f0e8}
 .editor-inspector-range>div,.editor-crop-slider{display:grid;grid-template-columns:minmax(0,1fr);
  align-items:center;gap:7px;margin-top:5px;min-width:0}
 .editor-inspector-range input[type=range],.editor-crop-slider input[type=range]{

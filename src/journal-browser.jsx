@@ -10,12 +10,14 @@ import {craftSceneHash} from './craft-fingerprint.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function Icon({name}){return <span aria-hidden="true" dangerouslySetInnerHTML={{__html:iconMarkup(name)}}/>;}
 
-export function JournalBrowser({project,projects,pages,initial,startMode,loadAsset,onExit,onEdit,onAction}){
+export function JournalBrowser({project,projects,pages,initial,entryRect,returnPage,startMode,loadAsset,onExit,onEdit,onAction}){
   const [mode,setMode]=useState(startMode),[index,setIndex]=useState(initial);
   const [menu,setMenu]=useState(null);
   const dialog=useRef(null),canvas=useRef(null),control=useRef(null),edit=useRef(null),latest=useRef(null);
-  latest.current={onEdit,onExit,index,mode,menu};
+  const back=()=>returnPage?onEdit(returnPage):onExit();
+  latest.current={onEdit,onExit,back,index,mode,menu};
   const hashes=pages.map(p=>p.id).join('|');
+  const origin=useRef(entryRect);
   const pointed=useRef(pages[initial]?.id);
   useLayoutEffect(()=>{
     const focus=pages.findIndex(p=>p.id===pointed.current);
@@ -32,7 +34,7 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
       if(e.target.closest('input,select,textarea,[contenteditable=true]')&&e.key!=='Escape')return;
       e.stopPropagation();
       const v=latest.current;
-      if(e.key==='Escape'){e.preventDefault();v.onExit();return;}
+      if(e.key==='Escape'){e.preventDefault();v.back();return;}
       if(v.mode!=='fan')return;
       const inc={ArrowLeft:-1,ArrowRight:1,PageUp:-1,PageDown:1}[e.key];
       if(inc){e.preventDefault();control.current?.step(inc);}
@@ -56,8 +58,8 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
     const motion=!matchMedia('(prefers-reduced-motion:reduce)').matches;
     let alive=true,pos=clamp(latest.current.index,0,pages.length-1),target=pos,frame=0,start=null,bounds=[],shown=-1,prev=0;
     const limit=v=>clamp(v,0,pages.length-1);
-    let repaint=0,fan=0;
-    const draw=()=>{bounds=drawBook(node,pos,pages,images,fan);};
+    let repaint=0,fan=0,opening=1,intro,animation;
+    const draw=()=>{bounds=drawBook(node,pos,pages,images,fan,opening);};
     const queueDraw=()=>{if(!repaint)repaint=requestAnimationFrame(()=>{repaint=0;draw();});};
     // Start with the current sheet. Bound concurrent decodes when sweeping
     // through a large book, skipping any page that is no longer nearby.
@@ -115,8 +117,13 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
         frame=requestAnimationFrame(tick);
       }
     }
-    function go(n){target=limit(n);schedule();}
+    function finishIntro(){
+      if(opening===1)return;
+      cancelAnimationFrame(intro);animation?.cancel();opening=1;draw();
+    }
+    function go(n){finishIntro();target=limit(n);schedule();}
     function freeze(){
+      finishIntro();
       cancelAnimationFrame(frame);frame=0;fan=0;start=null;
       pos=target=Math.round(pos);update();return pos;
     }
@@ -130,9 +137,31 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
       update();
     }
     const observer=new ResizeObserver(resize);observer.observe(node);resize();
+    const from=origin.current;
+    origin.current=null;
+    if(motion&&from?.width&&node.animate){
+      const box=node.getBoundingClientRect(),book=bounds[0];
+      const x=from.left+from.width/2-box.left-box.width/2;
+      const y=from.top+from.height/2-box.top-box.height/2;
+      const scale=clamp(from.height*node.height/(box.height*(book.bottom-book.top)),.22,.82);
+      const duration=480;
+      for(const bar of dialog.current.querySelectorAll(':scope > header,:scope > footer')){
+        bar.animate([{opacity:0},{opacity:1}],{duration:320,easing:'ease-out'});
+      }
+      animation=node.animate([{transform:`translate(${x}px,${y}px) scale(${scale})`,opacity:.2},
+        {transform:'none',opacity:1}],{duration,easing:'cubic-bezier(.22,.7,.22,1)'});
+      const began=performance.now();
+      const open=now=>{
+        const t=clamp((now-began)/duration,0,1);
+        opening=.04+.96*t*t*(3-2*t);
+        draw();
+        if(t<1)intro=requestAnimationFrame(open);
+      };
+      open(began);
+    }
     function down(e){
       if(!e.isPrimary||e.button!==0)return;
-      target=pos;
+      finishIntro();target=pos;
       node.setPointerCapture(e.pointerId);
       start={x:e.clientX,y:e.clientY,pos,t:e.timeStamp,last:e.clientX,speed:0,id:e.pointerId,drag:false};
     }
@@ -159,6 +188,8 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
       const x=(e.clientX-rect.left)*node.width/rect.width,y=(e.clientY-rect.top)*node.height/rect.height;
       const hit=bounds.find(b=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom);
       const overBook=bounds[0]&&y>=bounds[0].top&&y<=bounds[0].bottom;
+      const inStack=overBook&&x>=bounds[0].outerLeft&&x<=bounds[0].outerRight;
+      if(!inStack&&Math.abs(e.clientX-s.x)<5&&pos===target){latest.current.onExit();return;}
       if(overBook&&Math.abs(pos-shown)<.04&&x<bounds[0].left+(bounds[0].right-bounds[0].left)*.07&&shown>0)go(shown-1);
       else if(overBook&&Math.abs(pos-shown)<.04&&x>bounds[0].right-(bounds[0].right-bounds[0].left)*.07&&shown<pages.length-1)go(shown+1);
       else if(hit?.i===shown&&Math.abs(pos-shown)<.04)edit.current(shown);
@@ -174,7 +205,7 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
     node.addEventListener('pointerdown',down);node.addEventListener('pointermove',move);
     node.addEventListener('pointerup',up);node.addEventListener('pointercancel',up);node.addEventListener('lostpointercapture',up);
     node.addEventListener('wheel',scroll,{passive:false});
-    return ()=>{alive=false;cancelAnimationFrame(repaint);observer.disconnect();cancelAnimationFrame(frame);clearTimeout(reset);
+    return ()=>{alive=false;cancelAnimationFrame(intro);animation?.cancel();cancelAnimationFrame(repaint);observer.disconnect();cancelAnimationFrame(frame);clearTimeout(reset);
       node.removeEventListener('pointerdown',down);node.removeEventListener('pointermove',move);
       node.removeEventListener('pointerup',up);node.removeEventListener('pointercancel',up);node.removeEventListener('lostpointercapture',up);
       node.removeEventListener('wheel',scroll);control.current=null;};
@@ -190,17 +221,18 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
     if(kind==='add')return onEdit(pages[at].id,true);
     setMenu({kind,id:pages[at].id,anchor});
   };
+  function exitOnBlank(e){if(e.target===e.currentTarget)onExit();}
   return createPortal(<dialog ref={dialog} className="journal-reader" aria-label="手帐预览" data-mode={mode}
-    onCancel={e=>{e.preventDefault();if(e.target===dialog.current)onExit();}}>
-    <header>
-      <button type="button" className="journal-home" onClick={onExit} aria-label="返回作品"><Icon name="back"/></button>
+    onCancel={e=>{e.preventDefault();if(e.target===dialog.current)back();}}>
+    <header onClick={exitOnBlank}>
+      <button type="button" className="journal-home" onClick={back} aria-label={returnPage?'返回创作':'返回作品'}><Icon name="back"/></button>
       <strong>{project.title}</strong>
       <div className="journal-modes">{[['fan','book','翻阅'],['grid','grid','总览']].map(([id,icon,label])=>
         <button type="button" key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}><Icon name={icon}/>{label}</button>)}</div>
     </header>
     {mode==='fan'?<>
       <canvas className="journal-fan" ref={canvas} aria-label="左右拖动连续翻阅，点当前页开始创作"/>
-      <footer>
+      <footer onClick={exitOnBlank}>
         <div className="journal-scrub">
           <button type="button" disabled={cur===0} aria-label="上一页" onClick={()=>control.current?.step(-1)}><Icon name="back"/></button>
           <input aria-label="快速翻阅" type="range" value={cur} min={0} max={count-1} disabled={count===1}
@@ -225,7 +257,7 @@ export function JournalBrowser({project,projects,pages,initial,startMode,loadAss
       {menu&&pages[cur]?.id===menu.id?<ReaderActions kind={menu.kind} anchor={menu.anchor} pages={pages} at={cur}
         close={()=>setMenu(null)} edit={()=>edit.current(cur)} onAction={onAction}/>:null}
     </>:<WorkPageOverview project={{...project,activeDraftID:pointed.current}} projects={projects} loadAsset={loadAsset}
-      onAction={act} onClose={()=>setMode('fan')}/>}
+      onAction={act} onBlank={onExit} onClose={()=>setMode('fan')}/>}
   </dialog>,document.body);
 }
 
@@ -273,7 +305,6 @@ function ReaderActions({kind,anchor,pages,at,close,edit,onAction}){
       {kind==='delete'?<>
         <p>删除第 {at+1} 页？<small>{pages[at].pageMode==='spread'?'将删除整个跨页，':''}此操作无法撤销</small></p>
         <div className="reader-confirm">
-          <button type="button" onClick={close}>取消</button>
           <button type="button" onClick={()=>act('work-page-delete',{confirmedPage:id})}>确认删除</button>
         </div>
       </>:kind==='more'?<div className="reader-options">

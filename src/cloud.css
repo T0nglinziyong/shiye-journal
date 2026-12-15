@@ -80,7 +80,7 @@
 .cloud-account-options{display:grid;border:1px solid #e2e8df;border-radius:16px;overflow:hidden}
 .cloud-account-options button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:15px;border:0;border-bottom:1px solid #e8ece5;background:#fff;text-align:left;color:#2b4232}
 .cloud-account-options button:last-child{border-bottom:0}
-.cloud-account-options button:hover{background:#f5f8f3}
+@media (hover:hover) and (pointer:fine){.cloud-account-options button:hover{background:#f5f8f3}}
 .cloud-account-options strong,.cloud-account-options small{display:block}
 .cloud-account-options small{margin-top:3px}
 .cloud-account-options b{font-size:22px;font-weight:300;color:#84958a}

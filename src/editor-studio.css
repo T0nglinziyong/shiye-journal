@@ -10,7 +10,8 @@ body.editing #view .studio-tools .btn[aria-label]{display:flex;align-items:cente
  color:#56635a;background:transparent;border:0;border-radius:14px;box-shadow:none}
 body.editing #view .studio-tools .btn[aria-label] svg{width:21px;height:21px;flex:0 0 21px}
 body.editing #view .studio-tools .btn:after{content:attr(aria-label);font-size:11px;line-height:1.1;font-weight:500;letter-spacing:0}
-body.editing #view .studio-tools .btn[aria-pressed=true],body.editing #view .studio-tools .btn:hover{background:#e5eee4;color:#28543d}
+@media (hover:hover) and (pointer:fine){body.editing #view .studio-tools .btn:hover{background:#e5eee4;color:#28543d}}
+body.editing #view .studio-tools .btn[aria-pressed=true]{background:#e5eee4;color:#28543d}
 body.editing #view .studio-tools .btn.studio-smart{background:var(--studio-accent);color:white}
 body.editing #view .studio-tools .btn.studio-smart:after{content:'搭配'}
 body.editing #view .studio-tools .btn[data-val=paper]:after{content:'纸张'}
@@ -22,7 +23,8 @@ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto;min
 .studio-pages button{border:0;background:transparent;border-radius:10px;display:grid;place-items:center;width:36px;height:36px;min-height:0;padding:0;color:inherit}
 .studio-pages svg{width:19px;height:19px}
 .studio-pages button:disabled{opacity:.3}
-.studio-pages button:not(:disabled):hover,.studio-pages .collage-eye{background:#ecf1e9}
+@media (hover:hover) and (pointer:fine){.studio-pages button:not(:disabled):hover{background:#ecf1e9}}
+.studio-pages .collage-eye{background:#ecf1e9}
 .studio-pages .collage-eye{margin-left:5px}
 body.editing .swift-popover.collage-picker[hidden]{display:none!important}
 body.editing :is(.swift-popover.studio-options,.floating-scene-panel.floating-editor-inspector,.floating-scene-panel.fabric-cut-panel),
@@ -48,7 +50,8 @@ body.editing .studio-props{color:#2e483a;display:block;text-align:left}
 .studio-props>strong{font-size:14px;display:block;padding-bottom:14px}
 body.editing .studio-props :is(button,input){font-size:13px;min-width:0;width:auto;color:#355441;background:#f1f3ed;box-shadow:none;border-radius:10px;
  padding:6px;border:0;min-height:36px;font-weight:500}
-body.editing .studio-props button:hover,body.editing .studio-props button[aria-pressed=true]{background:#dceadd;color:#28563c}
+@media (hover:hover) and (pointer:fine){body.editing .studio-props button:hover{background:#dceadd;color:#28563c}}
+body.editing .studio-props button[aria-pressed=true]{background:#dceadd;color:#28563c}
 body.editing .studio-props .studio-tabs{display:flex;background:#eeefe9;padding:3px;border-radius:13px;margin-bottom:16px}
 body.editing .studio-tabs button{flex:1;background:transparent;font-size:14px}
 body.editing .studio-tabs button[aria-pressed=true]{background:white;box-shadow:0 1px 5px #314f3312}

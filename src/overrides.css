@@ -286,3 +286,10 @@ html,body{overscroll-behavior-y:none}
     margin-top:10px;
   }
 }
+
+/* Touch browsers may keep :hover until the next tap. Restore the base
+   button and card appearance before component-specific styles take over. */
+@media (hover:none), (pointer:coarse) {
+  .btn:hover:where(:not(.primary)) { background:white; }
+  .card:hover { box-shadow:0 4px 20px #223e2910; transform:none; }
+}
