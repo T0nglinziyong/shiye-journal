@@ -32,6 +32,8 @@ assert.match(win.document.querySelector('#project-meta-title').closest('label').
 click('#blank-create-confirm');
 await waitForEditor();
 click('.swift-editor-head [data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-home');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
 assert.equal(win.document.querySelectorAll('.card[data-act="open-project"]').length,1,
   'a new empty notebook remains available as a destination for drafted pages');
@@ -49,6 +51,8 @@ assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu but
     '导出本页','导出全部','删除本页']);
 click('.mobile-editor-more');
 click('.swift-editor-head [data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-home');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
 assert.ok($('.card[data-act="open-project"]'));
 
@@ -95,12 +99,39 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.equal(win.document.querySelector('.import-empty-inspect .import-photo-tools'),null);
   click('[data-act="import-exit"]');
   click('.swift-tabs button:nth-child(1)');
-  click('[data-act="open-project"]');await waitFor(()=>win.document.body.classList.contains('editing'));assert.ok($('.swift-editor-workspace'));
+  click('[data-act="open-project"]');await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+  assert.equal(win.document.querySelector('.swift-editor-workspace'),null);
+  click('.journal-modes button:last-child');
+  await waitFor(()=>!!win.document.querySelector('.work-page-select'));
+  click('.work-page-select');
+  await waitFor(()=>!!win.document.querySelector('.swift-editor-workspace'));
+  await waitFor(()=>!!win.document.querySelector('.journal-tray .tray-section'));
+  const tray=$('.journal-tray');
+  assert.equal(tray.dataset.docked,String(width>=700));
+  const rail=width<700?'.mobile-journal-tools':'.desktop-journal-tools';
+  assert.equal(win.document.querySelectorAll('.swift-editor-toolbar').length,1);
+  click(rail+' [data-val=pen]');
+  await waitFor(()=>!!win.document.querySelector('.journal-tray .desk-slider'));
+  assert.equal($('.journal-tray'),tray);
+  assert.equal(win.document.querySelector('.studio-options'),null);
+  assert.equal(win.document.querySelector('.swift-editor-toolbar .canvas-context-tools'),null);
+  click(rail+' [data-val=eraser]');
+  await waitFor(()=>!!win.document.querySelector('.desk-options[aria-label="擦除范围"]'));
+  click('.desk-samples button:last-child');
+  await waitFor(()=>$('.desk-samples button:last-child').getAttribute('aria-pressed')==='true');
+  click(rail+' [data-val=lasso]');
+  await waitFor(()=>win.document.querySelectorAll('.desk-filters button').length===4);
+  click(rail+' [data-val=text]');
+  await waitFor(()=>!!win.document.querySelector('.desk-format [aria-label="粗体"]'));
+  click(rail+' [data-val=select]');
+  await waitFor(()=>!!win.document.querySelector('.journal-tray [data-tool=match]'));
   const canvas=$('#canvas-page');
   assert.ok(Number.isFinite(parseFloat(canvas.style.width))&&parseFloat(canvas.style.width)>0);
   assert.ok(Number.isFinite(parseFloat(canvas.style.height))&&parseFloat(canvas.style.height)>0);
   assert.ok($('.swift-editor-toolbar'));
   click('.swift-editor-head [data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-home');
   await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
   click('#top-settings');assert.ok($('.settings-list'));
   for(const label of ['AI 与创作','导入与识别','界面与素材库','数据与诊断']){

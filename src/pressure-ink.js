@@ -65,6 +65,14 @@ export function erasePressureStroke(stroke,eraserPath,radius,newID=()=>crypto.ra
       for(let step=1;step<steps;step++)positions.push(step/steps);
     }else{
       const dx=end.x-start.x,dy=end.y-start.y,denominator=length*length;
+      // Even a single fast eraser segment can cross a sparse line far
+      // from either endpoint and its midpoint. Sample the exact crossing.
+      for(const [a,b] of nearby){
+        const ex=b.x-a.x,ey=b.y-a.y,det=dx*ey-dy*ex;
+        if(!det)continue;
+        const u=((a.x-start.x)*ey-(a.y-start.y)*ex)/det;
+        if(u>0&&u<1)positions.push(u);
+      }
       for(const [a,b] of nearby)for(const point of [a,b,{x:(a.x+b.x)/2,y:(a.y+b.y)/2}]){
         const center=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/denominator));
         for(const distance of [-2,-1,-.5,0,.5,1,2]){

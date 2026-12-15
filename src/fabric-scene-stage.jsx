@@ -616,12 +616,14 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             ctx.beginPath();ctx.moveTo(5.5,4.1);ctx.lineTo(6.1,7.2);
             ctx.lineTo(8.7,5.2);ctx.stroke();ctx.restore();
           }else{
-            ctx.strokeStyle='rgba(48,70,61,.4)';ctx.lineWidth=gesture.width;
+            ctx.strokeStyle=gesture.style==='brush'?'rgba(192,98,69,.24)':'rgba(250,250,245,.78)';ctx.lineWidth=gesture.width;
             ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
             gesture.points.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));
             ctx.stroke();
             const point=gesture.points.at(-1);
-            if(point){ctx.strokeStyle='rgba(48,70,61,.8)';ctx.lineWidth=1;
+            if(point){ctx.strokeStyle=gesture.style==='brush'?'#b85438':'#365b4a';ctx.lineWidth=1.3/uiScale();
+              if(gesture.style==='brush')ctx.setLineDash([3/uiScale(),2/uiScale()]);
+              if(gesture.style==='fine'){ctx.beginPath();ctx.arc(point.x,point.y,1.4/uiScale(),0,2*Math.PI);ctx.fillStyle='#355946';ctx.fill();}
               ctx.beginPath();ctx.arc(point.x,point.y,gesture.width/2,0,Math.PI*2);ctx.stroke();}
           }
           ctx.restore();
@@ -724,7 +726,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               tapeBandPixels(callbacks.current.tapeAsset,callbacks.current.draft,callbacks.current.tapeOptions):
               paperWidthPixels(callbacks.current.draft,settings?.widthMM??(mode==='pen'?.5:mode==='highlighter'?2:4)),
             color:settings?.color||'#2b5245',style:settings?.style,
-            straight:settings?.straight};
+            straight:settings?.straight,scope:settings?.scope};
           if(mode==='tape'){
             try{canvas.upperCanvasEl.setPointerCapture(event.pointerId);}catch{/* Touch fallback below. */}
           }else canvas.upperCanvasEl.setPointerCapture(event.pointerId);
@@ -873,7 +875,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }else{
             callbacks.current.onBeforeChange?.('ink:erase');
             let erased;
-            try{erased=eraseSceneInk(current,finished.points,finished.width/2,{policy:USER_SCENE_POLICY,wholeStroke:finished.style==='brush'});}
+            try{erased=eraseSceneInk(current,finished.points,finished.width/2,{policy:USER_SCENE_POLICY,style:finished.style,scope:finished.scope});}
             catch(error){callbacks.current.onIssue?.(error);return;}
             if(!erased.changed)return;
             const roots=new Set(erased.roots),added=new Set(erased.added);

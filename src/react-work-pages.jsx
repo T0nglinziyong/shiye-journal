@@ -25,7 +25,7 @@ function PagePreview({page,loadAsset,cache}){
     void (async()=>{
       try{
         const result=await renderSceneCanvas(scene,{
-          scale:180/Math.max(scene.canvas.width,scene.canvas.height),waitForFonts:false,
+          scale:Math.min(480,Math.round((innerWidth<700?188:288)*(devicePixelRatio||1)))/Math.max(scene.canvas.width,scene.canvas.height),waitForFonts:false,
           loadMaterialImage:async(id,node)=>decodeSceneImage(await loadAsset(id,node))
         });
         if(alive){const image=result.canvas.toDataURL('image/webp',.76);
@@ -234,6 +234,6 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
         <div className="selection-side-list">{moveTargets.length?moveTargets.map(work=><button type="button" key={work.id}
           onClick={async()=>{await act('work-page-move-to-work',pickedLeaves,work.id);setSelected([]);setShowOnlySelected(false);}}>
           {work.title||'未命名手账'}</button>):<p>没有相同纸张尺寸的作品</p>}</div>
-      </section>,document.body):null}
-    </>,document.body):null}</>;
+      </section>,document.querySelector('.journal-reader')||document.body):null}
+    </>,document.querySelector('.journal-reader')||document.body):null}</>;
 }

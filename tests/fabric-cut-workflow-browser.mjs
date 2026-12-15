@@ -11,12 +11,12 @@ try{
   await click('#blank-create-confirm','#canvas-page');
   await wait('.upper-canvas');
 
-  await click('[aria-label="历史记录"]','.swift-history-popover');
-  assert.ok(await evaluate(`(()=>{const pop=document.querySelector('.swift-history-popover');
+  await click('[aria-label="更多编辑操作"]','.mobile-editor-more-menu');
+  assert.ok(await evaluate(`(()=>{const pop=document.querySelector('.mobile-editor-more-menu');
     const r=pop.getBoundingClientRect(),top=document.elementFromPoint(r.left+25,r.top+25);
     return r.top>=0&&r.bottom<=innerHeight&&pop.contains(top)})()`),
-    'History popover must be in front of the toolbar and inside the viewport');
-  await click('[aria-label="历史记录"]');
+    'Editor menu must be in front of the toolbar and inside the viewport');
+  await click('[aria-label="更多编辑操作"]');
 
   await click('[data-val="shape"]','.canvas-picker-grid');
   assert.equal(await evaluate('document.querySelector("[data-val=shape]").getAttribute("aria-pressed")'),'true');
@@ -31,15 +31,10 @@ try{
   await click('.fabric-selected-actions [aria-label="剪切选中对象"]','.fabric-cut-panel');
   assert.ok(await evaluate('document.querySelector(".fabric-cut-panel")?.textContent.includes("剪刀")'));
   const cutPanel=await evaluate('document.querySelector(".fabric-cut-panel").getBoundingClientRect().toJSON()');
-  const cutGrip=await evaluate('document.querySelector(".fabric-cut-panel .floating-panel-resize").getBoundingClientRect().toJSON()');
-  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,
-    x:cutGrip.left+cutGrip.width/2,y:cutGrip.top+cutGrip.height/2});
-  await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,
-    x:cutGrip.left+cutGrip.width/2,y:cutGrip.top+cutGrip.height/2-60});
-  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,
-    x:cutGrip.left+cutGrip.width/2,y:cutGrip.top+cutGrip.height/2-60});
-  assert.ok(await evaluate('document.querySelector(".fabric-cut-panel").getBoundingClientRect().height')<cutPanel.height-30,
-    'Dragging the bottom-right scissors handle must adjust panel height');
+  await sleep(150);
+  const stage=await evaluate('document.querySelector(".editor-stage").getBoundingClientRect().toJSON()');
+  assert.ok(stage.right<=cutPanel.left||stage.bottom<=cutPanel.top,
+    'The scissors should leave the canvas visible to the left or above');
   assert.equal(await evaluate('!!document.querySelector(".swift-editor-toolbar [data-val=scissors]")'),false);
   assert.equal(await evaluate('document.querySelectorAll(".fabric-cut-presets button").length'),3);
   await click('.fabric-cut-presets button:first-child');
@@ -87,5 +82,5 @@ try{
   assert.equal(await evaluate('!!document.querySelector(".fabric-cut-panel")'),false,
     'Discard exits scissors without saving its staged fragments');
   assert.deepEqual(browser.errors,[]);
-  console.log('Fabric cut workflow: history, shape toggle, preview, resize, offcut access passed');
+  console.log('Fabric cut workflow: menu, shape toggle, preview, dock, offcut access passed');
 }finally{await browser.close();}
