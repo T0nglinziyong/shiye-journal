@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recommendForDirection,scoreRecommendationCandidates,buildMaterialScope,recommendationDirections,recommendationWeights,normalizeRecommendationDirection} from '../src/matching-materials.js';
+import {scoreEditorMaterials} from '../src/editor-matching.js';
+import {rankRecommendationCandidates} from '../src/matching-materials.js';
 import {matchingRecommendations,matchingViewModel,setMatchingVectors} from '../src/matching-view.js';
 import {matchingAttributes,matchingVectorModel,matchedOptions,projectedAttributes} from '../src/matching-vector-ranker.js';
 const make=(id,kind,title,tags=[])=>({id,kind,title,tags,reviewStatus:'ready',physicalWidthMM:30,physicalHeightMM:40,supply:{quantity:1}});
@@ -203,16 +205,25 @@ test('starred anchors carry more influence than ordinary selected assets',()=>{
  const negative=scoreRecommendationCandidates({assets:items,basket:['a','b'],coreIDs:['b'],vectors})[0];
  assert.ok(positive.directionScores['配色协调']>negative.directionScores['配色协调']);
 });
-test('repeatedly adding first overall suggestion preserves the remaining order',()=>{
- const state={accountId:'owner',assets:Array.from({length:8},(_,index)=>make(`asset-${index}`,'sticker',`素材${index}`)),
+test('the matching shelf reranks even when accepting the first item, just like the editor',()=>{
+ const state={accountId:'owner',assets:['a','b','c','d'].map((id,i)=>({
+  ...make(id,'sticker','素材'+id),themeTags:[i%2?'coffee':'flower']})),
   basket:[],coreIDs:[],excludedAssetIDs:[],matchStyles:[],matchPurposes:[],matchIntent:'',matchRatio:'a4',matchMode:'single',aiSettings:{}};
- setMatchingVectors(state,'owner',[]);
- let expected=matchingRecommendations(state).map(row=>row.asset.id);
- for(let step=0;step<4;step++){
-  state.basket.push(expected[0]);expected=expected.slice(1);
-  assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);
-  if(step===1){setMatchingVectors(state,'owner',[{assetId:'asset-7',revision:1}]);
-   assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);}
+ const ids=rows=>rows.map(row=>row.asset.id);
+ const initial=ids(matchingViewModel(state).filtered);
+ state.basket.push(initial[0]);
+ const fresh=matchingViewModel(state).filtered;
+ assert.notDeepEqual(ids(fresh),initial.slice(1));
+ const vectors=state.assets.map(({id},i)=>({assetId:id,revision:1,modelKey:matchingVectorModel,
+  embedding:Float32Array.from(matchingAttributes.color.basis[0],v=>i%2?-v:v)}));
+ setMatchingVectors(state,state.accountId,vectors);
+ const context={reserved:new Set(state.basket),visible:new Set(state.basket),pageSize:{width:210,height:297}};
+ const scored=scoreEditorMaterials({context,assets:state.assets,vectors,scope:'page'});
+ for(const filter of ['全部',...Object.keys(recommendationWeights)]){
+  state.recommendFilter=filter;
+  const visible=matchingViewModel(state).filtered;
+  assert.ok(visible.length&&visible.every(row=>row.vector));
+  assert.deepEqual(visible,rankRecommendationCandidates(scored,filter));
  }
 });
 test('near-identical materials do not monopolize the first recommendation slots',()=>{

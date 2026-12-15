@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fabric from 'fabric/node';
-import {configureFabricEditorFrame} from '../src/fabric-editor-frame.js';
+import {configureFabricEditorFrame,syncEditorFrame} from '../src/fabric-editor-frame.js';
 
 test('editor frame exposes right and bottom resize grips plus bottom-right transform',()=>{
   const object=new fabric.Rect({width:100,height:80});
   configureFabricEditorFrame(fabric,object);
   assert.deepEqual(Object.keys(object.controls).sort(),['br','mb','mr']);
   assert.equal(object.controls.br.actionName,'rotate');
-  assert.equal(object.borderColor,'#168bd2');
+  assert.equal(object.borderColor,'#087df5');
 });
 
 test('text grips resize its frame and the corner uniformly scales the font',()=>{
@@ -47,4 +47,18 @@ test('right text grip reflows lines during each pointer move and keeps the left 
   assert.ok(object._textLines.length>before,'the visual Textbox must wrap before pointer release');
   assert.ok(Math.abs(object.left-object.width/2-left)<.01);
   assert.equal(object.sceneTextFrameHeight,Math.max(80,object.calcTextHeight()));
+});
+
+test('CSS zoom keeps the selection grips legible without changing scene dimensions',()=>{
+  const object=new fabric.Rect({width:360,height:300});
+  configureFabricEditorFrame(fabric,object);
+  for(const scale of [.2,.5,1,2]){
+    syncEditorFrame(object,scale);
+    assert.equal(object.sceneFrameUnit*scale,1);
+    assert.equal(object.controls.br.sizeX*scale,24);
+    assert.ok(object.controls.mr.touchSizeX*scale>=30);
+    assert.ok(object.controls.mb.length>=20);
+    assert.equal(object.width,360);
+    assert.equal(object.height,300);
+  }
 });

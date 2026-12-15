@@ -1,31 +1,72 @@
+// The scene and its controls are scaled together by the page's CSS transform.
+// Size the affordances in screen pixels without touching the scene geometry.
+const accent='#087df5';
+export function strokeEditorFrame(ctx,unit){
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.lineWidth=3*unit;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.stroke();
+  ctx.setLineDash([5*unit,3*unit]);
+  ctx.lineWidth=1.8*unit;ctx.strokeStyle=accent;ctx.stroke();
+  ctx.restore();
+}
+
+export function drawTransformDisc(ctx,left,top,unit){
+  ctx.save();ctx.translate(left,top);ctx.scale(unit,unit);
+  ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.7;
+  ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();ctx.arc(0,0,5.7,.85,Math.PI*2-.25);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(2.5,-2.5);ctx.lineTo(5.7,.1);ctx.lineTo(7.5,-3.4);ctx.stroke();
+  ctx.restore();
+}
+
+export function syncEditorFrame(target,scale){
+  if(!target?.sceneFrameUnit||!Number.isFinite(scale)||scale<=0)return;
+  const unit=1/scale,zoom=target.canvas?.getZoom?.()||1;
+  const w=target.getScaledWidth()*zoom*scale,h=target.getScaledHeight()*zoom*scale;
+  if(target.sceneFrameUnit===unit&&target.sceneScreenWidth===w&&target.sceneScreenHeight===h)return;
+  target.sceneFrameUnit=unit;target.sceneScreenWidth=w;target.sceneScreenHeight=h;
+  // Keep the centre draggable even for small stickers and short lines of text.
+  const corner=target.controls.br;
+  const radius=Math.min(21,Math.max(10,Math.min(w,h)*.23));
+  corner.offsetX=Math.max(0,16-w/2)*unit;
+  corner.offsetY=Math.max(0,16-h/2)*unit;
+  corner.sizeX=corner.sizeY=Math.min(24,2*radius)*unit;
+  corner.touchSizeX=corner.touchSizeY=2*radius*unit;
+  for(const side of ['mr','mb']){
+    const grip=target.controls[side];if(!grip)continue;
+    const horizontal=side==='mb',extent=horizontal?w:h;
+    grip.length=Math.max(12,Math.min(38,extent*.33));
+    const across=Math.min(34,Math.max(12,(horizontal?h:w)*.62));
+    const along=Math.min(grip.length+12,Math.max(12,extent-2*radius));
+    grip.sizeX=Math.min(24,horizontal?along:across)*unit;
+    grip.sizeY=Math.min(24,horizontal?across:along)*unit;
+    grip.touchSizeX=(horizontal?along:across)*unit;
+    grip.touchSizeY=(horizontal?across:along)*unit;
+    // Move thin edges outward so adjacent handles don't cover the artwork.
+    grip.offsetX=horizontal||target.sceneTextNode?0:Math.max(0,8-w/6)*unit;
+    grip.offsetY=horizontal&&!target.sceneTextNode?Math.max(0,8-h/6)*unit:0;
+  }
+  if(target.canvas)target.setCoords();
+}
+
+function edgeHandle(ctx,left,top,_style,target){
+  const unit=target.sceneFrameUnit;
+  ctx.save();ctx.translate(left,top);ctx.scale(unit,unit);
+  ctx.rotate((target.angle||0)*Math.PI/180+(this.x?Math.PI/2:0));
+  ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.roundRect(-this.length/2,-4,this.length,8,3);ctx.fill();ctx.stroke();
+  ctx.beginPath();
+  for(const x of [-2,2]){ctx.moveTo(x,-2);ctx.lineTo(x,2);}
+  ctx.stroke();ctx.restore();
+}
+
 // Scene objects, groups, and selection proxies share these visible controls.
 export function configureFabricEditorFrame(fabric,object){
-  const accent='#168bd2';
-  const gripLength=(target,horizontal)=>{
-    const zoom=target.canvas?.getZoom?.()||1;
-    const extent=(horizontal?target.getScaledWidth():target.getScaledHeight())*zoom;
-    return Math.max(32,Math.min(112,extent*.34));
-  };
-  const edgeHandle=horizontal=>(ctx,left,top,_style,target)=>{
-    ctx.save();ctx.translate(left,top);ctx.rotate((target.angle||0)*Math.PI/180);
-    ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.5;
-    const length=gripLength(target,horizontal);
-    const width=horizontal?length:12,height=horizontal?12:length;
-    ctx.beginPath();ctx.rect(-width/2,-height/2,width,height);ctx.fill();ctx.stroke();
-    ctx.beginPath();
-    if(horizontal){ctx.moveTo(-5,-2);ctx.lineTo(-5,3);ctx.moveTo(5,-2);ctx.lineTo(5,3);}
-    else{ctx.moveTo(-2,-5);ctx.lineTo(3,-5);ctx.moveTo(-2,5);ctx.lineTo(3,5);}
-    ctx.stroke();
-    ctx.restore();
-  };
-  const cornerHandle=(ctx,left,top)=>{
-    ctx.save();ctx.translate(left,top);
-    ctx.fillStyle='#fff';ctx.strokeStyle=accent;ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.lineWidth=1.7;ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.beginPath();ctx.arc(0,0,6,-2.5,1.3);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(5.5,4.1);ctx.lineTo(6.1,7.2);ctx.lineTo(8.7,5.2);ctx.stroke();
-    ctx.restore();
+  object.sceneFrameUnit=1;
+  object.strokeBorders=function(ctx,size){
+    ctx.beginPath();ctx.rect(-size.x/2,-size.y/2,size.x,size.y);
+    strokeEditorFrame(ctx,this.sceneFrameUnit);
   };
   const scaleAndRotate=(event,transform,x,y)=>{
     const {target,ex,ey,theta,scaleX,scaleY}=transform;
@@ -54,7 +95,6 @@ export function configureFabricEditorFrame(fabric,object){
   if(!object.lockScalingX&&!object.lockScalingY)
     for(const side of ['mr','mb']){
       const native=base[side];
-      const horizontal=side==='mb';
       const control=new fabric.Control({...native,
         ...(object.sceneTextNode&&side==='mb'?{
           actionHandler:(_event,transform,x,y)=>{
@@ -93,19 +133,14 @@ export function configureFabricEditorFrame(fabric,object){
             target.canvas?.fire('object:resizing',{e:event,target,transform});
             return true;
           }
-        }:{}),sizeX:horizontal?42:24,sizeY:horizontal?24:42,
-        touchSizeX:horizontal?58:42,touchSizeY:horizontal?42:58,
-        render:(ctx,left,top,style,target)=>{
-          const length=gripLength(target,horizontal);
-          control.sizeX=horizontal?length:24;control.sizeY=horizontal?24:length;
-          control.touchSizeX=control.sizeX+18;control.touchSizeY=control.sizeY+18;
-          edgeHandle(horizontal)(ctx,left,top,style,target);
-        }});
+        }:{}),render:edgeHandle});
       controls[side]=control;
     }
   controls.br=new fabric.Control({...base.br,actionName:'rotate',
-    actionHandler:scaleAndRotate,cursorStyle:'crosshair',render:cornerHandle});
+    actionHandler:scaleAndRotate,cursorStyle:'crosshair',
+    render:(ctx,x,y,_style,target)=>drawTransformDisc(ctx,x,y,target.sceneFrameUnit)});
   object.controls=controls;
   object.set({cornerSize:28,touchCornerSize:46,transparentCorners:false,
-    cornerColor:'#fff',cornerStrokeColor:accent,borderColor:accent,borderDashArray:[4,4]});
+    cornerColor:'#fff',cornerStrokeColor:accent,borderColor:accent,editingBorderColor:accent,borderOpacityWhenMoving:1});
+  syncEditorFrame(object,1);
 }
