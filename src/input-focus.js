@@ -3,17 +3,19 @@
 // intact, and distinguish pointer feedback from keyboard navigation.
 export function installInputFocus(doc){
   const root=doc.documentElement;
+  // Readers trap keyboard events at window capture before they reach document.
+  const events=doc.defaultView||doc;
   function pointer(){
     if(!root.hasAttribute('data-pointer-input'))root.setAttribute('data-pointer-input','');
   }
   function keyboard(e){
     if(!['Shift','Alt','Meta','Control','CapsLock'].includes(e.key))root.removeAttribute('data-pointer-input');
   }
-  doc.addEventListener('pointerdown',pointer,{capture:true,passive:true});
-  doc.addEventListener('keydown',keyboard,true);
+  events.addEventListener('pointerdown',pointer,{capture:true,passive:true});
+  events.addEventListener('keydown',keyboard,true);
   return ()=>{
-    doc.removeEventListener('pointerdown',pointer,true);
-    doc.removeEventListener('keydown',keyboard,true);
+    events.removeEventListener('pointerdown',pointer,true);
+    events.removeEventListener('keydown',keyboard,true);
     root.removeAttribute('data-pointer-input');
   };
 }

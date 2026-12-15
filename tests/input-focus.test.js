@@ -16,7 +16,8 @@ test('pointer-opened dialogs avoid accidental button focus without hiding keyboa
   doc.dispatchEvent(new win.PointerEvent('pointerdown',{pointerType:'touch'}));
   showDialog(modal);
   assert.equal(doc.activeElement,modal);
-  doc.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Tab'}));
+  win.addEventListener('keydown',event=>event.stopPropagation(),true);
+  modal.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Tab',bubbles:true}));
   assert.equal(doc.documentElement.hasAttribute('data-pointer-input'),false);
   showDialog(modal);
   assert.equal(doc.activeElement,first);
