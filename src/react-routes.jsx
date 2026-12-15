@@ -1,3 +1,4 @@
+import {showDialog} from './input-focus.js';
 import {BookReader} from './editor-collage.jsx';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {LibraryPath,LibraryHeader,LibraryDialog,useLibraryBrowser,useGroupDrag,Icon,Mark} from './react-library-browser.jsx';
@@ -40,7 +41,7 @@ import {FabricSceneStage} from './fabric-scene-stage.jsx';
 import {FabricEditorToolbar} from './fabric-editor-controls.jsx';
 import {paperBackgroundCSS} from './paper-colors.js';
 import {FabricCutPanel} from './fabric-cut-panel.jsx';
-import {useStudioInsets,MaterialProperties,Grip} from './editor-studio.jsx';
+import {useStudioInsets,MaterialProperties,Grip,ScenePanelHeader} from './editor-studio.jsx';
 import {FabricPageViewport} from './fabric-page-viewport.jsx';
 import {iconMarkup} from './icons.js';
 const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
@@ -452,7 +453,7 @@ function JournalTemplateImport({db,onClose,onSaved,onError}){
     const modal=document.querySelector('#modal');
     const close=()=>closeRef.current();
     modal?.addEventListener('close',close);
-    if(modal&&!modal.open)modal.showModal();
+    if(modal&&!modal.open)showDialog(modal);
     return ()=>{modal?.removeEventListener('close',close);if(modal?.open)modal.close();};
   },[]);
   const host=document.querySelector('#modal-body');
@@ -1427,15 +1428,8 @@ function FloatingInspectorPanel({tray,selected,draft,asset,format,materials,onCh
   useLayoutEffect(()=>{body.current?.scrollTo({top:0});},[selected?.value?.id]);
   return createPortal(<section className="editor-inspector floating-editor-inspector floating-scene-panel" role="dialog"
     aria-label="对象编辑"><Grip label="对象编辑"/>
-    <header className="fabric-inspector-head">
-      <h2>{selected?`${{material:'素材',text:'文字',shape:'图形',ink:'笔迹',group:'组合'}[selected.kind]||'对象'} · 图层属性`:'对象已移除'}</h2>
-      <div className="floating-scene-panel-actions">
-        <button type="button" onPointerDown={event=>event.stopPropagation()}
-          onClick={()=>onAction('fabric-inspector-discard')}>放弃</button>
-        <button type="button" className="primary" onPointerDown={event=>event.stopPropagation()}
-          onClick={()=>onAction('fabric-inspector-save')}>完成</button>
-      </div>
-    </header>
+    <ScenePanelHeader title={selected?'编辑'+({material:'素材',text:'文字',shape:'图形',ink:'笔迹',group:'组合'}[selected.kind]||'对象'):'对象已移除'}
+      onDiscard={()=>onAction('fabric-inspector-discard')} onFinish={()=>onAction('fabric-inspector-save')}/>
     <div ref={body} className="floating-editor-inspector-body">{selected?<EditorInspector key={selected.value.id} selected={selected}
       draft={draft} asset={asset} format={format} materials={materials} onChange={onChange}
       onAction={onAction}/>:<p>对象已从本次编辑中移除。</p>}</div>
@@ -1617,8 +1611,8 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
       draft={draft} onAction={action} temporary={temporary}/>:null}
   </>;
   return <><div className="view-head swift-editor-head">
-    <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'翻阅预览'}
-      onClick={()=>onAction(temporary?'back-works':'journal-browse','fan')}>返回</button>
+    <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'返回翻阅'}
+      onClick={()=>temporary?onAction('back-works'):onAction('journal-browse','fan','exit-editor')}>返回</button>
     <div><h1 contentEditable={!temporary&&!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
       <p>编辑只改变作品，不修改素材库里的原始图片和尺寸</p></div>

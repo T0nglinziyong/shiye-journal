@@ -71,6 +71,7 @@ import './canvas-editor-fixes.css';
 import './tape-ui.css';
 import './mobile-material-ui.css';
 import './ui-consistency.css';
+import {installInputFocus,showDialog} from './input-focus.js';
 import './material-polish.css';
 import './material-catalog.css';
 import './cutout-v2.css';
@@ -238,6 +239,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 const view=document.querySelector('#view'),modal=document.querySelector('#modal'),body=document.querySelector('#modal-body');
 observeModalPageScroll();
 installScrollBoundaryPolicy(view);
+installInputFocus(document);
 modal.querySelector('.modal-close').onclick=()=>modal.close();
 const fileInput=document.querySelector('#file-input'),workFileInput=document.querySelector('#work-file-input'),creationResultInput=document.querySelector('#creation-result-input'),backupInput=document.querySelector('#backup-input'),emergencyInput=document.querySelector('#emergency-input');
 let offlineSnapshotProject=null;
@@ -2187,7 +2189,7 @@ async function runAppAction(action,id,value){try{
   case 'journal-browse':{
     if(!state.activeProject||state.activeProject.matchingTemporary)break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
-    state.journalReturnPage=state.activeDraft;
+    state.journalReturnPage=value==='exit-editor'?null:state.activeDraft;
     state.journalPreviewMode=id==='grid'?'grid':'fan';
     state.editorEntryPreview=null;state.pageOverviewOpen=false;render();break;
   }
@@ -3676,7 +3678,7 @@ async function openCutoutCheck(id,candidate=null){
   phase('');
   modal.classList.remove('cutout-dialog','material-editor-dialog');
   modal.classList.add('cutout-loading-dialog');
-  if(!modal.open)modal.showModal();
+  if(!modal.open)showDialog(modal);
   lockPageForDialog(modal);
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(cancelled)return;

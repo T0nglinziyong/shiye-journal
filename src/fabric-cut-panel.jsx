@@ -1,7 +1,7 @@
 import React from 'react';
 import {createPortal} from 'react-dom';
 import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
-import {Grip} from './editor-studio.jsx';
+import {Grip,ScenePanelHeader} from './editor-studio.jsx';
 
 export function FabricCutPanel({tray,state,draft,onAction}){
 
@@ -26,29 +26,22 @@ export function FabricCutPanel({tray,state,draft,onAction}){
   if(state.tool!=='scissors')return null;
   return createPortal(<section className="fabric-cut-panel floating-scene-panel" aria-label="剪刀与局部显示"
     ><Grip label="剪刀"/>
-    <header>
-      <strong>剪刀 · {settings.operation==='mask'?'蒙版':'裁剪'}</strong>
-      <div className="floating-scene-panel-actions">
-        <button type="button" onPointerDown={event=>event.stopPropagation()}
-          onClick={()=>onAction('fabric-cut-discard')}>放弃</button>
-        <button type="button" className="primary" aria-label="完成剪刀操作" onPointerDown={event=>event.stopPropagation()}
-          onClick={()=>onAction('fabric-cut-finish')}>完成</button>
-      </div>
-    </header>
+    <ScenePanelHeader title="剪切" finishLabel="完成剪刀操作"
+      onDiscard={()=>onAction('fabric-cut-discard')} onFinish={()=>onAction('fabric-cut-finish')}/>
     <div className="fabric-cut-body">
-      <div className="fabric-cut-target"><span>当前对象：{label}</span></div>
+      <div className="fabric-cut-target"><span>{label}</span></div>
+      <div className="fabric-cut-row studio-tabs" role="group" aria-label="裁剪或蒙版">
+        {[['split','裁剪'],['mask','蒙版']].map(([key,title])=><button key={key} type="button"
+          disabled={key==='mask'&&!node} aria-pressed={settings.operation===key}
+          onClick={()=>set('operation',key)}>{title}</button>)}
+      </div>
       <div className="fabric-cut-row fabric-cut-session-actions">
         <button type="button" disabled={session?.index===0&&!preview}
           onClick={()=>onAction('fabric-cut-step','undo')}>撤销一步</button>
         <button type="button" disabled={!session||session.index>=session.steps.length-1||!!preview}
           onClick={()=>onAction('fabric-cut-step','redo')}>重做一步</button>
       </div>
-      <div className="fabric-cut-row" role="group" aria-label="裁剪或蒙版">
-        {[['split','裁剪'],['mask','蒙版']].map(([key,title])=><button key={key} type="button"
-          disabled={key==='mask'&&!node} aria-pressed={settings.operation===key}
-          onClick={()=>set('operation',key)}>{title}</button>)}
-      </div>
-      <p className="fabric-cut-help">在画布上画切线；闭合路径自动形成区域。预览后点击裁片切换保留状态：绿色保留，红色放入备选。</p>
+      <p className="fabric-cut-help">{settings.operation==='mask'?'在画布上圈出要隐藏或显示的区域。':'在画布上画切线，或选下方样式。点裁片切换保留状态，绿色保留，红色放入备选。'}</p>
       <div className="fabric-cut-row fabric-cut-presets" aria-label="快捷裁切">
         {[['window','开窗'],['ellipse','椭圆'],['edge','剪边']]
           .map(([key,label])=><button key={key} type="button"
@@ -75,7 +68,7 @@ export function FabricCutPanel({tray,state,draft,onAction}){
           onClick={()=>onAction('fabric-cut-rejoin',[rejoinNode.id,entry.value.id])}>
           拼回裁片 {index+1}</button>)}
       </div>:null}
-      <p className="fabric-cut-help">每次应用后可继续操作；完成才保存整次剪刀操作，放弃会恢复进入前的画面。</p>
+      <p className="fabric-cut-help">应用后可继续剪切。点「完成」保存，点「取消」放弃本次更改。</p>
     </div>
 </section>,tray||document.body);
 }

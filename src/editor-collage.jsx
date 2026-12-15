@@ -1,3 +1,4 @@
+import {showDialog} from './input-focus.js';
 import {placeGhost} from './editor-studio.jsx';
 import {WorkPageFlip,pageFlipFrames} from './react-work-page-flip.jsx';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -123,7 +124,7 @@ export function BookReader({pages,initial,loadAsset,onClose}){
   }
   nav.current=turn;
   useLayoutEffect(()=>{
-    const modal=dialog.current;modal.showModal();
+    const modal=dialog.current;showDialog(modal);
     const key=e=>{
       e.stopPropagation();
       if(['ArrowLeft','PageUp'].includes(e.key))nav.current(-1);

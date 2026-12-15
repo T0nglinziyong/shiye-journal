@@ -33,6 +33,18 @@ export function useStudioInsets(){
   return inset;
 }
 
+export function ScenePanelHeader({title,onDiscard,onFinish,finishLabel}){
+  return <header className="fabric-inspector-head scene-panel-header">
+    <div className="floating-scene-panel-actions">
+      <button type="button" onClick={onDiscard} aria-label="取消并返回对象操作">
+        <span aria-hidden="true" dangerouslySetInnerHTML={{__html:iconMarkup('back')}}/>取消
+      </button>
+      <h2>{title}</h2>
+      <button type="button" className="primary" aria-label={finishLabel} onClick={onFinish}>完成</button>
+    </div>
+  </header>;
+}
+
 export function Grip({label='面板'}){
   const y=useRef(null);
   function toggle(el,dy){
