@@ -73,6 +73,7 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
 
   assert.equal(win.document.querySelectorAll('[data-act="detail"]').length,0);
   click('[data-route="matching"]');assert.ok($('.matching-page'));
+  assert.ok(!$('.matching-page').textContent.includes('全库搭配实验'));
   assert.equal(win.document.querySelector('[data-act="match-export-gpt"]'),null,'AI export is hidden');
   assert.equal(win.document.querySelector('[data-act="match-import-gpt"]'),null,'AI result import is hidden');
   assert.equal(win.document.querySelector('[data-act="match-generate"]'),null,'AI creation is hidden');
