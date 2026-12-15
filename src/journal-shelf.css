@@ -134,7 +134,7 @@ body.editing .journal-tray .tray-section .quick-object{gap:9px;margin:10px 0 0}
 body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid:empty{display:none}
 .journal-tray [data-family=gallery] .canvas-picker-grid>p{grid-row:span 2}
 .journal-tray .desk-title .material-piece-image{
- position:relative;display:grid;place-items:center;flex:none;width:30px;height:30px;overflow:hidden}
+ position:relative;display:grid;place-items:center;flex:none;width:30px;height:30px;min-height:0;overflow:hidden}
 .journal-tray .desk-title .material-piece-image :is(img,canvas){
  max-width:100%;max-height:30px;object-fit:contain}
 .journal-tray .desk-title strong{min-width:0;text-overflow:ellipsis;overflow:hidden}
