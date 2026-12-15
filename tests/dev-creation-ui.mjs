@@ -53,11 +53,12 @@ $('[data-act="match-canvas-enter"]').click();
 await waitUpTo(()=>!!win.document.querySelector('#canvas-page'),'Matching canvas did not open');
 assert.equal(win.document.querySelector('.swift-auto-saved').textContent,'本机暂存 · 添加到手帐本后同步');
 assert.equal(win.document.querySelector('.editor-page-overview-trigger'),null);
+assert.equal($('.editor-temp-preview').getAttribute('aria-label'),'预览画布');
 assert.equal(win.document.querySelector('.editor-page-counter'),null);
 $('.mobile-editor-more').click();
 await waitUpTo(()=>!!win.document.querySelector('.mobile-editor-more-menu'),'Matching canvas menu did not open');
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['将此页添加至…','导出本页']);
+  ['重做','将此页添加至…','导出本页']);
 $('[data-act="back-works"]').click();
 await waitUpTo(()=>!!win.document.querySelector('.matching-page'),'Matching canvas did not return to matching');
 assert.ok(win.document.querySelector('.match-canvas-scene'),'Temporary Scene was not retained');

@@ -1628,7 +1628,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
           aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('journal-browse','grid')}
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:
-          <button type="button" className="editor-page-overview-trigger" aria-label="预览画布"
+          <button type="button" className="editor-temp-preview" aria-label="预览画布"
             onClick={()=>setReading(true)} dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>}
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
