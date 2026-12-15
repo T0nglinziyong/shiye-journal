@@ -169,12 +169,12 @@ export function MaterialPieceImage({asset,item,source}){
 }
 
 function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
-  sceneRevision,selected,quickMatch,forceAll,onAction}){
-  const [scope,setScope]=useState(quickMatch?'focus':'page');
+  sceneRevision,selected,onAction}){
+  const [scope,setScope]=useState('focus');
   const [direction,setDirection]=useState('全部');
   const [batch,setBatch]=useState(0);
   const [revision,refresh]=useState(0);
-  const [tab,setTab]=useState(quickMatch?'match':forceAll?'all':draft.items.some(item=>!item.isParked&&materialOnVisiblePage(draft,item,visibleSide))?'used':'all');
+  const [tab,setTab]=useState('match');
   const [query,setQuery]=useState(''),[group,setGroup]=useState('all');
   const [kind,setKind]=useState('all'),[shown,setShown]=useState(40);
   const byID=useMemo(()=>new Map(materials.map(asset=>[asset.id,asset])),[materials]);
@@ -217,12 +217,12 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
     return list;
   },[tab,draft.items,materials,byID,group,kind,query,ranked,visibleSide,matching,suggestions]);
   useEffect(()=>{setShown(40);setBatch(0);},[tab,query,group,kind,basis,direction,focusID,sceneRevision]);
-  const stride=innerWidth<700?2:6;
+  const stride=innerWidth<700?Math.max(3,Math.floor((innerWidth-20)/84)):6;
   const start=matching&&rows.length?batch%rows.length:0;
   const ordered=start?rows.slice(start).concat(rows.slice(0,start)):rows;
   return <><div className="swift-segments">
     {[['used','本页使用'],['standby','本页备选'],['match','智能搭配'],['all','所有素材']].map(([id,label])=><button
-      key={id} type="button" data-material-tab={id} aria-pressed={tab===id}
+      key={id} type="button" data-material-tab={id} data-val={id==='all'?'material':undefined} aria-pressed={tab===id}
       className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
   </div><div className="studio-search"><input className="canvas-material-search" type="search" value={query}
     onChange={event=>setQuery(event.target.value)} placeholder="搜索素材" aria-label="搜索可用素材"/>
@@ -244,7 +244,7 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
     </select><select aria-label="过滤素材类型" value={kind} onChange={event=>setKind(event.target.value)}>
       {[['all','全部类型'],...materialKinds].map(([id,label])=><option key={id} value={id}>{label}</option>)}
     </select></div>}
-    <div className="canvas-picker-grid" key={JSON.stringify([tab,basis,direction,query,group,kind,start])} onScroll={event=>{
+    <div className="canvas-picker-grid" data-matching={matching} key={JSON.stringify([tab,basis,direction,query,group,kind,start])} onScroll={event=>{
       const node=event.currentTarget;
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)setShown(count=>Math.min(rows.length,count+40));
     }}>{ordered.slice(0,shown).map(({asset,item})=>{
@@ -547,7 +547,7 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
       if(kind==='select'||kind===active){
         setPanelChoice(null);onAction('fabric-tool',null,'select');
         if(selection)onAction('fabric-clear-selection');
-      }else if(['material','layers','paper'].includes(kind)){
+      }else if(['layers','paper'].includes(kind)){
         showPanel(kind);
         if(activeTool!=='select')onAction('fabric-tool',null,'select');
       }else if(kind==='tape'){
@@ -557,20 +557,20 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
       }
     }
     const actions=selectionActions((action,...args)=>action==='show-match'?showPanel('match'):onAction(action,...args));
-    const isPicker=['match','material'].includes(panel);
+    const isPicker=panel==='match';
     const single=selected&&!(state.multiSelected?.length>1);
     const title=menu?({arrange:'排列选区',lettering:'艺术标题','text-style':'文字效果'}[menu.kind]):
       panel==='object'?(!single?'所选对象':{material:selectedNode.tapeStrip?'胶带':'素材',text:'文字',group:'组合',ink:'笔迹',shape:'图形'}[selectedKind]):
-      ({match:'智能搭配',material:'素材库',pen:'画笔',eraser:'橡皮擦',lasso:'套索',paper:'纸张',layers:'图层'}[panel]||labels[panel]);
-    const labelForTool=kind=>({select:'拼贴',pen:'画笔',eraser:'橡皮',lasso:'套索',paper:'纸张'}[kind]||labels[kind]);
+      ({match:'推荐',pen:'画笔',eraser:'橡皮擦',lasso:'套索',paper:'纸张',layers:'图层'}[panel]||labels[panel]);
+    const labelForTool=kind=>({select:'推荐',pen:'画笔',eraser:'橡皮',lasso:'套索',paper:'纸张'}[kind]||labels[kind]);
     const widthIndex=brush?slotIndex(panel,'width'):0,colorIndex=brush?slotIndex(panel,'color'):0;
     const color=brush&&panel!=='eraser'?slotValue(panel,'color',colorIndex):null;
     const mm=brush?Number(slotValue(panel,'width',widthIndex)):0;
     const name=panel==='object'&&single&&selectedKind==='material'?materials.find(a=>a.id===selectedNode.assetID)?.title:'';
     return <><div className={'swift-editor-toolbar '+(mobile?'mobile-journal-tools':'desktop-journal-tools')} aria-label="创作工具">
       <div className="editor-tools" inert={busy?true:undefined}>
-        {['select','material','pen','eraser','highlighter','lasso','text','shape','tape','layers','paper'].map(kind=>{
-          const label=kind==='select'?'拼贴':labels[kind];
+        {['select','pen','eraser','highlighter','lasso','text','shape','tape','layers','paper'].map(kind=>{
+          const label=kind==='select'?'推荐':labels[kind];
           return <button type="button" key={kind} data-val={kind} data-act={kind==='select'?undefined:'tool'} data-tooltip={labelForTool(kind)} data-react-action="true"
             className="btn" title={label} aria-label={label} aria-pressed={active===kind}
             onClick={()=>activate(kind)} dangerouslySetInnerHTML={{__html:iconMarkup(kind==='select'?'sparkles':toolIcons[kind])}}/>;
@@ -581,15 +581,15 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
           {menu?<button type="button" onClick={close} aria-label="返回工具"><Glyph name="back"/></button>:
             <Glyph name={panel==='object'?toolIcons[selectedKind]||'layers':panel==='match'?'sparkles':toolIcons[active]||'sparkles'}/>}
           <strong>{title}</strong><small>{name||(panel==='object'&&!single?selection.split(',').length+' 项':
-            panel==='layers'?draft.layers.length+' 个图层':isPicker?'连续添加':'')}</small>
+            panel==='layers'?draft.layers.length+' 个图层':'')}</small>
           {panel==='object'&&!menu?<button type="button" aria-label="取消选择" onClick={()=>onAction('fabric-clear-selection')}><Glyph name="close"/></button>:null}
         </header>:null}
         {menu?<div className="desk-sub">{menuContent(menu)}</div>:
-          isPicker?<EditorMaterialPanel inline shelf={{quickMatch:panel==='match',pinned:true}}
+          isPicker?<EditorMaterialPanel inline shelf={{quickMatch:true,pinned:true}}
             page={draft} materials={materials} loadAsset={loadAsset}
             onDrop={(id,x,y,item)=>{const point=dropPoint(x,y);if(point)pick(id,item,null,point);}}>
             <MaterialPicker key={draft.id+panel} state={state} draft={draft} materials={materials}
-              selected={selected} quickMatch={panel==='match'} forceAll sceneRevision={sceneRevision}
+              selected={selected} sceneRevision={sceneRevision}
               onAction={onAction} series={state.series||[]} source={source} visibleSide={visibleSide} onPick={pick}/>
           </EditorMaterialPanel>:
           brush?<div className="desk-brush">

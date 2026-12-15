@@ -13,7 +13,13 @@ export function EditorMaterialPanel({inline=false,children,shelf,onPin,onDismiss
   const [expanded,expand]=useState(false);
   const [mobile,setMobile]=useState(innerWidth<700);
   const {pinned}=shelf;
-  useLayoutEffect(()=>()=>cancel(),[]);
+  useLayoutEffect(()=>{
+    const node=panel.current;
+    // Preserve native momentum scrolling until a long press lifts a material.
+    const hold=e=>{if(gesture.current?.ghost&&e.cancelable)e.preventDefault();};
+    node.addEventListener('touchmove',hold,{passive:false});
+    return ()=>{node.removeEventListener('touchmove',hold);cancel();};
+  },[inline,mobile]);
   useEffect(()=>{
     const update=()=>setMobile(innerWidth<700);
     addEventListener('resize',update);
@@ -42,9 +48,8 @@ export function EditorMaterialPanel({inline=false,children,shelf,onPin,onDismiss
     ignore.current=false;
     const button=e.target.closest('button[data-material-id]:not([data-no-drop])');
     if(!button||!e.isPrimary||e.button!==0||gesture.current)return;
-    const grid=button.closest('.canvas-picker-grid');
     const g=gesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType==='touch',
-      grid,scroll:grid.scrollTop,asset:button.dataset.materialId,item:button.dataset.pickerItem};
+      asset:button.dataset.materialId,item:button.dataset.pickerItem};
     button.setPointerCapture(g.id);
     function lift(){
       if(g!==gesture.current||g.scrollOnly)return;
@@ -69,7 +74,6 @@ export function EditorMaterialPanel({inline=false,children,shelf,onPin,onDismiss
       if(g.touch){g.scrollOnly=true;ignore.current=true;clearTimeout(g.timer);}
       else g.lift();
     }
-    if(g.scrollOnly)g.grid.scrollTop=g.scroll+g.y-e.clientY;
     if(g.ghost)position(g,e.clientX,e.clientY);
   }
   function end(e){

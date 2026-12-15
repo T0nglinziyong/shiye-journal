@@ -11,15 +11,16 @@ body.editing .collage-picker .popover-content .canvas-picker-grid{flex:1;min-hei
  overflow:auto;align-content:start;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;gap:8px}
 body.editing .collage-picker .canvas-picker-grid button[data-material-id]{border-radius:12px;background:#f6f5ef;border:1px solid transparent;
  -webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-body.editing .collage-picker button[data-material-id]:not([data-no-drop]){cursor:grab;touch-action:none}
-body.editing .collage-picker .canvas-picker-grid button[data-material-id]:hover{background:#eef3e9;border-color:#96b09c}
+body.editing .collage-picker button[data-material-id]:not([data-no-drop]){cursor:grab;touch-action:pan-y}
+@media (hover:hover) and (pointer:fine){body.editing .collage-picker .canvas-picker-grid button[data-material-id]:hover{background:#eef3e9;border-color:#96b09c}}
 body.editing .collage-picker .canvas-picker-grid button[data-material-id]>*{pointer-events:none}
 .collage-bar,.collage-bar button,.collage-reader button,.collage-reader nav{display:flex;align-items:center;gap:6px}
 .collage-bar{padding:6px 10px 5px 16px;position:relative;flex:none;color:#274737}
 .collage-bar strong{font-size:16px}
 .collage-bar small{font-size:12px;color:#6b766b;flex:1}
 .collage-bar button,.collage-reader button{border:0;background:transparent;padding:0 9px;min-height:36px;color:inherit;justify-content:center;border-radius:12px;font-size:13px}
-.collage-bar button[aria-pressed=true],.collage-bar button:hover{background:#e2ede3;color:#24563e}
+@media (hover:hover) and (pointer:fine){.collage-bar button:hover{background:#e2ede3;color:#24563e}}
+.collage-bar button[aria-pressed=true]{background:#e2ede3;color:#24563e}
 .collage-bar span,.collage-reader button span{display:flex}
 .collage-bar svg,.collage-reader svg{width:17px;height:17px}
 .collage-bar .collage-grip{display:none}
@@ -32,10 +33,10 @@ body.editing .fabric-selected-actions button{width:40px;min-width:40px;height:40
 body.editing .fabric-selected-actions button .shiye-icon{width:19px;height:19px}
 body.editing .fabric-selected-actions button:last-child{color:#ab5446}
 body.editing .fabric-selected-actions button.collage-match{background:#e5efe3;color:#356549}
-body.editing .fabric-selected-actions button:hover{background:#dce8dc}
+@media (hover:hover) and (pointer:fine){body.editing .fabric-selected-actions button:hover{background:#dce8dc}}
 body.editing .editor-stage .collage-eye{position:absolute;right:16px;bottom:16px;z-index:6;display:grid;place-items:center;
  width:42px;height:42px;border:1px solid #263e2e15;border-radius:50%;background:#fffefaef;color:#355344;box-shadow:0 3px 10px #1d30200e}
-body.editing .editor-stage .collage-eye:hover{background:#e5efe3}
+@media (hover:hover) and (pointer:fine){body.editing .editor-stage .collage-eye:hover{background:#e5efe3}}
 body.editing #view .editor-stage #canvas-page,.reader-paper{
  box-shadow:0 0 0 1px #3a372c1a,2px 2px 0 #fbfaf5,3px 3px 0 #d5d0c1,5px 5px 0 #fffdf6,6px 6px 0 #c8c3b5,
  8px 8px 0 #677965,0 9px 16px #41392321,4px 19px 36px #41392317!important}

@@ -24,17 +24,19 @@ export function turningLeaves(position,count,fan=0){
   return {left,right,leaves:leaves.sort((a,b)=>b.reach-a.reach)};
 }
 
-export function drawBook(canvas,position,pages,images,fan=0){
+export function drawBook(canvas,position,pages,images,fan=0,opening=1){
   const width=canvas.width,height=canvas.height,c=canvas.getContext('2d');
-  const {from,to,t,balance}=turnGeometry(position,pages.length);
-  const spread=pages[from].pageMode==='spread',aspect=pages[from].canvas.width/pages[from].canvas.height;
-  const w=Math.min(width*(width<height?(spread?.725:.82):.72),height*.81*aspect),h=w/aspect;
-  const half=spread?w/2:w,cy=height/2+Math.min(height*.076,(height-h)*.11);
-  const stack=spread?Math.min(1,(pages.length-1)/4):0;
-  const seam=spread?width/2+w*.115*(balance-.5)*stack:(width-w)/2;
-  const r=Math.min(half*.054,h*.038),arch=h*(spread?.017:0);
-  const depth=s=>spread?w*.213*stack*(s===1?1-balance:balance):w*.019*(s===1?1-balance:balance);
-  const base=s=>s>0?half:spread?half:0;
+  const {from,balance}=turnGeometry(position,pages.length);
+  // Single-page notebooks have a blank verso. Keep the original page intact.
+  const spread=pages[from].pageMode==='spread',sheet=pages[from].canvas;
+  const aspect=sheet.width/sheet.height*(spread?1:2);
+  const w=Math.min(width*.72,height*.81*aspect),h=w/aspect;
+  const half=w/2,cy=height/2+Math.min(height*.076,(height-h)*.11);
+  const stack=Math.min(1,(pages.length-1)/4);
+  const seam=width/2+w*.115*(balance-.5)*stack-half*(1-opening)/2;
+  const r=Math.min(half*.054,h*.038),arch=h*.017;
+  const depth=s=>w*.213*stack*(s===1?1-balance:balance*opening);
+  const base=s=>s>0?half:half*opening;
   const L=-base(-1)-depth(-1),R=half+depth(1);
   c.clearRect(0,0,width,height);
   c.save();c.translate(seam,cy);
@@ -66,7 +68,7 @@ export function drawBook(canvas,position,pages,images,fan=0){
   }
   function paint(i,s,length,flex=0){
     if(length<.55)return;
-    const image=images.get(i);
+    const image=s>0||spread?images.get(i):null;
     const edge=u=>h/2-arch*(1-u)+flex*h*(.039*u+.006*Math.sin(Math.PI*u));
     const radius=Math.min(length*.16,r*(1-.72*flex));
     c.save();if(s<0)c.scale(-1,1);
@@ -89,7 +91,7 @@ export function drawBook(canvas,position,pages,images,fan=0){
     c.fillStyle=pages[i].paperColor||'#fffaf1';c.fill();c.shadowColor='transparent';
     c.clip();
     if(image?.width){
-      const steps=spread||flex?Math.min(100,Math.max(1,Math.ceil(length/6))):1;
+      const steps=Math.min(100,Math.max(1,Math.ceil(length/6)));
       const sw=image.width/(spread?2:1);
       const project=u=>length*u*(1+flex*.048*(1-u));
       if(s<0)c.scale(-1,1);
@@ -99,25 +101,22 @@ export function drawBook(canvas,position,pages,images,fan=0){
         c.drawImage(image,Math.max(0,sx),0,sw/steps,image.height,s===1?a:-b,-hh,b-a+.5,hh*2);
       }
       if(s<0)c.scale(-1,1);
-    }else if(s>0&&!flex){
+    }else if(s>0&&!flex&&opening===1){
       c.font=Math.max(14,w*.021)+'px sans-serif';c.textAlign='center';c.fillStyle='#7c7565';
       c.fillText(image===false?'预览未载入':'载入中…',length*.5,0);
     }
     const wash=c.createLinearGradient(0,0,length,0);
-    wash.addColorStop(0,'rgba(51,40,32,'+((spread?.078:.018)+.28*flex)+')');
+    wash.addColorStop(0,'rgba(51,40,32,'+(.078+.28*flex)+')');
     wash.addColorStop(.19,'rgba(51,40,32,'+(.036+.27*flex)+')');
     wash.addColorStop(.78,'rgba(51,40,32,'+(.002+.25*flex)+')');
     wash.addColorStop(1,'rgba(51,40,32,'+(.021+.23*flex)+')');
     c.fillStyle=wash;c.fillRect(0,-h,length,h*2);
     c.strokeStyle='#fff9';c.lineWidth=1;c.stroke();c.restore();
   }
-  if(spread){
-    const {left,right,leaves}=turningLeaves(position,pages.length,fan);
-    paint(left,-1,half);paint(right,1,half);
-    for(const leaf of leaves)paint(leaf.face,leaf.side,half*leaf.reach,leaf.lift);
-  }else if(t){
-    paint(to,1,half);paint(from,1,half*(.5+.5*Math.cos(Math.PI*t)),Math.sin(Math.PI*t));
-  }else paint(from,1,half);
+  const {left,right,leaves}=turningLeaves(position,pages.length,fan);
+  paint(left,-1,base(-1),Math.sin(opening*Math.PI)*.45);
+  paint(right,1,half);
+  for(const leaf of leaves)paint(leaf.face,leaf.side,half*leaf.reach,leaf.lift);
   c.restore();
-  return [{i:Math.round(position),left:seam-base(-1),right:seam+half,top:cy-h/2,bottom:cy+h/2}];
+  return [{i:Math.round(position),left:seam-base(-1),right:seam+half,outerLeft:seam+L,outerRight:seam+R,top:cy-h/2,bottom:cy+h/2}];
 }

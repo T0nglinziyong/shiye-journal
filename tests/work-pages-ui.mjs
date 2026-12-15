@@ -69,12 +69,24 @@ click('.mobile-editor-more');
 await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu'));
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>button')]
   .map(button=>button.textContent.trim()),
-  ['将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
+  ['重做','将此页移至...','在此页前插入','在此页后插入','导出本页','导出全部','删除本页']);
 click('.mobile-editor-more');
 click('[data-act="back-works"]');
 await waitFor(()=>!!win.document.querySelector('.journal-fan'));
 assert.equal($('.journal-cta span').textContent.trim(),'1 / 2');
+assert.equal($('.journal-home').getAttribute('aria-label'),'返回创作');
+click('[data-page-action=delete]');
+await waitFor(()=>!!win.document.querySelector('.reader-actions[open]'));
+assert.equal(win.document.querySelectorAll('.reader-actions button').length,1);
+click('.reader-actions');
+await waitFor(()=>!win.document.querySelector('.reader-actions'));
 click('.journal-home');
+await waitFor(()=>!!win.document.querySelector('.editor-page-overview-trigger'));
+assert.equal(win.document.querySelectorAll('.editor-tools [aria-label="推荐"]').length,1);
+assert.equal(win.document.querySelector('.editor-tools [data-val=material]'),null);
+click('[data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-reader>footer');
 await waitFor(()=>!!win.document.querySelector('.works-grid'));
 const spreadCardAfterReturn=[...win.document.querySelectorAll('.card[data-act="open-project"]')]
   .find(node=>node.textContent.includes('跨页测试'));

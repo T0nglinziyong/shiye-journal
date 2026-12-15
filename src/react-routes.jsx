@@ -842,7 +842,9 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
               window.dispatchEvent(new Event('shiye-selection-refresh'));}
             else{
               const cover=event.currentTarget.querySelector('.work-reference');
-              onAction('open-project',project.id,{entryPreview:!independent&&cover?.complete&&cover.naturalWidth>1?
+              onAction('open-project',project.id,{
+                entryRect:event.currentTarget.querySelector('.work-book-shell')?.getBoundingClientRect(),
+                entryPreview:!independent&&cover?.complete&&cover.naturalWidth>1?
                 cover.currentSrc:null});
             }
           }}>
@@ -1500,6 +1502,7 @@ function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
     {open?<div ref={menuRef} className="mobile-editor-more-menu">
+      {open==='main'?<button type="button" onClick={()=>act('redo')}>重做</button>:null}
       {open==='main'?temporary?<>
         <button type="button" onClick={()=>act('match-canvas-add')}>将此页添加至…</button>
         <button type="button" onClick={()=>setOpen('export-page')}>导出本页</button>
@@ -1532,9 +1535,10 @@ export function EditorPage(props){
   if(!project||!draft)return null;
   if(!state.journalPreviewMode||project.matchingTemporary)return <EditorCanvas {...props}/>;
   const pages=workVisiblePages(project).map(view=>view.page);
-  return <JournalBrowser key={project.id} project={project} projects={state.projects} pages={pages}
+  return <JournalBrowser key={project.id} project={project} projects={state.projects} pages={pages} entryRect={state.editorEntryPreview?.rect}
     initial={Math.max(0,pages.findIndex(p=>p.id===draft.id))} startMode={state.journalPreviewMode}
     loadAsset={loadFabricAsset} onExit={()=>onAction('back-works')}
+    returnPage={state.journalReturnPage&&(pages.find(page=>page.id===state.journalReturnPage)?.id||draft.id)}
     onEdit={(id,add)=>onAction('journal-edit',id,add)} onAction={onAction}/>;
 }
 
@@ -1545,10 +1549,6 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   const inset=useStudioInsets();
   const [reading,setReading]=useState(false);
   const project=state.activeProject;
-  const preview=state.inspectorSession||state.cutSession?null:()=>{
-    document.activeElement?.blur?.();
-    if(project.matchingTemporary)setReading(true);else onAction('journal-browse','fan');
-  };
   const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
   const stageBlankPress=useRef(null);
   const mobile=useMobileEditor();
@@ -1565,14 +1565,14 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   const viewportHeight=typing?Math.max(visibleHeight,editorFittedViewportHeight):visibleHeight;
   const availableWidth=Math.max(180,window.innerWidth-inset.left-inset.right-(window.innerWidth<700?24:72)-
     (state.pageOverviewOpen&&window.innerWidth>700?264:0));
-  const availableHeight=Math.max(180,viewportHeight-inset.bottom-(window.innerWidth<700?146:120));
+  const availableHeight=Math.max(mobile?88:180,viewportHeight-inset.bottom-(window.innerWidth<700?146:120));
   const pages=workVisiblePages(project),activeSide='page';
   const pageIndex=Math.max(0,pages.findIndex(page=>page.leaves.some(leaf=>
     leaf.draftID===draft.id&&leaf.side===activeSide)));
   const leafCount=pages.length;
   const pageNumber=`${pageIndex+1}`;
   const activeLeafID=workLeafID(draft,activeSide);
-  const width=Math.max(160,Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height));
+  const width=Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height);
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
   const canTransformSelected=event=>{
     if(!state.selected&&(state.multiSelected||[]).length<2)return false;
@@ -1617,7 +1617,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
       draft={draft} onAction={action} temporary={temporary}/>:null}
   </>;
   return <><div className="view-head swift-editor-head">
-    <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'返回翻阅'}
+    <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'翻阅预览'}
       onClick={()=>onAction(temporary?'back-works':'journal-browse','fan')}>返回</button>
     <div><h1 contentEditable={!temporary&&!state.cutSession&&!state.inspectorSession} suppressContentEditableWarning id="project-title"
     spellCheck="false" onBlur={event=>onTitleCommit(event.currentTarget.textContent)}>{project.title}</h1>
@@ -1626,13 +1626,11 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
       <span className="swift-auto-saved" data-local-only={temporary?"":undefined}>{temporary?'本机暂存 · 添加到手帐本后同步':document.querySelector('#save-state')?.textContent||'本机暂存'}</span>
         {!temporary?<button type="button" className="editor-page-overview-trigger" title="总览"
           aria-label={`总览，第 ${pageNumber} / ${leafCount} 页`}
-          aria-expanded={!!state.pageOverviewOpen} onClick={event=>{event.currentTarget.blur();onAction('journal-browse','grid');}}
-          dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:null}
-        {!mobile?<div className="book-status"><span>{pageNumber} / {leafCount}</span>
-          {preview?<button type="button" aria-label="翻阅手帐" onClick={preview}
-            dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>:null}</div>:null}
+          aria-expanded={!!state.pageOverviewOpen} onClick={()=>onAction('journal-browse','grid')}
+          dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:
+          <button type="button" className="editor-page-overview-trigger" aria-label="预览画布"
+            onClick={()=>setReading(true)} dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>}
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
-        {!mobile?<button type="button" className="desk-redo" data-act="redo" aria-label="重做" dangerouslySetInnerHTML={{__html:iconMarkup('redo')}}/>:null}
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
           pageID={activeLeafID} temporary={temporary}/>
       </div></div>

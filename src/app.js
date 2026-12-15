@@ -2187,6 +2187,7 @@ async function runAppAction(action,id,value){try{
   case 'journal-browse':{
     if(!state.activeProject||state.activeProject.matchingTemporary)break;
     view.flushInkCommit?.({renderUI:false,force:true});view.endTextEditing?.();
+    state.journalReturnPage=state.activeDraft;
     state.journalPreviewMode=id==='grid'?'grid':'fan';
     state.editorEntryPreview=null;state.pageOverviewOpen=false;render();break;
   }
@@ -2317,9 +2318,11 @@ async function runAppAction(action,id,value){try{
     const normalized=normalizeWorkPageFormat(p);
     state.pageOverviewOpen=false;
     if(normalized)saveSpecificProject(p);else rememberProjectSaveBaseline(p);
-    state.journalPreviewMode='fan';
-    state.editorEntryPreview=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID?
-      {draftID:p.activeDraftID,src:value.entryPreview}:null;
+    state.journalReturnPage=null;state.journalPreviewMode='fan';
+    const firstCover=value?.entryPreview&&workPageIDs(p)[0]===p.activeDraftID;
+    state.editorEntryPreview=firstCover||value?.entryRect?{
+      rect:value.entryRect,...(firstCover?{draftID:p.activeDraftID,src:value.entryPreview}:{})
+    }:null;
     state.activeProject=p;state.activeDraft=p.activeDraftID;state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool=state.toolHighlight='select';state.zoom=state.canvasViewports?.get(p.id+':'+state.activeDraft)?.scale||1;route('editor');break;}
   case 'preview-back':navigateBack('works');break;case 'preview-continue':{await handle('open-project',state.previewProjectID);break;}
   case 'snapshot-favorite':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const next={...p,isFavorite:!p.isFavorite};await db.put('projects',next);Object.assign(p,next);

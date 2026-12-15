@@ -217,7 +217,11 @@
   white-space:normal;
   overflow-wrap:anywhere;
 }
-.selection-side-panel :is(.selection-side-list,.selection-side-pinned) > button:hover,
+@media (hover:hover) and (pointer:fine){.selection-side-panel :is(.selection-side-list,.selection-side-pinned) > button:hover {
+  background:#eaf1e8;
+  outline:2px solid #b4cbb3;
+  outline-offset:-2px;
+}}
 .selection-side-panel :is(.selection-side-list,.selection-side-pinned) > button:focus-visible {
   background:#eaf1e8;
   outline:2px solid #b4cbb3;

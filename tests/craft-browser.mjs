@@ -55,7 +55,7 @@ try{
     await writeFile(`${directory}/${width}x${height}-craft.png`,Buffer.from(shot.data,'base64'));
     report.viewports.push({width,height,...geometry});
     await b.click('[data-act="back-works"]','.journal-fan');
-    await b.click('.journal-home','.works-grid');
+    await b.click('.journal-reader>footer','.works-grid');
   }
   await b.command('Page.reload');await b.wait('.series-grid,.works-grid');
   const persisted=await b.evaluate(`(async()=>{const {attachSceneV2}=await import('/src/scene-v2.js');const db=await new Promise(r=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>r(q.result);});const p=await new Promise(r=>{const q=db.transaction('projects').objectStore('projects').get(${JSON.stringify(fixture.id)});q.onsuccess=()=>r(q.result);});db.close();return attachSceneV2(p.drafts[0]).items.map(i=>({piece:i.creativePieceID,steps:i.materialSteps}));})()`);

@@ -12,7 +12,7 @@ body { background:#f7f7f2; }
 .save-state { margin-left:3px; }
 .btn,.card,.panel,.basket,.editor-tools,.editor-inspector { border-color:#e3e5dc; }
 .btn { color:#52634b; background:#fffefa; }
-.btn:hover { background:#f3f5ed; }
+@media (hover:hover) and (pointer:fine){.btn:hover { background:#f3f5ed; }}
 .btn.primary { background:#52634b; border-color:#52634b; }
 .card,.panel,.basket { background:#fffefa; }
 .card-image,.series-cover { background:#f3f4ee; }

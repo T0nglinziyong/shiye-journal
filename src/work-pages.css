@@ -4,7 +4,8 @@
 .works-grid .card-body .work-card-title-row h3{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .works-grid .card-body .work-card-meta{display:block;min-width:0;margin:1px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#859085;font-size:11px;line-height:16px}
 .work-card-more{position:absolute;top:2px;right:1px;display:grid;place-items:center;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:7px;background:transparent;color:#405544;font-size:18px;line-height:1;cursor:pointer}
-.work-card-more:hover,.work-card-more:focus-visible{background:#e9eee3}
+@media (hover:hover) and (pointer:fine){.work-card-more:hover{background:#e9eee3}}
+.work-card-more:focus-visible{background:#e9eee3}
 body.editing #filing-footer{display:none}
 /* Two balanced icon groups keep the editable title centered at every width. */
 body.editing #view .swift-editor-head{position:relative;display:grid;align-items:center;
@@ -20,24 +21,24 @@ body.editing #view .swift-editor-head h1{display:flex;align-items:center;justify
 body.editing #view .swift-editor-head .actions{display:contents}
 body.editing #view .swift-editor-head .swift-auto-saved{display:none}
 body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{grid-column:2;grid-row:1;width:42px}
-body.editing #view .swift-editor-head .actions>.editor-page-overview-trigger{transform:translateX(-7px)}
 body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:42px;
   min-width:42px;height:42px;padding:0!important}
 body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
   place-items:center;width:42px;height:42px;border:0;background:transparent;color:#425548;padding:5px}
-.editing .mobile-editor-more .shiye-icon{width:22px;height:22px;transform:translateY(-1px)}
+.editing .mobile-editor-more .shiye-icon{width:22px;height:22px}
 .editing .mobile-editor-more-menu{position:absolute;z-index:250;top:49px;right:8px;
   display:grid;gap:2px;width:190px;padding:6px;background:#fffefa;border:1px solid #dce4da;
   border-radius:12px;box-shadow:0 8px 24px #23352a33}
 .editing .mobile-editor-more-menu>button{min-height:38px;border:0;border-radius:7px;
   background:transparent;color:#324638;text-align:left;padding:6px 10px;font-size:14px}
-.editing .mobile-editor-more-menu>button:hover{background:#edf2ea}
+@media (hover:hover) and (pointer:fine){.editing .mobile-editor-more-menu>button:hover{background:#edf2ea}}
 .editing .mobile-editor-more-menu>button:disabled{opacity:.42;cursor:not-allowed}
 .editing .mobile-editor-more-menu>button.danger{color:#ad514c}
 .editing .mobile-editor-more-menu>strong,.editing .mobile-editor-more-menu>p{margin:4px 10px;font-size:13px;line-height:1.5}
 .editing .mobile-editor-more-menu{max-height:min(70vh,440px);overflow-y:auto}
 .editor-page-overview-trigger{display:inline-flex;align-items:center;justify-content:center;gap:3px;width:42px;height:40px;flex:none;border:0;border-radius:10px;background:transparent;color:#425548;cursor:pointer}
-.editor-page-overview-trigger:hover,.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
+@media (hover:hover) and (pointer:fine){.editor-page-overview-trigger:hover{background:#e9eee3}}
+.editor-page-overview-trigger[aria-expanded=true]{background:#e9eee3}
 @media(hover:none){.editor-page-overview-trigger:hover:not([aria-expanded=true]),
   body.editing #view .swift-editor-head>[data-act=back-works]:hover,
   body.editing #view .swift-editor-head>[data-act=back-works]:focus:not(:focus-visible){background:transparent}}
@@ -50,7 +51,7 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-pages-panel>header strong{font-size:18px}
 .work-pages-panel>header span{font-size:12px;color:#899184}
 .work-pages-close{display:grid;place-items:center;min-width:48px;height:34px;padding:0 5px;border:0;border-radius:8px;background:transparent;color:#52634b;font-size:14px;cursor:pointer}
-.work-pages-close:hover{background:#edf1e9}
+@media (hover:hover) and (pointer:fine){.work-pages-close:hover{background:#edf1e9}}
 .work-pages-close .shiye-icon{width:18px;height:18px}
 .work-pages-list{flex:1;min-height:0;overflow:auto;padding:12px 14px 22px;display:grid;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .work-page-tile{position:relative;min-width:0;border:1px solid #dfe4d9;border-radius:10px;background:#f8f9f5;overflow:visible}
@@ -66,12 +67,12 @@ body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;
 .work-page-add-tile>.work-page-label{font-size:12px;font-weight:600}
 .work-page-tile-tools{display:flex;align-items:center;justify-content:space-between;padding:0 5px 5px}
 .work-page-tile-tools button{display:grid;place-items:center;width:27px;height:27px;border:0;border-radius:6px;background:transparent;color:#667568;cursor:pointer}
-.work-page-tile-tools button:hover{background:#e8eee5}
+@media (hover:hover) and (pointer:fine){.work-page-tile-tools button:hover{background:#e8eee5}}
 .work-page-drag{font-size:19px;touch-action:none}
 .work-page-more{font-size:20px;line-height:1}
 .work-page-menu{position:absolute;z-index:2;left:4px;right:4px;top:100%;display:grid;gap:1px;padding:5px;border:1px solid #dfe4d9;border-radius:9px;background:#fffefa;box-shadow:0 8px 16px #26372a25}
 .work-page-menu button{min-height:32px;border:0;border-radius:5px;background:transparent;text-align:left;color:#344637;font-size:12px;cursor:pointer}
-.work-page-menu button:hover{background:#eef2ea}
+@media (hover:hover) and (pointer:fine){.work-page-menu button:hover{background:#eef2ea}}
 .work-page-menu button:disabled{opacity:.38;cursor:default}
 .work-page-menu .danger{color:#a04545}
 .work-pages-panel>footer{display:grid;gap:8px;padding:12px 14px 16px;border-top:1px solid #e6e9e1}
