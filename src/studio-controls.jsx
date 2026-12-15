@@ -44,14 +44,44 @@ export function EraserTypes({tools,setting}){
   </>;
 }
 
+// Draw small swatches in the chosen ink, keeping previews independent of canvas zoom.
+function InkSample({kind,color}){
+  const marker=kind==='straight'||kind==='free';
+  const stroke={
+    pressure:'M6 29C21 8 28 8 33 20S42 31 52 15Q44 38 34 28T25 17Q21 15 6 29',
+    ballpoint:'M6 26Q18 12 23 20T35 20Q39 14 42 20T52 15',
+    brush:'M5 29Q24 0 36 17Q43 27 51 15Q45 37 29 23Q24 18 5 29',
+    straight:'M8 24L50 18',free:'M7 26Q22 12 32 19T51 17'
+  }[kind];
+  return <svg viewBox="0 0 92 42" aria-hidden="true">
+    <path d={stroke} fill={marker||kind==='ballpoint'?'none':color} stroke={color}
+      strokeWidth={marker?9:kind==='ballpoint'?1.8:.7} opacity={marker?.78:1} strokeLinecap={marker?'square':'round'}/>
+    <g transform="translate(54 19) rotate(-33)" stroke="#574d3e" strokeWidth=".8" strokeLinejoin="round">
+      {kind==='pressure'?<>
+        <path d="M0 0L12-6 18-4V4L12 6Z" fill="#e5bd78"/><path d="M0 0H11"/><circle cx="11" r="1.15" fill="#594634"/>
+      </>:kind==='brush'?<path d="M0 0Q3-7 16-4V4Q7 5 0 0" fill={color}/>:marker?
+        <path d="M1-1L8-6H16V6H1Z" fill={color}/>:<path d="M0 0L14-4V4Z" fill="#d8cdb9"/>}
+      <rect x="14" y={marker?-7:-5} width="34" height={marker?14:10} rx="1" fill={marker?'#ebe3d4':color}/>
+      <path d="M15-4V4M18-4V4" stroke="#edd6a8" strokeWidth="1.45"/>
+      <path d="M20-2H44" stroke="#fff" opacity=".52" strokeWidth="1.5"/>
+    </g>
+  </svg>;
+}
+
+function InkChoices({choices,value,change,color,label}){
+  return <div className="desk-samples" role="group" aria-label={label}>{choices.map(([id,name])=>
+    <button type="button" key={id} aria-pressed={value===id} onClick={()=>change(id)}>
+      <InkSample color={color} kind={id}/>{name}</button>)}</div>;
+}
+
 export function PenTypes({tools,setting,color}){
-  return <div className="desk-samples">{[['pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']].map(([id,name],i)=>
-    <button type="button" key={id} aria-pressed={(tools.fabricPenStyle||'pressure')===id}
-      onClick={()=>setting('fabricPenStyle',id)}>
-      <svg viewBox="0 0 92 38"><path d={i===1?'M10 26Q41 -3 46 19T82 10':
-        'M8 29Q41 -9 48 17Q51 35 83 8Q48 46 43 21Q40 5 8 29Z'}
-        fill={i===1?'none':color} stroke={color} strokeWidth={[.5,2.4,4][i]} strokeLinecap="round"/></svg>
-      {name}</button>)}</div>;
+  return <InkChoices label="画笔类型" choices={[[ 'pressure','钢笔'],['ballpoint','圆珠笔'],['brush','画笔']]}
+    value={tools.fabricPenStyle||'pressure'} change={id=>setting('fabricPenStyle',id)} color={color}/>;
+}
+
+export function MarkerTypes({tools,setting,color}){
+  return <InkChoices label="荧光笔模式" choices={[[ 'free','自由绘制'],['straight','直线绘制']]}
+    value={tools.fabricMarkerStraight?'straight':'free'} change={id=>setting('fabricMarkerStraight',id==='straight')} color={color}/>;
 }
 
 export function LassoOptions({state,onAction}){

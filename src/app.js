@@ -89,6 +89,7 @@ import './editor-collage.css';
 import './editor-studio.css';
 import './journal-workbench.css';
 import './studio-four.css';
+import './journal-shelf.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -613,7 +614,7 @@ function captureNavigation(scrollY=window.scrollY){
   catalogKindFilter:state.catalogKindFilter,catalogStatusFilter:state.catalogStatusFilter,
   catalogSeriesFilter:state.catalogSeriesFilter,
   sort:state.sort,libraryRecent:!!state.libraryRecent,libraryTab:parity.libraryTab,
-  workTab:parity.workTab,openBookID:state.openBookID,workFilters:parity.workFilters||null,
+  workTab:parity.workTab,openBookID:state.openBookID,
   libraryView:parity.libraryView,locationID:parity.locationID,
   preFilterScroll:parity.preFilterScroll,expandedGroups:parity.expandedGroups||[],
   selectionMode:parity.selectionMode,selected:[...parity.selected],
@@ -662,7 +663,6 @@ function applyNavigation(snapshot){
   state.libraryRecent=!!snapshot.libraryRecent;
   parity.libraryTab=snapshot.libraryTab||'series';parity.workTab=['all','trash'].includes(snapshot.workTab)?snapshot.workTab:'all';
   state.openBookID=state.books.some(book=>book.id===snapshot.openBookID)?snapshot.openBookID:null;
-  parity.workFilters=snapshot.workFilters||null;
   parity.preFilterScroll=snapshot.preFilterScroll;parity.expandedGroups=snapshot.expandedGroups||[];
   parity.locationID=snapshot.locationID||null;parity.libraryView=snapshot.libraryView;
   parity.selectionMode=snapshot.selectionMode||null;
@@ -1030,9 +1030,8 @@ function render(){
         localCover:p=>localWorkCovers.peek(p),loadLocalCover:p=>localWorkCovers.cached(p),cloudEnabled,source:image,onAction:handle,
         onPrefetchWork:id=>{const project=state.projects.find(item=>item.id===id);
           if(project?.projectDocumentPath)void db.completeProject(project).catch(()=>{});},
-        tab:parity.workTab,onTabChange:workTab,
-        selection:parity,onSelectionToggle:selectionToggle,onBatchAction,onBatchError,
-        onEditWork:id=>{state.previewProjectID=id;openProjectMetadata();},viewState:parity,
+        tab:parity.workTab,
+        onEditWork:id=>{state.previewProjectID=id;openProjectMetadata();},
         onCardsChanged:()=>{
           view.catalogRefresh?.();
           view.workCoverDispose?.();view.localWorkCoverDispose?.();
@@ -5758,7 +5757,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     navigationScope=null;
     mainNavigation.reset();
     matchingScrollMemory=null;
-    parity.libraryTab='series';parity.workTab='all';parity.workFilters=null;
+    parity.libraryTab='series';parity.workTab='all';
     state.catalogKindFilter='all';state.catalogStatusFilter='all';
     parity.selected.clear();parity.selectionMode=null;parity.showOnlySelected=false;
     clearCatalogPages();routeScroll.clear();

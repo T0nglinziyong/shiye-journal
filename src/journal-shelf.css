@@ -1,0 +1,141 @@
+/* A shelf of the user's covers. The card remains the target for opening the book. */
+.journal-shelf{max-width:1240px;margin:auto;--shelf-ink:#304838}
+.journal-shelf .shelf-head{display:flex;align-items:center;gap:12px;padding:23px 5% 27px;color:var(--shelf-ink)}
+.shelf-head h1{margin:0;font:600 22px/1.4 "Songti SC","Noto Serif SC",serif;letter-spacing:.08em}
+.shelf-head>span{font-size:12px;color:#798471;white-space:nowrap}
+.journal-shelf #work-create{margin-left:auto;display:flex;align-items:center;justify-content:center;gap:4px;
+ min-height:36px;background:#405e49;color:#fffefa;font-size:14px;font-weight:500;border:none;border-radius:20px;padding:0 16px 0 12px}
+.shelf-empty{display:grid;justify-items:center;margin:14vh auto 0;gap:14px;background:none;border:0;color:#51644b;font-size:15px}
+.shelf-empty svg{width:94px;filter:drop-shadow(0 6px 4px #473c2319)}
+.journal-shelf .work-book-gallery{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:38px 28px;padding:0 4% 32px}
+.journal-shelf .work-book-gallery .work-book-card>.card-image,
+.journal-shelf .work-book-gallery .work-book-card>.card-body{width:100%;max-width:176px;margin-inline:auto}
+.journal-shelf .work-book-gallery .work-book-card>.card-image{align-items:flex-end;padding-bottom:4px}
+.journal-shelf .works-grid .work-book-shell{isolation:isolate;filter:drop-shadow(2px 7px 6px #4d3f2621) drop-shadow(0 2px 1px #3a2c1c19)}
+.journal-shelf .work-book-shell::after{content:'';position:absolute;inset:2px -2px -4px 2px;border-radius:2px 6px 6px 3px;
+ background:repeating-linear-gradient(#fffef5 0 1px,#d9d3c5 1px 2px);box-shadow:inset -2px 0 #faf6e9,0 1px 0 #857c62}
+.journal-shelf .work-book-shell .thumb-sheet::after{content:'';position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(90deg,#fff2,transparent 4%,#47371f1f 6%,#ffffff3d 7%,transparent 9%,transparent 97%,#40320b0a);
+ box-shadow:inset 0 0 0 1px #54452a0a;border-radius:inherit}
+.journal-shelf .work-book-gallery .work-book-card>.card-body{padding:14px 0 0}
+.journal-shelf .work-book-gallery .work-card-title-row h3{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.journal-shelf .work-book-gallery .work-book-card .work-card-more{top:7px;height:32px;width:32px;right:-5px}
+.journal-shelf .work-book-gallery .work-book-card .work-card-meta{font-size:12px;color:#788073;margin-top:4px}
+@media(max-width:699px){
+ .journal-shelf .work-book-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:31px 9%;padding-inline:5%}
+ .journal-shelf .work-book-gallery .work-book-card>.card-image,
+ .journal-shelf .work-book-gallery .work-book-card>.card-body{max-width:150px}
+ .journal-shelf .work-book-gallery .work-book-card .work-card-meta{font-size:11px}
+}
+
+/* One surface for all three families, in the lower drawer and side dock. */
+body.editing .journal-tray{--tile:#f6f4ee;--desk-fill:#f4f4ee;--line:#e5e6dc;
+ --gap:6px;--pad:11px;--swatch:clamp(54px,15vw,64px);--cell:60px}
+body.editing .journal-tray[data-docked=true]{--pad:15px;--swatch:72px;--cell:64px}
+body.editing .journal-tray .tray-section[data-family]:not([data-tool=match]),
+body.editing .journal-tray .tray-section .collage-picker .popover-content{
+ padding:2px var(--pad) 8px;gap:var(--gap)}
+body.editing .journal-tray[data-docked=true] .tray-section[data-family]:not([data-tool=match]),
+body.editing .journal-tray[data-docked=true] .tray-section .collage-picker .popover-content{padding-top:16px}
+body.editing .journal-tray [data-family=gallery] .swift-segments{
+ display:flex;align-items:center;gap:2px;flex:none;padding:2px;background:var(--desk-fill);border-radius:12px;margin:0}
+body.editing .journal-tray [data-family=gallery] .swift-segments button{
+ flex:1;min-width:0;min-height:32px;line-height:1.25;padding:3px 1px;font-size:13px;color:#68746a;
+ border:0;background:transparent;font-weight:500;white-space:nowrap;border-radius:10px;box-shadow:none}
+body.editing .journal-tray [data-family=gallery] .swift-segments button.selected{
+ background:#fffefa;box-shadow:0 1px 5px #302d2121;color:#254c37;font-weight:650}
+.journal-tray .picker-controls,.journal-tray .tape-search{
+ display:flex;align-items:center;gap:5px;min-width:0;flex:none}
+.journal-tray .picker-controls .studio-search{display:contents}
+body.editing .journal-tray .picker-controls .canvas-material-filters{
+ flex:1;min-width:0;margin:0;gap:5px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+body.editing .journal-tray .picker-controls select,
+body.editing .journal-tray [data-family=gallery] .canvas-material-search{
+ min-width:0;width:100%;font-size:12px;background-color:#fafaf6;color:#40554a;border:1px solid var(--line);
+ border-radius:10px;height:34px;min-height:34px;margin:0;padding-block:0}
+body.editing .journal-tray [data-family=gallery] .canvas-material-search{flex:1;font-size:16px;padding-inline:10px}
+body.editing .journal-tray .picker-controls[data-searching=false] .canvas-material-search,
+body.editing .journal-tray .picker-controls[data-searching=true] .canvas-material-filters{display:none}
+.journal-tray .picker-search-toggle{display:grid;place-items:center;flex:0 0 34px;height:34px;
+ border:0;border-radius:10px;background:var(--desk-soft);padding:0;color:var(--desk-ink)}
+.journal-tray .picker-search-toggle svg{width:18px;height:18px}
+.journal-tray .picker-count,body.editing .journal-tray .picker-controls .studio-search button{
+ display:flex;align-items:center;justify-content:center;order:2;padding:0;flex:0 0 54px;
+ font-size:12px;color:var(--desk-muted);line-height:1;height:34px;white-space:nowrap}
+body.editing .journal-tray .picker-controls .studio-search button{color:var(--desk-active);background:var(--desk-soft)}
+.journal-tray .tape-search>.desk-icon{position:absolute;margin-left:10px;color:#768175}
+body.editing .journal-tray [data-family=gallery] .tape-search input.canvas-material-search{padding-left:34px}
+body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell),1fr))!important;gap:var(--gap);
+ grid-auto-rows:var(--swatch);align-content:start;min-height:0;max-height:none;flex:1;overflow:auto;overscroll-behavior:contain;padding:0}
+body.editing .journal-tray .tray-section[data-family=gallery][data-tool=tape]{--cell:116px;--swatch:74px}
+body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid>button:is([data-material-id],[data-shape-kind],[data-tape-id]){
+ display:grid;grid-template-rows:minmax(0,1fr);place-items:center;min-width:0;width:100%;min-height:0;height:100%;padding:4px;
+ gap:0;border-radius:10px;background:var(--tile);border:0;box-shadow:none}
+body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid>button>.material-piece-image,
+body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid>button img{
+ display:grid;place-items:center;width:100%;height:100%;max-width:100%;max-height:100%;min-height:0;object-fit:contain;overflow:hidden}
+body.editing .journal-tray .tray-section[data-tool=shape] .canvas-picker-grid>button[data-shape-kind]{padding:11px}
+body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid>button>span:last-child{display:none}
+.journal-tray [data-family=gallery] p{grid-column:1/-1;margin:auto;color:var(--desk-muted);font-size:13px;text-align:center;align-self:center}
+@media(hover:hover) and (pointer:fine){
+ body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid>button[type]:hover{background:#eaece1}
+}
+.journal-shelf .work-independent-cover-title{font-size:clamp(11px,10.7cqi,24px);text-wrap:balance}
+.journal-shelf .work-independent-cover-footer{letter-spacing:.12em}
+.journal-shelf #work-create .shiye-icon{width:18px;height:18px}
+.journal-shelf .works-grid .work-book-card .work-card-title-row h3{font-size:14px;letter-spacing:.035em}
+@media(min-width:700px){.journal-shelf .shelf-head{padding:32px 5% 38px}}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine){
+ .journal-shelf .work-book-shell{transition:transform 180ms ease-out}
+ .journal-shelf .work-book-card:hover .work-book-shell{transform:translateY(-4px)}
+}
+
+/* Ink and eraser previews are small test strips, with the active strip marked in brass. */
+body.editing .journal-tray .tray-section[data-family=settings]{padding-inline:16px}
+.journal-tray .desk-samples{gap:9px}
+.journal-tray .desk-samples>button{
+ position:relative;overflow:hidden;background:repeating-linear-gradient(transparent 0 15px,#6665410a 15px 16px),#faf8f0;
+ color:#626d5f;border:1px solid #e9e6db;border-radius:12px;font-size:12px;padding:3px 3px 7px}
+.journal-tray .desk-samples>button[aria-pressed=true]{
+ background:repeating-linear-gradient(transparent 0 15px,#5668590b 15px 16px),#f0f4ea;
+ border-color:#90a68e;color:#294d37}
+.journal-tray .desk-samples>button[aria-pressed=true]::before{
+ content:"";position:absolute;left:10px;top:0;width:9px;height:14px;
+ background:#ba8754;clip-path:polygon(0 0,100% 0,100% 100%,50% 77%,0 100%)}
+.journal-tray .desk-samples svg{height:42px;width:100%}
+.journal-tray .desk-brush{gap:9px}
+.journal-tray .desk-brush .desk-note{margin:0;font-size:12px;color:#768372}
+.journal-tray .desk-brush .desk-widths>button{min-height:34px;font-variant-numeric:tabular-nums}
+.journal-tray .desk-brush .desk-slider output{background:#f4f4ed;border-radius:8px;padding:5px 7px;text-align:center;font-size:12px}
+.journal-tray .desk-presets{color:#546653;padding-top:10px}
+.journal-tray .desk-presets span{font-size:12px}
+.journal-tray .desk-swatches{padding:2px 0}
+.journal-tray .desk-swatches button,.journal-tray .desk-presets button{box-shadow:inset 0 1px 3px #3932251a}
+.journal-tray .desk-swatches button[aria-pressed=true],.journal-tray .desk-presets button[aria-pressed=true]{
+ box-shadow:0 0 0 2px var(--desk-paper),0 0 0 3.5px #395e4a;outline:none}
+
+/* A single object action strip, then adjustments. */
+body.editing .journal-tray [data-family=object] .desk-title{
+ margin:0 0 8px;min-height:32px;border:0;padding-inline:3px}
+body.editing .journal-tray [data-family=object] .desk-title strong{font-size:14px}
+body.editing .journal-tray [data-family=object] .desk-title small{font-size:12px}
+body.editing .journal-tray .tray-section .fabric-selected-actions{
+ gap:0;margin:0 0 12px;border:1px solid var(--line);background:#faf9f3;border-radius:14px;padding:2px 0}
+body.editing .journal-tray .tray-section .fabric-selected-actions button[aria-label]{
+ position:relative;background:transparent;font-size:12px;gap:5px;height:54px}
+body.editing .journal-tray .tray-section .fabric-selected-actions button[aria-label]+button:before{
+ content:'';position:absolute;left:0;top:25%;height:50%;width:1px;background:#e4e4d8}
+body.editing .journal-tray .tray-section .fabric-selected-actions button[aria-label*=删除]{color:#bc5c46}
+body.editing .journal-tray .tray-section .fabric-selected-actions button[aria-label] svg{width:20px;height:20px}
+body.editing .journal-tray .tray-section .quick-object{gap:9px;margin:10px 0 0}
+.journal-tray .quick-object .desk-options button{font-size:13px;min-height:36px}
+.journal-tray .quick-object .desk-slider{border-top:1px solid var(--line);padding-top:6px}
+body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-grid:empty{display:none}
+.journal-tray [data-family=gallery] .canvas-picker-grid>p{grid-row:span 2}
+.journal-tray .desk-title .material-piece-image{
+ position:relative;display:grid;place-items:center;flex:none;width:30px;height:30px;overflow:hidden}
+.journal-tray .desk-title .material-piece-image :is(img,canvas){
+ max-width:100%;max-height:30px;object-fit:contain}
+.journal-tray .desk-title strong{min-width:0;text-overflow:ellipsis;overflow:hidden}
+.journal-tray .desk-title .material-piece-image~small{flex:none;max-width:42%;font-variant-numeric:tabular-nums}
