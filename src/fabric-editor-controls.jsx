@@ -589,13 +589,12 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
         })}
       </div></div>
       {tray&&!busy?createPortal(<div key={panel+':'+(menu?.kind||'')} className="tray-section" data-tool={panel} data-family={family} role="region" aria-label={title}>
-        {(family==='object'||panel==='layers')?<header className="desk-title">
+        {family==='object'?<header className="desk-title">
           {menu?<button type="button" onClick={close} aria-label="返回工具"><Glyph name="back"/></button>:
             currentMaterial?<MaterialPieceImage asset={currentMaterial} item={selectedNode} source={source}/>:
               <Glyph name={toolIcons[selectedKind]||'layers'}/>}
           <strong>{!menu&&currentMaterial?.title||title}</strong><small>{(!menu&&currentMaterial&&materialSizeLabel({
-            physicalWidthMM:selectedNode.width*mmPerPixel,physicalHeightMM:selectedNode.height*mmPerPixel}))||(panel==='object'&&!single?selection.split(',').length+' 项':
-            panel==='layers'?draft.layers.length+' 个图层':'')}</small>
+            physicalWidthMM:selectedNode.width*mmPerPixel,physicalHeightMM:selectedNode.height*mmPerPixel}))||(panel==='object'&&!single?selection.split(',').length+' 项':'')}</small>
           {panel==='object'&&!menu?<button type="button" aria-label="取消选择" onClick={()=>onAction('fabric-clear-selection')}><Glyph name="close"/></button>:null}
         </header>:null}
         {menu?<div className="desk-sub">{menuContent(menu)}</div>:
@@ -609,7 +608,7 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
           brush?<div className="desk-brush">
             {panel==='pen'?<PenTypes tools={tools} color={color} setting={setting}/>:
               panel==='eraser'?<EraserTypes tools={tools} setting={setting}/>:
-              <MarkerTypes tools={tools} color={color} setting={setting}/>}
+              <MarkerTypes tools={tools} setting={setting}/>}
             <Slider name={panel==='eraser'?'直径':'粗细'} min={panel==='pen'?.2:panel==='highlighter'?.5:1}
               max={panel==='pen'?3:panel==='highlighter'?8:12} step={.1} unit="mm" value={mm}
               change={v=>editSlot(panel,'width',widthIndex,v)}/>

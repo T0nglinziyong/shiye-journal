@@ -113,10 +113,27 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.equal($('.journal-tray'),tray);
   assert.equal(win.document.querySelector('.studio-options'),null);
   assert.equal(win.document.querySelector('.swift-editor-toolbar .canvas-context-tools'),null);
-  click(rail+' [data-val=eraser]');
-  await waitFor(()=>!!win.document.querySelector('.desk-options[aria-label="擦除范围"]'));
-  click('.desk-samples button:last-child');
-  await waitFor(()=>$('.desk-samples button:last-child').getAttribute('aria-pressed')==='true');
+  assert.equal(tray.querySelectorAll('.desk-samples svg').length,3);
+  for(const [tool,label,modes] of [
+    ['eraser','橡皮擦模式',['精细','局部','整笔']],
+    ['highlighter','荧光笔模式',['自由绘制','直线绘制']]
+  ]){
+    click(rail+' [data-val='+tool+']');
+    const group='.desk-options[aria-label="'+label+'"]';
+    await waitFor(()=>!!tray.querySelector(group));
+    const buttons=[...tray.querySelectorAll(group+' button')];
+    assert.deepEqual(buttons.map(button=>button.textContent),modes);
+    assert.equal(tray.querySelector('.desk-samples,svg,img'),null);
+    if(tool==='eraser')assert.ok(tray.querySelector('[aria-label="擦除范围"]'));
+    for(const index of [modes.length-1,0]){
+      buttons[index].click();
+      await waitFor(()=>buttons[index].getAttribute('aria-pressed')==='true');
+    }
+  }
+  click(rail+' [data-val=layers]');
+  await waitFor(()=>!!tray.querySelector('.scene-layer-tree'));
+  assert.equal(tray.querySelector('.desk-title'),null);
+  assert.ok(tray.querySelector('.scene-layer-tree-toolbar'));
   click(rail+' [data-val=lasso]');
   await waitFor(()=>win.document.querySelectorAll('.desk-filters button').length===4);
   click(rail+' [data-val=text]');
