@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recommendForDirection,scoreRecommendationCandidates,buildMaterialScope,recommendationDirections,recommendationWeights,normalizeRecommendationDirection} from '../src/matching-materials.js';
+import {scoreEditorMaterials} from '../src/editor-matching.js';
+import {rankRecommendationCandidates} from '../src/matching-materials.js';
 import {matchingRecommendations,matchingViewModel,setMatchingVectors} from '../src/matching-view.js';
 import {matchingAttributes,matchingVectorModel,matchedOptions,projectedAttributes} from '../src/matching-vector-ranker.js';
 const make=(id,kind,title,tags=[])=>({id,kind,title,tags,reviewStatus:'ready',physicalWidthMM:30,physicalHeightMM:40,supply:{quantity:1}});
 const assets=[make('paper','paper','浅绿方格纸',['清单']),make('photo','photo','旅途照片',['旅行']),make('ticket','paper','车票',['旅途']),make('flower','sticker','花朵贴纸',['植物']),make('hidden','photo','私人照片')];
 test('direction order, descending weights and pre-encoded attribute descriptions stay aligned',()=>{
- assert.deepEqual(recommendationDirections,['全部','配色协调','主题呼应','风格材质','结构补足','尺寸节奏','换一个']);
- assert.deepEqual(Object.values(recommendationWeights),[.30,.26,.20,.14,.10]);
- assert.equal(Object.values(recommendationWeights).reduce((sum,weight)=>sum+weight,0),1);
+ assert.deepEqual(recommendationDirections,['全部','配色协调','主题呼应','结构补足','风格氛围','材质层次','尺寸节奏','换一个']);
+ assert.deepEqual(Object.values(recommendationWeights),[.24,.22,.18,.16,.10,.10]);
+ assert.ok(Math.abs(Object.values(recommendationWeights).reduce((sum,weight)=>sum+weight,0)-1)<1e-12);
  assert.equal(matchingAttributes.color.options.length,21);
  assert.equal(matchingAttributes.theme.options.length,30);
  for(const attribute of Object.values(matchingAttributes))for(const option of attribute.options)
@@ -203,19 +205,105 @@ test('starred anchors carry more influence than ordinary selected assets',()=>{
  const negative=scoreRecommendationCandidates({assets:items,basket:['a','b'],coreIDs:['b'],vectors})[0];
  assert.ok(positive.directionScores['配色协调']>negative.directionScores['配色协调']);
 });
-test('repeatedly adding first overall suggestion preserves the remaining order',()=>{
- const state={accountId:'owner',assets:Array.from({length:8},(_,index)=>make(`asset-${index}`,'sticker',`素材${index}`)),
+test('the matching shelf reranks even when accepting the first item, just like the editor',()=>{
+ const state={accountId:'owner',assets:['a','b','c','d'].map((id,i)=>({
+  ...make(id,'sticker','素材'+id),themeTags:[i%2?'coffee':'flower']})),
   basket:[],coreIDs:[],excludedAssetIDs:[],matchStyles:[],matchPurposes:[],matchIntent:'',matchRatio:'a4',matchMode:'single',aiSettings:{}};
- setMatchingVectors(state,'owner',[]);
- let expected=matchingRecommendations(state).map(row=>row.asset.id);
- for(let step=0;step<4;step++){
-  state.basket.push(expected[0]);expected=expected.slice(1);
-  assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);
-  if(step===1){setMatchingVectors(state,'owner',[{assetId:'asset-7',revision:1}]);
-   assert.deepEqual(matchingRecommendations(state).map(row=>row.asset.id),expected);}
+ const ids=rows=>rows.map(row=>row.asset.id);
+ const initial=ids(matchingViewModel(state).filtered);
+ state.basket.push(initial[0]);
+ const fresh=matchingViewModel(state).filtered;
+ assert.notDeepEqual(ids(fresh),initial.slice(1));
+ const vectors=state.assets.map(({id},i)=>({assetId:id,revision:1,modelKey:matchingVectorModel,
+  embedding:Float32Array.from(matchingAttributes.color.basis[0],v=>i%2?-v:v)}));
+ setMatchingVectors(state,state.accountId,vectors);
+ const context={reserved:new Set(state.basket),visible:new Set(state.basket),pageSize:{width:210,height:297}};
+ const scored=scoreEditorMaterials({context,assets:state.assets,vectors,scope:'page'});
+ for(const filter of ['全部',...Object.keys(recommendationWeights)]){
+  state.recommendFilter=filter;
+  const visible=matchingViewModel(state).filtered;
+  assert.ok(visible.length&&visible.every(row=>row.vector));
+  assert.deepEqual(visible,rankRecommendationCandidates(scored,filter));
  }
 });
 test('near-identical materials do not monopolize the first recommendation slots',()=>{
  const rows=recommendForDirection({assets:[make('a','sticker','同款花朵'),make('b','sticker','同款花朵'),make('c','sticker','不同的星星')]});
  assert.deepEqual(rows.slice(0,2).map(row=>row.asset.id),['a','c']);
+});
+
+import {evaluateLibrary} from '../src/matching-experiment.js';
+import {canRunMatchingExperiment,devOrigin,experimentSnapshot} from '../src/matching-experiment-access.js';
+import {controlRows} from '../src/matching-control.js';
+import {creativePresetAssets} from '../src/creative-presets.js';
+
+test('local experiment is limited to the dev origin and the active signed-in owner',()=>{
+ const session={user:{id:'owner'},account:{user_id:'owner',username:'lzy'}};
+ assert.ok(canRunMatchingExperiment(devOrigin,'owner',session));
+ assert.ok(!canRunMatchingExperiment('https://shiyejournal.vip','owner',session));
+ assert.ok(!canRunMatchingExperiment(devOrigin,'other',session));
+ assert.ok(!canRunMatchingExperiment(devOrigin,'owner',null));
+ assert.ok(!canRunMatchingExperiment(devOrigin,'owner',{...session,account:{user_id:'owner',username:'other'}}));
+ const data=experimentSnapshot([{...assets[0],secret:'omit'},creativePresetAssets[0]],
+  [{account:'other',assetId:'paper'},{account:'owner',assetId:'paper',secret:'omit'}],'owner');
+ assert.equal(data.assets.length,1);
+ assert.equal(data.vectors.length,1);
+ assert.ok(!JSON.stringify(data).includes('omit'));
+});
+
+test('every eligible personal anchor is tested once and only aggregates leave the experiment',()=>{
+ const progress=[];
+ const input=[...assets.map(x=>({...x,seriesID:'private-series'})),...creativePresetAssets,
+  {...make('unused','tape','x'),usageStatus:'used'},{...make('review','tape','y'),reviewStatus:'pendingReview'},
+  {...make('internal','tape','z'),isProjectInternal:true},{...make('hidden-id','tape','h'),hidden:true}];
+ const report=evaluateLibrary({assets:input},p=>progress.push(p));
+ assert.deepEqual([report.library,report.used,report.pending,report.eligible,report.queries],[7,1,1,5,5]);
+ assert.equal(report.current.seriesHit,1);
+ assert.equal(report.current.nearDuplicates,null);
+ assert.deepEqual(progress.at(-1),{done:5,total:5});
+ assert.deepEqual(Object.keys(report.removed),Object.keys(recommendationWeights));
+ assert.doesNotMatch(JSON.stringify(report),/private-series|旅途照片|flower/);
+ assert.equal(evaluateLibrary({assets:creativePresetAssets}).queries,0);
+ assert.equal(evaluateLibrary({assets:[]}).queries,0);
+});
+
+test('role coverage declines as the basket repeats a role, keeping a fresh role attractive',()=>{
+ const items=['a','b','c','d'].map(id=>({...make(id,'sticker',id),role:id==='d'?'accent':'focal'}));
+ const gain=(basket,id)=>scoreRecommendationCandidates({assets:items,basket}).find(r=>r.asset.id===id).directionScores['结构补足'];
+ assert.ok(gain(['a','b'],'c')<gain(['a'],'c'));
+ assert.ok(gain(['a'],'c')<gain(['a','b'],'d'));
+ assert.equal(normalizeRecommendationDirection('风格材质'),'风格氛围');
+});
+
+test('texture evidence affects material independently of style, and histogram affects color',()=>{
+ const items=['a','b','c'].map(id=>make(id,'photo',id));
+ const vectors=items.map(({id},i)=>({assetId:id,modelKey:matchingVectorModel,embedding:matchingAttributes.style.basis[0],
+  texture:new Float32Array(4).fill(i===2?.85:.1),labHistogram:Float32Array.from({length:24},(_,j)=>+(j%8===(i===2?5:0)))}));
+ const [near,far]=scoreRecommendationCandidates({assets:items,basket:['a'],vectors}).map(x=>x.directionScores);
+ assert.equal(near['风格氛围'],far['风格氛围']);
+ assert.ok(near['材质层次']>far['材质层次']);
+ assert.ok(near['配色协调']>far['配色协调']);
+ const result=evaluateLibrary({assets:items,vectors});
+ assert.equal(result.indexed,3);
+ assert.equal(result.current.nearDuplicates,1);
+});
+
+test('invalid and model-mismatched embeddings use finite fallback scores',()=>{
+ for(const embedding of [new Float32Array(768),new Float32Array(768).fill(NaN),[1]]){
+  const result=scoreRecommendationCandidates({assets,basket:['paper'],vectors:[{assetId:'photo',modelKey:matchingVectorModel,embedding}]});
+  assert.ok(result.every(x=>!x.vector&&Number.isFinite(x.score)));
+ }
+ const result=evaluateLibrary({assets,vectors:[{assetId:'photo',modelKey:'wrong',embedding:matchingAttributes.color.basis[0]}]});
+ assert.equal(result.indexed,0);
+});
+
+test('control uses five weights, and new vectors invalidate a nonempty basket ranking',()=>{
+ const state={accountId:'owner',assets:assets.slice(0,3),basket:['paper'],coreIDs:[],excludedAssetIDs:[],
+  matchStyles:[],matchPurposes:[],matchIntent:'',matchRatio:'a4',matchMode:'single',aiSettings:{}};
+ const first=matchingRecommendations(state);
+ assert.ok(controlRows(first,[assets[0]],[],null).every(x=>Number.isFinite(x.score)));
+ setMatchingVectors(state,'owner',state.assets.map(({id})=>({assetId:id,modelKey:matchingVectorModel,
+  embedding:matchingAttributes.color.basis[0],revision:1})));
+ assert.ok(matchingRecommendations(state).every(x=>!!x.vector));
+ state.accountId='other';
+ assert.ok(matchingRecommendations(state).every(x=>!x.vector));
 });

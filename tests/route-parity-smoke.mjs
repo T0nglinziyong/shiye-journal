@@ -32,6 +32,8 @@ assert.match(win.document.querySelector('#project-meta-title').closest('label').
 click('#blank-create-confirm');
 await waitForEditor();
 click('.swift-editor-head [data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-reader>footer');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
 assert.equal(win.document.querySelectorAll('.card[data-act="open-project"]').length,1,
   'a new empty notebook remains available as a destination for drafted pages');
@@ -45,10 +47,12 @@ click('[data-shape-kind]');
 click('.mobile-editor-more');
 await waitFor(()=>!!win.document.querySelector('.mobile-editor-more-menu button'));
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu button')].map(button=>button.textContent),
-  ['将此页移至...','在此页前插入','在此页后插入',
+  ['重做','将此页移至...','在此页前插入','在此页后插入',
     '导出本页','导出全部','删除本页']);
 click('.mobile-editor-more');
 click('.swift-editor-head [data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-reader>footer');
 await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
 assert.ok($('.card[data-act="open-project"]'));
 
@@ -69,14 +73,14 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
 
   assert.equal(win.document.querySelectorAll('[data-act="detail"]').length,0);
   click('[data-route="matching"]');assert.ok($('.matching-page'));
+  assert.ok(!$('.matching-page').textContent.includes('全库搭配实验'));
   assert.equal(win.document.querySelector('[data-act="match-export-gpt"]'),null,'AI export is hidden');
   assert.equal(win.document.querySelector('[data-act="match-import-gpt"]'),null,'AI result import is hidden');
   assert.equal(win.document.querySelector('[data-act="match-generate"]'),null,'AI creation is hidden');
   assert.equal($('[data-act="create-from-basket"]').disabled,false,'manual creation can start with a blank page');
   click('[data-route="works"]');assert.ok($('.works-grid'));
-  assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(button=>button.textContent),
-    ['手帐','最近删除']);
-  click('.works-page .swift-tabs button:first-child');
+  assert.equal(win.document.querySelector('.works-page :is(.swift-tabs,#work-search,.material-topbar-select)'),null);
+  assert.ok(win.document.querySelector('.shelf-head #work-create:not([hidden])'));
   assert.ok($('.card[data-act="open-project"]'));
   await waitFor(()=>!!win.document.querySelector('.work-card-more'));
   $('.card[data-act="open-project"]').dispatchEvent(new win.MouseEvent('contextmenu',{bubbles:true}));
@@ -94,13 +98,71 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   assert.ok($('.import-empty-inspect [data-act="select-file"]'));
   assert.equal(win.document.querySelector('.import-empty-inspect .import-photo-tools'),null);
   click('[data-act="import-exit"]');
-  click('.swift-tabs button:nth-child(1)');
-  click('[data-act="open-project"]');await waitFor(()=>win.document.body.classList.contains('editing'));assert.ok($('.swift-editor-workspace'));
+  click('[data-act="open-project"]');await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+  assert.equal(win.document.querySelector('.swift-editor-workspace'),null);
+  click('.journal-modes button:last-child');
+  await waitFor(()=>!!win.document.querySelector('.work-page-select'));
+  click('.work-page-select');
+  await waitFor(()=>!!win.document.querySelector('.swift-editor-workspace'));
+  await waitFor(()=>!!win.document.querySelector('.journal-tray .tray-section'));
+  const tray=$('.journal-tray');
+  assert.equal(tray.dataset.docked,String(width>=700));
+  const rail=width<700?'.mobile-journal-tools':'.desktop-journal-tools';
+  assert.equal(win.document.querySelectorAll('.swift-editor-toolbar').length,1);
+  click(rail+' [data-val=pen]');
+  await waitFor(()=>!!win.document.querySelector('.journal-tray .desk-slider'));
+  assert.equal($('.journal-tray'),tray);
+  assert.equal(win.document.querySelector('.studio-options'),null);
+  assert.equal(win.document.querySelector('.swift-editor-toolbar .canvas-context-tools'),null);
+  assert.equal(tray.querySelectorAll('.desk-samples svg').length,3);
+  for(const [tool,label,modes] of [
+    ['eraser','橡皮擦模式',['精细','局部','整笔']],
+    ['highlighter','荧光笔模式',['自由绘制','直线绘制']]
+  ]){
+    click(rail+' [data-val='+tool+']');
+    const group='.desk-options[aria-label="'+label+'"]';
+    await waitFor(()=>!!tray.querySelector(group));
+    const buttons=[...tray.querySelectorAll(group+' button')];
+    assert.deepEqual(buttons.map(button=>button.textContent),modes);
+    assert.equal(tray.querySelector('.desk-samples,svg,img'),null);
+    if(tool==='eraser')assert.ok(tray.querySelector('[aria-label="擦除范围"]'));
+    for(const index of [modes.length-1,0]){
+      buttons[index].click();
+      await waitFor(()=>buttons[index].getAttribute('aria-pressed')==='true');
+    }
+  }
+  click(rail+' [data-val=layers]');
+  await waitFor(()=>!!tray.querySelector('.scene-layer-tree'));
+  assert.equal(tray.querySelector('.desk-title'),null);
+  assert.ok(tray.querySelector('.scene-layer-tree-toolbar'));
+  click(rail+' [data-val=lasso]');
+  await waitFor(()=>win.document.querySelectorAll('.desk-filters button').length===4);
+  click(rail+' [data-val=text]');
+  await waitFor(()=>!!win.document.querySelector('.desk-format [aria-label="粗体"]'));
+  if(width===390||width===1024){
+    const page=$('#canvas-page');
+    const bounds=()=>[page.style.width,page.style.height,tray.style.height];
+    const before=bounds();
+    const keyboard=win.document.createElement('textarea');
+    keyboard.dataset.fabric='textarea';
+    win.document.body.append(keyboard);
+    keyboard.focus();
+    for(const h of [height-260,height-340,height]){
+      win.innerHeight=h;win.dispatchEvent(new win.Event('resize'));
+      await new Promise(resolve=>setTimeout(resolve,40));
+      assert.deepEqual(bounds(),before,'Keyboard resize must preserve page and tray dimensions');
+    }
+    keyboard.blur();keyboard.remove();
+  }
+  click(rail+' [data-val=select]');
+  await waitFor(()=>!!win.document.querySelector('.journal-tray [data-tool=match]'));
   const canvas=$('#canvas-page');
   assert.ok(Number.isFinite(parseFloat(canvas.style.width))&&parseFloat(canvas.style.width)>0);
   assert.ok(Number.isFinite(parseFloat(canvas.style.height))&&parseFloat(canvas.style.height)>0);
   assert.ok($('.swift-editor-toolbar'));
   click('.swift-editor-head [data-act="back-works"]');
+await waitFor(()=>!!win.document.querySelector('.journal-fan'));
+click('.journal-reader>footer');
   await waitFor(()=>win.document.querySelector('#view').dataset.renderedRoute==='works');
   click('#top-settings');assert.ok($('.settings-list'));
   for(const label of ['AI 与创作','导入与识别','界面与素材库','数据与诊断']){

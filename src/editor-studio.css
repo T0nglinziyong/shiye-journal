@@ -1,0 +1,135 @@
+body.editing{--studio-accent:#305c48;--studio-bg:#fffefa;--studio-line:#e0e4da;--studio-dock:calc(66px + env(safe-area-inset-bottom));--panel-width:clamp(296px,29vw,404px)}
+body.editing #view .swift-editor-toolbar{padding-inline:18px;gap:12px;overflow:visible}
+body.editing #view .swift-editor-toolbar .studio-tools{
+ position:fixed;inset:119px auto 14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+ flex:none;gap:4px;box-sizing:border-box;padding:6px;width:65px;min-width:0;max-width:none;height:max-content;max-height:calc(100dvh - 135px);
+ border:1px solid var(--studio-line);border-radius:21px;background:var(--studio-bg);box-shadow:0 4px 16px #2636290a;
+ overflow-x:hidden;overflow-y:auto;scrollbar-width:none;z-index:148}
+body.editing #view .studio-tools .btn[aria-label]{display:flex;align-items:center;justify-content:center;flex-direction:column;flex:none;
+ gap:4px;width:52px;min-width:0;height:clamp(42px,5.75dvh,57px);min-height:0;padding:2px;
+ color:#56635a;background:transparent;border:0;border-radius:14px;box-shadow:none}
+body.editing #view .studio-tools .btn[aria-label] svg{width:21px;height:21px;flex:0 0 21px}
+body.editing #view .studio-tools .btn:after{content:attr(aria-label);font-size:11px;line-height:1.1;font-weight:500;letter-spacing:0}
+@media (hover:hover) and (pointer:fine){body.editing #view .studio-tools .btn:hover{background:#e5eee4;color:#28543d}}
+body.editing #view .studio-tools .btn[aria-pressed=true]{background:#e5eee4;color:#28543d}
+body.editing #view .studio-tools .btn.studio-smart{background:var(--studio-accent);color:white}
+body.editing #view .studio-tools .btn.studio-smart:after{content:'搭配'}
+body.editing #view .studio-tools .btn[data-val=paper]:after{content:'纸张'}
+body.editing #view .studio-tools .btn[data-val=highlighter]:after{content:'荧光'}
+body.editing #view .studio-tools .btn[data-val=eraser]:after{content:'橡皮'}
+body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto;min-width:0;width:auto;gap:8px;max-width:none;justify-content:flex-start}
+.studio-pages{display:flex;align-items:center;gap:2px;flex:none;color:#42594a;font-size:14px;font-variant-numeric:tabular-nums}
+.studio-pages .editor-page-counter{position:static;pointer-events:none;font-size:14px;color:inherit}
+.studio-pages button{border:0;background:transparent;border-radius:10px;display:grid;place-items:center;width:36px;height:36px;min-height:0;padding:0;color:inherit}
+.studio-pages svg{width:19px;height:19px}
+.studio-pages button:disabled{opacity:.3}
+@media (hover:hover) and (pointer:fine){.studio-pages button:not(:disabled):hover{background:#ecf1e9}}
+.studio-pages .collage-eye{background:#ecf1e9}
+.studio-pages .collage-eye{margin-left:5px}
+body.editing .swift-popover.collage-picker[hidden]{display:none!important}
+body.editing :is(.swift-popover.studio-options,.floating-scene-panel.floating-editor-inspector,.floating-scene-panel.fabric-cut-panel),
+body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[data-pinned]{
+ position:fixed!important;inset:119px 12px auto auto!important;box-sizing:border-box;transform:none!important;
+ width:var(--panel-width)!important;max-width:none!important;height:calc(100dvh - 133px)!important;max-height:none!important;
+ min-height:0!important;display:flex;flex-direction:column;padding:0;background:var(--studio-bg);border:1px solid var(--studio-line);
+ border-radius:20px;overflow:hidden;box-shadow:0 4px 18px #27342a0e}
+body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[hidden]{display:none!important}
+body.editing .studio-options>h3,body.editing .floating-scene-panel>header,body.editing .collage-picker .collage-bar{
+ display:flex;align-items:center;justify-content:space-between;min-height:51px;gap:6px;margin:0;flex:none;
+ padding:7px 10px 7px 15px;background:transparent;color:#254334;font-weight:600;font-size:16px;cursor:default}
+body.editing .floating-scene-panel>header h2{font-size:15px;margin:0}
+body.editing .studio-options>h3 button{display:grid;place-items:center;border:0;background:none;min-width:32px;padding:0;color:inherit}
+body.editing .studio-options>h3 svg{width:18px;height:18px}
+body.editing .studio-options .popover-content,body.editing .floating-editor-inspector-body{
+ box-sizing:border-box;flex:1;min-height:0;max-height:none!important;overflow:auto;overscroll-behavior:contain;padding:12px 14px 24px;scrollbar-width:thin}
+body.editing .studio-options .canvas-picker-grid{max-height:none;flex:1}
+body.editing .studio-options.swift-layer-popover .popover-content{padding:4px 8px 12px}
+body.editing .collage-bar small{font-weight:400;font-size:11px}
+body.editing .studio-grip{display:none}
+body.editing .studio-props{color:#2e483a;display:block;text-align:left}
+.studio-props>strong{font-size:14px;display:block;padding-bottom:14px}
+body.editing .studio-props :is(button,input){font-size:13px;min-width:0;width:auto;color:#355441;background:#f1f3ed;box-shadow:none;border-radius:10px;
+ padding:6px;border:0;min-height:36px;font-weight:500}
+@media (hover:hover) and (pointer:fine){body.editing .studio-props button:hover{background:#dceadd;color:#28563c}}
+body.editing .studio-props button[aria-pressed=true]{background:#dceadd;color:#28563c}
+body.editing .studio-props .studio-tabs{display:flex;background:#eeefe9;padding:3px;border-radius:13px;margin-bottom:16px}
+body.editing .studio-tabs button{flex:1;background:transparent;font-size:14px}
+body.editing .studio-tabs button[aria-pressed=true]{background:white;box-shadow:0 1px 5px #314f3312}
+body.editing .studio-props h4{margin:19px 0 11px;font-size:14px;display:flex;align-items:center;justify-content:space-between}
+body.editing .studio-props h4 button{min-height:26px;font-size:12px;padding:3px 9px}
+body.editing .studio-props .studio-pair,.studio-angle,.studio-align,.studio-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:9px}
+.studio-align{grid-template-columns:repeat(3,1fr)}
+.studio-angle{grid-template-columns:minmax(0,1fr) 42%}
+.studio-row{display:flex}
+.studio-row button{flex:1}
+body.editing .studio-props label.studio-unit{
+ display:flex;flex-flow:row nowrap;align-items:center;gap:4px;border:1px solid #dae0d7;border-radius:11px;min-width:0;padding:0 8px;min-height:40px;font-size:13px}
+body.editing .studio-props .studio-unit input{min-width:0;flex:1;text-align:right;padding:0;background:transparent;font-variant-numeric:tabular-nums}
+.studio-unit small{color:#838b80}
+body.editing .studio-props input[type=range]{width:100%;accent-color:var(--studio-accent)}
+body.editing .studio-props [hidden]{display:none!important}
+body.editing .collage-ghost{opacity:1;filter:drop-shadow(0 5px 5px #30261233);outline:1px dashed #34624a80}
+body.editing .collage-ghost:not([data-ready]){background:#fafaf2aa}
+body.editing .collage-ghost canvas{width:100%!important;height:100%!important;display:block}
+.collage-ghost>span{position:absolute;left:50%;top:-8px;transform:translate(-50%,-100%);font-size:12px;
+ border-radius:14px;white-space:nowrap;background:#244d39e8;color:white;padding:5px 10px}
+.collage-reader .work-page-flip-overlay{background:transparent;pointer-events:none}
+.collage-reader .work-page-flip-counter{display:none}
+.collage-reader .reader-exit,.collage-reader nav{z-index:10}
+@media(max-width:1100px){
+ body.editing .swift-material-picker.collage-picker .canvas-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:699px){
+ body.editing #view .swift-editor-toolbar{padding-inline:6px;gap:5px}
+ body.editing #view .swift-editor-toolbar .studio-tools{inset:auto 0 0;flex-direction:row;justify-content:flex-start;gap:2px;
+  width:100%;max-width:100%;height:var(--studio-dock);max-height:none;padding:5px 8px calc(5px + env(safe-area-inset-bottom));
+  background:#fffefa;border:0;border-top:1px solid var(--studio-line);border-radius:0;overflow-x:auto;overflow-y:hidden;box-shadow:none}
+ body.editing #view .studio-tools .btn[aria-label]{width:clamp(45px,13.4vw,62px);height:52px}
+ body.editing .studio-pages{gap:0}
+ body.editing .studio-pages button{width:31px;height:34px}
+ body.editing .studio-pages .editor-page-counter{font-size:12px}
+ body.editing #view .swift-editor-toolbar .canvas-context-tools{border:0;gap:4px;padding-left:5px}
+ body.editing :is(.swift-popover.studio-options,.floating-scene-panel.floating-editor-inspector,.floating-scene-panel.fabric-cut-panel),
+ body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[data-pinned]{
+  inset:auto 0 var(--studio-dock) 0!important;width:100%!important;height:min(41dvh,calc(100dvh - 178px))!important;
+  border-radius:21px 21px 0 0;border-width:1px 0 0;padding-bottom:0;box-shadow:0 -6px 18px #1c321f10}
+ body.editing .studio-grip{display:grid;place-items:center;touch-action:none;width:100%;flex:none;padding:0;background:transparent;border:none;min-height:18px;height:18px}
+ body.editing .studio-grip:before{content:'';background:#bfc8bc;width:36px;height:4px;border-radius:9px}
+ body.editing :is(.floating-scene-panel,.studio-options)[data-tall=true],
+ body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[data-expanded=true]:not(.dragging){
+  height:min(70dvh,calc(100dvh - 175px))!important}
+ body.editing .collage-picker .collage-bar{padding:12px 9px 0 14px;min-height:46px}
+ body.editing .floating-scene-panel>header,body.editing .studio-options>h3{min-height:40px;padding:0 12px 6px}
+ body.editing .collage-picker .popover-content>small{display:none}
+ body.editing .collage-picker .canvas-picker-grid>button[data-material-id]{grid-template-rows:106px auto;min-height:153px}
+ body.editing .collage-picker .canvas-picker-grid>button>.material-piece-image{height:106px}
+}
+body.editing .studio-options .studio-grip{justify-content:center!important;align-self:stretch;width:100%!important;padding:0!important}
+body.editing .studio-tools[inert]{opacity:.48;pointer-events:none}
+body.editing .studio-search{display:flex;gap:6px;width:100%;align-items:center}
+body.editing .studio-search .canvas-material-search{flex:1;min-width:0;width:0;margin:0}
+body.editing .studio-search button,body.editing #view .canvas-context-tools .studio-page-match{
+ background:#e5efe4;color:#315b43;border:none;border-radius:10px;flex:none;font-size:13px;min-height:32px;padding:4px 10px;white-space:nowrap}
+body.editing .studio-caption{display:block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+body.editing .collage-picker .canvas-picker-grid>button>span{width:100%;min-width:0}
+body.editing .collage-picker .canvas-picker-grid>button{grid-template-columns:minmax(0,1fr)}
+body.editing .collage-picker .canvas-picker-grid>button .picker-material-size{line-height:14px;margin-top:1px}
+body.editing #view .studio-tools .btn[data-val=lasso]:after{content:'套索'}
+body.editing #view .studio-tools .btn[data-val=pen]:after{content:'画笔'}
+body.editing .studio-options .popover-content .canvas-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:899px){
+ body.editing .studio-options .popover-content .canvas-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:699px){
+ body.editing .collage-picker .canvas-picker-grid>button[data-material-id]{grid-template-rows:120px auto;min-height:162px;gap:1px}
+ body.editing .collage-picker .canvas-picker-grid>button>.material-piece-image{height:120px}
+ body.editing .collage-picker .popover-content{gap:3px}
+ body.editing .collage-picker .collage-bar small{font-size:10px}
+ body.editing .collage-picker .collage-bar{gap:3px;padding-inline:10px}
+ body.editing .collage-picker .collage-bar button{padding-inline:6px}
+ body.editing #view .swift-editor-toolbar .canvas-context-tools{flex:1 1 auto!important;width:0!important;min-width:0!important;max-width:none!important}
+}
+@media(max-width:355px){
+ body.editing .collage-picker .collage-bar small{visibility:hidden;width:0;overflow:hidden;white-space:nowrap}
+ body.editing .collage-picker .swift-segments [data-material-tab]{font-size:12px}
+}

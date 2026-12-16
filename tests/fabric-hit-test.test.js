@@ -1,7 +1,7 @@
 import {Rect} from 'fabric';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectableFabricObjectAt,installSelectionFramePriority} from '../src/fabric-hit-test.js';
+import {selectableFabricObjectAt,selectableTextFrameAt,installSelectionFramePriority} from '../src/fabric-hit-test.js';
 const canvas={isTargetTransparent:()=>false};
 const rect=(x,y,w,h)=>({containsPoint:p=>p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h});
 test('unselected nested group hits member frame union, not gaps or hidden members',()=>{
@@ -49,4 +49,30 @@ test('real Fabric objects accept plain pointer coordinates in the painted hit-te
  const object=new Rect({left:0,top:0,width:30,height:30});object.sceneType='text';object.setCoords();
  assert.equal(selectableFabricObjectAt({isTargetTransparent:()=>false},object,{x:12,y:12},{x:12,y:12}),true);
  assert.equal(selectableFabricObjectAt({isTargetTransparent:()=>true},object,{x:80,y:80},{x:80,y:80}),false);
+});
+
+test('disabled object picking never falls through to text, even inside text bounds',()=>{
+  const hit={sceneType:'text',...rect(0,0,50,50)};
+  const pointer={x:10,y:10};
+  const canvas={skipTargetFind:true,findTarget:()=>({subTargets:[]}),
+    getActiveObject:()=>null,getObjects:()=>[hit],getScenePoint:()=>pointer};
+  installSelectionFramePriority(canvas);
+  assert.equal(canvas.findTarget({}).target,undefined);
+  canvas.skipTargetFind=false;
+  assert.equal(canvas.findTarget({}).target,hit);
+});
+
+test('horizontal text edges retain Fabric Point methods for direct and tolerance hits',()=>{
+  const text=new Rect({left:0,top:0,width:30,height:30,strokeWidth:0,originX:'left',originY:'top'});
+  text.sceneType='text';text.setCoords();
+  const stage={...canvas,getObjects:()=>[text]};
+  for(const y of [0,30]){
+    const point={x:15,y};
+    assert.equal(selectableTextFrameAt(stage,point),text);
+    assert.equal(selectableTextFrameAt(stage,{x:-1,y}),null);
+    assert.equal(selectableFabricObjectAt(stage,text,point,point),true);
+    const near={x:15,y:y===0?-8:38};
+    assert.equal(selectableFabricObjectAt(stage,text,near,near),true);
+  }
+  assert.deepEqual([text.left,text.top],[0,0]);
 });

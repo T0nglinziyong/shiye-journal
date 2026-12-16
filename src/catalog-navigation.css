@@ -3,7 +3,8 @@
 .main-nav button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .main-nav .shiye-icon{width:18px;height:18px;flex:none}
 .main-nav .main-nav-add{background:#52634b;color:#fff;border-radius:10px;margin-left:5px}
-.main-nav .main-nav-add:hover,.main-nav .main-nav-add.active{background:#3e513f;color:#fff}
+@media (hover:hover) and (pointer:fine){.main-nav .main-nav-add:hover{background:#3e513f;color:#fff}}
+.main-nav .main-nav-add.active{background:#3e513f;color:#fff}
 .main-nav .main-nav-add .shiye-icon{width:20px;height:20px}
 .shell-add-backdrop{position:fixed;inset:0;z-index:90;background:transparent;display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;overscroll-behavior:contain}
 html:has(.shell-add-backdrop){overflow:hidden}
@@ -17,7 +18,7 @@ html:has(.shell-add-backdrop){overflow:hidden}
 .import-leave-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .shell-add-heading .shiye-icon{width:20px;height:20px}
 .shell-add-option{width:100%;display:flex;align-items:center;gap:15px;text-align:left;padding:17px 14px;margin-top:9px;border:1px solid #dce3d8;border-radius:13px;background:#f8f9f5;color:#304636;cursor:pointer}
-.shell-add-option:hover{background:#eef2e9;border-color:#becfbb}
+@media (hover:hover) and (pointer:fine){.shell-add-option:hover{background:#eef2e9;border-color:#becfbb}}
 .shell-add-option>span:first-child{display:grid;place-items:center;width:28px;flex:none}
 .shell-add-option>span:first-child .shiye-icon{width:28px;height:28px}
 .shell-add-option>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0}

@@ -1,8 +1,8 @@
-.shiye-icon{display:inline-block;width:24px;height:24px;flex:0 0 24px;vertical-align:middle;pointer-events:none;color:inherit;overflow:visible}
+.shiye-icon{display:inline-block;width:24px;height:24px;flex:0 0 auto;vertical-align:middle;pointer-events:none;color:inherit;overflow:visible}
 button.shiye-icon-host:not(.card){gap:7px}
 button.shiye-icon-host>.shiye-icon{margin-right:5px}
 .canvas-icon.shiye-icon-host>.shiye-icon,.canvas-main-tools .shiye-icon-host>.shiye-icon,#top-settings>.shiye-icon{margin:0}
-.shiye-icon-host>svg:only-child{margin:0}
+button.shiye-icon-host>svg:only-child,.shiye-icon-host>svg:only-child{margin:0}
 .main-nav .shiye-icon-host,.filter-control i.shiye-icon-host,.settings-icon.shiye-icon-host,.brand>b.shiye-icon-host{display:inline-flex;align-items:center;justify-content:center}
 .filter-control i .shiye-icon{width:18px;height:18px;flex-basis:18px}
 .batch-check .shiye-icon,.basket-card-check .shiye-icon,.card h3>span .shiye-icon{width:18px;height:18px;flex-basis:18px}

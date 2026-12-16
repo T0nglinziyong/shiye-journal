@@ -1,5 +1,5 @@
 import {
-  createElement, Leaf, Folder, Sparkles, Book, Archive, Settings, MousePointer2,
+  createElement, Leaf, Folder, Pin, Sparkles, Book, Archive, Settings, MousePointer2,
   SquareDashed, PenLine, Highlighter, Eraser, Lasso, Type, Shapes, Images, Layers,
   Grid3x3, Grid2x2, ListFilter, ArrowDownWideNarrow, ArrowUp, ArrowDown, ListOrdered,
   FileSearch, Search, Plus, Check, CircleCheck, SquareCheck, Square, X, ChevronLeft,
@@ -11,7 +11,7 @@ import {
 // Named imports keep the bundle limited to the SVGs actually used.
 // The mapping follows Swift SF Symbols purposes; Lucide geometry is ISC licensed.
 const iconNodes=Object.freeze({
-  leaf:Leaf,folder:Folder,sparkles:Sparkles,book:Book,archive:Archive,settings:Settings,
+  pin:Pin,leaf:Leaf,folder:Folder,sparkles:Sparkles,book:Book,archive:Archive,settings:Settings,
   cursor:MousePointer2,marquee:SquareDashed,pen:PenLine,marker:Highlighter,
   eraser:Eraser,lasso:Lasso,text:Type,shape:Shapes,material:Images,layers:Layers,
   paper:Grid3x3,grid:Grid2x2,status:ListFilter,sort:ArrowDownWideNarrow,up:ArrowUp,

@@ -43,7 +43,8 @@ try{
   for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
     await b.click('[data-route="works"]','.works-grid');
-    await b.click('[data-act="open-project"][data-id="'+fixture.id+'"]','#canvas-page');
+    await b.click('[data-act="open-project"][data-id="'+fixture.id+'"]','.journal-fan');
+    await b.click('.journal-cta button','#canvas-page');
     // The current editor paints onto Fabric canvases; material img nodes were
     // removed. Verify actual pixels plus the saved seven-piece scene instead.
     await b.evaluate(`(async()=>{for(let attempt=0;attempt<200;attempt++){const canvas=document.querySelector('#canvas-page .lower-canvas');if(canvas){const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let painted=0;for(let i=3;i<pixels.length;i+=160)if(pixels[i]>20)painted++;if(painted>100)return;}await new Promise(r=>setTimeout(r,25));}throw Error('Fabric canvas did not paint synthetic craft materials');})()`);
@@ -53,7 +54,8 @@ try{
     const shot=await b.command('Page.captureScreenshot',{format:'png',clip,captureBeyondViewport:false});
     await writeFile(`${directory}/${width}x${height}-craft.png`,Buffer.from(shot.data,'base64'));
     report.viewports.push({width,height,...geometry});
-    await b.click('[data-act="back-works"]','.works-grid');
+    await b.click('[data-act="back-works"]','.journal-fan');
+    await b.click('.journal-reader>footer','.works-grid');
   }
   await b.command('Page.reload');await b.wait('.series-grid,.works-grid');
   const persisted=await b.evaluate(`(async()=>{const {attachSceneV2}=await import('/src/scene-v2.js');const db=await new Promise(r=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>r(q.result);});const p=await new Promise(r=>{const q=db.transaction('projects').objectStore('projects').get(${JSON.stringify(fixture.id)});q.onsuccess=()=>r(q.result);});db.close();return attachSceneV2(p.drafts[0]).items.map(i=>({piece:i.creativePieceID,steps:i.materialSteps}));})()`);

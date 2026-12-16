@@ -16,8 +16,8 @@ import {appendInkStroke,editableInkLayer} from './ink-groups.js';
 import {fabricPointer,installFabricPointer} from './fabric-pointer.js';
 import {createFabricSelectionPreview} from './fabric-selection-preview.js';
 import {createFabricLayoutPreview} from './fabric-layout-preview.js';
-import {configureFabricEditorFrame} from './fabric-editor-frame.js';
-import {selectableFabricObjectAt,selectableTextFrameAt,installSelectionFramePriority} from './fabric-hit-test.js';
+import {configureFabricEditorFrame,syncEditorFrame,strokeEditorFrame,drawTransformDisc} from './fabric-editor-frame.js';
+import {selectableFabricObjectAt,installSelectionFramePriority} from './fabric-hit-test.js';
 import {createTapeStrip,paintTapeStrip,tapeBandPixels} from './tape-strip.js';
 import {sourceOutline,localPointToScene} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
@@ -73,7 +73,6 @@ function showCoveredCutTarget(canvas,draft,tool,ids){
 // Fabric owns this canvas for the whole draft lifetime. React owns the host,
 // tool panels and route lifecycle; a pointer packet never crosses a JSX render.
 export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onTransform,onIssue,onReady,onInitialPaint,
-  onSelectTextObject,
   tool='select',pen={widthMM:.5,color:'#2b5245'},marker={widthMM:2,color:'#f5cf45'},
   eraser={widthMM:4},selectionMode='contain',readOnly=false,sceneRevision=0,
   matchingPreview=false,
@@ -85,7 +84,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
   const syncingSelection=useRef(false),selectionEpoch=useRef(0);
   const selectionKey=JSON.stringify(selectedIDs.length?selectedIDs:selectedID?[selectedID]:[]);
   const materialKey=materialAssetIDs(draft.layers).join('\0');
-  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onTransform,onIssue,onReady,onInitialPaint,onSelectTextObject,tool,pen,marker,matchingPreview,
+  callbacks.current={draft,assetURL,onSelection,onBeforeChange,onChange,onTransform,onIssue,onReady,onInitialPaint,tool,pen,marker,matchingPreview,
     eraser,selectionMode,selectionFilter,selectedID,selectedIDs,textDefaults,cutPreview,onCutPath,onCutTap,
     tapeAsset,tapeOptions,onTapePath};
 
@@ -213,9 +212,10 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
     if(!canvas)return;
     canvas.selection=false;
     canvas.skipTargetFind=tool!=='select'||readOnly;
-    canvas.defaultCursor=['pen','highlighter','lasso','scissors','tape'].includes(tool)?'crosshair':tool==='eraser'?'cell':'default';
+    canvas.defaultCursor=['pen','highlighter','lasso','scissors','tape'].includes(tool)?'crosshair':tool==='eraser'?'cell':tool==='text'?'text':'default';
     if(tool!=='lasso')canvas.sceneClearLasso?.();
-    if(!['select','lasso','text'].includes(tool)){canvas.getActiveObject()?.exitEditing?.();
+    if(tool!=='text')canvas.getActiveObject()?.exitEditing?.();
+    if(!['select','lasso','text'].includes(tool)){
       syncingSelection.current=true;canvas.discardActiveObject();syncingSelection.current=false;
       const proxy=canvas.getObjects().find(item=>item.sceneSelectionProxy);
       proxy?.scenePreview?.restore();
@@ -449,7 +449,23 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           return [[-halfW,-halfH],[halfW,-halfH],[halfW,halfH],[-halfW,halfH]]
             .map(([x,y])=>({x:frame.center.x+x*c-y*s,y:frame.center.y+x*s+y*c}));
         };
-        const uiScale=()=>Math.max(.1,canvas.upperCanvasEl.getBoundingClientRect().width/canvas.width);
+        const uiScale=()=>canvas.upperCanvasEl.getBoundingClientRect().width/canvas.width||1;
+        const page=canvas.upperCanvasEl.closest('#canvas-page');
+        let lastPageScale;
+        const refreshFrame=event=>{
+          // Panning alone needs no new paint. The viewport can also resize at
+          // the same zoom when the tool tray changes the available height.
+          const scale=event.detail.scale;
+          const width=page.offsetWidth;
+          if(lastPageScale?.scale===scale&&lastPageScale.width===width)return;
+          lastPageScale={scale,width};
+          if(canvas.getActiveObject()||lassoSelection)canvas.requestRenderAll();
+        };
+        page?.addEventListener('panzoomchange',refreshFrame);
+        canvas.on('before:render',()=>{
+          const active=canvas.getActiveObject();
+          if(active)syncEditorFrame(active,uiScale());
+        });
         const frameHandle=frame=>frameCorners(frame)[2];
         const frameBounds=frame=>selectionBounds(frameCorners(frame));
         canvas.upperCanvasEl.sceneLassoHandleClient=()=>{
@@ -605,23 +621,19 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }else if(lassoSelection){
             const corners=frameCorners(lassoSelection),handle=frameHandle(lassoSelection);
             const scale=uiScale();
-            ctx.lineWidth=1.5/scale;ctx.strokeStyle='#168bd2';ctx.setLineDash([4/scale,4/scale]);ctx.beginPath();
+            ctx.beginPath();
             corners.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));
-            ctx.closePath();ctx.stroke();ctx.setLineDash([]);
-            ctx.save();ctx.translate(handle.x,handle.y);ctx.scale(1/scale,1/scale);
-            ctx.fillStyle='#fff';ctx.strokeStyle='#168bd2';ctx.lineWidth=1.5;
-            ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.stroke();
-            ctx.lineWidth=1.7;ctx.lineCap='round';ctx.lineJoin='round';
-            ctx.beginPath();ctx.arc(0,0,6,-2.5,1.3);ctx.stroke();
-            ctx.beginPath();ctx.moveTo(5.5,4.1);ctx.lineTo(6.1,7.2);
-            ctx.lineTo(8.7,5.2);ctx.stroke();ctx.restore();
+            ctx.closePath();strokeEditorFrame(ctx,1/scale);
+            drawTransformDisc(ctx,handle.x,handle.y,1/scale);
           }else{
-            ctx.strokeStyle='rgba(48,70,61,.4)';ctx.lineWidth=gesture.width;
+            ctx.strokeStyle=gesture.style==='brush'?'rgba(192,98,69,.24)':'rgba(250,250,245,.78)';ctx.lineWidth=gesture.width;
             ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
             gesture.points.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));
             ctx.stroke();
             const point=gesture.points.at(-1);
-            if(point){ctx.strokeStyle='rgba(48,70,61,.8)';ctx.lineWidth=1;
+            if(point){ctx.strokeStyle=gesture.style==='brush'?'#b85438':'#365b4a';ctx.lineWidth=1.3/uiScale();
+              if(gesture.style==='brush')ctx.setLineDash([3/uiScale(),2/uiScale()]);
+              if(gesture.style==='fine'){ctx.beginPath();ctx.arc(point.x,point.y,1.4/uiScale(),0,2*Math.PI);ctx.fillStyle='#355946';ctx.fill();}
               ctx.beginPath();ctx.arc(point.x,point.y,gesture.width/2,0,Math.PI*2);ctx.stroke();}
           }
           ctx.restore();
@@ -631,26 +643,28 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           previewFrame=requestAnimationFrame(()=>{previewFrame=0;preview();});
         };
         canvas.on('after:render',queuePreview);
+        const editText=(object,event)=>{
+          canvas.setActiveObject(object);
+          object.enterEditing(event);
+          if(event)object.setCursorByClick(event);
+          object.hiddenTextarea?.focus({preventScroll:true});
+          canvas.requestRenderAll();
+        };
         const activateText=event=>{
             const current=callbacks.current.draft,point=pointer(event);
             if(point.x<0||point.y<0||point.x>current.canvas.width||point.y>current.canvas.height)return;
             const scenePoint=new fabric.Point(point.x,point.y),active=canvas.getActiveObject();
             const viewport=fabricPointer(canvas,event).viewport;
-            const hit=active?.visible!==false&&active?.selectable!==false&&active?.containsPoint(scenePoint)?active:
-              canvas.getObjects().findLast(object=>selectableFabricObjectAt(canvas,object,
-                scenePoint,viewport))||
-              selectableTextFrameAt(canvas,scenePoint);
-            if(hit){
-              const alreadySelected=active===hit;
-              canvas.setActiveObject(hit);
-              if(hit.sceneType==='text'){
-                callbacks.current.onSelectTextObject?.(hit.sceneID);
-                if(alreadySelected&&!canvas.isTargetTransparent(hit,viewport.x,viewport.y)){
-                  hit.enterEditing?.(event);hit.setCursorByClick?.(event);
-                  hit.hiddenTextarea?.focus({preventScroll:true});
-                }
-              }
-              canvas.requestRenderAll();
+            const textAt=object=>object?.sceneType==='text'&&object.editable&&object.visible&&
+              object.selectable&&object.evented&&!object.sceneSelectionProxy&&object.containsPoint(scenePoint);
+            const hit=textAt(active)?active:canvas.getObjects().findLast(object=>
+              object.sceneType==='text'?textAt(object):selectableFabricObjectAt(canvas,object,scenePoint,viewport));
+            // In text mode a single tap edits the frontmost text frame.
+            // Other artwork is a surface to write on, never a tool switch.
+            if(hit?.sceneType==='text'){
+              if(event.pointerType==='touch')
+                pendingTouchText={id:hit.sceneID,object:hit,event,ended:false};
+              else editText(hit,event);
               return;
             }
             const width=Math.max(60,Math.min(current.canvas.width*.35,current.canvas.width-point.x));
@@ -670,10 +684,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
                 if(pendingTouchText?.id!==node.id)return;
                 pendingTouchText.object=object;
                 if(pendingTouchText.ended)requestAnimationFrame(focusTouchText);
-              }else{
-                canvas.setActiveObject(object);object.enterEditing?.();
-                object.hiddenTextarea?.focus();canvas.requestRenderAll();
-              }
+              }else editText(object);
             });
             callbacks.current.onChange?.(node,'text:new');
             return;
@@ -724,7 +735,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               tapeBandPixels(callbacks.current.tapeAsset,callbacks.current.draft,callbacks.current.tapeOptions):
               paperWidthPixels(callbacks.current.draft,settings?.widthMM??(mode==='pen'?.5:mode==='highlighter'?2:4)),
             color:settings?.color||'#2b5245',style:settings?.style,
-            straight:settings?.straight};
+            straight:settings?.straight,scope:settings?.scope};
           if(mode==='tape'){
             try{canvas.upperCanvasEl.setPointerCapture(event.pointerId);}catch{/* Touch fallback below. */}
           }else canvas.upperCanvasEl.setPointerCapture(event.pointerId);
@@ -873,7 +884,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           }else{
             callbacks.current.onBeforeChange?.('ink:erase');
             let erased;
-            try{erased=eraseSceneInk(current,finished.points,finished.width/2,{policy:USER_SCENE_POLICY,wholeStroke:finished.style==='brush'});}
+            try{erased=eraseSceneInk(current,finished.points,finished.width/2,{policy:USER_SCENE_POLICY,style:finished.style,scope:finished.scope});}
             catch(error){callbacks.current.onIssue?.(error);return;}
             if(!erased.changed)return;
             const roots=new Set(erased.roots),added=new Set(erased.added);
@@ -895,9 +906,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           if(!pending?.object||callbacks.current.tool!=='text'||
             !byID(callbacks.current.draft.layers,pending.id))return;
           pendingTouchText=null;
-          canvas.setActiveObject(pending.object);
-          pending.object.enterEditing?.();pending.object.hiddenTextarea?.focus();
-          canvas.requestRenderAll();
+          editText(pending.object,pending.event);
         };
         const onTouchEnd=event=>{
           if(!pendingTouchText)return;
@@ -945,6 +954,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         upper.addEventListener('touchend',onTouchEnd,{passive:false});
         const removePointerHandlers=()=>{
           if(previewFrame)cancelAnimationFrame(previewFrame);
+          page?.removeEventListener('panzoomchange',refreshFrame);
           delete upper.sceneLassoHandleClient;
           for(const name of touchEvents)pointerRoot.removeEventListener(name,tapeTouch,true);
           pointerRoot.removeEventListener('pointerdown',onPointerDown,true);

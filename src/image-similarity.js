@@ -89,3 +89,21 @@ export function rankImageSimilarity(sourceId,rows,{limit=24}={}){
       0.07*textureSimilarity(source.texture,row.texture)}))
     .sort((a,b)=>b.score-a.score||a.assetId.localeCompare(b.assetId)).slice(0,limit);
 }
+
+// Only attach the supplemental profile to a still-current cached embedding.
+// Never advance the image synchronization cursor or write a catalog record.
+export async function cacheMatchingProfiles(account,records,stillCurrent){
+ if(!records.length||!stillCurrent())return;
+ const db=await database();
+ if(!stillCurrent())return;
+ const tx=db.transaction('vectors','readwrite');
+ for(const row of records){
+  if(row.account!==account||!stillCurrent())continue;
+  const key=JSON.stringify([account,row.assetId]);
+  const current=await tx.store.get(key);
+  if(current?.account!==account||current.assetId!==row.assetId||current.revision!==row.revision||
+    current.blobId!==row.blobId||current.imageHash!==row.imageHash||current.modelKey!==row.modelKey)continue;
+  tx.store.put({...current,profile:row.profile,profileVersion:row.profileVersion});
+ }
+ await tx.done;
+}

@@ -20,7 +20,10 @@ try{
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });db.close();
   })()`);
-  await command('Page.reload');await wait('.series-grid');
+  // CDP acknowledges reload before the previous document is detached.
+  await evaluate('document.documentElement.dataset.beforePickerReload="1"');
+  await command('Page.reload');
+  await wait('html:not([data-before-picker-reload]) .series-grid');
   await click('[data-route="works"]','.works-grid');
   await click('#work-create','#blank-create-confirm');
   await click('#blank-create-confirm','#canvas-page');

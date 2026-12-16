@@ -1,12 +1,19 @@
+// Fabric compares collinear edges using Point.eq. Preserve event Points and
+// use a fresh Point from the object for plain coordinates and offset samples.
+// This keeps the Fabric engine out of the initial library bundle.
+function containsScenePoint(object,point){
+  const probe=typeof point.eq==='function'?point:
+    object.getRelativeXY?.().setXY(point.x,point.y)??point;
+  return object.containsPoint(probe);
+}
+
 // Member frames are a cheap rejection test before painted-pixel hit testing.
 // The active frame separately permits dragging through transparent gaps.
 export function fabricMemberAt(object,point){
   if(object.visible===false)return false;
   if(object.sceneType==='group'&&object.getObjects)
     return object.getObjects().some(child=>fabricMemberAt(child,point));
-  // Fabric accepts a point-shaped value here. Avoid pulling the entire editor
-  // engine into the initial library/login bundle just for this hit test.
-  return object.containsPoint({x:point.x,y:point.y});
+  return containsScenePoint(object,point);
 }
 export function selectableFabricObjectAt(canvas,object,point,viewport,{includeInk=false}={}){
   const ink=includeInk&&object.sceneType==='ink';
@@ -30,7 +37,7 @@ export function selectableFabricObjectAt(canvas,object,point,viewport,{includeIn
 export function selectableTextFrameAt(canvas,point){
   return canvas.getObjects().findLast(object=>object.sceneType==='text'&&
     object.visible!==false&&object.selectable!==false&&object.evented!==false&&
-    object.containsPoint({x:point.x,y:point.y}))||null;
+    containsScenePoint(object,point))||null;
 }
 
 // Fabric normally chooses a higher stacked object even inside the active
@@ -40,9 +47,11 @@ export function installSelectionFramePriority(canvas){
   canvas.findTarget=event=>{
     // Reuse Fabric's per-event target. Recomputing controls during the same
     // event can change its active corner while a transform is being prepared.
+    // A disabled hit test must also bypass our text-frame fallback.
+    if(canvas.skipTargetFind)return findTarget(event);
     if(canvas._targetInfo)return canvas._targetInfo;
     const active=canvas.getActiveObject();
-    if(!canvas.skipTargetFind&&active?.selectable!==false&&active?.visible!==false&&active&&
+    if(active?.selectable!==false&&active?.visible!==false&&active&&
       (active.findControl(canvas.getViewportPoint(event),event.pointerType==='touch')||
         active.containsPoint(canvas.getScenePoint(event)))){
       return {target:active,container:active,subTargets:[],currentTarget:active,

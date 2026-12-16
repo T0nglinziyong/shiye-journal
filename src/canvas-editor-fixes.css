@@ -200,7 +200,8 @@
 .fabric-selected-actions button{display:grid;place-items:center;min-width:36px;width:36px;min-height:36px;height:36px;
  border-radius:6px;font-size:17px;line-height:1}
 .fabric-selected-actions button>.shiye-icon{width:21px;height:21px;flex-basis:21px}
-.fabric-selected-actions button:hover,.fabric-selected-actions button:focus-visible{background:#e6f0e8}
+@media (hover:hover) and (pointer:fine){.fabric-selected-actions button:hover{background:#e6f0e8}}
+.fabric-selected-actions button:focus-visible{background:#e6f0e8}
 .editor-inspector-range>div,.editor-crop-slider{display:grid;grid-template-columns:minmax(0,1fr);
  align-items:center;gap:7px;margin-top:5px;min-width:0}
 .editor-inspector-range input[type=range],.editor-crop-slider input[type=range]{
@@ -313,4 +314,19 @@ body.editing #view .canvas-context-tools .tape-length-field input[type=number]{
     flex-basis:min(55vw,calc(100vw - 175px));min-width:0;
   }
   body.editing #view .swift-editor-toolbar:has(.tape-length-field) .canvas-context-tools{padding-left:6px}
+}
+
+/* Reserve space only while the two material actions are present. */
+@media(max-width:700px){
+  body.editing #view .swift-editor-toolbar:has([data-popover-anchor="editor-match"]):not(:has(.tape-length-field)) .editor-tools{
+    flex-basis:min(62vw,calc(100vw - 168px));min-width:0;
+  }
+  body.editing #view .canvas-context-tools:has([data-popover-anchor="editor-match"]):not(:has(.tape-length-field)) button{
+    font-size:14px;padding-inline:3px;
+  }
+}
+.swift-material-picker .swift-segments [data-material-tab]{padding-inline:2px}
+@media(min-width:1024px){
+  /* Leave the center of the sheet visible while choosing a companion. */
+  .swift-material-picker:has([data-material-tab="match"].selected){left:auto!important;right:12px}
 }

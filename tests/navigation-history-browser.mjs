@@ -8,24 +8,18 @@ const browser=await browserHarness('shiye-navigation-history',target);
 try{
   await browser.wait('.series-grid');
   await browser.click('[data-route="works"]','.works-grid');
-  await browser.evaluate(`(()=>{
-    const input=document.querySelector('#work-search');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'春天');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  })()`);
-  await browser.sleep(250);
   await browser.click('#top-settings');
   await browser.wait('[data-act="settings-back"]');
   await browser.command('Page.reload');
   await browser.wait('[data-act="settings-back"]');
   await browser.evaluate('history.back()');
-  await browser.wait('#work-search');
-  assert.equal(await browser.evaluate('document.querySelector("#work-search").value'),'春天');
+  await browser.wait('.shelf-head #work-create');
+  assert.equal(await browser.evaluate('!!document.querySelector(".works-page #work-search")'),false);
   await browser.evaluate('history.back()');
   await browser.wait('.series-grid');
   await browser.evaluate('history.forward()');
-  await browser.wait('#work-search');
-  assert.equal(await browser.evaluate('document.querySelector("#work-search").value'),'春天');
+  await browser.wait('.shelf-head #work-create');
+  assert.equal(await browser.evaluate('!!document.querySelector(".works-page #work-search")'),false);
   await browser.evaluate(`(async()=>{
     const {project}=await import('/src/domain.js');
     const db=await new Promise(resolve=>{const open=indexedDB.open('shiye-pwa-full-v1');open.onsuccess=()=>resolve(open.result)});
@@ -147,21 +141,20 @@ try{
   assert.equal(await browser.evaluate('!!document.querySelector(".inventory-data-page")'),false,
     'Opening Add clears the previous detail return chain');
   await browser.click('[data-route="works"]','.works-grid');
-  await browser.evaluate('window.__retainedWorkCard=document.querySelector("[data-id=navigation-work-0][data-act=open-project]")');
+  await browser.evaluate('window.__retainedWorkCard=document.querySelector("[data-id=navigation-work-0][data-act=open-project]"); Boolean(window.__retainedWorkCard)');
   await browser.click('[data-route="library"]','.series-grid');
   assert.equal(await browser.evaluate('document.querySelector(".works-page")'),null,
     'parked Works controls must not remain in the active page');
   await browser.click('[data-route="works"]','.works-grid');
   assert.equal(await browser.evaluate('document.querySelector("[data-id=navigation-work-0][data-act=open-project]")===window.__retainedWorkCard'),true,
     'returning to Works must reuse the same card node');
-  await browser.evaluate(`(()=>{const input=document.querySelector('#work-search');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'');
-    input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await browser.sleep(100);
   await browser.evaluate('scrollTo(0,500)');await browser.sleep(80);
   const workPosition=await browser.evaluate('scrollY');assert.ok(workPosition>250);
-  await browser.click('[data-id="navigation-work-0"][data-act="open-project"]','#canvas-page');
-  await browser.click('[data-act="back-works"]','.works-grid');
+  await browser.click('[data-id="navigation-work-0"][data-act="open-project"]','.journal-fan');
+  await browser.click('.journal-cta button','#canvas-page');
+  await browser.click('[data-act="back-works"]','.journal-fan');
+  await browser.click('.journal-home','.works-grid');
   await browser.sleep(250);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-workPosition)<12,
     'Returning from the editor restores the works position');

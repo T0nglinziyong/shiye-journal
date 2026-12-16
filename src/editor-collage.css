@@ -1,0 +1,85 @@
+body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker{
+ position:fixed;inset:116px 14px auto auto!important;width:min(420px,39vw)!important;
+ height:min(470px,70dvh,calc(100dvh - 130px))!important;max-height:none!important;box-sizing:border-box;
+ display:flex;flex-direction:column;overflow:hidden;padding:0;background:#fffefa;
+ border-radius:18px;border:1px solid #29443120;box-shadow:0 14px 42px #26352b22,0 2px 6px #26352b09;z-index:155}
+body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[data-pinned=true]{
+ height:calc(100dvh - 130px)!important;box-shadow:0 4px 15px #26352b10}
+body.editing .collage-picker .popover-content{display:flex;flex-direction:column;padding:0 12px 10px;gap:6px;overflow:hidden;min-height:0;max-height:none!important;flex:1}
+body.editing .collage-picker .popover-content>*{flex-shrink:0}
+body.editing .collage-picker .popover-content .canvas-picker-grid{flex:1;min-height:0;max-height:none!important;
+ overflow:auto;align-content:start;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;gap:8px}
+body.editing .collage-picker .canvas-picker-grid button[data-material-id]{border-radius:12px;background:#f6f5ef;border:1px solid transparent;
+ -webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+body.editing .collage-picker button[data-material-id]:not([data-no-drop]){cursor:grab;touch-action:pan-y}
+@media (hover:hover) and (pointer:fine){body.editing .collage-picker .canvas-picker-grid button[data-material-id]:hover{background:#eef3e9;border-color:#96b09c}}
+body.editing .collage-picker .canvas-picker-grid button[data-material-id]>*{pointer-events:none}
+.collage-bar,.collage-bar button,.collage-reader button,.collage-reader nav{display:flex;align-items:center;gap:6px}
+.collage-bar{padding:6px 10px 5px 16px;position:relative;flex:none;color:#274737}
+.collage-bar strong{font-size:16px}
+.collage-bar small{font-size:12px;color:#6b766b;flex:1}
+.collage-bar button,.collage-reader button{border:0;background:transparent;padding:0 9px;min-height:36px;color:inherit;justify-content:center;border-radius:12px;font-size:13px}
+@media (hover:hover) and (pointer:fine){.collage-bar button:hover{background:#e2ede3;color:#24563e}}
+.collage-bar button[aria-pressed=true]{background:#e2ede3;color:#24563e}
+.collage-bar span,.collage-reader button span{display:flex}
+.collage-bar svg,.collage-reader svg{width:17px;height:17px}
+.collage-bar .collage-grip{display:none}
+.collage-ghost{position:fixed;pointer-events:none;z-index:2000;transform:translate(-50%,-50%);opacity:.72;filter:drop-shadow(0 7px 5px #15211733)}
+.collage-ghost :is(img,canvas){display:block;object-fit:contain;width:92px!important;height:92px!important}
+.collage-ghost.over-paper{opacity:.97}
+.collage-ghost.over-paper:after{content:'';position:absolute;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);background:#21593e;border-radius:50%;box-shadow:0 0 0 2px white}
+body.editing .fabric-selected-actions{border-radius:24px;background:#fffefa;border:1px solid #22332920;box-shadow:0 4px 18px #172f2524,0 1px 3px #172f2510;gap:2px;padding:3px;z-index:120}
+body.editing .fabric-selected-actions button{width:40px;min-width:40px;height:40px;min-height:40px;border-radius:50%;color:#36483e}
+body.editing .fabric-selected-actions button .shiye-icon{width:19px;height:19px}
+body.editing .fabric-selected-actions button:last-child{color:#ab5446}
+body.editing .fabric-selected-actions button.collage-match{background:#e5efe3;color:#356549}
+@media (hover:hover) and (pointer:fine){body.editing .fabric-selected-actions button:hover{background:#dce8dc}}
+body.editing .editor-stage .collage-eye{position:absolute;right:16px;bottom:16px;z-index:6;display:grid;place-items:center;
+ width:42px;height:42px;border:1px solid #263e2e15;border-radius:50%;background:#fffefaef;color:#355344;box-shadow:0 3px 10px #1d30200e}
+@media (hover:hover) and (pointer:fine){body.editing .editor-stage .collage-eye:hover{background:#e5efe3}}
+body.editing #view .editor-stage #canvas-page,.reader-paper{
+ box-shadow:0 0 0 1px #3a372c1a,2px 2px 0 #fbfaf5,3px 3px 0 #d5d0c1,5px 5px 0 #fffdf6,6px 6px 0 #c8c3b5,
+ 8px 8px 0 #677965,0 9px 16px #41392321,4px 19px 36px #41392317!important}
+body.editing #canvas-page:after,.reader-paper:after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;
+ background:linear-gradient(90deg,#54442a24,transparent 1%,#5541270b 1.8%,transparent 3.5%)}
+body.editing [data-book=spread] #canvas-page:after,.reader-paper[data-book=spread]:after{
+ background:linear-gradient(90deg,transparent 45%,#57482b09 48%,#4738182e 49.85%,#33271449 50%,#fdfbf199 50.20%,#4d432218 50.55%,transparent 54%)}
+dialog.collage-reader[open]{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;
+ border:none;overflow:hidden;color:#344337;background:radial-gradient(ellipse at 50% 33%,#f6f5ee,#e0ded4)}
+.collage-reader::backdrop{background:#e0ded4}
+.reader-desk{position:absolute;inset:0;display:grid;place-items:center;touch-action:pinch-zoom}
+.reader-paper{position:relative}
+.reader-paper canvas{display:block;width:auto;height:auto;max-height:calc(100dvh - 130px);max-width:calc(100vw - 44px)}
+.collage-reader[data-quiet=true] canvas{max-height:calc(100dvh - 42px)}
+.collage-reader .reader-exit,.collage-reader nav{position:absolute;background:#fffefbea;box-shadow:0 3px 16px #28342412;border-radius:24px;min-height:40px}
+.collage-reader .reader-exit{left:16px;top:max(14px,env(safe-area-inset-top));padding:0 14px}
+.collage-reader nav{bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;gap:14px}
+.collage-reader nav button{width:42px}
+.collage-reader button:disabled{opacity:.35}
+.collage-reader[data-quiet=true] :is(nav,.reader-exit){display:none}
+@media(max-width:899px){body.editing .collage-picker .canvas-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:699px){
+ body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[data-pinned]{
+  inset:auto 10px 0 10px!important;width:auto!important;max-width:none!important;height:min(45dvh,calc(100dvh - 145px))!important;border-radius:20px 20px 0 0;
+  box-shadow:0 -4px 22px #26352b17;padding-bottom:env(safe-area-inset-bottom)}
+ body.editing .swift-popover.swift-picker-popover.swift-material-picker.collage-picker[data-expanded=true]:not(.dragging){height:min(70dvh,calc(100dvh - 125px))!important}
+ .collage-bar{padding:12px 8px 3px 14px}
+ .collage-bar .collage-grip{position:absolute;display:flex;top:0;left:28%;width:44%;min-height:22px;height:22px;touch-action:none;background:transparent!important}
+ .collage-grip:before{content:'';width:38px;height:4px;background:#c1c9bf;border-radius:4px;transform:translateY(-3px)}
+ body.editing .collage-picker .popover-content{padding:0 9px 4px;gap:4px}
+ body.editing .collage-picker .canvas-picker-grid>button[data-material-id]{grid-template-rows:120px auto;min-height:169px;gap:3px;padding:3px}
+ body.editing .collage-picker .canvas-picker-grid>button>.material-piece-image{height:120px}
+ body.editing .editor-stage .collage-eye{right:8px;bottom:10px}
+}
+
+body.editing:has(.collage-picker.dragging) :is(.collage-eye,.fabric-selected-actions){visibility:hidden}
+body.editing .editor-stage .editor-page-counter{font-size:14px;background:#fffefaca;padding:3px 9px;border-radius:16px}
+body.editing .editor-tools [data-val=material][aria-pressed=true]{background:#e1ede3;color:#28583d}
+@media(max-width:699px){
+ body.editing .editor-stage .editor-page-counter{left:9px;bottom:9px;font-size:12px}
+ body.editing .editor-stage .collage-eye{height:36px;width:36px;bottom:6px}
+}
+@media(max-width:699px) and (max-height:690px){
+ body.editing .collage-picker:not([data-expanded=true]) .canvas-picker-grid>button[data-material-id]{grid-template-rows:80px auto;min-height:128px}
+ body.editing .collage-picker:not([data-expanded=true]) .canvas-picker-grid>button>.material-piece-image{height:80px}
+}

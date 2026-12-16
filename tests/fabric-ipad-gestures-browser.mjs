@@ -83,21 +83,26 @@ try{
     assert.equal((await project()).drafts[0].layers.length,count,
       `${tool}: finger cannot paint or erase`);
   }
-  await click('[data-val="shape"]','.swift-shape-picker');
-  await click('[data-shape-kind="rectangle"]','.fabric-selected-actions');
-  await click('[data-val="pen"]');
-  const shapeCenter=await point(.5,.5);
-  await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
-    {...shapeCenter,id:7,force:.5}]});
-  await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await sleep(300);
-  assert.equal(await evaluate('document.querySelector("[data-val=select]")?.classList.contains("primary")'),true,
-    'Finger tap selects an object even when the pen was active: '+JSON.stringify({
-      at:await evaluate(`document.elementFromPoint(${shapeCenter.x},${shapeCenter.y})?.className`),
-      shapeCenter,shape:(await project()).drafts[0].layers.find(node=>node.type==='shape'),
-      actions:await evaluate('!!document.querySelector(".fabric-selected-actions")'),
-      tool:await evaluate('document.querySelector("[data-val=pen]")?.className')}));
-  await click('[data-val="pen"]');
+  await click('[data-val="shape"]','.tray-section[data-tool=shape]');
+  await click('[data-shape-kind="rectangle"]','.tray-section[data-tool=object]');
+  const tapShape=async()=>{
+    const shapeCenter=await point(.5,.5);
+    await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+      {...shapeCenter,id:7,force:.5}]});
+    await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await sleep(150);
+  };
+  for(const tool of ['pen','highlighter','eraser','lasso','shape','layers','paper','tape']){
+    const tray='.tray-section[data-tool='+tool+']';
+    await click('[data-val='+tool+']',tray);
+    await tapShape();
+    assert.ok(await evaluate('!!document.querySelector("'+tray+'")'),tool+' must not pick the shape');
+    assert.equal(await evaluate('!!document.querySelector(".tray-section[data-tool=object]")'),false);
+  }
+  await click('[data-val=select]','.tray-section[data-tool=match]');
+  await tapShape();
+  await wait('.tray-section[data-tool=object]');
+  await click('[data-val=pen]','.tray-section[data-tool=pen]');
   const origin=await point(.5,.5),zoomBefore=(await rect()).scale;
   const touch=(id,x,y)=>({id,x,y,force:.5});
   await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[

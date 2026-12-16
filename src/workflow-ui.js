@@ -8,7 +8,7 @@ const previewObservers=new WeakMap();
 export function refreshWorkPreviews(c){return mountWorkPreviews(c);}
 function mountWorkPreviews(c){
   previewObservers.get(c.view)?.disconnect();previewObservers.delete(c.view);
-  const frames=[...c.view.querySelectorAll('.works-grid .thumb-sheet,.project-preview-cover .preview-paper')];
+  const frames=[...c.view.querySelectorAll('.works-grid:not(.work-book-gallery) .thumb-sheet,.project-preview-cover .preview-paper')];
   if(!frames.length)return;
   const projectByID=new Map(c.state.projects.map(project=>[project.id,project])),
     targets=new Map();

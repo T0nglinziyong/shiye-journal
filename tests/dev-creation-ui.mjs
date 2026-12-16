@@ -33,8 +33,8 @@ await waitUpTo(()=>win.document.querySelector('#sync-indicator')?.getAttribute('
   'Initial account and matching state did not finish loading');
 $('[data-route="works"]').click();
 await waitFor(()=>!!win.document.querySelector('.works-page'));
-assert.deepEqual([...win.document.querySelectorAll('.works-page .swift-tabs button')].map(node=>node.textContent),
-  ['手帐','最近删除']);
+assert.equal(win.document.querySelector('.works-page :is(.swift-tabs,#work-search,.material-topbar-select)'),null);
+  assert.ok(win.document.querySelector('.shelf-head #work-create:not([hidden])'));
 assert.ok(win.document.querySelector('[data-act="open-project"]'));
 $('[data-route="matching"]').click();
 await waitFor(()=>!!win.document.querySelector('.matching-page'));
@@ -53,11 +53,12 @@ $('[data-act="match-canvas-enter"]').click();
 await waitUpTo(()=>!!win.document.querySelector('#canvas-page'),'Matching canvas did not open');
 assert.equal(win.document.querySelector('.swift-auto-saved').textContent,'本机暂存 · 添加到手帐本后同步');
 assert.equal(win.document.querySelector('.editor-page-overview-trigger'),null);
+assert.equal($('.editor-temp-preview').getAttribute('aria-label'),'预览画布');
 assert.equal(win.document.querySelector('.editor-page-counter'),null);
 $('.mobile-editor-more').click();
 await waitUpTo(()=>!!win.document.querySelector('.mobile-editor-more-menu'),'Matching canvas menu did not open');
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['将此页添加至…','导出本页']);
+  ['重做','将此页添加至…','导出本页']);
 $('[data-act="back-works"]').click();
 await waitUpTo(()=>!!win.document.querySelector('.matching-page'),'Matching canvas did not return to matching');
 assert.ok(win.document.querySelector('.match-canvas-scene'),'Temporary Scene was not retained');

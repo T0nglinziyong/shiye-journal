@@ -17,7 +17,17 @@ try{
   await wait('.series-grid');
   await evaluate('(async()=>{const db=await new Promise(r=>{const q=indexedDB.open("shiye-pwa-full-v1");q.onsuccess=()=>r(q.result);}),canvas=document.createElement("canvas");canvas.width=24;canvas.height=64;canvas.getContext("2d").fillRect(2,2,20,60);const data=await new Promise(r=>canvas.toBlob(r,"image/png"));await new Promise(r=>{const tx=db.transaction(["assets","blobs","series"],"readwrite");for(const [id,title] of [["selection-s1","选择验收系列一"],["selection-s2","选择验收系列二"]])tx.objectStore("series").put({id,title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});for(const [id,title,seriesID] of [["selection-a","选择验收A","selection-s1"],["selection-b","选择验收B","selection-s2"],["selection-c","选择验收C",null]]){tx.objectStore("blobs").put({id:id+"-blob",data});tx.objectStore("assets").put({id,title,seriesID,blobId:id+"-blob",originalBlobId:id+"-blob",classificationVersion:2,kind:"paper",kindDetail:null,role:"support",secondaryRoles:[],contentCategories:[],layoutFits:[],contentTags:[],themeTags:[],styleTags:[],colorTags:[],materialTags:[],moodTags:[],reviewStatus:"ready",tags:[],createdAt:new Date().toISOString(),physicalWidthMM:24,physicalHeightMM:64,supply:{quantity:2}});}tx.oncomplete=r;});db.close();})()');
   // Seed an editable work independently of any built-in example.
-  await evaluate('(async()=>{const db=await new Promise(r=>{const q=indexedDB.open("shiye-pwa-full-v1");q.onsuccess=()=>r(q.result);});const now=new Date().toISOString();await new Promise(r=>{const tx=db.transaction(["projects"],"readwrite");tx.objectStore("projects").put({id:"selection-work",title:"选择验收作品",createdAt:now,updatedAt:now,isDraft:false,isSnapshot:false,isUsed:false,activeDraftID:"selection-draft",drafts:[{id:"selection-draft",sceneVersion:2,canvas:{width:700,height:1000},paperColor:"#ffffff",layers:[]}]});tx.oncomplete=r;});db.close();})()');
+  await evaluate(`(async()=>{
+    const {project}=await import('/src/domain.js');
+    const work=project('选择验收作品',{ratio:'a4',mode:'single'});
+    Object.assign(work,{id:'selection-work',isDraft:false,isUsed:false});
+    const db=await new Promise(resolve=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>resolve(q.result);});
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('projects','readwrite');tx.objectStore('projects').put(work);
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+    db.close();
+  })()`);
   await command('Page.reload');await wait('.series-grid [data-id="selection-s1"]');await command('Page.setDownloadBehavior',{behavior:'allow',downloadPath:directory+'/downloads'});
   for(const [w,h] of [[390,844],[768,1024],[1024,768],[1440,900]]){
     await command('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<700});await openSeries();
@@ -111,24 +121,14 @@ try{
         'Works no longer exposes a draft tab');
       assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);
     }
-    if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');
-    await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');
-    if(w===390){
-      await openSeries();
-      assert.ok((await labels('.view-head .actions')).includes('选择'),'Entering Series must clear Works selection');
-      await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');
-      await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');
-    }
-    await named('.library-management-tray:not([hidden])','更多操作');
-    await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
-    assert.deepEqual(await labels('.selection-side-panel'),['已使用','未使用']);
-    assert.ok(await evaluate('(()=>{const a=document.querySelector(".selection-side-panel").getBoundingClientRect(),b=document.querySelector(".selection-more-menu").getBoundingClientRect();return a.right<=b.left-5||b.right<=a.left-5;})()'),'Works status panel must not obscure More');
-    await named('.selection-side-panel','已使用');await sleep(150);
-    assert.equal((await records('projects')).find(row=>row.id==='selection-work').isUsed,true);
-    await named('.library-management-tray:not([hidden])','更多操作');
-    await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
-    await named('.selection-side-panel','未使用');await sleep(150);
-    assert.equal((await records('projects')).find(row=>row.id==='selection-work').isUsed,false);
+    assert.equal(await evaluate('!!document.querySelector(".journal-shelf :is(.material-topbar-select,#work-search,.swift-tabs)")'),false);
+    await click('[data-act="open-project"][data-id="selection-work"]','.journal-fan');
+    await click('.journal-home','.works-grid');
+    await click('[data-id="selection-work"] .work-card-more','#project-meta-title');
+    assert.equal(await evaluate('document.querySelector("#project-meta-title").value'),'选择验收作品');
+    await click('#project-dialog-close');await sleep(150);
+    assert.equal((await records('projects')).find(row=>row.id==='selection-work').isUsed,false,
+      'Browsing a notebook must preserve its existing status');
     await openSeries();await click('[data-view=flat]','.asset-grid');if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');await named('.library-management-tray:not([hidden])','加入搭配');assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] h3 .basket-card-check")'));await capture('basket-title-check',w,h);
     await click('[data-route="matching"]','.matching-page');await openSeries();await click('[data-view=flat]','.asset-grid');assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] .basket-card-check")'));assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);
     await click('.catalog-pill:not(.catalog-sort-pill)','.catalog-control-popover');

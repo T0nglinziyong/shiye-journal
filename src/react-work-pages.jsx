@@ -25,7 +25,7 @@ function PagePreview({page,loadAsset,cache}){
     void (async()=>{
       try{
         const result=await renderSceneCanvas(scene,{
-          scale:180/Math.max(scene.canvas.width,scene.canvas.height),waitForFonts:false,
+          scale:Math.min(480,Math.round((innerWidth<700?188:288)*(devicePixelRatio||1)))/Math.max(scene.canvas.width,scene.canvas.height),waitForFonts:false,
           loadMaterialImage:async(id,node)=>decodeSceneImage(await loadAsset(id,node))
         });
         if(alive){const image=result.canvas.toDataURL('image/webp',.76);
@@ -65,7 +65,7 @@ function PageTile({page,index,project,loadAsset,cache,selecting,selected,linkedS
     dragging={sortable.isDragSource} dragOrigin={linkedDragOrigin} onOpen={onOpen} onSelect={onSelect}/>;
 }
 
-export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose}){
+export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose,onBlank}){
   const pages=workOverviewPages(project),groups=workOverviewGroups(project),
     [selecting,setSelecting]=useState(false),[selected,setSelected]=useState([]),
     [moreOpen,setMoreOpen]=useState(false),[moveOpen,setMoveOpen]=useState(false),
@@ -136,7 +136,9 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
   },[moreOpen,moveOpen,menuLayout,viewport,moveTargets.length]);
   const addAfter=pages.at(-1)?.id||project.activeDraftID;
   return <><button type="button" className="work-pages-scrim" aria-label="关闭总览" onClick={onClose}/>
-    <aside className={`work-pages-panel ${selecting?'selecting':''}`} aria-label="总览">
+    <aside className={`work-pages-panel ${selecting?'selecting':''}`} aria-label="总览"
+      data-page-mode={pages[0]?.page.pageMode}
+      style={{'--reader-ratio':pages.length?pages[0].page.canvas.width/pages[0].page.canvas.height:1}}>
       <header><button type="button" className="work-pages-close" aria-label="返回创作页面" onClick={onClose}>返回</button>
         <div><strong>总览</strong><span>{pages.length} 页</span></div>
         <button type="button" className="work-pages-select-toggle" aria-pressed={selecting}
@@ -163,7 +165,8 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
           }
           setDraggingPair(null);setTimeout(()=>{skipClick.current=false;},0);
         }}>
-          <div {...selectionBrush} className="work-pages-list">{shownPages.map((page,index)=>
+          <div {...selectionBrush} className="work-pages-list"
+            onClick={e=>{if(!selecting&&!skipClick.current&&e.target===e.currentTarget)onBlank?.();}}>{shownPages.map((page,index)=>
               <PageTile key={page.id} page={page} index={index} project={project}
                 loadAsset={loadAsset} cache={previewCache} selecting={selecting}
                 selected={picked.includes(page.id)} linkedSide={linkedByID.has(page.id)?
@@ -234,6 +237,6 @@ export function WorkPageOverview({project,projects=[],loadAsset,onAction,onClose
         <div className="selection-side-list">{moveTargets.length?moveTargets.map(work=><button type="button" key={work.id}
           onClick={async()=>{await act('work-page-move-to-work',pickedLeaves,work.id);setSelected([]);setShowOnlySelected(false);}}>
           {work.title||'未命名手账'}</button>):<p>没有相同纸张尺寸的作品</p>}</div>
-      </section>,document.body):null}
-    </>,document.body):null}</>;
+      </section>,document.querySelector('.journal-reader')||document.body):null}
+    </>,document.querySelector('.journal-reader')||document.body):null}</>;
 }

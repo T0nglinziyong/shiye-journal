@@ -45,14 +45,16 @@ try{
  for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
   await b.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
   await b.click('[data-route="works"]','.works-grid');
-  await b.click('[data-act="open-project"][data-id="multi-browser-project"]','#canvas-page');
+  await b.click('[data-act="open-project"][data-id="multi-browser-project"]','.journal-fan');
+  await b.click('.journal-cta button','#canvas-page');
   await b.evaluate(`(async()=>{for(let n=0;n<240;n++){const canvas=document.querySelector('#canvas-page .lower-canvas');if(canvas){const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let painted=0;for(let i=3;i<pixels.length;i+=160)if(pixels[i]>20)painted++;if(painted>100)return;}await new Promise(r=>setTimeout(r,25));}throw Error('Fabric canvas did not paint the craft plan');})()`);
   const check=await b.evaluate(`(()=>({canvases:document.querySelectorAll('#canvas-page canvas').length,overflow:document.documentElement.scrollWidth>innerWidth+1}))()`);
   assert.ok(check.canvases>=2);assert.equal(check.overflow,false);
   const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile(`${directory}/${width}x${height}-multimodal.png`,Buffer.from(shot.data,'base64'));
   report.viewports.push({width,height,...check,rendered:true});
-  await b.click('[data-act="back-works"]','.works-grid');
+  await b.click('[data-act="back-works"]','.journal-fan');
+  await b.click('.journal-reader>footer','.works-grid');
  }
  await b.command('Page.reload');await b.wait('.series-grid,.works-grid');
  const saved=await b.evaluate(`(async()=>{const {attachSceneV2}=await import('/src/scene-v2.js');const db=await new Promise(r=>{const q=indexedDB.open('shiye-pwa-full-v1');q.onsuccess=()=>r(q.result);});const get=(store,id)=>new Promise(r=>{const q=db.transaction(store).objectStore(store).get(id);q.onsuccess=()=>r(q.result);});const p=await get('projects','multi-browser-project'),a=await get('assets','multi-words');db.close();const d=attachSceneV2(p.drafts[0]);return {pieces:d.items.length,slices:d.items.find(i=>i.creativePieceID==='strip').craftDisplaySlices.length,anatomy:a.anatomy||null};})()`);
