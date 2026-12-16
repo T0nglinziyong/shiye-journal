@@ -47,3 +47,51 @@ test('the shared vector index stays scoped to the current account',()=>{
   assert.equal(matchingVectorsForState(state),rows);
   state.accountId='b';assert.deepEqual(matchingVectorsForState(state),[]);
 });
+
+const person=(id,extra={})=>asset(id,'portrait',{role:'focal',contentCategories:['people'],
+  contentTags:['女孩'],physicalWidthMM:30,physicalHeightMM:40,...extra});
+function replacements(layers,candidates,vectors=[],targetID='brown'){
+  const draft={...page(),pageMode:'single',canvas:{width:200,height:200},layers};
+  const context=editorMatchingContext(draft);
+  return scoreEditorMaterials({context,assets:[person('brown'),...(context.visible.has('leaf')?[asset('leaf','garden',{role:'background'})]:[]),...candidates],
+    vectors,scope:'replace',focusID:'brown',targetID});
+}
+test('replacement retains similar people alongside cross-category options in every direction',()=>{
+  const original=item('brown',{x:100});
+  const plant=person('plant',{contentCategories:['plants'],contentTags:['花'],themeTags:['garden'],role:'support'});
+  const rows=replacements([item('leaf'),original],[plant,person('girl'),person('girl2',{title:'girl'})]);
+  for(const direction of ['全部','主题呼应','结构补足']){
+    const ranked=rankRecommendationCandidates(rows,direction);
+    assert.deepEqual(ranked.map(r=>r.asset.id),['girl','girl2','plant']);
+  }
+  assert.ok(rows.every(r=>Number.isFinite(r.score)));
+  const [same,differentRole,wide]=replacements([original],[person('same'),person('accent',{role:'accent'}),
+    person('wide',{physicalWidthMM:60,physicalHeightMM:20})]);
+  assert.ok(same.score>differentRole.score&&same.score>wide.score);
+  assert.equal(same.replacement.fit,1);
+  assert.equal(same.score,15);
+});
+test('new coverage respects actual selected instance, rotation, stacking and preexisting overlap',()=>{
+  const target=item('brown',{x:100,rotation:90,zIndex:2});
+  const detail=item('leaf',{x:100,y:122,width:8,height:8,zIndex:1});
+  const wider=person('wide',{physicalWidthMM:54});
+  const fit=(layers,id)=>replacements(layers,[wider],[],id)[0].replacement.fit;
+  const safe=fit([target]);
+  assert.ok(fit([target,detail])<safe);
+  assert.equal(fit([target,{...detail,zIndex:3}]),safe);
+  assert.equal(fit([target,{...detail,y:100}]),safe);
+  assert.equal(fit([target,{...detail,isParked:true}]),safe);
+  const copy={...target,id:'copy',x:30};
+  assert.equal(fit([target,detail,copy],'copy'),safe);
+});
+test('transparent contour can preserve a detail even at identical physical size',()=>{
+  const vector=(assetId,alphaOccupancy)=>({assetId,modelKey:'siglip2-base-patch16-384-768-v1',
+    embedding:Array(768).fill(.01),profile:{visual:{alphaOccupancy},groups:{
+      role:[1,...Array(9).fill(0)],content:[1,...Array(12).fill(0)]}}});
+  const left=Array.from({length:64},(_,i)=>i%8<4?1:0);
+  const rows=replacements([item('leaf',{x:110,width:6,height:6}),item('brown',{x:100})],
+    [person('solid'),person('cutout')],[vector('brown',left),vector('solid',Array(64).fill(1)),vector('cutout',left)]);
+  assert.equal(rows[0].replacement.fit,0);
+  assert.equal(rows[1].replacement.fit,1);
+  assert.equal(rankRecommendationCandidates(rows)[0].asset.id,'cutout');
+});
