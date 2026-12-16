@@ -198,8 +198,8 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
   const replaceable=focus&&canReplaceWholeMaterial(selected,focus);
   const basis=focus&&(scope!=='replace'||replaceable)?scope:'page';
   const scored=useMemo(()=>matching?scoreEditorMaterials({context,assets:materials,
-    vectors:matchingVectorsForState(state),scope:basis,focusID}):[],
-    [matching,context,materials,state,state.accountId,revision,basis,focusID]);
+    vectors:matchingVectorsForState(state),scope:basis,focusID,targetID:selected?.value?.id}):[],
+    [matching,context,materials,state,state.accountId,revision,basis,focusID,selected?.value?.id]);
   const suggestions=useMemo(()=>matching?rankRecommendationCandidates(scored,direction):[],
     [matching,scored,direction]);
   const matches=asset=>!!asset&&
