@@ -232,7 +232,7 @@ body.editing .journal-tray .studio-props .studio-row>button:disabled{opacity:.44
 .journal-reader [data-page-mode=single] .work-pages-list{
  grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
 .journal-reader [data-page-mode=single] :is(.work-page-preview,.work-page-add-preview){
- width:min(100%,calc(var(--page-preview-height) * var(--reader-ratio)));height:auto;
+ width:min(100%,calc(var(--page-preview-height) * var(--reader-ratio)));height:auto;max-height:var(--page-preview-height);
  aspect-ratio:var(--reader-ratio);margin-inline:auto;box-sizing:border-box;border-radius:6px}
 .journal-reader [data-page-mode=single] .work-page-add-preview{border:1px dashed #ffffff63;font-size:30px}
 .journal-reader [data-page-mode=single] .work-page-label{text-align:center;font-weight:500;letter-spacing:.04em}
