@@ -55,7 +55,7 @@ try{
     await b.click('[data-route="works"]','.works-grid');
     assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
       'work import entry stays hidden');
-    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".shelf-head #work-create"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:parseFloat(getComputedStyle(grid).columnGap),cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
+    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".shelf-head #work-create"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:Math.abs(grid.children[1].getBoundingClientRect().left-card.getBoundingClientRect().left)-card.getBoundingClientRect().width,cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
     assert.ok(gallery&&gallery.ratio>0&&gallery.ratio<1&&gallery.createWidth>=44&&gallery.overflow<=1,
       `works gallery should show full portrait notebooks with a visible header action or horizontal overflow: ${JSON.stringify(gallery)}`);
     if(width<=600){
@@ -68,7 +68,8 @@ try{
       `notebook covers should reflect their actual closed-page proportions: ${JSON.stringify(coverRatios)}`);
     const libraryShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/works-${width}.png`,Buffer.from(libraryShot.data,'base64'));
-    await b.click('[data-id="visual-multipage"][data-act="open-project"]','#canvas-page');
+    await b.click('[data-id="visual-multipage"][data-act="open-project"]','.journal-fan');
+    await b.click('.journal-cta button','#canvas-page');
     if(width===390){
       const layout=await b.evaluate('(()=>{const h=document.querySelector(".swift-editor-head").getBoundingClientRect(),t=document.querySelector(".swift-editor-toolbar").getBoundingClientRect();return {headerHeight:h.height,toolbarHeight:t.height,scroll:document.documentElement.scrollWidth,more:!!document.querySelector(".mobile-editor-more")}})()');
       assert.ok(layout.headerHeight<=54&&layout.toolbarHeight<=54&&layout.scroll<=width+1&&layout.more,
@@ -159,7 +160,7 @@ try{
       assert.ok(Math.max(...headerCenters)-Math.min(...headerCenters)<2,
         `overview title must align with both actions: ${JSON.stringify(headerCenters)}`);
     }
-    await b.click('.work-pages-close');
+    await b.click('.journal-home','#canvas-page');
     if(width===390){
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
       await b.click('.work-page-tile:first-child .work-page-select','#canvas-page');
@@ -218,9 +219,11 @@ try{
         `a second swipe during the first animation must reach the next page: ${JSON.stringify(rapidResult)}`);
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
-    await b.click('[data-act="back-works"]','.works-grid');
+    await b.click('[data-act="back-works"]','.journal-fan');
+    await b.click('.journal-home','.works-grid');
     if(width===390){
-      await b.click('[data-id="visual-landscape"][data-act="open-project"]','#canvas-page');
+      await b.click('[data-id="visual-landscape"][data-act="open-project"]','.journal-fan');
+    await b.click('.journal-cta button','#canvas-page');
       assert.equal(await b.evaluate('document.querySelectorAll(".editor-virtual-neighbor").length'),0,
         'fixed spread notebooks must not create a virtual neighbor');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
@@ -240,12 +243,14 @@ try{
         'adding after a spread inserts one complete spread page');
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
-      await b.click('.work-pages-close');
-      await b.click('[data-act="back-works"]','.works-grid');
+      await b.click('.journal-home','#canvas-page');
+      await b.click('[data-act="back-works"]','.journal-fan');
+    await b.click('.journal-home','.works-grid');
     }
   }
   await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await b.click('[data-id="visual-long"][data-act="open-project"]','#canvas-page');
+  await b.click('[data-id="visual-long"][data-act="open-project"]','.journal-fan');
+    await b.click('.journal-cta button','#canvas-page');
   await b.click('.editor-page-overview-trigger','.work-pages-panel');
   await b.wait('.work-page-tile:nth-child(16)');
   await b.click('.work-pages-select-toggle','.work-pages-selection-bar');

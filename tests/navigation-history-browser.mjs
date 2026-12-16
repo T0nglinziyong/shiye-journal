@@ -151,8 +151,10 @@ try{
   await browser.sleep(100);
   await browser.evaluate('scrollTo(0,500)');await browser.sleep(80);
   const workPosition=await browser.evaluate('scrollY');assert.ok(workPosition>250);
-  await browser.click('[data-id="navigation-work-0"][data-act="open-project"]','#canvas-page');
-  await browser.click('[data-act="back-works"]','.works-grid');
+  await browser.click('[data-id="navigation-work-0"][data-act="open-project"]','.journal-fan');
+  await browser.click('.journal-cta button','#canvas-page');
+  await browser.click('[data-act="back-works"]','.journal-fan');
+  await browser.click('.journal-home','.works-grid');
   await browser.sleep(250);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-workPosition)<12,
     'Returning from the editor restores the works position');
