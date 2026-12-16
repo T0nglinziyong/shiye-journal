@@ -43,27 +43,21 @@ try{
   assert.equal(await evaluate('document.querySelector("[data-val=pen]")?.textContent.trim()'),'','Pen has the approved single SVG icon');
   assert.deepEqual(browser.errors,[]);
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+  await click('[data-val="pen"]','.tray-section[data-tool=pen] .desk-brush');
   await click('[data-val="pen"]');
-  await click('[data-val="pen"]','.swift-popover');
-  const mobileMenu=await evaluate(`(()=>{const rect=document.querySelector('.swift-popover').getBoundingClientRect();
-    return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom}})()`);
-  assert.ok(mobileMenu.left>=0&&mobileMenu.right<=390&&mobileMenu.bottom<=844,
-    'Second tap settings menu must remain visible on phone: '+JSON.stringify(mobileMenu));
-  await click('[data-val="pen"]');
+  const mobileMenu=await evaluate('document.querySelector(".journal-tray").getBoundingClientRect().toJSON()');
+  assert.ok(mobileMenu.left>=0&&mobileMenu.right<=390&&mobileMenu.bottom<=844&&mobileMenu.height>100,
+    'Pen settings must stay visible after a second tap on phone: '+JSON.stringify(mobileMenu));
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-  await sleep(200);
-  await click('[data-val="select"]');
-  await click('[data-val="pen"]');
-  assert.equal(await evaluate('document.querySelectorAll(".canvas-context-tools .stroke-width").length'),3);
-  assert.equal(await evaluate('document.querySelectorAll(".canvas-context-tools .ink-color").length'),3);
-  await click('[data-val="pen"]','.swift-popover');
-  assert.ok(await evaluate('document.querySelector(".swift-popover")?.textContent.includes("钢笔")'));
-  await click('[data-val="pen"]');
-  await click('.canvas-context-tools .stroke-width:first-child');
-  assert.equal(await evaluate('document.querySelector(".canvas-context-tools .stroke-width:first-child")?.classList.contains("active")'),true);
-  await click('.canvas-context-tools .stroke-width:first-child','.swift-popover');
-  assert.ok(await evaluate('document.querySelector(".swift-popover")?.textContent.includes("修改粗细")'));
-  await click('[data-val="pen"]');
+  await wait('.journal-tray[data-docked=true]');
+  await click('[data-val="select"]','.tray-section[data-tool=match]');
+  await click('[data-val="pen"]','.desk-brush');
+  assert.equal(await evaluate('document.querySelectorAll(".desk-widths button").length'),3);
+  assert.equal(await evaluate('document.querySelectorAll(".desk-presets button").length'),3);
+  assert.ok(await evaluate('document.querySelector(".desk-samples")?.textContent.includes("钢笔")'));
+  await click('.desk-widths button:first-child');
+  assert.ok(await evaluate('!!document.querySelector(".desk-widths button:first-child[aria-pressed=true]")'));
+  assert.equal(await evaluate('document.querySelector(".desk-slider input[aria-label=粗细]").value'),'0.3');
   await evaluate('document.querySelector(".upper-canvas").scrollIntoView({block:"center"})');
   const point=await evaluate(`(()=>{const rect=document.querySelector('.upper-canvas').getBoundingClientRect();
     return {x:rect.left+rect.width*.4,y:rect.top+rect.height*.45}})()`);
@@ -186,7 +180,7 @@ try{
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='text').length,1,
     'An abandoned empty text object must be removed');
-  await click('[data-val="shape"]','.swift-shape-picker');
+  await click('[data-val="shape"]','.tray-section[data-tool=shape]');
   const previewRatios=await evaluate(`(()=>['rectangle','ellipse','heart'].map(kind=>{
     const image=document.querySelector('[data-shape-kind="'+kind+'"] img');
     return {kind,ratio:image.naturalWidth/image.naturalHeight,loaded:image.complete};
@@ -239,12 +233,19 @@ try{
       `Clicking ${name} must not open the attribute panel`);
   }
   await wait('.fabric-selected-actions');
-  await click('[data-val="shape"]','.swift-shape-picker');
-  await click('.swift-shape-picker .swift-segments button:first-child');
+  await click('[data-val="shape"]','.tray-section[data-tool=shape]');
+  await click('.tray-section[data-tool=shape] .swift-segments button:first-child');
   await click('[data-shape-kind="used"]');await sleep(700);
   const shapes=(await projects())[0].drafts[0].layers.filter(layer=>layer.type==='shape');
   assert.equal(shapes.length,2);
   assert.notEqual(shapes[0].id,shapes[1].id,'Copied used shape needs a new Scene identity');
+  // A reused shape is now placed at the same page center. Offset it so
+  // alignment followed by undo has an observable effect.
+  const place=pagePoints.shape;
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...place});
+  for(let step=1;step<=5;step++)await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:place.x+step*4,y:place.y});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:place.x+20,y:place.y});
+  await sleep(700);
   await click('[data-val="layers"]','.scene-layer-tree');
   assert.ok(await evaluate('document.querySelectorAll(".scene-layer-tree [role=treeitem]").length')>=2);
   const layerOrder=await evaluate('[...document.querySelectorAll(".scene-layer-tree > .scene-layer-branch > [data-scene-node]")].map(row=>row.dataset.sceneNode)');
@@ -259,10 +260,10 @@ try{
   await sleep(250);
   assert.notDeepEqual(await evaluate('[...document.querySelectorAll(".scene-layer-tree > .scene-layer-branch > [data-scene-node]")].map(row=>row.dataset.sceneNode)'),layerOrder,
     'Dragging a layer handle should persist its new order');
-  await click(`[data-scene-node="${shapes[0].id}"] [data-layer-pick]`);
   await click('.scene-layer-tree-toolbar button:first-child');
+  await click(`[data-scene-node="${shapes[0].id}"] [data-layer-pick]`);
   await click(`[data-scene-node="${shapes[1].id}"] [data-layer-pick]`);
-  await click('[data-val="layers"]');
+  await click('.scene-layer-tree-toolbar button:first-child');
   await wait('.fabric-selected-actions');
   await click('.canvas-context-tools [data-popover-anchor="arrange"]','.canvas-arrange-menu');
   await click('.canvas-arrange-menu button:first-child');
@@ -342,17 +343,9 @@ try{
   const inkID=(await projects())[0].drafts[0].layers.find(layer=>layer.type==='ink')?.id;
   assert.ok(inkID);
   await click(`[data-scene-node="${inkID}"] [data-layer-pick]`);
-  await sleep(350);
-  assert.ok(await evaluate(`(()=>{const selected=document.querySelector(${JSON.stringify(`[data-scene-node="${inkID}"]`)});
-    return selected?.classList.contains('selected')&&!!document.querySelector('.fabric-selected-actions')})()`),
-  'Ink picked in the layer tree must keep a visible editing frame');
-  const dismissPoint=await evaluate(`(()=>{const rect=document.querySelector('.upper-canvas').getBoundingClientRect();
-    return {x:rect.left+rect.width*.9,y:rect.top+rect.height*.9}})()`);
-  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...dismissPoint});
-  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...dismissPoint});
-  await sleep(150);
-  assert.ok(await evaluate('!!document.querySelector(".fabric-selected-actions")'),
-    'Closing the layer tree by tapping the paper must keep its selection');
+  await wait('.tray-section[data-tool=object] .fabric-selected-actions');
+  assert.ok(await evaluate('!!document.querySelector("[data-val=select][aria-pressed=true]")'),
+    'Picking a single layer returns to object editing');
   const inkBefore=(await projects())[0].drafts[0].layers.find(layer=>layer.id===inkID);
   const inkBounds=sceneLassoBounds((await projects())[0].drafts[0],[inkID]);
   const inkCenter=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
@@ -370,9 +363,9 @@ try{
   assert.ok(inkAfter.points[0].x>inkBefore.points[0].x+10,
     'Dragging an ink selection made through layers must move the persisted Scene stroke');
   await click('[data-val="layers"]','.scene-layer-tree');
-  assert.ok(await evaluate(`document.querySelector(${JSON.stringify(`[data-scene-node="${inkID}"]`)})?.classList.contains('selected')`),
-    'Reopened layer tree must reflect the object selected on the canvas');
-  await click('[data-val="layers"]');
+  assert.ok(await evaluate(`!!document.querySelector('[data-scene-node="${inkID}"] [data-layer-pick]')`));
+  assert.equal(await evaluate('document.querySelectorAll(".scene-layer-node.selected").length'),0,
+    'Switching tools clears the previous canvas selection');
   await click('[data-val="highlighter"]');
   const markerAt=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
     return {x:r.left+r.width*.2,y:r.top+r.height*.15}})()`);
@@ -459,7 +452,6 @@ try{
   await wait('.upper-canvas');
   await click('[data-val="layers"]','.scene-layer-tree');
   await click(`[data-scene-node="${savedGroupID}"] .scene-layer-pick`);
-  await click('[data-val="layers"]');
   await wait('.fabric-selected-actions[aria-label="组合操作"]');
   assert.ok(await evaluate('!!document.querySelector(".fabric-selected-actions[aria-label=组合操作]")'),
     'A saved and reopened group must be selectable with its editing frame');
@@ -467,7 +459,7 @@ try{
   if(!await evaluate('!!document.querySelector(".scene-layer-children .scene-layer-node")'))
     await click('.scene-layer-node[aria-expanded] .scene-layer-expand');
   await click(`[data-scene-node="${shapes[0].id}"] .scene-layer-pick`);
-  await click('[data-val="layers"]');
+  await wait('.tray-section[data-tool=object]');
   assert.ok(await evaluate('!!document.querySelector(".fabric-selected-actions")'),
     'A shape inside a merged group must remain selected on the canvas');
   const nestedBefore=(await projects())[0].drafts[0].layers.find(layer=>layer.type==='group')
@@ -494,19 +486,26 @@ try{
     'The nested shape must persist its changed local position');
   assert.deepEqual(nestedGroupAfter.localTransform,nestedGroupBefore,
     'Dragging a nested shape must not move its parent group');
-  await click('[data-val="material"]','.swift-material-picker');
-  await click('.swift-material-picker .swift-segments button:last-child');
+  await click('[data-val="select"]','.swift-material-picker');
+  await click('[data-material-tab=all]','[data-material-id="fabric-product-material"]');
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+  await wait('.journal-tray[data-docked=false]');
+  await click('[data-material-tab=all]','[data-material-id="fabric-product-material"]');
   assert.ok(await evaluate(`(()=>{const card=document.querySelector('[data-material-id="fabric-product-material"]');
     const picture=card.querySelector('.material-piece-image'),caption=card.querySelector('span:last-child');
-    const a=card.getBoundingClientRect(),p=picture.getBoundingClientRect(),c=caption.getBoundingClientRect();
+    const a=card.getBoundingClientRect(),p=picture.getBoundingClientRect();
     const popup=document.querySelector('.swift-material-picker').getBoundingClientRect();
-    return p.bottom<=c.top&&c.bottom<=a.bottom+1&&p.left>=a.left&&p.right<=a.right&&
+    return card.getAttribute('aria-label')&&getComputedStyle(caption).display==='none'&&
+      p.width>0&&p.height>0&&p.top>=a.top-1&&p.bottom<=a.bottom+1&&p.left>=a.left-1&&p.right<=a.right+1&&
       a.right<=popup.right&&a.left>=popup.left})()`),
-    'Phone material picker image and caption must stay within the card');
+    'Phone material picker image fits its card and the name stays accessible');
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+  await wait('.journal-tray[data-docked=true]');
+  await click('[data-material-tab=all]','[data-material-id="fabric-product-material"]');
   await click('[data-material-id="fabric-product-material"]');await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='material').length,1);
+  await click('[data-material-tab=used]','[data-picker-item]');
+  await click('[data-picker-item]','.fabric-selected-actions');
   const beforeMaterial=(await projects())[0].drafts[0];
   const originalMaterial=beforeMaterial.layers.find(layer=>layer.type==='material');
   await evaluate(`(()=>{window.__originalConfirm=window.confirm;window.__resizeConfirmations=[];window.confirm=message=>{window.__resizeConfirmations.push(message);return true;};})()`);
@@ -546,7 +545,8 @@ try{
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.find(layer=>layer.type==='material').opacity,.5,
     'Complete commits the staged overall opacity');
-  await click('[data-val="material"]','.swift-material-picker');
+  await click('[data-val="select"]','.swift-material-picker');
+  await click('[data-material-tab=used]','[data-picker-item]');
   assert.equal(await evaluate('document.querySelectorAll(".swift-material-picker [data-picker-item]").length'),1);
   await click('.swift-material-picker [data-picker-item]');await sleep(300);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='material').length,1,
@@ -558,12 +558,12 @@ try{
     JSON.stringify({material:(await projects())[0].drafts[0].layers.filter(layer=>layer.type==='material'),
       toast:await evaluate('document.querySelector("#toast")?.textContent'),
       park:await evaluate('document.querySelector("[data-act=park]")?.outerHTML')}));
-  await click('[data-val="material"]','.swift-material-picker');
-  await click('.swift-material-picker .swift-segments button:nth-child(2)');
+  await click('[data-val="select"]','.swift-material-picker');
+  await click('[data-material-tab=standby]','[data-picker-item]');
   await click('.swift-material-picker [data-picker-item]');await sleep(700);
   assert.equal((await projects())[0].drafts[0].layers.filter(layer=>layer.type==='material'&&!layer.isParked).length,1);
-  await click('[data-val="paper"]','.swift-popover');
-  await click('[role="menuitemradio"][aria-checked="false"]');
+  await click('[data-val="paper"]','.tray-section[data-tool=paper]');
+  await click('[data-paper=grid]');
   await sleep(700);
   assert.equal((await projects())[0].drafts[0].paperPattern,'grid');
   const scale=()=>evaluate('new DOMMatrix(getComputedStyle(document.querySelector("#canvas-page")).transform).a');

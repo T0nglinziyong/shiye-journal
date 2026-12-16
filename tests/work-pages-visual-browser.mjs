@@ -55,7 +55,7 @@ try{
     await b.click('[data-route="works"]','.works-grid');
     assert.equal(await b.evaluate('[...document.querySelectorAll(".works-grid .work-entry")].some(card=>card.textContent.includes("导入手账"))'),false,
       'work import entry stays hidden');
-    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".shelf-head #work-create"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:parseFloat(getComputedStyle(grid).columnGap),cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
+    const gallery=await b.evaluate('(()=>{const grid=document.querySelector(".work-book-gallery"),cover=document.querySelector(".work-book-shell"),create=document.querySelector(".shelf-head #work-create"),card=document.querySelector(".work-book-card[data-act=open-project]"),stage=card?.querySelector(".card-image");if(!grid||!cover||!create||!card||!stage)return null;const a=cover.getBoundingClientRect(),b=create.getBoundingClientRect();return {ratio:a.width/a.height,createWidth:b.width,coverWidth:a.width,stageWidth:stage.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns.split(" ").length,columnGap:Math.abs(grid.children[1].getBoundingClientRect().left-card.getBoundingClientRect().left)-card.getBoundingClientRect().width,cardBackground:getComputedStyle(card).backgroundColor,overflow:document.documentElement.scrollWidth-innerWidth}})()');
     assert.ok(gallery&&gallery.ratio>0&&gallery.ratio<1&&gallery.createWidth>=44&&gallery.overflow<=1,
       `works gallery should show full portrait notebooks with a visible header action or horizontal overflow: ${JSON.stringify(gallery)}`);
     if(width<=600){
@@ -63,12 +63,25 @@ try{
       assert.ok(gallery.columnGap>=20&&gallery.stageWidth<=150,
         `phone notebooks need breathing room without oversizing the covers: ${JSON.stringify(gallery)}`);
     }
-    const coverRatios=await b.evaluate('(()=>Object.fromEntries(["visual-slim","visual-wide"].map(id=>{const element=document.querySelector(`[data-id="${id}"] .work-book-shell`),rect=element?.getBoundingClientRect();return [id,rect?rect.width/rect.height:null]})))()');
-    assert.ok(Math.abs(coverRatios['visual-slim']-110/210)<.02&&Math.abs(coverRatios['visual-wide']-148/171)<.02,
-      `notebook covers should reflect their actual closed-page proportions: ${JSON.stringify(coverRatios)}`);
+    // The shelf reserves a bottom gutter for the stack of paper. Measure
+    // the cover against its available content box, excluding that gutter.
+    for(const [id,ratio] of [['visual-slim',110/210],['visual-wide',148/171]]){
+      const size=await b.evaluate(`(()=>{
+        const cover=document.querySelector('[data-id="${id}"] .work-book-shell');
+        const r=cover.getBoundingClientRect(),stage=cover.closest('.card-image');
+        const box=stage.getBoundingClientRect(),padding=parseFloat(getComputedStyle(stage).paddingBottom);
+        return {width:r.width,height:r.height,padding,stageWidth:box.width,stageHeight:box.height};
+      })()`);
+      const expectedWidth=size.stageWidth*Math.min(1,ratio/.75);
+      const expectedHeight=(size.stageHeight-size.padding)*Math.min(1,.75/ratio);
+      assert.ok(size.width>0&&size.height>0&&Math.abs(size.width-expectedWidth)<1&&
+        Math.abs(size.height-expectedHeight)<1&&Math.abs(size.width/ratio-size.height)<=size.padding+1,
+        `Notebook cover ${id} must fit the page proportions and shelf inset: ${JSON.stringify(size)}`);
+    }
     const libraryShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/works-${width}.png`,Buffer.from(libraryShot.data,'base64'));
-    await b.click('[data-id="visual-multipage"][data-act="open-project"]','#canvas-page');
+    await b.click('[data-id="visual-multipage"][data-act="open-project"]','.journal-fan');
+    await b.click('.journal-cta button','#canvas-page');
     if(width===390){
       const layout=await b.evaluate('(()=>{const h=document.querySelector(".swift-editor-head").getBoundingClientRect(),t=document.querySelector(".swift-editor-toolbar").getBoundingClientRect();return {headerHeight:h.height,toolbarHeight:t.height,scroll:document.documentElement.scrollWidth,more:!!document.querySelector(".mobile-editor-more")}})()');
       assert.ok(layout.headerHeight<=54&&layout.toolbarHeight<=54&&layout.scroll<=width+1&&layout.more,
@@ -150,77 +163,76 @@ try{
       assert.equal(await b.evaluate('document.querySelector(".selection-more-menu .popover-content>button:nth-child(2)").disabled'),false);
       await b.click('.work-pages-select-toggle');
     }
-    const geometry=await b.evaluate('(()=>{const p=document.querySelector(".work-pages-panel").getBoundingClientRect(),h=document.querySelector(".work-pages-panel>header").getBoundingClientRect(),e=document.querySelector(".swift-editor-head").getBoundingClientRect();return {panel:p.toJSON(),overviewHeader:h.toJSON(),head:e.toJSON(),viewport:innerWidth,scroll:document.documentElement.scrollWidth}})()');
+    const geometry=await b.evaluate(`(()=>{
+      const reader=document.querySelector('.journal-reader[open]'),head=reader.querySelector('header');
+      return {panel:reader.getBoundingClientRect().toJSON(),header:head.getBoundingClientRect().toJSON(),
+        centers:['strong','.journal-home','.journal-modes'].map(s=>{const r=head.querySelector(s).getBoundingClientRect();return r.top+r.height/2;}),
+        scroll:document.documentElement.scrollWidth};
+    })()`);
     assert.ok(geometry.panel.width<=width&&geometry.scroll<=width+1,JSON.stringify(geometry));
-    if(width<700)assert.ok(geometry.panel.top<=1&&geometry.overviewHeader.top<=1&&geometry.overviewHeader.bottom>=56,
-      'mobile overview header must cover the editor toolbar: '+JSON.stringify(geometry));
-    if(width===390){
-      const headerCenters=await b.evaluate('(()=>{const header=document.querySelector(".work-pages-panel>header"),title=header.querySelector("strong"),back=header.querySelector(".work-pages-close"),select=header.querySelector(".work-pages-select-toggle");return [title,back,select].map(node=>{const r=node.getBoundingClientRect();return (r.top+r.bottom)/2;});})()');
-      assert.ok(Math.max(...headerCenters)-Math.min(...headerCenters)<2,
-        `overview title must align with both actions: ${JSON.stringify(headerCenters)}`);
-    }
-    await b.click('.work-pages-close');
+    assert.ok(geometry.panel.top<=1&&geometry.header.top<=1&&geometry.header.bottom>=46,JSON.stringify(geometry));
+    assert.ok(Math.max(...geometry.centers)-Math.min(...geometry.centers)<2,JSON.stringify(geometry));
+    await b.click('.journal-home','#canvas-page');
     if(width===390){
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
       await b.click('.work-page-tile:first-child .work-page-select','#canvas-page');
-      await b.evaluate('document.querySelector(".work-pages-close")?.click()');
-      const swipe=async(forward,expected)=>{
-        const point=await b.evaluate(`(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*${forward?.58:.42},y:Math.max(s.top+20,r.top-45)}})()`);
-        const dx=forward?-110:110;
-        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:2}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-        await b.wait('.work-page-flip-overlay');
-        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")],paper=document.querySelector("#canvas-page").getBoundingClientRect(),underlay=document.querySelector(".work-page-flip-underlay").getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter,paper:[paper.x,paper.y,paper.width,paper.height],underlay:[underlay.x,underlay.y,underlay.width,underlay.height]}})()');
-        assert.equal(during.text,expected);
-        assert.ok(during.left<80&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
-        assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
-        assert.ok(during.imagesReady&&during.filter==='none',
-          `decoded pages should paint without a flattening filter: ${JSON.stringify(during)}`);
-        assert.ok(during.paper.every((value,index)=>Math.abs(value-during.underlay[index])<.5),
-        `page preview must stay on the live paper pixels: ${JSON.stringify(during)}`);
-        for(let tries=0;tries<100&&await b.evaluate('!!document.querySelector(".work-page-flip-overlay")');tries++)await b.sleep(20);
-        assert.equal(await b.evaluate('!!document.querySelector(".work-page-flip-overlay")'),false,'page turn must finish');
-        assert.equal(await b.evaluate('!!document.querySelector(".editor-page-counter")'),true,
-          'page number must remain visible after the turn; '+JSON.stringify(b.consoleMessages.slice(-4)));
+      // Page navigation now lives in the continuous reader. The editor
+      // reserves paper gestures for the active creation tool.
+      const openReader=async()=>b.click('[data-act="back-works"]','.journal-fan');
+      const counter=()=>b.evaluate('document.querySelector(".journal-cta [aria-live]").textContent.trim()');
+      const expectPage=async expected=>{
+        for(let i=0;i<90&&await counter()!==expected;i++)await b.sleep(25);
+        assert.equal(await counter(),expected);
+        assert.ok(await b.evaluate(`(()=>{
+          const canvas=document.querySelector('.journal-fan'),r=canvas.getBoundingClientRect();
+          const label=document.querySelector('.journal-cta span').getBoundingClientRect();
+          return canvas.width>0&&canvas.height>0&&label.top>=r.bottom-1&&label.bottom<=innerHeight+1&&
+            document.querySelectorAll('.journal-fan').length===1&&!document.querySelector('#canvas-page');
+        })()`));
       };
+      const swipe=async forward=>{
+        const r=await b.evaluate('document.querySelector(".journal-fan").getBoundingClientRect().toJSON()');
+        const point={x:r.left+r.width*(forward?.75:.25),y:r.top+r.height/2,id:2};
+        const dx=r.width*.46*(forward?-1:1);
+        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        for(let i=1;i<=5;i++)await b.command('Input.dispatchTouchEvent',{type:'touchMove',
+          touchPoints:[{...point,x:point.x+dx*i/5}]});
+        // Hold at the destination to distinguish one page from a fling.
+        await b.sleep(120);
+        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      };
+      await openReader();
+      await expectPage('1 / 2');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-      await swipe(true,'1 / 2');
-      await swipe(true,'2 / 3');
-      await b.sleep(350);
-      await swipe(false,'3 / 3');
-      await swipe(false,'2 / 3');
-      const returned=await b.evaluate('(()=>({pages:document.querySelectorAll("#canvas-page").length,wraps:document.querySelectorAll(".page-wrap").length,stage:document.querySelector(".editor-stage").getBoundingClientRect().toJSON(),wrapsRect:[...document.querySelectorAll(".page-wrap")].map(x=>x.getBoundingClientRect().toJSON()),counter:document.querySelector(".editor-page-counter")?.textContent.trim()}))()');
-      assert.equal(returned.pages,1,'returning to an earlier page must remove old Fabric canvases');
-      assert.equal(returned.wraps,1,'returning to an earlier page must remove old page wrappers');
-      assert.equal(returned.counter,'1 / 3');
-      assert.ok(returned.wrapsRect[0].bottom<=returned.stage.bottom+1,
-        'the only page must remain inside the editor viewport');
-      const returnShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
-      await writeFile('/tmp/shiye-work-pages/return-390.png',Buffer.from(returnShot.data,'base64'));
-      const rapidPoint=await b.evaluate('(()=>{const r=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {x:r.left+r.width*.58,y:Math.max(s.top+20,r.top-45)}})()');
-      const rapidSwipe=async id=>{
-        await b.command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...rapidPoint,id}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:rapidPoint.x-110,y:rapidPoint.y,id}]});
-        await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      };
-      await rapidSwipe(12);
-      await b.wait('.work-page-flip-overlay');
-      await b.sleep(110);
-      await rapidSwipe(13);
-      for(let tries=0;tries<150;tries++){
-        const ready=await b.evaluate('document.querySelector(".editor-page-counter")?.textContent.trim()==="3 / 3"&&!document.querySelector(".work-page-flip-overlay")');
-        if(ready)break;
-        await b.sleep(20);
-      }
-      const rapidResult=await b.evaluate('({counter:document.querySelector(".editor-page-counter")?.textContent.trim(),turn:document.querySelector(".work-page-flip-counter")?.textContent.trim()})');
-      assert.equal(rapidResult.counter,'3 / 3',
-        `a second swipe during the first animation must reach the next page: ${JSON.stringify(rapidResult)}`);
+      await swipe(true);await expectPage('2 / 2');
+      await b.click('[data-page-action=add]','#canvas-page');
+      await openReader();await expectPage('3 / 3');
+      await swipe(false);await expectPage('2 / 3');
+      await swipe(false);await expectPage('1 / 3');
+      const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      await writeFile('/tmp/shiye-work-pages/reader-390.png',Buffer.from(shot.data,'base64'));
+      await b.click('.journal-cta button','.upper-canvas');
+      const returned=await b.evaluate(`(()=>{
+        const stage=document.querySelector('.editor-stage').getBoundingClientRect();
+        const wrap=document.querySelector('.page-wrap').getBoundingClientRect();
+        return {pages:document.querySelectorAll('#canvas-page').length,wraps:document.querySelectorAll('.page-wrap').length,
+          label:document.querySelector('.editor-page-overview-trigger').getAttribute('aria-label'),
+          fits:wrap.top>=stage.top-1&&wrap.bottom<=stage.bottom+1};
+      })()`);
+      assert.deepEqual(returned,{pages:1,wraps:1,label:'总览，第 1 / 3 页',fits:true});
+      await openReader();
+      await b.click('.journal-scrub [aria-label=下一页]');
+      await b.click('.journal-scrub [aria-label=下一页]');
+      await expectPage('3 / 3');
+      await b.click('.journal-cta button','#canvas-page');
+      await b.wait('.editor-page-overview-trigger[aria-label="总览，第 3 / 3 页"]');
       await b.command('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
-    await b.click('[data-act="back-works"]','.works-grid');
+    await b.click('[data-act="back-works"]','.journal-fan');
+    await b.click('.journal-home','.works-grid');
     if(width===390){
-      await b.click('[data-id="visual-landscape"][data-act="open-project"]','#canvas-page');
+      await b.click('[data-id="visual-landscape"][data-act="open-project"]','.journal-fan');
+      await b.click('.journal-cta button','#canvas-page');
       assert.equal(await b.evaluate('document.querySelectorAll(".editor-virtual-neighbor").length'),0,
         'fixed spread notebooks must not create a virtual neighbor');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
@@ -234,21 +246,25 @@ try{
         'two spread scenes must be represented by two whole-page tiles');
       await b.click('.work-page-tile:nth-child(2) .work-page-select','#canvas-page');
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:nth-child(3)');
+      await b.click('.mobile-editor-more-menu>button:nth-child(4)');
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
         'adding after a spread inserts one complete spread page');
       const spreadShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
-      await b.click('.work-pages-close');
-      await b.click('[data-act="back-works"]','.works-grid');
+      await b.click('.journal-home','#canvas-page');
+      await b.click('[data-act="back-works"]','.journal-fan');
+      await b.click('.journal-home','.works-grid');
     }
   }
   await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await b.click('[data-id="visual-long"][data-act="open-project"]','#canvas-page');
+  await b.click('[data-id="visual-long"][data-act="open-project"]','.journal-fan');
+  await b.click('.journal-cta button','#canvas-page');
   await b.click('.editor-page-overview-trigger','.work-pages-panel');
   await b.wait('.work-page-tile:nth-child(16)');
   await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
+  await b.evaluate('document.querySelector(".work-pages-list").scrollTop=0');
+  await b.sleep(100);
   const longPoints=await b.evaluate(`(()=>{const tiles=[...document.querySelectorAll('.work-page-tile')],
     r=tiles[0].getBoundingClientRect(),s=tiles[1].getBoundingClientRect(),list=document.querySelector('.work-pages-list').getBoundingClientRect();
     return {first:{x:r.left+r.width/2,y:r.top+r.height/2},second:{x:s.left+s.width/2,y:s.top+s.height/2},

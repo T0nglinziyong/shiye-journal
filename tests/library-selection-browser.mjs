@@ -111,24 +111,14 @@ try{
         'Works no longer exposes a draft tab');
       assert.equal(await evaluate('!!document.querySelector(".library-management-tray:not([hidden])")'),false);
     }
-    if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');
-    await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');
-    if(w===390){
-      await openSeries();
-      assert.ok((await labels('.view-head .actions')).includes('选择'),'Entering Series must clear Works selection');
-      await click('[data-route="works"]','#view[data-rendered-route="works"] .works-grid');
-      await named('.view-head .actions','选择');await click('[data-act="open-project"][data-id="selection-work"]');
-    }
-    await named('.library-management-tray:not([hidden])','更多操作');
-    await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
-    assert.deepEqual(await labels('.selection-side-panel'),['已使用','未使用']);
-    assert.ok(await evaluate('(()=>{const a=document.querySelector(".selection-side-panel").getBoundingClientRect(),b=document.querySelector(".selection-more-menu").getBoundingClientRect();return a.right<=b.left-5||b.right<=a.left-5;})()'),'Works status panel must not obscure More');
-    await named('.selection-side-panel','已使用');await sleep(150);
-    assert.equal((await records('projects')).find(row=>row.id==='selection-work').isUsed,true);
-    await named('.library-management-tray:not([hidden])','更多操作');
-    await named('.selection-more-menu','设置状态 ›');await wait('.selection-side-panel');
-    await named('.selection-side-panel','未使用');await sleep(150);
-    assert.equal((await records('projects')).find(row=>row.id==='selection-work').isUsed,false);
+    assert.equal(await evaluate('!!document.querySelector(".journal-shelf :is(.material-topbar-select,#work-search,.swift-tabs)")'),false);
+    await click('[data-id="selection-work"] .work-card-more','#project-meta-title');
+    assert.equal(await evaluate('document.querySelector("#project-meta-title").value'),'选择验收作品');
+    await click('#project-dialog-close');
+    await click('[data-act="open-project"][data-id="selection-work"]','.journal-fan');
+    await click('.journal-home','.works-grid');
+    assert.equal((await records('projects')).find(row=>row.id==='selection-work').isUsed,false,
+      'Browsing a notebook must preserve its existing status');
     await openSeries();await click('[data-view=flat]','.asset-grid');if((await labels('.view-head .actions')).includes('完成'))await named('.view-head .actions','完成');await named('.view-head .actions','选择');await click('[data-act="detail"][data-id="selection-a"]');await named('.library-management-tray:not([hidden])','加入搭配');assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] h3 .basket-card-check")'));await capture('basket-title-check',w,h);
     await click('[data-route="matching"]','.matching-page');await openSeries();await click('[data-view=flat]','.asset-grid');assert.ok(await evaluate('!!document.querySelector("[data-act=detail][data-id=selection-a] .basket-card-check")'));assert.equal(await evaluate('!!document.querySelector(".swift-tray:not([hidden])")'),false);
     await click('.catalog-pill:not(.catalog-sort-pill)','.catalog-control-popover');
