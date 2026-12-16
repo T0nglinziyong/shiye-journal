@@ -63,9 +63,21 @@ try{
       assert.ok(gallery.columnGap>=20&&gallery.stageWidth<=150,
         `phone notebooks need breathing room without oversizing the covers: ${JSON.stringify(gallery)}`);
     }
-    const coverRatios=await b.evaluate('(()=>Object.fromEntries(["visual-slim","visual-wide"].map(id=>{const element=document.querySelector(`[data-id="${id}"] .work-book-shell`),rect=element?.getBoundingClientRect();return [id,rect?rect.width/rect.height:null]})))()');
-    assert.ok(Math.abs(coverRatios['visual-slim']-110/210)<.02&&Math.abs(coverRatios['visual-wide']-148/171)<.02,
-      `notebook covers should reflect their actual closed-page proportions: ${JSON.stringify(coverRatios)}`);
+    // The shelf reserves a bottom gutter for the stack of paper. Measure
+    // the cover against its available content box, excluding that gutter.
+    for(const [id,ratio] of [['visual-slim',110/210],['visual-wide',148/171]]){
+      const size=await b.evaluate(`(()=>{
+        const cover=document.querySelector('[data-id="${id}"] .work-book-shell');
+        const r=cover.getBoundingClientRect(),stage=cover.closest('.card-image');
+        const box=stage.getBoundingClientRect(),padding=parseFloat(getComputedStyle(stage).paddingBottom);
+        return {width:r.width,height:r.height,padding,stageWidth:box.width,stageHeight:box.height};
+      })()`);
+      const expectedWidth=size.stageWidth*Math.min(1,ratio/.75);
+      const expectedHeight=(size.stageHeight-size.padding)*Math.min(1,.75/ratio);
+      assert.ok(size.width>0&&size.height>0&&Math.abs(size.width-expectedWidth)<1&&
+        Math.abs(size.height-expectedHeight)<1&&Math.abs(size.width/ratio-size.height)<=size.padding+1,
+        `Notebook cover ${id} must fit the page proportions and shelf inset: ${JSON.stringify(size)}`);
+    }
     const libraryShot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`/tmp/shiye-work-pages/works-${width}.png`,Buffer.from(libraryShot.data,'base64'));
     await b.click('[data-id="visual-multipage"][data-act="open-project"]','.journal-fan');
@@ -220,7 +232,7 @@ try{
     await b.click('.journal-home','.works-grid');
     if(width===390){
       await b.click('[data-id="visual-landscape"][data-act="open-project"]','.journal-fan');
-    await b.click('.journal-cta button','#canvas-page');
+      await b.click('.journal-cta button','#canvas-page');
       assert.equal(await b.evaluate('document.querySelectorAll(".editor-virtual-neighbor").length'),0,
         'fixed spread notebooks must not create a virtual neighbor');
       const spreadLayout=await b.evaluate('(()=>{const p=document.querySelector("#canvas-page").getBoundingClientRect(),s=document.querySelector(".editor-stage").getBoundingClientRect();return {page:p.toJSON(),stage:s.toJSON(),screen:innerWidth}})()');
@@ -234,7 +246,7 @@ try{
         'two spread scenes must be represented by two whole-page tiles');
       await b.click('.work-page-tile:nth-child(2) .work-page-select','#canvas-page');
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:nth-child(3)');
+      await b.click('.mobile-editor-more-menu>button:nth-child(4)');
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
         'adding after a spread inserts one complete spread page');
@@ -242,15 +254,17 @@ try{
       await writeFile('/tmp/shiye-work-pages/spread-390.png',Buffer.from(spreadShot.data,'base64'));
       await b.click('.journal-home','#canvas-page');
       await b.click('[data-act="back-works"]','.journal-fan');
-    await b.click('.journal-home','.works-grid');
+      await b.click('.journal-home','.works-grid');
     }
   }
   await b.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await b.click('[data-id="visual-long"][data-act="open-project"]','.journal-fan');
-    await b.click('.journal-cta button','#canvas-page');
+  await b.click('.journal-cta button','#canvas-page');
   await b.click('.editor-page-overview-trigger','.work-pages-panel');
   await b.wait('.work-page-tile:nth-child(16)');
   await b.click('.work-pages-select-toggle','.work-pages-selection-bar');
+  await b.evaluate('document.querySelector(".work-pages-list").scrollTop=0');
+  await b.sleep(100);
   const longPoints=await b.evaluate(`(()=>{const tiles=[...document.querySelectorAll('.work-page-tile')],
     r=tiles[0].getBoundingClientRect(),s=tiles[1].getBoundingClientRect(),list=document.querySelector('.work-pages-list').getBoundingClientRect();
     return {first:{x:r.left+r.width/2,y:r.top+r.height/2},second:{x:s.left+s.width/2,y:s.top+s.height/2},
