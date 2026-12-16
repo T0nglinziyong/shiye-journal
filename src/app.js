@@ -1071,7 +1071,8 @@ function render(){
         }).catch(()=>{/* The cover remains usable while a larger image retries. */});
         return cover;
       },
-      onFabricSelection:(ids,bounds)=>{if(state.tool==='scissors')return;
+      onFabricSelection:(ids,bounds)=>{
+        if(!['select','text','lasso'].includes(state.tool))return;
         const next=ids.length===1?ids[0]:null;
         // The property window edits one staged object. Canvas selection
         // events must not silently switch or close that transaction.
@@ -1832,7 +1833,7 @@ async function runAppAction(action,id,value){try{
   }
   if(state.route==='editor'&&state.cutSession&&
     !/^fabric-cut-/.test(action)&&
-    !['fabric-tool','fabric-select-layer','fabric-fit-view','zoom-in','zoom-out',
+    !['fabric-tool','fabric-fit-view','zoom-in','zoom-out',
       'undo','redo','back-works','editor-done'].includes(action)){
     toast('请先完成或放弃剪刀操作');return;
   }
@@ -2774,7 +2775,9 @@ async function runAppAction(action,id,value){try{
     const leaves=sceneLayerEntries(d,{hidden:true}).filter(entry=>selected.has(entry.value.id)||
       entry.parents.some(parent=>selected.has(parent.id))).map(entry=>entry.value.id);
     state.fabricSelectionBounds=leaves.length?sceneLassoBounds(d,leaves):null;
-    state.fabricInspectorOpen=false;state.tool='select';render();break;
+    state.fabricInspectorOpen=false;
+    if(!id.add)state.tool='select';
+    render();break;
   }
   case 'fabric-layer-operation':{
     const d=current(),node=findSceneNode(d,id?.id);if(!d||!node)break;
@@ -3006,9 +3009,6 @@ async function runAppAction(action,id,value){try{
       applySceneNodePatch(d,item.id,{isParked:false},{policy:USER_SCENE_POLICY});saveProject();}
     state.selected=item.id;state.multiSelected=[item.id];state.tool='select';render();break;
   }
-  case 'fabric-select-layer':if(state.tool==='scissors')break;
-    state.selected=id;state.multiSelected=[id];
-    if(!state.cutSession)state.tool='select';render();break;
   case 'fabric-paper':{
     const d=current();if(!d)break;
     if(id==='pattern'&&['plain','grid','lines','dots'].includes(value)){
@@ -5708,7 +5708,6 @@ const editorTyping=()=>state.editingTextID||document.activeElement?.isContentEdi
   document.activeElement?.matches?.('textarea[data-fabric="textarea"], .canvas-inline-text');
 const refitEditor=()=>{if(state.route!=='editor'||editorTyping())return;clearTimeout(viewportTimer);viewportTimer=setTimeout(()=>{if(state.route!=='editor'||editorTyping())return;if(editorPointers.size){refitEditor();return;}view.editorLayoutSize={width:window.innerWidth,height:window.innerHeight};render();},120);};
 window.addEventListener('resize',refitEditor);
-window.visualViewport?.addEventListener('resize',refitEditor);
 // Desktop file drop is equivalent to the regular import path; no drag
 // target overlays the editing canvas or iPad/Pencil UI.
 setShellActions({

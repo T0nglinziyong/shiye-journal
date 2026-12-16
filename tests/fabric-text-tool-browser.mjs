@@ -42,6 +42,18 @@ for(const mobile of [true,false]){
       return {x:r.left+r.width*.5,y:r.top+r.height*.5};})()`);
     await tap(await point());
     await expectTyping();
+    assert.ok(await evaluate('parseFloat(getComputedStyle(document.activeElement).fontSize)>=16'));
+    if(mobile){
+      const geometry=()=>evaluate(`['#canvas-page','.upper-canvas','.journal-tray'].map(selector=>{
+        const r=document.querySelector(selector).getBoundingClientRect();return [r.width,r.height];})`);
+      const before=await geometry();
+      for(const height of [630,490,620,844]){
+        await command('Emulation.setDeviceMetricsOverride',{mobile,width:390,height,deviceScaleFactor:2});
+        await sleep(180);
+        assert.deepEqual(await geometry(),before,'keyboard must not refit the page or shrink the tray');
+        await expectTyping();
+      }
+    }
     await command('Input.insertText',{text:'拾页'});
     await sleep(700);
     const first=await layers(),text=first.find(n=>n.type==='text');

@@ -139,6 +139,21 @@ for(const [width,height] of [[320,640],[390,844],[700,1024],[768,1024],[1024,768
   await waitFor(()=>win.document.querySelectorAll('.desk-filters button').length===4);
   click(rail+' [data-val=text]');
   await waitFor(()=>!!win.document.querySelector('.desk-format [aria-label="粗体"]'));
+  if(width===390||width===1024){
+    const page=$('#canvas-page');
+    const bounds=()=>[page.style.width,page.style.height,tray.style.height];
+    const before=bounds();
+    const keyboard=win.document.createElement('textarea');
+    keyboard.dataset.fabric='textarea';
+    win.document.body.append(keyboard);
+    keyboard.focus();
+    for(const h of [height-260,height-340,height]){
+      win.innerHeight=h;win.dispatchEvent(new win.Event('resize'));
+      await new Promise(resolve=>setTimeout(resolve,40));
+      assert.deepEqual(bounds(),before,'Keyboard resize must preserve page and tray dimensions');
+    }
+    keyboard.blur();keyboard.remove();
+  }
   click(rail+' [data-val=select]');
   await waitFor(()=>!!win.document.querySelector('.journal-tray [data-tool=match]'));
   const canvas=$('#canvas-page');

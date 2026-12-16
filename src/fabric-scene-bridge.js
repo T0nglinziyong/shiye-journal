@@ -80,7 +80,10 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     }
     initHiddenTextarea(){
       super.initHiddenTextarea();
-      this.hiddenTextarea.style.position='fixed';
+      // The input lives on document.body, outside the scaled canvas. Fabric's
+      // default 1px font and glyph-sized padding can trigger iOS focus zoom.
+      Object.assign(this.hiddenTextarea.style,{position:'fixed',fontSize:'16px',
+        lineHeight:'16px',padding:'0',border:'0',minHeight:'0',minWidth:'0'});
       // Fabric focuses its hidden input when editing starts. A document-
       // positioned input can scroll the whole editor horizontally on iOS.
       const focus=this.hiddenTextarea.focus.bind(this.hiddenTextarea);

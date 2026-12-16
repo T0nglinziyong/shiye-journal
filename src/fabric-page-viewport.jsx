@@ -62,8 +62,9 @@ export function FabricPageViewport({draft,width,height,zoom=1,initialPan,onViewp
       if(event.pointerType==='pen'&&mode!=='select')return;
       const lassoOutside=mode==='lasso'&&latest.current.selectionFrameActive&&
         !latest.current.canTransform?.(event);
+      const navigateOnly=['shape','paper','layers'].includes(mode);
       const navigate=fingerNavigatesCanvas({pointerType:event.pointerType,tool:mode,iPad})||
-        (mode==='select'||lassoOutside)&&(event.pointerType==='touch'||event.button===0)||event.button===1;
+        (mode==='select'||navigateOnly||lassoOutside)&&(event.pointerType==='touch'||event.button===0)||event.button===1;
       // An empty press outside the paper still dismisses an active lasso.
       // Track its release without claiming the gesture from editor controls.
       if(!navigate&&event.pointerType!=='touch'&&

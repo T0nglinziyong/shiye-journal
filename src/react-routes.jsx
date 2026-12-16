@@ -63,7 +63,7 @@ import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
   compatibleWorkPageTarget} from './work-pages.js';
 import {compareWorksForCatalog} from './work-catalog-sort.js';
 import {JournalBrowser} from './journal-browser.jsx';
-import {WorkbenchTray,useMobileEditor} from './mobile-workbench.jsx';
+import {WorkbenchTray,useEditorViewport} from './mobile-workbench.jsx';
 import {catalogVisibleItems} from './catalog-pagination.js';
 import {assetSearchTerms,searchAssets} from './asset-query.js';
 import {selectionActive} from './library-selection-model.js';
@@ -1417,7 +1417,6 @@ function FabricSelectedActions({material=false,onAction,mode='object',canUngroup
 
 // Fabric owns the single editable canvas; React owns its surrounding controls.
 const editorFabricCanvases=new Map();
-let editorFittedViewportHeight=0;
 
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
@@ -1497,7 +1496,8 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   const project=state.activeProject;
   const [entryCover,setEntryCover]=useState(()=>state.editorEntryPreview||null);
   const stageBlankPress=useRef(null);
-  const mobile=useMobileEditor();
+  const {width:viewportWidth,height:viewportHeight}=useEditorViewport();
+  const mobile=viewportWidth<700;
   const [tray,setTray]=useState(null);
   if(!project||!draft)return null;
   const temporary=!!project.matchingTemporary;
@@ -1505,13 +1505,9 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   const selectedGroup=findSceneNode(draft,state.selected)?.type==='group';
   const selectedIDs=state.multiSelected||[];
   const canUngroup=!!selectionGroupID(draft,selectedIDs);
-  const visibleHeight=window.visualViewport?.height||window.innerHeight;
-  const typing=!!state.editingTextID||document.activeElement?.matches?.('textarea[data-fabric="textarea"], .canvas-inline-text');
-  if(!typing)editorFittedViewportHeight=visibleHeight;
-  const viewportHeight=typing?Math.max(visibleHeight,editorFittedViewportHeight):visibleHeight;
-  const availableWidth=Math.max(180,window.innerWidth-inset.left-inset.right-(window.innerWidth<700?24:72)-
-    (state.pageOverviewOpen&&window.innerWidth>700?264:0));
-  const availableHeight=Math.max(mobile?88:180,viewportHeight-inset.bottom-(window.innerWidth<700?146:120));
+  const availableWidth=Math.max(180,viewportWidth-inset.left-inset.right-(mobile?24:72)-
+    (state.pageOverviewOpen&&viewportWidth>700?264:0));
+  const availableHeight=Math.max(mobile?88:180,viewportHeight-inset.bottom-(mobile?146:120));
   const pages=workVisiblePages(project),activeSide='page';
   const pageIndex=Math.max(0,pages.findIndex(page=>page.leaves.some(leaf=>
     leaf.draftID===draft.id&&leaf.side===activeSide)));
@@ -1521,6 +1517,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   const width=Math.min(availableWidth,availableHeight*draft.canvas.width/draft.canvas.height);
   const scale=width/draft.canvas.width,height=draft.canvas.height*scale;
   const canTransformSelected=event=>{
+    if(state.tool!=='select'&&state.tool!=='lasso')return false;
     if(!state.selected&&(state.multiSelected||[]).length<2)return false;
     const canvas=editorFabricCanvases.get(draft.id);
     if(!canvas)return false;
@@ -1580,7 +1577,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
           pageID={activeLeafID} temporary={temporary}/>
       </div></div>
-    <WorkbenchTray mobile={mobile} onHost={setTray}/>
+    <WorkbenchTray mobile={mobile} viewportHeight={viewportHeight} onHost={setTray}/>
     <FabricEditorToolbar selectionActions={selectionActions} mobile={mobile} tray={tray} loadAsset={loadFabricAsset}
       dropPoint={(clientX,clientY)=>{
       const canvas=editorFabricCanvases.get(draft.id);
@@ -1593,7 +1590,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     {!temporary?<FabricCutPanel tray={tray} state={state} draft={draft} onAction={onAction}/>:null}
 
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
-      data-react-page="editor" data-book={draft.pageMode} style={{paddingLeft:inset.left,paddingRight:inset.right,paddingBottom:inset.bottom,boxSizing:'border-box'}}><section className="editor-stage"
+      data-react-page="editor" data-book={draft.pageMode} style={{'--editor-height':viewportHeight+'px',paddingLeft:inset.left,paddingRight:inset.right,paddingBottom:inset.bottom,boxSizing:'border-box'}}><section className="editor-stage"
       onPointerDown={event=>{
         stageBlankPress.current=event.target===event.currentTarget?
           {id:event.pointerId,x:event.clientX,y:event.clientY}:null;
@@ -1625,6 +1622,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           if(state.selected||state.multiSelected?.length)onAction('fabric-clear-selection');
           return;
         }
+        if(state.tool!=='select')return;
         const canvas=editorFabricCanvases.get(draft.id);
         if(!canvas)return;
         const {scene:point,viewport}=fabricPointer(canvas,event);
@@ -1634,10 +1632,6 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
         const hit=[...canvas.getObjects()].reverse().find(object=>
           selectableFabricObjectAt(canvas,object,point,viewport))||
           selectableTextFrameAt(canvas,point);
-        if(hit&&event.pointerType==='touch'&&['pen','highlighter','eraser'].includes(state.tool)){
-          onAction('fabric-select-layer',hit.sceneID);
-          return;
-        }
         if(hit)canvas.setActiveObject(hit);
         else{
           canvas.discardActiveObject();

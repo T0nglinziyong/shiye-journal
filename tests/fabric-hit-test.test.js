@@ -50,3 +50,14 @@ test('real Fabric objects accept plain pointer coordinates in the painted hit-te
  assert.equal(selectableFabricObjectAt({isTargetTransparent:()=>false},object,{x:12,y:12},{x:12,y:12}),true);
  assert.equal(selectableFabricObjectAt({isTargetTransparent:()=>true},object,{x:80,y:80},{x:80,y:80}),false);
 });
+
+test('disabled object picking never falls through to text, even inside text bounds',()=>{
+  const hit={sceneType:'text',...rect(0,0,50,50)};
+  const pointer={x:10,y:10};
+  const canvas={skipTargetFind:true,findTarget:()=>({subTargets:[]}),
+    getActiveObject:()=>null,getObjects:()=>[hit],getScenePoint:()=>pointer};
+  installSelectionFramePriority(canvas);
+  assert.equal(canvas.findTarget({}).target,undefined);
+  canvas.skipTargetFind=false;
+  assert.equal(canvas.findTarget({}).target,hit);
+});

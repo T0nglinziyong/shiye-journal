@@ -477,3 +477,21 @@ test('nested rotated spatial group masks use the stable local frame rather than 
   delete inner.layoutBox;await assert.rejects(projection.fromNode(outer),/layoutBox/);
  }finally{await display.dispose();}
 });
+
+test('Fabric focuses a fixed, readable keyboard target without scaling the page text',async()=>{
+  const canvas=new fabric.Canvas(null,{width:400,height:400});
+  try{
+    const object=await bridge.fromNode({id:'focus',type:'text',content:'输入',x:140,y:90,
+      width:120,height:80,fontSize:12,style:'serif',color:'#30463d'});
+    canvas.add(object);canvas.setActiveObject(object);
+    const size=object.fontSize;
+    object.enterEditing();
+    const input=object.hiddenTextarea;
+    assert.equal(input.ownerDocument.activeElement,input);
+    assert.equal(input.style.position,'fixed');
+    assert.ok(parseFloat(input.style.fontSize)>=16);
+    assert.equal(parseFloat(input.style.paddingTop),0);
+    assert.equal(object.fontSize,size);
+    object.exitEditing();
+  }finally{await canvas.dispose();}
+});
