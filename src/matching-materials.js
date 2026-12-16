@@ -191,6 +191,8 @@ export function rankRecommendationCandidates(scored,direction='全部'){
  if(mode==='换一个')return [];
  const ranked=scored.filter(row=>mode==='全部'||row.directionScores[mode]>0).map(row=>mode==='全部'?row:{...row,score:row.directionScores[mode]+row.penalty,reasons:row.directionReasons[mode]})
   .sort((a,b)=>b.score-a.score||String(a.asset.id).localeCompare(String(b.asset.id)));
+ // Similar alternatives are desirable when replacing a particular layer.
+ if(ranked[0]?.replacement)return ranked;
  const front=diversifyRecommendations(ranked.slice(0,96),{limit:18}),chosen=new Set(front.map(row=>row.asset.id));
  return [...front,...ranked.filter(row=>!chosen.has(row.asset.id))];
 }
