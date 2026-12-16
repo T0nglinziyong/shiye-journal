@@ -151,15 +151,15 @@ try{
       assert.equal(await b.evaluate('document.querySelector(".selection-more-menu .popover-content>button:nth-child(2)").disabled'),false);
       await b.click('.work-pages-select-toggle');
     }
-    const geometry=await b.evaluate('(()=>{const p=document.querySelector(".work-pages-panel").getBoundingClientRect(),h=document.querySelector(".work-pages-panel>header").getBoundingClientRect(),e=document.querySelector(".swift-editor-head").getBoundingClientRect();return {panel:p.toJSON(),overviewHeader:h.toJSON(),head:e.toJSON(),viewport:innerWidth,scroll:document.documentElement.scrollWidth}})()');
+    const geometry=await b.evaluate(`(()=>{
+      const reader=document.querySelector('.journal-reader[open]'),head=reader.querySelector('header');
+      return {panel:reader.getBoundingClientRect().toJSON(),header:head.getBoundingClientRect().toJSON(),
+        centers:['strong','.journal-home','.journal-modes'].map(s=>{const r=head.querySelector(s).getBoundingClientRect();return r.top+r.height/2;}),
+        scroll:document.documentElement.scrollWidth};
+    })()`);
     assert.ok(geometry.panel.width<=width&&geometry.scroll<=width+1,JSON.stringify(geometry));
-    if(width<700)assert.ok(geometry.panel.top<=1&&geometry.overviewHeader.top<=1&&geometry.overviewHeader.bottom>=56,
-      'mobile overview header must cover the editor toolbar: '+JSON.stringify(geometry));
-    if(width===390){
-      const headerCenters=await b.evaluate('(()=>{const header=document.querySelector(".work-pages-panel>header"),title=header.querySelector("strong"),back=header.querySelector(".work-pages-close"),select=header.querySelector(".work-pages-select-toggle");return [title,back,select].map(node=>{const r=node.getBoundingClientRect();return (r.top+r.bottom)/2;});})()');
-      assert.ok(Math.max(...headerCenters)-Math.min(...headerCenters)<2,
-        `overview title must align with both actions: ${JSON.stringify(headerCenters)}`);
-    }
+    assert.ok(geometry.panel.top<=1&&geometry.header.top<=1&&geometry.header.bottom>=46,JSON.stringify(geometry));
+    assert.ok(Math.max(...geometry.centers)-Math.min(...geometry.centers)<2,JSON.stringify(geometry));
     await b.click('.journal-home','#canvas-page');
     if(width===390){
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
@@ -172,9 +172,9 @@ try{
         await b.command('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+dx,y:point.y,id:2}]});
         await b.command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await b.wait('.work-page-flip-overlay');
-        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")],paper=document.querySelector("#canvas-page").getBoundingClientRect(),underlay=document.querySelector(".work-page-flip-underlay").getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:innerHeight-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter,paper:[paper.x,paper.y,paper.width,paper.height],underlay:[underlay.x,underlay.y,underlay.width,underlay.height]}})()');
+        const during=await b.evaluate('(()=>{const counter=document.querySelector(".work-page-flip-counter"),r=counter.getBoundingClientRect(),book=document.querySelector(".work-page-flip-book"),images=[...book.querySelectorAll("img")],paper=document.querySelector("#canvas-page").getBoundingClientRect(),underlay=document.querySelector(".work-page-flip-underlay").getBoundingClientRect();return {text:counter.textContent.trim(),left:r.left,bottom:document.querySelector(".editor-stage").getBoundingClientRect().bottom-r.bottom,leaves:document.querySelectorAll(".work-page-flip-leaf").length,imagesReady:images.every(image=>image.complete&&image.naturalWidth>0),filter:getComputedStyle(book).filter,paper:[paper.x,paper.y,paper.width,paper.height],underlay:[underlay.x,underlay.y,underlay.width,underlay.height]}})()');
         assert.equal(during.text,expected);
-        assert.ok(during.left<80&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
+        assert.ok(during.left<80&&during.bottom>=-1&&during.bottom<90,`page number should appear at bottom left while turning: ${JSON.stringify(during)}`);
         assert.ok(during.leaves<=4,'only adjacent pages may be present during a turn');
         assert.ok(during.imagesReady&&during.filter==='none',
           `decoded pages should paint without a flattening filter: ${JSON.stringify(during)}`);
