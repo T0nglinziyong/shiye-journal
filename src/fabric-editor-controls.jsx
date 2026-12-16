@@ -307,13 +307,8 @@ function SortableLayerBranch({id,index,group,locked,children}){
   </div>;
 }
 
-function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed,multiRef}){
+function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed}){
   const [multi,setMulti]=useState(false);
-  useLayoutEffect(()=>{
-    if(!multiRef)return;
-    multiRef.current=multi;
-    return ()=>{multiRef.current=false;};
-  },[multi,multiRef]);
   const dragSensors=useRef([PointerSensor.configure({activationConstraints:event=>
     event.pointerType==='touch'?[new PointerActivationConstraints.Delay({value:170,tolerance:8})]:
       [new PointerActivationConstraints.Distance({value:5})]}),KeyboardSensor]).current;
@@ -328,6 +323,10 @@ function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed,multiR
   };
   const names=useMemo(()=>new Map(materials.map(asset=>[asset.id,asset.title])),[materials]);
   const selected=new Set([...(state.multiSelected||[]),state.selected].filter(Boolean));
+  const toggleMulti=()=>{
+    if(multi&&selected.size)onAction('fabric-tool',null,'select');
+    setMulti(value=>!value);
+  };
   const countInk=nodes=>(nodes||[]).reduce((count,node)=>count+(node.type==='ink'?1:0)+
     (node.type==='group'?countInk(node.children):0),0);
   const listed=node=>!node.isParked&&
@@ -381,8 +380,8 @@ function LayerTree({draft,state,materials,onAction,collapsed,setCollapsed,multiR
   return <div className="swift-layer-popover scene-layer-tree-popover">
     <div className="scene-layer-tree-toolbar">
       <button type="button" className="btn mini" aria-pressed={multi}
-        onPointerUp={event=>touchActivate(event,()=>setMulti(value=>!value))}
-        onClick={event=>clickActivate(event,()=>setMulti(value=>!value))}>{multi?'✓ 多选中':'多选'}</button>
+        onPointerUp={event=>touchActivate(event,toggleMulti)}
+        onClick={event=>clickActivate(event,toggleMulti)}>{multi?'✓ 多选中':'多选'}</button>
       <button type="button" className="btn mini" disabled={selected.size<2}
         onPointerUp={event=>touchActivate(event,()=>onAction('fabric-group-selection'))}
         onClick={event=>clickActivate(event,()=>onAction('fabric-group-selection'))}>组合所选</button>
@@ -428,14 +427,11 @@ function FontSizeInput({value,onCommit}){
 
 export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,dropPoint,state,draft,materials,source,selected,visibleSide,sceneRevision,onInspectorChange,onAction}){
   const [menu,setMenu]=useState(null);
-  const [panelChoice,setPanelChoice]=useState(null);
-  const layerMulti=useRef(false);
+  const [matchSelection,setMatchSelection]=useState(null);
   const selection=state.multiSelected?.length>1?state.multiSelected.join(','):state.selected||state.multiSelected?.[0]||'';
-  const showPanel=kind=>setPanelChoice({kind,selection});
   useLayoutEffect(()=>{
     setMenu(null);
-    setPanelChoice(prev=>state.tool!=='select'?null:
-      prev?.kind==='layers'&&layerMulti.current?{...prev,selection}:prev?.selection===selection?prev:null);
+    setMatchSelection(prev=>state.tool==='select'&&prev===selection?prev:null);
   },[selection,state.tool,mobile]);
   function pick(id,itemID,targetID,placement){
     if(targetID)onAction('fabric-replace-material',id,{targetID,pageID:draft.id});
@@ -543,30 +539,25 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
             change={v=>onAction('fabric-paper',key,v)}/></div>;
       })}
     </>:null}
-    {menu.kind==='layers'?<LayerTree multiRef={layerMulti} draft={draft} state={state} materials={materials} onAction={onAction}
+    {menu.kind==='layers'?<LayerTree draft={draft} state={state} materials={materials} onAction={onAction}
       collapsed={collapsedLayers} setCollapsed={setCollapsedLayers}/>:null}
   </>;
   {
     const busy=!!(state.inspectorSession||state.cutSession);
-    const panel=activeTool!=='select'?activeTool:(panelChoice?.selection===selection||panelChoice?.kind==='layers'&&layerMulti.current)?panelChoice.kind:
-      selection?'object':'match';
+    const panel=activeTool!=='select'?activeTool:selection&&matchSelection!==selection?'object':'match';
     const brush=['pen','highlighter','eraser'].includes(panel);
-    const active=['match','object'].includes(panel)?'select':panel;
     function activate(kind){
       close();
-      if(kind==='select'||kind===active){
-        setPanelChoice(null);onAction('fabric-tool',null,'select');
+      setMatchSelection(null);
+      if(kind==='select'){
+        onAction('fabric-tool',null,'select');
         if(selection)onAction('fabric-clear-selection');
-      }else if(['layers','paper'].includes(kind)){
-        showPanel(kind);
-        if(activeTool!=='select')onAction('fabric-tool',null,'select');
-      }else if(kind==='tape'){
-        startTape();
-      }else{
-        setPanelChoice(null);onAction('fabric-tool',null,kind);
+      }else if(kind!==activeTool){
+        if(kind==='tape')startTape();
+        else onAction('fabric-tool',null,kind);
       }
     }
-    const actions=selectionActions((action,...args)=>action==='show-match'?showPanel('match'):onAction(action,...args));
+    const actions=selectionActions((action,...args)=>action==='show-match'?setMatchSelection(selection):onAction(action,...args));
     const isPicker=panel==='match';
     const family=menu||panel==='object'?'object':['match','shape','tape'].includes(panel)?'gallery':'settings';
     const single=selected&&!(state.multiSelected?.length>1);
@@ -584,7 +575,7 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
         {['select','pen','eraser','highlighter','lasso','text','shape','tape','layers','paper'].map(kind=>{
           const label=kind==='select'?'推荐':labels[kind];
           return <button type="button" key={kind} data-val={kind} data-act={kind==='select'?undefined:'tool'} data-tooltip={labelForTool(kind)} data-react-action="true"
-            className="btn" title={label} aria-label={label} aria-pressed={!busy&&panel!=='object'&&active===kind}
+            className="btn" title={label} aria-label={label} aria-pressed={!busy&&activeTool===kind}
             onClick={()=>activate(kind)} dangerouslySetInnerHTML={{__html:iconMarkup(kind==='select'?'sparkles':toolIcons[kind])}}/>;
         })}
       </div></div>

@@ -130,7 +130,7 @@ body.editing .editor-stage{touch-action:pan-y}
     place-items:center;width:38px;height:38px;border:0;background:transparent;color:#425548;padding:5px}
   .editing .swift-editor-toolbar{height:52px;min-height:52px;max-height:52px;
     overflow:hidden;justify-content:flex-start}
-  .editing .swift-editor-workspace{height:calc(100dvh - 104px)!important}
+  .editing .swift-editor-workspace{height:calc(var(--editor-height,100dvh) - 104px)!important}
 }
 
 /* Keep the drawing tools and contextual controls as two usable groups. */

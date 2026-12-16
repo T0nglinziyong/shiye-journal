@@ -13,7 +13,7 @@ body.editing .journal-reader[open]{outline:none;background:radial-gradient(ellip
 
 @media(min-width:700px){
  body.editing #view .swift-editor-head{grid-template-rows:56px;height:56px;background:var(--desk-paper);border-bottom:1px solid var(--desk-rule);padding:0 16px}
- body.editing #view .swift-editor-workspace{height:calc(100dvh - 56px)!important;max-height:none!important;background:#eeefe9}
+ body.editing #view .swift-editor-workspace{height:calc(var(--editor-height,100dvh) - 56px)!important;max-height:none!important;background:#eeefe9}
  body.editing #view .swift-editor-toolbar.desktop-journal-tools{
   position:fixed!important;inset:56px auto 0 0!important;z-index:130;display:flex!important;align-items:flex-start;
   width:76px!important;height:auto!important;max-height:none!important;min-height:0;padding:9px 0;
@@ -95,7 +95,7 @@ body.editing .journal-tray .tray-section .canvas-context-tools{gap:13px;padding-
 .journal-tray .tray-section .canvas-text-format{width:100%;display:flex;flex-wrap:nowrap;gap:8px;background:none}
 body.editing .journal-tray .tray-section .canvas-text-format select[aria-label=字体]{flex:1;min-width:0;width:0;height:39px;font-size:14px;color:var(--desk-ink);padding:0 10px;background:var(--desk-fill)}
 .journal-tray .canvas-font-size-stepper{display:flex;align-items:center;flex-shrink:0;background:var(--desk-fill);border-radius:10px}
-body.editing .journal-tray .canvas-font-size-stepper input{width:48px;min-width:0;font-size:14px}
+body.editing .journal-tray .canvas-font-size-stepper input{width:48px;min-width:0;font-size:16px}
 .journal-tray .desk-papers button span{display:block;width:80%;height:54px;border:1px solid #dcdacf;background:#fffdfa;border-radius:4px;margin-bottom:7px}
 .desk-papers [data-paper=grid] span{background-image:linear-gradient(90deg,#a8b6ae55 1px,transparent 1px),linear-gradient(#a8b6ae55 1px,transparent 1px)!important;background-size:10px 10px!important}
 .desk-papers [data-paper=lines] span{background-image:linear-gradient(#a8b6ae77 1px,transparent 1px)!important;background-size:10px 10px!important}

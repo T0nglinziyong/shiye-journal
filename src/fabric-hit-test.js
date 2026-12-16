@@ -40,9 +40,11 @@ export function installSelectionFramePriority(canvas){
   canvas.findTarget=event=>{
     // Reuse Fabric's per-event target. Recomputing controls during the same
     // event can change its active corner while a transform is being prepared.
+    // A disabled hit test must also bypass our text-frame fallback.
+    if(canvas.skipTargetFind)return findTarget(event);
     if(canvas._targetInfo)return canvas._targetInfo;
     const active=canvas.getActiveObject();
-    if(!canvas.skipTargetFind&&active?.selectable!==false&&active?.visible!==false&&active&&
+    if(active?.selectable!==false&&active?.visible!==false&&active&&
       (active.findControl(canvas.getViewportPoint(event),event.pointerType==='touch')||
         active.containsPoint(canvas.getScenePoint(event)))){
       return {target:active,container:active,subTargets:[],currentTarget:active,
