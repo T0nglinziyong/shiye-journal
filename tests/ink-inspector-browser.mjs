@@ -13,7 +13,7 @@ try{
  await b.command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...start});
  for(let i=1;i<=8;i++)await b.command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:start.x+rect.width*.5*i/8,y:start.y+rect.height*.1*i/8});
  await b.command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:start.x+rect.width*.5,y:start.y+rect.height*.1});
- await b.click('[data-val="layers"]','[data-layer-pick]');await b.click('[data-layer-pick]');await b.click('[data-val="layers"]');
+ await b.click('[data-val="layers"]','[data-layer-pick]');await b.click('[data-layer-pick]','.fabric-selected-actions');
  await b.click('[aria-label="编辑对象"]','#inspector-ink-color');
  for(let i=0;i<30&&!await savedInk();i++)await b.sleep(100);
  const before=await savedInk();assert.ok(before?.points.length);
