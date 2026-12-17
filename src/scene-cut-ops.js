@@ -1,3 +1,7 @@
+import {materialImageBox} from './material-paint.js';
+import {materialMaskGeometry} from './material-mask.js';
+import {cutStroke} from './cut-stroke.js';
+import {spatialPath,inverseMatrix,transformPoint} from './scene-spatial.js';
 import {attachSceneV2,findSceneNode,validateVectorMask} from './scene-v2.js';
 import {itemSourceGeometry,geometryMaterialRecipe} from './craft-region-ops.js';
 import {normalizeGeometry,rectangleGeometry,geometryArea,geometryBounds,
@@ -23,11 +27,11 @@ const samePoint=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-7;
 export function scenePointToLocal(node,p){
   const [x,y]=point(p),rad=(node.rotation||0)*Math.PI/180,
     dx=x-node.x,dy=y-node.y,c=Math.cos(rad),s=Math.sin(rad);
-  return [.5+(dx*c+dy*s)/node.width,.5+(-dx*s+dy*c)/node.height];
+  return [.5+(node.isFlippedHorizontally?-1:1)*(dx*c+dy*s)/node.width,.5+(-dx*s+dy*c)/node.height];
 }
 export function localPointToScene(node,p){
   const [x,y]=point(p),rad=(node.rotation||0)*Math.PI/180,
-    dx=(x-.5)*node.width,dy=(y-.5)*node.height,c=Math.cos(rad),s=Math.sin(rad);
+    dx=(x-.5)*node.width*(node.isFlippedHorizontally?-1:1),dy=(y-.5)*node.height,c=Math.cos(rad),s=Math.sin(rad);
   return [node.x+dx*c-dy*s,node.y+dx*s+dy*c];
 }
 // Kept as a public helper for callers that only have a rectangular object.
@@ -68,6 +72,11 @@ export function sourceOutline(node,asset,override=null){
   }
   return square;
 }
+function encloses(frame,points){
+  const ring=points.map(p=>scenePointToLocal(frame,p));
+  if(ring.length<3)return false;
+  return geometryArea(geometryDifference(square,normalizeGeometry([[ring]])))<1e-5;
+}
 function regionFor(node,spec,asset){
   if(Number.isFinite(spec.sceneVerticalSplitX)){
     // A page seam is a half-plane, not a user-drawn knife stroke. Clip the
@@ -86,7 +95,12 @@ function regionFor(node,spec,asset){
     }
     return clipped.length>=3?[normalizeGeometry([[clipped]])]:[];
   }
-  if(spec.preset)return [presetRegion(spec.preset,spec.inset)];
+  if(spec.preset){
+    const region=presetRegion(spec.preset,spec.inset);
+    if(!node.vectorMask||!spec.independent)return [region];
+    const bounds=geometryBounds(polygon(node.vectorMask));
+    return [transformGeometry(region,([x,y])=>[bounds.x+x*bounds.width,bounds.y+y*bounds.height])];
+  }
   const local=(spec.points||[]).map(p=>scenePointToLocal(node,p));
   if(local.length<2)return [];
   const outline=sourceOutline(node,asset,spec.shapeOutlines?.[node.id]);
@@ -160,7 +174,7 @@ function materialParts(node,regions,asset){
     rad=(node.rotation||0)*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
   return pieces.map(g=>{
     const recipe=geometryMaterialRecipe(g,asset),box=recipe.box;
-    const dx=(box.x+box.width/2-oldCenter[0])*sx,
+    const dx=(box.x+box.width/2-oldCenter[0])*sx*(node.isFlippedHorizontally?-1:1),
       dy=(box.y+box.height/2-oldCenter[1])*sy;
     const next={...structuredClone(node),cropRect:recipe.crop,
       materialMask:recipe.mask,cropSteps:[recipe.crop],
@@ -168,6 +182,7 @@ function materialParts(node,regions,asset){
       width:box.width*sx,height:box.height*sy,
       x:node.x+dx*c-dy*s,y:node.y+dx*s+dy*c};
     if(node.vectorMask){
+      if(!node.splitParentId)next.cutOriginalMask=structuredClone(node.vectorMask);
       const oldLocal=transformGeometry(g,p=>[(p[0]/asset.physicalWidthMM-crop.x)/crop.width,
         (p[1]/asset.physicalHeightMM-crop.y)/crop.height]);
       const visible=geometryIntersection(oldLocal,polygon(node.vectorMask));
@@ -238,8 +253,11 @@ function inkParts(node,spec){
 export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={}){
   if(!['split','mask'].includes(spec?.operation)||!['object','all'].includes(spec.scope))
     throw Error('剪切方式或作用范围无效');
-  if(!spec.preset&&(!Array.isArray(spec.points)||spec.points.length>256||
+  if(!spec.preset&&(!Array.isArray(spec.points)||spec.points.length>50000||
     !spec.points.every(p=>p&&finite(point(p)))))throw Error('剪切路径坐标无效');
+  if(!spec.preset&&spec.points.length>240)spec={...spec,points:cutStroke(spec.points.map(p=>{
+    const [x,y]=point(p);return {x,y};
+  }))};
   if(spec.operation==='mask'&&spec.scope==='all')
     throw Error('局部显示请先选择一个对象；剪刀可以作用于所有图层');
   const trial=attachSceneV2(structuredClone(draft)),records=new Map((assets||[]).map(a=>[a.id,a]));
@@ -252,18 +270,35 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
   const pieces=[],affected=[],defaultKeepKeys=[];let selectionID=null;
   for(const original of candidates(trial,spec)){
     const loc=findLocation(trial.layers,original.id);if(!loc)continue;
-    const regions=original.type==='ink'?[]:regionFor(original,spec,records.get(original.assetID))
+    const image=spec.imageSizes?.[original.id];
+    const material=original.type==='material'&&!original.tapeStrip;
+    const box=material&&image?materialImageBox(original,...image):null;
+    const inverse=loc.parent&&inverseMatrix(spatialPath(trial.layers,original.id).parentWorld);
+    const localSpec=spec.points?.length&&inverse?{...spec,points:spec.points.map(p=>{
+      return transformPoint(inverse,...point(p));
+    })}:spec;
+    const frame=box&&!original.materialMask&&!original.vectorMask?
+      {...original,width:box.width,height:box.height,manualVisualResize:true}:original;
+    const regions=original.type==='ink'?[]:regionFor(frame,localSpec,records.get(original.assetID))
       .filter(region=>geometryArea(region)>=1e-5);
     if(original.type!=='ink'&&!regions.length)continue;
     if(spec.operation==='mask'){
       if(original.type==='ink')throw Error('请先将笔迹组合，再在组上设置局部显示');
-      const current=polygon(original.vectorMask),parts=partitionGeometry(current,regions,1e-5);
-      if(parts.length<2)continue;
+      const physical=material&&original.materialMask?polygon(materialMaskGeometry(original.materialMask)):square;
+      const base=geometryIntersection(physical,polygon(original.vectorMask));
+      const toFrame=p=>[.5+(p[0]-.5)*frame.width/original.width,.5+(p[1]-.5)*frame.height/original.height];
+      const current=frame===original?base:geometryIntersection(base,transformGeometry(square,toFrame));
+      const parts=partitionGeometry(current,frame===original?regions:regions.map(r=>transformGeometry(r,toFrame)),1e-5);
+      if(parts.length<2){
+        if(spec.pathType==='loop'&&parts.length&&encloses(frame,localSpec.points))
+          throw Error('已圈住整个对象，全部内容已保留。请缩小范围或取消预览');
+        continue;
+      }
       const keyed=parts.map((part,index)=>({key:original.id+':'+index,part,
         area:geometryArea(part)}));
       // Both tools expose the same fragments. Masking keeps the selected
       // fragments on one source node; cropping creates editable children.
-      const preferred=spec.preset?keyed.filter(({part})=>{
+      const preferred=spec.preset&&typeof spec.hideRegion==='boolean'?keyed.filter(({part})=>{
         const inside=geometryArea(geometryIntersection(part,regions[0]))>geometryArea(part)*.5;
         return spec.hideRegion?!inside:inside;
       }):[keyed.reduce((best,row)=>row.area>best.area?row:best)];
@@ -281,14 +316,18 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
         original.vectorMaskHistory=[...(original.vectorMaskHistory||[]),
           {before,after:structuredClone(original.vectorMask),mode:'show'}].slice(-32);
       }
-      affected.push(original.id);selectionID||=loc.parent?.cutSourceID?loc.parent.id:original.id;
+      affected.push(original.id);selectionID||=spec.independent?original.id:loc.parent?.cutSourceID?loc.parent.id:original.id;
       continue;
     }
     const result=original.type==='material'&&!original.tapeStrip?
-      materialParts(original,regions,records.get(original.assetID)):
+      materialParts(frame,regions,records.get(original.assetID)):
       original.type==='ink'?inkParts(original,spec):vectorParts(original,regions,
         original.type==='shape'?spec.shapeOutlines?.[original.id]:null);
-    if(!result)continue;
+    if(!result){
+      if(material&&spec.pathType==='loop'&&encloses(frame,localSpec.points))
+        throw Error('已圈住整个对象，无需裁剪。请缩小范围或取消预览');
+      continue;
+    }
     const group=uid(),nodes=result.map(({next,outline,hitGeometry,area},index)=>{
       const key=original.id+':'+index;
       next.id=uid();next.zIndex=(original.zIndex||0)+index*.0001;
@@ -304,7 +343,11 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
         parked:next.isParked});
       return next;
     });
-    if(loc.parent?.cutSourceID){
+    if(spec.independent&&material){
+      const active=nodes.find(n=>!n.isParked);
+      loc.nodes.splice(loc.index,1,...nodes);
+      selectionID||=active?.id;
+    }else if(loc.parent?.cutSourceID){
       loc.nodes.splice(loc.index,1,...nodes);
       selectionID||=loc.parent.id;
     }else{
@@ -320,6 +363,13 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
     affected.push(original.id);
   }
   if(!affected.length)throw Error('切线没有把可见对象分成两片；请从对象外画到另一侧');
+  if(spec.previewOnly)for(const piece of pieces){
+    const parent=spatialPath(draft.layers,piece.sourceID)?.parentWorld;
+    if(!parent)continue;
+    const world=([x,y])=>{const p=transformPoint(parent,x,y);return [p.x,p.y];};
+    piece.outline=piece.outline.map(world);
+    if(piece.hitGeometry)piece.hitGeometry=transformGeometry(piece.hitGeometry,world);
+  }
   return {draft:trial,pieces,affected,selectionID,defaultKeepKeys};
 }
 
@@ -403,4 +453,59 @@ export function rejoinMaterialPieces(draft,ids,assets,{uid=()=>crypto.randomUUID
   };
   removeEmptyCutGroups(trial.layers);
   return {draft:trial,nodeID:joinedNode.id};
+}
+
+// Recover the full image's pose from the crop's center, including manual
+// resizing and reflection. A separately placed sibling must survive intact.
+function fullPose(node){
+  const crop=node.cropRect||{x:0,y:0,width:1,height:1};
+  const width=node.width/crop.width,height=node.height/crop.height;
+  const [x,y]=localPointToScene(node,[(.5-crop.x)/crop.width,(.5-crop.y)/crop.height]);
+  return {x,y,width,height};
+}
+export function restoreCutMaterial(draft,id){
+  const trial=attachSceneV2(structuredClone(draft)),selected=findSceneNode(trial,id);
+  const anchor=selected?.cutSourceID?selected.children.find(n=>n.splitParentId&&!n.isParked):selected;
+  if(!anchor?.splitParentId||anchor.tapeStrip)throw Error('请选择要恢复的素材裁片');
+  const loc=findLocation(trial.layers,anchor.id),pose=fullPose(anchor);
+  const family=trial.items.filter(n=>n.assetID===anchor.assetID&&n.splitParentId===anchor.splitParentId&&
+    (n.materialUnitIndex??0)===(anchor.materialUnitIndex??0));
+  const removable=family.filter(n=>{
+    if(n===anchor)return false;
+    const other=findLocation(trial.layers,n.id);
+    if(n.isParked)return true;
+    if(loc.nodes!==other.nodes)return false;
+    if(loc.parent?.cutSourceID===anchor.splitParentId)return true;
+    const p=fullPose(n);
+    return (n.rotation||0)===(anchor.rotation||0)&&!!n.isFlippedHorizontally===!!anchor.isFlippedHorizontally&&
+      Object.keys(pose).every(k=>Math.abs(pose[k]-p[k])<.01);
+  });
+  for(const n of [anchor,...removable]){
+    const path=spatialPath(trial.layers,n.id);
+    if([n,...path.ancestors].some(a=>a.isLocked||a.locked))throw Error('请先解锁同源裁片');
+  }
+  for(const node of removable){
+    const part=findLocation(trial.layers,node.id);
+    part.nodes.splice(part.index,1);
+  }
+  const prune=nodes=>{
+    for(let i=nodes.length-1;i>=0;i--){
+      const n=nodes[i];if(n.type!=='group')continue;
+      prune(n.children);
+      if(n.cutSourceID&&!n.children.length)nodes.splice(i,1);
+    }
+  };
+  prune(trial.layers);
+  if(family.some(n=>n.id!==anchor.id&&!removable.includes(n)&&!n.manualVisualCopy))anchor.manualVisualCopy=true;
+  Object.assign(anchor,pose,{isParked:false});
+  for(const key of ['splitGroupId','splitPartIndex','splitParentId','cropRect','materialMask','cropSteps',
+    'cutHiddenByMask','materialSteps','vectorMask','vectorMaskHistory'])delete anchor[key];
+  if(anchor.cutOriginalMask){anchor.vectorMask=anchor.cutOriginalMask;delete anchor.cutOriginalMask;}
+  if(loc.parent?.cutSourceID&&loc.nodes.length===1&&!loc.parent.localTransform){
+    const group=findLocation(trial.layers,loc.parent.id);
+    anchor.zIndex=group.node.zIndex;
+    delete anchor.creativeGroupID;
+    group.nodes.splice(group.index,1,anchor);
+  }
+  return {draft:trial,nodeID:anchor.id};
 }

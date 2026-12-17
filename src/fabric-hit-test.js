@@ -53,7 +53,8 @@ export function installSelectionFramePriority(canvas){
     const active=canvas.getActiveObject();
     if(active?.selectable!==false&&active?.visible!==false&&active&&
       (active.findControl(canvas.getViewportPoint(event),event.pointerType==='touch')||
-        active.containsPoint(canvas.getScenePoint(event)))){
+        (active.containsPoint(canvas.getScenePoint(event))&&
+          (!active.clipPath||!canvas.isTargetTransparent(active,canvas.getViewportPoint(event).x,canvas.getViewportPoint(event).y))))){
       return {target:active,container:active,subTargets:[],currentTarget:active,
         currentContainer:active,currentSubTargets:[]};
     }

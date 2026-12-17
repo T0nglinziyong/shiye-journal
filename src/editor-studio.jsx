@@ -1,3 +1,4 @@
+import {sceneLayerEntries} from './scene-v2.js';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {creationMaterial} from './creation-material.js';
 import {drawMaterialThumbnail} from './material-paint.js';
@@ -96,15 +97,27 @@ export function Unit({name,value,unit='mm',set,min=-2000,max=2000}){
     if(text!==null&&text.trim()&&Number.isFinite(Number(text)))set(Math.max(min,Math.min(max,Number(text))));
     edit(null);
   }
-  return <label className="studio-unit">{name}<input type="number" aria-label={name}
+  const step=unit==='°'?1:.1;
+  const adjust=sign=>set(Math.max(min,Math.min(max,Number((value+sign*step).toFixed(2)))));
+  return <div className="studio-stepper">
+    <button type="button" aria-label={'减小'+name} onClick={()=>adjust(-1)}>−</button>
+    <label className="studio-unit">{name}<input type="number" aria-label={name}
     value={text??Number(value.toFixed(2))} step=".1" min={min} max={max} onChange={e=>edit(e.target.value)}
-    onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape')edit(null);}}/><small>{unit}</small></label>;
+    onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape')edit(null);}}/><small>{unit}</small></label>
+    <button type="button" aria-label={'增大'+name} onClick={()=>adjust(1)}>＋</button>
+  </div>;
 }
-export function MaterialProperties({item,asset,page,onChange,onAction,children}){
+export function MaterialProperties({item,asset,getAsset,page,onChange,onAction,children}){
   const [tab,setTab]=useState('变换'),[linked,link]=useState(true);
   const [zone,setZone]=useState('整页');
-  const extent=zone==='整页'?page.canvas.width:page.canvas.width/2;
-  const offset=zone==='右页'?extent:0;
+  const targets=sceneLayerEntries(page,{ink:false}).filter(e=>e.kind==='material'&&e.value.id!==item.id);
+  const reference=targets.find(e=>e.value.id===zone)?.value;
+  const radians=(reference?.rotation||0)*Math.PI/180,cos=Math.abs(Math.cos(radians)),sin=Math.abs(Math.sin(radians));
+  const extent=reference?reference.width*cos+reference.height*sin:
+    ['左页','右页'].includes(zone)?page.canvas.width/2:page.canvas.width;
+  const offset=reference?reference.x-extent/2:zone==='右页'?extent:0;
+  const height=reference?reference.height*cos+reference.width*sin:page.canvas.height;
+  const top=reference?reference.y-height/2:0;
   const mm=page.physicalPageHeightMM/page.canvas.height;
   const rotate=value=>onChange('inspector-rotation',((value+540)%360+360)%360-180);
   const angle=item.rotation||0;
@@ -119,7 +132,7 @@ export function MaterialProperties({item,asset,page,onChange,onAction,children})
   const shadow=item.shadow;
   const patchShadow=patch=>onChange('inspector-studio-shadow',patch?{...shadow,...patch}:null);
   return <div className="studio-props">
-    <strong>{asset?.title||'选中素材'}</strong>
+
     <div className="studio-tabs">{['变换','排列','外观'].map(t=><button type="button" key={t}
       aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
     <div hidden={tab!=='变换'}>
@@ -151,12 +164,15 @@ export function MaterialProperties({item,asset,page,onChange,onAction,children})
       <div className="studio-pair">{['x','y'].map(k=><Unit key={k} name={k.toUpperCase()} value={item[k]*mm}
         set={v=>onChange('inspector-'+k,v/mm)}/>)}</div>
       <h4>对齐范围</h4>
-      {page.pageMode==='spread'?<div className="studio-row studio-targets">{['左页','整页','右页'].map(v=>
-        <button key={v} type="button" aria-pressed={zone===v} onClick={()=>setZone(v)}>{v==='整页'?'跨页':v}</button>)}</div>:null}
+      <select className="studio-reference" aria-label="对齐参照" value={zone} onChange={e=>setZone(e.target.value)}>
+        <option value="整页">{page.pageMode==='spread'?'跨页':'整页'}</option>
+        {page.pageMode==='spread'?<><option>左页</option><option>右页</option></>:null}
+        {targets.map(({value,index})=><option key={value.id} value={value.id}>{getAsset?.(value.assetID)?.title||'素材'} · 图层 {index+1}</option>)}
+      </select>
       <div className="studio-align">{['左上','上中','右上','左中','居中','右中','左下','下中','右下'].map((name,i)=>
         <button key={name} type="button" onClick={()=>onChange('inspector-studio-align',{
           x:offset+[halfX,extent/2,extent-halfX][i%3],
-          y:[halfY,page.canvas.height/2,page.canvas.height-halfY][Math.floor(i/3)]})}>
+          y:top+[halfY,height/2,height-halfY][Math.floor(i/3)]})}>
           <i aria-hidden="true" style={{justifyContent:['flex-start','center','flex-end'][i%3],
             alignItems:['flex-start','center','flex-end'][Math.floor(i/3)]}}/>{name}</button>)}</div>
       <h4>微调位置 · 1 mm</h4>

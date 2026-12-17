@@ -47,7 +47,7 @@ import {sceneDisplaySiblings} from './craft-display.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
 import {selectionGroupID,duplicateSceneGroup,deleteSceneGroup} from './scene-selection-actions.js';
-import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks} from './scene-cut-ops.js';
+import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks,restoreCutMaterial} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
 import {createTapeStrip,reshapeTapeStrip,tapeDimensions} from './tape-strip.js';
 import {beginSceneEditSession,acceptSceneEditStep,stepSceneEditSession,sceneEditSessionChanged} from './scene-edit-session.js';
@@ -284,7 +284,13 @@ function cutGeometryOnCanvas(draft){
       if(outline?.length&&outline.flat(2).length<800)shapeOutlines[node.id]=outline;
     }catch(error){console.warn('图形轮廓使用矢量路径',node.id,error);}
   }
-  return {assets,shapeOutlines};
+  const imageSizes={};
+  for(const [id,object] of objects)if(object.sceneType==='material'&&object.getElement){
+    const el=object.getElement();
+    const w=el?.naturalWidth||el?.width,h=el?.naturalHeight||el?.height;
+    if(w&&h)imageSizes[id]=[w,h];
+  }
+  return {assets,shapeOutlines,imageSizes};
 }
 const assetOrganization=createAssetOrganization();
 function refreshRotatedMaterial(id,blob){
@@ -2378,46 +2384,76 @@ async function runAppAction(action,id,value){try{
     state.tool=state.toolHighlight='scissors';
     state.fabricInspectorOpen=false;
     state.cutPreview=null;
-    state.cutSettings={operation:'split',scope:'object',inset:.18,hideRegion:true};
+    state.cutSettings={operation:'split',scope:'object',inset:.18};
     render();break;
+  }
+  case 'fabric-cut-select':{
+    const entry=sceneLayerEntries(current()).find(e=>e.kind==='material'&&e.value.id===id);
+    if(entry&&![entry.value,...entry.parents].some(n=>n.locked||n.isLocked)){
+      state.selected=id;state.multiSelected=[id];render();
+    }
+    break;
+  }
+  case 'fabric-cut-restore':{
+    const session=state.cutSession;if(!session)break;
+    try{
+      const result=restoreCutMaterial(current(),state.selected);
+      validateScenePhysical(result.draft,state.assets);
+      acceptSceneEditStep(session,result.draft,result.nodeID);
+      state.selected=result.nodeID;state.multiSelected=[result.nodeID];state.cutPreview=null;render();
+    }catch(error){toast(error.message);}
+    break;
+  }
+  case 'fabric-cut-retry':{
+    const points=state.cutPreview?.spec.points;
+    if(!points?.length)break;
+    if(id==='shrink'){
+      const center=k=>(Math.min(...points.map(p=>p[k]))+Math.max(...points.map(p=>p[k])))/2;
+      const x=center('x'),y=center('y');
+      void handle('fabric-cut-preview',points.map(p=>({x:x+.85*(p.x-x),y:y+.85*(p.y-y)})),'loop');
+    }else if(id==='loop')void handle('fabric-cut-preview',points,'loop');
+    else{
+      const extend=(a,b)=>{
+        const dx=a.x-b.x,dy=a.y-b.y,k=Math.hypot(current().canvas.width,current().canvas.height)/Math.max(.01,Math.hypot(dx,dy));
+        return {x:a.x+k*dx,y:a.y+k*dy};
+      };
+      void handle('fabric-cut-preview',[extend(points[0],points[1]),...points,extend(points.at(-1),points.at(-2))],'line');
+    }
+    break;
   }
   case 'fabric-cut-setting':{
     const previous=state.cutPreview;
-    if(!['operation','inset','hideRegion'].includes(id))break;
-    state.cutSettings={operation:'split',scope:'object',inset:.18,
-      hideRegion:true,...state.cutSettings,[id]:value,scope:'object'};
-    state.cutPreview=null;
-    if(previous&&id==='inset'&&previous.spec.preset)
-      void handle('fabric-cut-preview',previous.spec.preset);
-    else if(previous&&id==='hideRegion')
+    if(!['operation','inset'].includes(id))break;
+    state.cutSettings={...state.cutSettings,[id]:value};
+    if(previous&&(id==='operation'||previous.spec.preset))
       void handle('fabric-cut-preview',previous.spec.preset||previous.spec.points,previous.spec.pathType);
     else render();break;
   }
   case 'fabric-cut-preview':{
     const d=current();if(!d)break;
-    const settings={operation:'split',scope:'object',inset:.18,
-      hideRegion:true,targetIDs:[],...state.cutSettings};
+    const settings={operation:'split',scope:'object',inset:.18,independent:true,...state.cutSettings};
     const spec={...settings,scope:'object',selectedID:state.selected,
       points:Array.isArray(id)?id:[],preset:typeof id==='string'?id:null};
-    spec.pathType=Array.isArray(id)&&value==='loop'?'loop':'line';
+    spec.pathType=Array.isArray(id)&&(value==='loop'||(value!=='line'&&settings.operation==='mask'&&id.length>=3))?'loop':'line';
     try{
-      const {assets:cutAssets,shapeOutlines}=cutGeometryOnCanvas(d);
+      const {assets:cutAssets,shapeOutlines,imageSizes}=cutGeometryOnCanvas(d);
       spec.shapeOutlines=shapeOutlines;
+      spec.imageSizes=imageSizes;
       const plan=planSceneCut(d,{...spec,previewOnly:true},cutAssets);
-      const keepKeys=settings.operation==='mask'?plan.defaultKeepKeys:plan.pieces.filter(piece=>piece.area===
+      const keepKeys=plan.pieces.filter(piece=>piece.area===
         Math.max(...plan.pieces.filter(other=>other.sourceID===piece.sourceID).map(other=>other.area)))
         .map(piece=>piece.key);
       state.cutPreview={spec,pieces:plan.pieces,keepKeys,
         sceneRevision:(saveVersions.get(state.activeProject.id)||0),
         sessionRevision:state.cutSession?.revision||0,draftID:d.id};
       render();
-    }catch(error){console.error('剪切预览失败',error);
-      recordRuntimeIssue('handled',error,state.route,{phase:'canvas-cut-preview'});
-      state.cutPreview=null;toast(error.message||'无法预览剪切');render();}
+    }catch(error){
+      state.cutPreview=spec.points.length?{spec,failed:error.message||'请调整路径',pieces:[],keepKeys:[]}:null;
+      if(!state.cutPreview)toast(error.message||'无法预览剪切');render();}
     break;
   }
   case 'fabric-cut-keep':{
-    if(!state.cutPreview)break;
+    if(!state.cutPreview||state.cutPreview.failed)break;
     const keys=new Set(state.cutPreview.keepKeys);
     if(keys.has(id))keys.delete(id);else keys.add(id);
     state.cutPreview={...state.cutPreview,keepKeys:[...keys]};render();break;
@@ -2492,12 +2528,12 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-cut-rejoin':{
     const d=current(),session=state.cutSession,ids=Array.isArray(id)?id:[state.selected,id].filter(Boolean);
-    if(!session||ids.length!==2)break;
+    if(!session||ids.length<2)break;
     try{
       const plan=rejoinMaterialPieces(d,ids,state.assets);
       validateScenePhysical(plan.draft,state.assets);
       acceptSceneEditStep(session,plan.draft,plan.nodeID);
-      state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];render();toast('裁片已拼回');
+      state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];state.cutPreview=null;render();toast('裁片已拼回');
     }catch(error){toast(error.message||'裁片无法拼回');}
     break;
   }

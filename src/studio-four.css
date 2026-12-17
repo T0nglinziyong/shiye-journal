@@ -283,3 +283,15 @@ body.editing .journal-tray .floating-scene-panel .studio-tabs button[aria-presse
 @media(min-width:700px){
  body.editing .journal-tray .floating-scene-panel>header.scene-panel-header{padding-block:10px}
 }
+
+body.editing .journal-tray .studio-props .studio-stepper{
+  display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:stretch;
+  border:1px solid #dae0d7;border-radius:12px;overflow:hidden;background:#fffefa;
+}
+body.editing .journal-tray .studio-props .studio-stepper button{padding:0;font-size:18px;border:0;border-radius:0;touch-action:manipulation}
+body.editing .journal-tray .studio-props .studio-stepper label{padding:0 3px;border:none;gap:2px;font-size:12px}
+body.editing .journal-tray .studio-props .studio-stepper input{appearance:textfield;font-size:13px}
+.studio-stepper input::-webkit-inner-spin-button{appearance:none}
+body.editing .journal-tray .studio-reference{width:100%;min-width:0;height:40px;border-radius:10px;border:1px solid var(--desk-rule);color:#355441;background:#f5f6f2;margin-bottom:9px;padding:0 9px}
+body.editing .journal-tray .studio-props .studio-angle{grid-template-columns:minmax(0,1fr) minmax(158px,48%)}
+@container (max-width:320px){.studio-stepper small{display:none}}

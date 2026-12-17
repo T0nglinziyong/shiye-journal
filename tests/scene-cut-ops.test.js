@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {project,primitive,textBlock} from '../src/domain.js';
 import {validateScenePhysical} from '../src/creative.js';
 import {buildMaterialLedger} from '../src/material-ledger.js';
-import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks} from '../src/scene-cut-ops.js';
+import {restoreCutMaterial,planSceneCut,rejoinMaterialPieces,restoreSceneMasks} from '../src/scene-cut-ops.js';
 
 const asset={id:'cut-source',kind:'paper',title:'裁切源',physicalWidthMM:100,
   physicalHeightMM:80,supply:{kind:'single',quantity:1}};
@@ -178,4 +178,46 @@ test('shape and text split into independent visible regions; ink cuts at interse
   assert.equal(textMask.draft.textBlocks.length,1);
   assert.ok(textMask.draft.textBlocks[0].vectorMask?.holes?.length);
   assert.equal(validateScenePhysical(textMask.draft,[]),true);
+});
+
+test('dense hand loop, mask keeps frame, repeated mask and recovery',()=>{
+  const points=Array.from({length:1200},(_,i)=>[200+85*Math.cos(i*Math.PI/600),200+75*Math.sin(i*Math.PI/600)]);
+  const spec={...split,operation:'mask',pathType:'loop',points};
+  const preview=planSceneCut(scene(),{...spec,previewOnly:true},[asset]);
+  assert.equal(preview.pieces.length,2);
+  const inner=preview.pieces.find(p=>p.area<.5);
+  const first=planSceneCut(scene(),{...spec,keepKeys:[inner.key]},[asset]).draft;
+  assert.equal(first.items[0].width,width);
+  const again=planSceneCut(first,{...split,operation:'mask'},[asset]).draft;
+  assert.equal(again.items[0].height,height);
+  assert.equal(restoreSceneMasks(again,'piece').items[0].vectorMask,undefined);
+  assert.throws(()=>planSceneCut(scene(),{...spec,points:[[0,0],[400,0],[400,400],[0,400]]},[asset]),/整个对象/);
+});
+test('independent cuts keep tight frames, group parked siblings on restore, and respect moved pieces',()=>{
+  const spec={...split,independent:true};
+  const cut=planSceneCut(scene(),spec,[asset],{uid});
+  assert.equal(cut.draft.layers.length,2);
+  const [a,b]=cut.draft.items;
+  assert.ok(Math.abs(a.height-height/2)<.01);
+  const again=planSceneCut(cut.draft,{...spec,selectedID:a.id,preset:'edge',inset:.3},[asset],{uid});
+  assert.equal(again.draft.items.length,3);
+  again.draft.items[1].isParked=true;
+  const full=restoreCutMaterial(again.draft,again.selectionID).draft;
+  assert.equal(full.items.length,1);
+  assert.equal(validateScenePhysical(full,[asset]),true);
+  b.x+=45;
+  const one=restoreCutMaterial(cut.draft,a.id).draft;
+  assert.equal(one.items.length,2);
+  assert.equal(one.items.find(n=>n.id===b.id).x,b.x);
+  const both=restoreCutMaterial(one,b.id).draft;
+  assert.equal(both.items.filter(n=>n.manualVisualCopy).length,1);
+  assert.ok(both.items.every(n=>!n.cropRect&&!n.materialMask));
+  assert.equal(validateScenePhysical(both,[asset]),true);
+});
+test('fit-to-frame image uses displayed width and mirrored placement for a physical cut',()=>{
+  const d=scene();d.items[0].isFlippedHorizontally=true;
+  const result=planSceneCut(d,{...split,independent:true,preset:'edge',inset:.25,imageSizes:{piece:[400,800]}},[asset],{uid});
+  const piece=result.draft.items.find(n=>n.width<height/4);
+  assert.ok(Math.abs(piece.width-height/8)<.01&&piece.x>200);
+  assert.equal(validateScenePhysical(result.draft,[asset]),true);
 });
