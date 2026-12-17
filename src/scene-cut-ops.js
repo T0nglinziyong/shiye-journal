@@ -203,7 +203,7 @@ function materialParts(node,regions,asset){
   });
 }
 function vectorParts(node,regions,outline){
-  const current=outline||sourceOutline(node),pieces=partitionGeometry(current,regions,1e-5);
+  const current=node.type==='text'&&node.vectorMask?polygon(node.vectorMask):outline||sourceOutline(node),pieces=partitionGeometry(current,regions,1e-5);
   if(pieces.length<2)return null;
   return pieces.map(g=>{
     const visible=node.vectorMask?geometryIntersection(g,polygon(node.vectorMask)):g;
@@ -344,7 +344,7 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
         parked:next.isParked});
       return next;
     });
-    if(spec.independent&&material){
+    if(spec.independent&&(material||original.type==='text')){
       const active=nodes.find(n=>!n.isParked);
       loc.nodes.splice(loc.index,1,...nodes);
       selectionID||=active?.id;
@@ -372,6 +372,28 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
     if(piece.hitGeometry)piece.hitGeometry=transformGeometry(piece.hitGeometry,world);
   }
   return {draft:trial,pieces,affected,selectionID,defaultKeepKeys};
+}
+
+// Text fragments retain their original typesetting. Only reassemble siblings
+// still in the original pose, or parked off the page, within the same parent.
+export function restoreCutText(draft,id){
+  const trial=attachSceneV2(structuredClone(draft)),target=findSceneNode(trial,id);
+  const node=target?.cutSourceID?target.children.find(n=>n.type==='text'&&!n.isParked):target;
+  if(node?.type!=='text'||!node.vectorMask)throw Error('请选择文字裁片');
+  const loc=findLocation(trial.layers,node.id);
+  const siblings=loc.nodes.filter(n=>n!==node&&node.cutParentId&&n.type==='text'&&
+    n.cutParentId===node.cutParentId&&(n.isParked||['x','y','width','height','rotation']
+      .every(k=>Math.abs((n[k]||0)-(node[k]||0))<.001)));
+  for(const n of [node,...siblings,...spatialPath(trial.layers,node.id).ancestors])
+    if(n.isLocked||n.locked)throw Error('请先解锁文字裁片');
+  for(const n of siblings)loc.nodes.splice(loc.nodes.indexOf(n),1);
+  for(const k of ['cutParentId','vectorMask','vectorMaskHistory','cutHiddenByMask'])delete node[k];
+  if(loc.parent?.cutSourceID&&loc.nodes.length===1&&!loc.parent.localTransform){
+    const group=findLocation(trial.layers,loc.parent.id);
+    node.zIndex=group.node.zIndex;delete node.creativeGroupID;
+    group.nodes.splice(group.index,1,node);
+  }
+  return {draft:trial,nodeID:node.id};
 }
 
 export function restoreSceneMasks(draft,selectedID,{last=false}={}){

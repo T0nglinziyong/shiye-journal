@@ -495,3 +495,21 @@ test('Fabric focuses a fixed, readable keyboard target without scaling the page 
     object.exitEditing();
   }finally{await canvas.dispose();}
 });
+
+test('masked text moves as a graphic and returns to editable type without losing its font',async()=>{
+  const node={id:'fragment',type:'text',content:'拾页',x:210,y:105,width:180,height:95,
+    fontSize:40,style:'serif',color:'#30463d',alignment:'center',rotation:0,
+    vectorMask:{outer:[[0,0],[.7,0],[.7,1],[0,1]],holes:[]}};
+  const object=await bridge.fromNode(node);
+  assert.equal(object.sceneTextGraphic,true);
+  assert.equal(object.enterEditing,undefined);
+  assert.ok(object.clipPath&&object.selectable);
+  object.set({left:250,top:175});
+  bridge.applyObject(testPage(node),object,{policy:USER_SCENE_POLICY});
+  assert.ok(Math.abs(node.x-250)<1e-6&&Math.abs(node.y-175)<1e-6);
+  delete node.vectorMask;
+  const restored=await bridge.fromNode(node);
+  assert.equal(restored.editable,true);
+  assert.equal(restored.text,'拾页');
+  assert.equal(restored.fontSize,40);
+});

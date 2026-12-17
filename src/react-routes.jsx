@@ -1290,6 +1290,10 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
   </div>;
   const item=selected.value;
   const parent=selected.parents?.at(-1);
+  if(selected.kind==='text'&&item.vectorMask)return <div className="stack editor-inspector-fields">
+    {field('inspector-opacity','透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
+    <PaintEffectsPanel node={item} page={draft} onChange={style=>onAction('fabric-paint-effects',style)}/>
+  </div>;
   const parentLink=parent?<button type="button" className="btn mini" onClick={()=>onAction('fabric-inspector-select',parent.id)}>返回组合 · {parent.name||'手帐组合'}</button>:null;
   if(selected.kind==='group')return <div className="stack editor-inspector-fields">
     {parentLink}<h3>组合属性</h3>
@@ -1530,6 +1534,8 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
       return active.containsPoint(point);
     }
     if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
+    if(active?.sceneTextGraphic&&active.sceneID===state.selected)
+      return selectableFabricObjectAt(canvas,active,point,viewport);
     return !!(active?.sceneID===state.selected&&fabricMemberAt(active,point)&&
       (!active.clipPath||!canvas.isTargetTransparent(active,viewport.x,viewport.y)));
   };
@@ -1537,7 +1543,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
     const {scene:point,viewport}=fabricPointer(canvas,event);
     if(!state.cutPreview){
-      const hit=canvas.getObjects().findLast(object=>object.sceneType==='material'&&object.visible&&
+      const hit=canvas.getObjects().findLast(object=>(object.sceneType==='material'||object.sceneTextGraphic)&&object.visible&&
         fabricMemberAt(object,point)&&!canvas.isTargetTransparent(object,viewport.x,viewport.y));
       if(hit)onAction('fabric-cut-select',hit.sceneID);
       return;

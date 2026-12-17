@@ -11,6 +11,8 @@ export function FabricCutPanel({tray,state,draft,onAction}){
   const tape=leaves(node).find(n=>n.tapeStrip&&n.splitParentId);
   const strips=tape?draft.items.filter(n=>n.tapeStrip&&n.splitParentId===tape.splitParentId&&
     n.assetID===tape.assetID&&n.materialUnitIndex===tape.materialUnitIndex&&n.x===tape.x&&n.y===tape.y):[];
+  const textPiece=(node?.type==='text'||node?.cutSourceID&&node.children.every(n=>n.type==='text'))&&
+    leaves(node).some(n=>n.vectorMask);
   const masked=leaves(node).some(child=>child.vectorMask);
   const cut=leaves(node).some(child=>child.type==='material'&&child.splitParentId&&!child.tapeStrip);
   const set=(key,value)=>onAction('fabric-cut-setting',key,value);
@@ -34,7 +36,7 @@ export function FabricCutPanel({tray,state,draft,onAction}){
       </div>
       <div className="fabric-cut-row">
         {strips.length>1?<button type="button" onClick={()=>onAction('fabric-cut-rejoin',strips.map(n=>n.id))}>拼回胶带</button>:null}
-        {masked?<button type="button" onClick={()=>onAction('fabric-cut-reset-mask','all')}>恢复蒙版</button>:null}
+        {textPiece?<button type="button" onClick={()=>onAction('fabric-cut-restore-text')}>恢复文字</button>:masked?<button type="button" onClick={()=>onAction('fabric-cut-reset-mask','all')}>恢复蒙版</button>:null}
         {cut?<button type="button" onClick={()=>onAction('fabric-cut-restore')}>恢复裁剪</button>:null}
       </div>
       <div className="fabric-cut-row fabric-cut-presets" aria-label="快捷裁切">

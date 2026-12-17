@@ -174,6 +174,19 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
         object.sceneFrameWidth=positive(options.viewBoxWidth||options.width);object.sceneFrameHeight=positive(options.viewBoxHeight||options.height);
         object.set({originX:'center',originY:'center',left:finite(node.x),top:finite(node.y),scaleX:positive(node.width)/object.sceneFrameWidth,scaleY:positive(node.height)/object.sceneFrameHeight});
       }
+    }else if(node.type==='text'&&node.vectorMask){
+      // An inert vector graphic on the canvas, with the editable source kept
+      // in Scene. Avoid Textbox focus, native reflow and hidden input events.
+      await prepareJournalFont(node);
+      object=new fabric.Rect({width:node.width,height:node.height,strokeWidth:0,
+        originX:'center',originY:'center',left:node.x,top:node.y,perPixelTargetFind:true});
+      object.sceneTextNode=structuredClone(node);
+      object.sceneTextGraphic=true;
+      object.text=node.content;
+      object.sceneTextFrameHeight=node.height;
+      object.sceneNativeTextWidth=node.width;
+      object._render=function(ctx){drawSceneText(ctx,this.sceneTextNode,this.height);};
+      object.clipPath=clipPath(maskGeometry(node.vectorMask),node.width,node.height);
     }else if(node.type==='text'){
       await prepareJournalFont(node);
       const frameHeight=positive(node.height,135),radians=finite(node.rotation)*Math.PI/180;
@@ -288,6 +301,7 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
     object.sceneRenderKey=node.renderKey||node.id;
     object.sceneType=node.type;
     if(node.type!=='ink')configureControls(object);
+    if(object.sceneTextGraphic){delete object.controls.mr;delete object.controls.mb;}
     if(node.type==='ink')object.sceneInkMatrix=object.calcTransformMatrix();
     return object;
   }

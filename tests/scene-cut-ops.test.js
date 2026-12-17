@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {project,primitive,textBlock} from '../src/domain.js';
 import {validateScenePhysical} from '../src/creative.js';
 import {buildMaterialLedger} from '../src/material-ledger.js';
-import {restoreCutMaterial,planSceneCut,rejoinMaterialPieces,restoreSceneMasks} from '../src/scene-cut-ops.js';
+import {copyEditableScene} from '../src/scene-structure-edit.js';
+import {USER_SCENE_POLICY} from '../src/scene-edit-policy.js';
+import {restoreCutText,restoreCutMaterial,planSceneCut,rejoinMaterialPieces,restoreSceneMasks} from '../src/scene-cut-ops.js';
 
 const asset={id:'cut-source',kind:'paper',title:'裁切源',physicalWidthMM:100,
   physicalHeightMM:80,supply:{kind:'single',quantity:1}};
@@ -220,4 +222,19 @@ test('fit-to-frame image uses displayed width and mirrored placement for a physi
   const piece=result.draft.items.find(n=>n.width<height/4);
   assert.ok(Math.abs(piece.width-height/8)<.01&&piece.x>200);
   assert.equal(validateScenePhysical(result.draft,[asset]),true);
+});
+
+test('restoring a text copy leaves the source cut and parked text intact',()=>{
+  const d=project('文字').drafts[0];
+  const text={...textBlock('拾页',d),id:'title',type:'text',bold:true,x:200,y:200,width:160,height:80};
+  d.layers.push(text);
+  const cut=planSceneCut(d,{...split,selectedID:'title',independent:true,keepKeys:['title:0']},[],{uid});
+  const [copy]=copyEditableScene(cut.draft,[cut.selectionID],uid,{policy:USER_SCENE_POLICY});
+  const restored=restoreCutText(cut.draft,copy).draft;
+  assert.equal(restored.layers.length,3);
+  assert.equal(restored.layers.filter(n=>n.vectorMask).length,2);
+  const full=restoreCutText(restored,cut.selectionID).draft;
+  assert.equal(full.layers.length,2);
+  assert.ok(full.layers.every(n=>!n.vectorMask&&n.content==='拾页'&&n.bold));
+  assert.equal(validateScenePhysical(full,[]),true);
 });
