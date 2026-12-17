@@ -1843,6 +1843,11 @@ async function runAppAction(action,id,value){try{
       'undo','redo','back-works','editor-done'].includes(action)){
     toast('请先完成或放弃剪刀操作');return;
   }
+  if(state.route==='editor'&&state.inspectorSession?.materialID&&
+    ['fabric-tool','fabric-inspector-select','fabric-replace-material','duplicate','delete-object',
+      'back-works','editor-done'].includes(action)){
+    toast('请先完成或取消素材编辑');return;
+  }
   if(state.route==='editor'&&state.inspectorSession&&
     !/^fabric-inspector-/.test(action)&&
     !['fabric-tool','fabric-text-property','fabric-shape-property','fabric-paint-effects',
@@ -2573,6 +2578,7 @@ async function runAppAction(action,id,value){try{
       projectID:state.activeProject.id,
       saveRevision:saveVersions.get(state.activeProject.id)||0,
       selectedID:state.selected});
+    if(findSceneNode(d,state.selected)?.type==='material')state.inspectorSession.materialID=state.selected;
     state.fabricInspectorOpen=true;render();break;
   }
   case 'fabric-inspector-select':{

@@ -1617,12 +1617,14 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     </div><div className="page-wrap"
       key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       onBackgroundTap={()=>{
+        if(state.inspectorSession)return;
         const canvas=editorFabricCanvases.get(draft.id);
         canvas?.discardActiveObject();canvas?.requestRenderAll();
         if(!state.inspectorSession&&(state.selected||state.multiSelected?.length))
           onAction('fabric-clear-selection');
       }}
       tool={state.tool} onCanvasTap={event=>{
+        if(state.inspectorSession)return;
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         if(state.tool==='lasso'){
           if(state.selected||state.multiSelected?.length)onAction('fabric-clear-selection');

@@ -566,7 +566,9 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             const ids=callbacks.current.selectedIDs?.length?callbacks.current.selectedIDs:
               callbacks.current.selectedID?[callbacks.current.selectedID]:[];
             const object=ids.length===1?canvas.getObjects().find(item=>item.sceneID===ids[0]):null;
-            const node=ids.length===1?sceneLayerEntries(callbacks.current.draft).find(e=>e.value.id===ids[0])?.value:null;
+            // Avoid constructing world views for every layer on every pen frame.
+            const node=ids.length===1?(callbacks.current.draft.layers.find(n=>n.id===ids[0])||
+              sceneLayerEntries(callbacks.current.draft).find(e=>e.value.id===ids[0])?.value):null;
             if(node&&['material','shape','text'].includes(node.type)){
               let silhouette=null;
               const key=node.type==='shape'?object:null;
