@@ -91,20 +91,19 @@ export function placeGhost(ghost,button,page,asset,item,loadAsset){
   return ()=>img?.removeEventListener('load',update);
 }
 
-export function Unit({name,value,unit='mm',set,min=-2000,max=2000}){
+export function Unit({name,value,unit='mm',set,min=-2000,max=2000,low=min,high=max}){
   const [text,edit]=useState(null);
   function commit(){
     if(text!==null&&text.trim()&&Number.isFinite(Number(text)))set(Math.max(min,Math.min(max,Number(text))));
     edit(null);
   }
-  const step=unit==='°'?1:.1;
-  const adjust=sign=>set(Math.max(min,Math.min(max,Number((value+sign*step).toFixed(2)))));
-  return <div className="studio-stepper">
-    <button type="button" aria-label={'减小'+name} onClick={()=>adjust(-1)}>−</button>
+  const rotation=unit==='°',step=rotation?1:.1;
+  return <div className="studio-measure">
     <label className="studio-unit">{name}<input type="number" aria-label={name}
-    value={text??Number(value.toFixed(2))} step=".1" min={min} max={max} onChange={e=>edit(e.target.value)}
-    onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape')edit(null);}}/><small>{unit}</small></label>
-    <button type="button" aria-label={'增大'+name} onClick={()=>adjust(1)}>＋</button>
+      value={text??Number(value.toFixed(2))} step={step} min={min} max={max} onChange={e=>edit(e.target.value)}
+      onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape')edit(null);}}/><small>{unit}</small></label>
+    <input type="range" aria-label={rotation?'旋转滑杆':name+'滑杆'} min={Math.min(low,value)} max={Math.max(high,value)}
+      step={step} value={value} onChange={e=>set(Number(e.target.value))}/>
   </div>;
 }
 export function MaterialProperties({item,asset,getAsset,page,onChange,onAction,children}){
@@ -138,8 +137,8 @@ export function MaterialProperties({item,asset,getAsset,page,onChange,onAction,c
     <div hidden={tab!=='变换'}>
       {!item.tapeStrip?<><h4>画面尺寸 <button type="button" onClick={()=>link(!linked)} aria-pressed={linked}>{linked?'比例已锁定':'自由缩放'}</button></h4>
       <div className="studio-pair">
-        <Unit name="宽" value={item.width*mm} min={.2} max={1000} set={v=>resize('width',v)}/>
-        <Unit name="高" value={item.height*mm} min={.2} max={1000} set={v=>resize('height',v)}/>
+        <Unit name="宽" value={item.width*mm} min={.2} max={1000} high={Math.min(1000,page.canvas.width*mm)} set={v=>resize('width',v)}/>
+        <Unit name="高" value={item.height*mm} min={.2} max={1000} high={Math.min(1000,page.canvas.height*mm)} set={v=>resize('height',v)}/>
       </div>
       <div className="studio-pair">{[.9,1.1].map(f=><button type="button" key={f} onClick={()=>onChange('inspector-studio-size',
         {width:item.width*f,height:item.height*f})}>{f<1?'缩小 10%':'放大 10%'}</button>)}
@@ -147,11 +146,10 @@ export function MaterialProperties({item,asset,getAsset,page,onChange,onAction,c
       <button type="button" onClick={()=>onChange('inspector-material-reset-ratio',true)}>恢复原比例</button></div></>:
       <><h4>胶带尺寸</h4><div className="studio-pair">
         <Unit name="带宽" min={.5} max={150} value={item.tapeStrip.physicalWidthMM} set={v=>onChange('inspector-tape-width',v)}/>
-        <Unit name="长度" min={1} value={item.tapeStrip.pathLengthMM} set={v=>onChange('inspector-tape-length',v)}/>
+        <Unit name="长度" min={1} high={Math.max(page.canvas.height,page.canvas.width)*mm} value={item.tapeStrip.pathLengthMM} set={v=>onChange('inspector-tape-length',v)}/>
       </div></>}
       <h4>旋转与镜像</h4>
-      <div className="studio-angle"><input aria-label="旋转滑杆" type="range" min="-180" max="180" value={angle} onChange={e=>rotate(+e.target.value)}/>
-        <Unit name="角度" unit="°" value={angle} set={rotate}/></div>
+      <Unit name="角度" unit="°" low={-180} high={180} value={angle} set={rotate}/>
       <div className="studio-row">{[-90,0,90].map(a=><button type="button" key={a} onClick={()=>rotate(a?angle+a:0)}>{a?(a<0?'左转 90°':'右转 90°'):'回正'}</button>)}</div>
       <div className="studio-row">
         <button type="button" id="inspector-flipped" aria-pressed={!!item.isFlippedHorizontally}
@@ -161,7 +159,7 @@ export function MaterialProperties({item,asset,getAsset,page,onChange,onAction,c
     </div>
     <div hidden={tab!=='排列'}>
       <h4>中心位置</h4>
-      <div className="studio-pair">{['x','y'].map(k=><Unit key={k} name={k.toUpperCase()} value={item[k]*mm}
+      <div className="studio-pair">{['x','y'].map(k=><Unit key={k} name={k.toUpperCase()} low={0} high={page.canvas[k==='x'?'width':'height']*mm} value={item[k]*mm}
         set={v=>onChange('inspector-'+k,v/mm)}/>)}</div>
       <h4>对齐范围</h4>
       <select className="studio-reference" aria-label="对齐参照" value={zone} onChange={e=>setZone(e.target.value)}>

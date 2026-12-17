@@ -549,10 +549,10 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
     function activate(kind){
       close();
       setMatchSelection(null);
-      if(kind==='select'){
+      if(kind==='select'||kind===activeTool){
         onAction('fabric-tool',null,'select');
         if(selection)onAction('fabric-clear-selection');
-      }else if(kind!==activeTool){
+      }else{
         if(kind==='tape')startTape();
         else onAction('fabric-tool',null,kind);
       }

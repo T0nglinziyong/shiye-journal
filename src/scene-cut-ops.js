@@ -284,14 +284,15 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
     if(original.type!=='ink'&&!regions.length)continue;
     if(spec.operation==='mask'){
       if(original.type==='ink')throw Error('请先将笔迹组合，再在组上设置局部显示');
-      const physical=material&&original.materialMask?polygon(materialMaskGeometry(original.materialMask)):square;
+      const physical=material&&original.materialMask?polygon(materialMaskGeometry(original.materialMask)):
+        original.type==='shape'?sourceOutline(original,null,spec.shapeOutlines?.[original.id]):square;
       const base=geometryIntersection(physical,polygon(original.vectorMask));
       const toFrame=p=>[.5+(p[0]-.5)*frame.width/original.width,.5+(p[1]-.5)*frame.height/original.height];
       const current=frame===original?base:geometryIntersection(base,transformGeometry(square,toFrame));
       const parts=partitionGeometry(current,frame===original?regions:regions.map(r=>transformGeometry(r,toFrame)),1e-5);
       if(parts.length<2){
         if(spec.pathType==='loop'&&parts.length&&encloses(frame,localSpec.points))
-          throw Error('已圈住整个对象，全部内容已保留。请缩小范围或取消预览');
+          throw Error('已圈住整个对象，全部内容已保留。请缩小范围后重新圈选');
         continue;
       }
       const keyed=parts.map((part,index)=>({key:original.id+':'+index,part,
@@ -325,7 +326,7 @@ export function planSceneCut(draft,spec,assets,{uid=()=>crypto.randomUUID()}={})
         original.type==='shape'?spec.shapeOutlines?.[original.id]:null);
     if(!result){
       if(material&&spec.pathType==='loop'&&encloses(frame,localSpec.points))
-        throw Error('已圈住整个对象，无需裁剪。请缩小范围或取消预览');
+        throw Error('已圈住整个对象，无需裁剪。请缩小范围后重新圈选');
       continue;
     }
     const group=uid(),nodes=result.map(({next,outline,hitGeometry,area},index)=>{

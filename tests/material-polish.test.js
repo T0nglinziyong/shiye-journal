@@ -24,6 +24,14 @@ test('used-piece thumbnail crops the pinned source instead of showing its full c
  const c=thumb(node({cropRect:{x:.5,y:0,width:.5,height:1},width:60,height:80}));
  assert.deepEqual(pixel(c,90,72),[0,0,255,255]);assert.equal(pixel(c,4,72)[3],0);
 });
+test('piece cover centers an off-axis visible fragment without changing its source frame',()=>{
+ const n=node({vectorMask:{outer:[[.7,.1],[.9,.1],[.9,.4],[.7,.4]],holes:[]}});
+ const c=drawMaterialThumbnail(createCanvas(1,1),n,image(),{width:160,height:160,padding:6,fitVisible:true});
+ assert.equal(pixel(c,80,80)[2],255);
+ for(const [x,y] of [[14,80],[146,80],[80,14],[80,146]])assert.ok(pixel(c,x,y)[3]>200);
+ assert.equal(pixel(c,1,80)[3],0);
+ assert.equal(n.width,120);
+});
 test('physical holes and local vector masks remain transparent in used thumbnails',()=>{
  const full=[[0,0],[1,0],[1,1],[0,1]],hole=[[.35,.35],[.65,.35],[.65,.65],[.35,.65]];
  const c=thumb(node({materialMask:{shape:'region',outer:full,holes:[hole]},vectorMask:{outer:[[0,0],[.8,0],[.8,1],[0,1]],holes:[]}}));
