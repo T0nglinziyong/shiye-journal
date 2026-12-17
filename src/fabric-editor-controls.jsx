@@ -614,7 +614,9 @@ export function FabricEditorToolbar({mobile,tray,selectionActions,loadAsset,drop
               <Swatches value={color} change={v=>editSlot(panel,'color',colorIndex,v)}/></>:null}
           </div>:
           panel==='object'?<>{actions}
-            {!single||['text','shape'].includes(selectedKind)||selectedNode?.tapeStrip?contextControls:null}
+            {single&&selectedKind==='text'&&selectedNode.vectorMask?
+              <button type="button" className="btn" onClick={()=>onAction('fabric-cut-restore-text')}>恢复文字</button>:
+              !single||['text','shape'].includes(selectedKind)||selectedNode?.tapeStrip?contextControls:null}
             {single?<QuickObject key={selectedNode.id} entry={selected} page={draft} change={editObject} act={onAction}/>:null}</>:
           panel==='text'?<>{contextControls}<p className="desk-note">轻点纸面添加文字</p></>:
           <>{panel==='lasso'&&selection?<>{actions}{contextControls}</>:null}

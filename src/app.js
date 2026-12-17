@@ -47,7 +47,7 @@ import {sceneDisplaySiblings} from './craft-display.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
 import {selectionGroupID,duplicateSceneGroup,deleteSceneGroup} from './scene-selection-actions.js';
-import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks,restoreCutMaterial} from './scene-cut-ops.js';
+import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks,restoreCutText,restoreCutMaterial} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
 import {createTapeStrip,reshapeTapeStrip,tapeDimensions} from './tape-strip.js';
 import {beginSceneEditSession,acceptSceneEditStep,stepSceneEditSession,sceneEditSessionChanged} from './scene-edit-session.js';
@@ -2393,11 +2393,21 @@ async function runAppAction(action,id,value){try{
     render();break;
   }
   case 'fabric-cut-select':{
-    const entry=sceneLayerEntries(current()).find(e=>e.kind==='material'&&e.value.id===id);
+    const entry=sceneLayerEntries(current()).find(e=>(e.kind==='material'||e.kind==='text'&&e.value.vectorMask)&&e.value.id===id);
     if(entry&&![entry.value,...entry.parents].some(n=>n.locked||n.isLocked)){
       state.selected=id;state.multiSelected=[id];render();
     }
     break;
+  }
+  case 'fabric-cut-restore-text':{
+    const d=current(),session=state.cutSession;
+    if(!d||!state.selected)break;
+    const result=restoreCutText(d,state.selected);
+    validateScenePhysical(result.draft,state.assets);
+    if(session)acceptSceneEditStep(session,result.draft,result.nodeID);
+    else{checkpoint();d.layers=result.draft.layers;saveProject();}
+    state.selected=result.nodeID;state.multiSelected=[result.nodeID];state.cutPreview=null;
+    render();break;
   }
   case 'fabric-cut-restore':{
     const session=state.cutSession;if(!session)break;
@@ -2666,6 +2676,7 @@ async function runAppAction(action,id,value){try{
     if(['bold','italic','underline','strikethrough'].includes(id))next=!!next;
     const entry=editorEntry(current()).find(item=>item.value.id===state.selected);
     if(entry?.kind==='text'){
+      if(entry.value.vectorMask)break;
       if(entry.value[id]===next)break;
       assertSceneEditable(current(),entry.value.id);
       const fontFrame=['fontName','style'].includes(id)?{
@@ -2715,11 +2726,13 @@ async function runAppAction(action,id,value){try{
     state.selectionFilter={material:true,shape:true,text:true,ink:true,lockInk:false,...state.selectionFilter,[id]:!!value,...(id==='ink'?{lockInk:!value}:{})};
     render();break;
   }
+  case 'duplicate':
   case 'fabric-lasso-copy':{
-    const d=current(),ids=state.multiSelected||[];if(!d||!ids.length)break;
+    const d=current(),ids=action==='duplicate'?[state.selected].filter(Boolean):state.multiSelected||[];if(!d||!ids.length)break;
     ids.forEach(key=>assertSceneEditable(d,key));
     const context=confirmVisualCopy(d,ids);if(!context)break;
-    checkpoint();const copies=copySceneLasso(d,ids,uid,context);
+    checkpoint();const copies=copySceneLasso(d,ids,uid,action==='duplicate'?
+      {...context,offset:{x:25,y:25}}:context);
     state.tool='select';
     state.selected=copies.length===1?copies[0]:null;state.multiSelected=copies;
     state.fabricSelectionBounds=sceneLassoBounds(d,copies);
@@ -3072,28 +3085,6 @@ async function runAppAction(action,id,value){try{
       if(selected!==null){state.selected=selected;state.multiSelected=selected?[selected]:[];render();}
     }else await actionStore.dispatch({type:'editor/'+action});
     break;
-  }
-  case 'duplicate':{
-    const d=current(),node=d&&findSceneNode(d,state.selected);
-    if(node?.type==='ink'){
-      assertSceneEditable(d,node.id);
-      checkpoint();const [copy]=copySceneLasso(d,[node.id],uid,{policy:USER_SCENE_POLICY});
-      state.selected=copy;state.multiSelected=[copy];state.fabricSelectionBounds=sceneLassoBounds(d,[copy]);
-      saveProject();render();break;
-    }
-    editSelected((e,d)=>{
-      if(!e)throw Error('没有选中可复制的图层');
-      const copy={...structuredClone({...e.value}),id:uid(),x:e.value.x+25,y:e.value.y+25};
-      if(e.kind==='material'){
-        const a=asset(e.value.assetID);if(!a)throw Error('原素材不存在');
-        if(a.kind!=='tape')throw Error('此方案已取用这件素材；可复制文字或图形，或裁切原素材');
-        copy.materialUnitIndex=Math.max(-1,...d.items.filter(item=>item.assetID===a.id)
-          .map(item=>item.materialUnitIndex??0))+1;
-        const trial=attachSceneV2(structuredClone(d));trial.items.push(structuredClone(copy));
-        validateScenePhysical(trial,state.assets);
-        insertSceneLayer(d,{...copy,type:'material'},{policy:USER_SCENE_POLICY});
-      }else copyEditableScene(d,[e.value.id],uid,{policy:USER_SCENE_POLICY,offset:{x:25,y:25}});
-    });break;
   }
    case 'flip':editSelected((e,d)=>{applySceneNodePatch(d,e.value.id,{isFlippedHorizontally:!e.value.isFlippedHorizontally},{policy:USER_SCENE_POLICY});});break;
   case 'front':editSelected((e,d)=>{const parent=e.parents?.at(-1);moveEditableScene(d,e.value.id,{parentID:parent?.id||null},{policy:USER_SCENE_POLICY});});break;

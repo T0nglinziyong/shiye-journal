@@ -73,6 +73,8 @@ export function copyEditableScene(page,ids,makeID,{policy=AI_SCENE_POLICY,confir
  const remap=new Map(),used=new Set();
  for(const node of all){const id=makeID();if(typeof id!=='string'||!id||used.has(id)||findSceneNode(page,id))throw Error('复制图层编号重复或无效');used.add(id);remap.set(node.id,id);}
  return sceneStructureTransaction(page,()=>{
+  // A visual copy must never reassemble or consume its source's parked cuts.
+  const families=new Map();
   const clone=node=>{
    const value=structuredClone(node);value.id=remap.get(node.id);
    for(const key of ['renderKey','ownerID','sceneRenderKey','agentKey','creativePieceID','key','aiManaged','craftProvenance'])delete value[key];
@@ -80,6 +82,12 @@ export function copyEditableScene(page,ids,makeID,{policy=AI_SCENE_POLICY,confir
    // could snap the copy straight back on the next layout solve.
    delete value.layoutConstraint;
    if(node.type==='material')value.manualVisualCopy=true;
+   for(const field of ['splitParentId','cutParentId','cutSourceID','splitGroupId']){
+    const source=node[field];if(!source)continue;
+    const prefix=field==='splitGroupId'?'split:':'source:',family=prefix+source;
+    if(!families.has(family))families.set(family,prefix+value.id);
+    value[field]=families.get(family);
+   }
    if(node.children){value.children=node.children.map(clone);value.children.forEach(child=>child.creativeGroupID=value.id);}
    if(value.lettering?.slots)value.lettering.slots=value.lettering.slots.map(id=>remap.get(id)||id);
    return value;

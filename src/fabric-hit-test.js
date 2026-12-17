@@ -35,7 +35,7 @@ export function selectableFabricObjectAt(canvas,object,point,viewport,{includeIn
 }
 
 export function selectableTextFrameAt(canvas,point){
-  return canvas.getObjects().findLast(object=>object.sceneType==='text'&&
+  return canvas.getObjects().findLast(object=>object.sceneType==='text'&&!object.sceneTextGraphic&&
     object.visible!==false&&object.selectable!==false&&object.evented!==false&&
     containsScenePoint(object,point))||null;
 }
@@ -53,6 +53,7 @@ export function installSelectionFramePriority(canvas){
     const active=canvas.getActiveObject();
     if(active?.selectable!==false&&active?.visible!==false&&active&&
       (active.findControl(canvas.getViewportPoint(event),event.pointerType==='touch')||
+        (active.sceneTextGraphic&&selectableFabricObjectAt(canvas,active,canvas.getScenePoint(event),canvas.getViewportPoint(event)))||
         (active.containsPoint(canvas.getScenePoint(event))&&
           (!active.clipPath||!canvas.isTargetTransparent(active,canvas.getViewportPoint(event).x,canvas.getViewportPoint(event).y))))){
       return {target:active,container:active,subTargets:[],currentTarget:active,
