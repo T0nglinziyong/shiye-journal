@@ -252,6 +252,22 @@ try{
   })()`);
   assert.ok(textPoint,'text must expose a painted pixel for selection');
   const textX=textPoint.x,textY=textPoint.y;
+  // The fixture starts masked. It is selectable artwork until the user restores text.
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x:textX,y:textY,clickCount:1});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:textX,y:textY,clickCount:1});
+  assert.ok(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneTextGraphic'));
+  await evaluate(`(async()=>{
+    const f=window.__fabricFixture;
+    const {restoreCutText}=await import('/src/scene-cut-ops.js');
+    f.draft.layers=restoreCutText(f.draft,'paper-text').draft.layers;
+    f.select([]);f.refresh();
+  })()`);
+  for(let attempt=0;attempt<60;attempt++){
+    if(await evaluate('window.__fabricCanvas.getObjects().some(o=>o.sceneID==="paper-text"&&o.editable)'))break;
+    await sleep(50);
+  }
+  assert.ok(await evaluate('window.__fabricCanvas.getObjects().some(o=>o.sceneID==="paper-text"&&o.editable)'));
+  await evaluate('window.__fabricCanvas.discardActiveObject()&&true');
   const emptyFrame=await evaluate(`(()=>{const canvas=window.__fabricCanvas,
     object=canvas.getObjects().find(item=>item.sceneID==='paper-text'),
     r=document.querySelector('.upper-canvas').getBoundingClientRect();
