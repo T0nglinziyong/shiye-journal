@@ -3,7 +3,7 @@
 .journal-shelf .shelf-head{display:flex;align-items:center;gap:12px;padding:23px 5% 27px;color:var(--shelf-ink)}
 .shelf-head h1{margin:0;font:600 22px/1.4 "Songti SC","Noto Serif SC",serif;letter-spacing:.08em}
 .shelf-head>span{font-size:12px;color:#798471;white-space:nowrap}
-.journal-shelf #work-create{margin-left:auto;display:flex;align-items:center;justify-content:center;gap:4px;
+.journal-shelf #work-create{margin-right:auto;display:flex;align-items:center;justify-content:center;gap:4px;
  min-height:36px;background:#405e49;color:#fffefa;font-size:14px;font-weight:500;border:none;border-radius:20px;padding:0 16px 0 12px}
 .shelf-empty{display:grid;justify-items:center;margin:14vh auto 0;gap:14px;background:none;border:0;color:#51644b;font-size:15px}
 .shelf-empty svg{width:94px;filter:drop-shadow(0 6px 4px #473c2319)}
@@ -139,3 +139,9 @@ body.editing .journal-tray .tray-section[data-family=gallery] .canvas-picker-gri
  max-width:100%;max-height:30px;object-fit:contain}
 .journal-tray .desk-title strong{min-width:0;text-overflow:ellipsis;overflow:hidden}
 .journal-tray .desk-title .material-piece-image~small{flex:none;max-width:42%;font-variant-numeric:tabular-nums}
+
+.journal-shelf .work-book-card{cursor:pointer;-webkit-touch-callout:none;user-select:none}
+.journal-shelf .work-book-card>.card-image{touch-action:pan-y;cursor:grab}
+.journal-shelf .work-book-card>.card-image *{pointer-events:none;-webkit-user-drag:none}
+.journal-shelf .work-book-card:focus-visible{outline:2px solid var(--shelf-ink);outline-offset:5px}
+#project-meta-delete{color:#a34336;background:transparent;border:1px solid #e5c9c1;margin-top:8px}

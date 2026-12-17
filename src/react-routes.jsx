@@ -61,6 +61,9 @@ import {WORK_TABS,workInTab} from './work-collections.js';
 import {workPages,workLeafEntries,workVisiblePages,workDisplayMode,workLeafID,
   spreadHasCrossPageContent,
   compatibleWorkPageTarget} from './work-pages.js';
+import {DragDropProvider} from '@dnd-kit/react';
+import {useSortable,isSortable} from '@dnd-kit/react/sortable';
+import {PointerSensor,PointerActivationConstraints,Feedback} from '@dnd-kit/dom';
 import {compareWorksForCatalog} from './work-catalog-sort.js';
 import {JournalBrowser} from './journal-browser.jsx';
 import {WorkbenchTray,useEditorViewport} from './mobile-workbench.jsx';
@@ -743,6 +746,33 @@ function AddSeriesSelectionTray({selection,visibleIDs,onAction}){
     </div>;
 }
 
+function ShelfBook({index,bookID,onActivate,onEdit,gesture,children,...props}){
+  const sortable=useSortable({id:bookID,index,group:'journal-shelf',
+    transition:{duration:180,easing:'ease-out',idle:true}});
+  return <div {...props} ref={sortable.ref} role="button" tabIndex={0} data-press-surface=""
+    onPointerDown={event=>{gesture.current={suppress:false,touch:event.pointerType==='touch'};}}
+    onContextMenu={event=>{
+      event.preventDefault();
+      if(!gesture.current.touch&&event.nativeEvent.pointerType!=='touch')onEdit();
+    }}
+    onKeyDown={event=>{
+      if(event.target!==event.currentTarget)return;
+      if(event.key==='Enter'||event.key===' '){event.preventDefault();onActivate(event);}
+      if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();onEdit();}
+    }}
+    onClick={event=>{
+      if(gesture.current.suppress){event.preventDefault();return;}
+      onActivate(event);
+    }}>{children(sortable.handleRef)}</div>;
+}
+
+function shelfOrder(key){
+  try{
+    const ids=JSON.parse(localStorage.getItem(key)||'[]');
+    return Array.isArray(ids)?ids:[];
+  }catch{return [];}
+}
+
 export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExample,assets:initialAssets,localCover,loadLocalCover,cloudEnabled,source,onAction,onCardsChanged,tab,onEditWork,onPrefetchWork}){
   const [revision,setRevision]=useState(0);
   const projects=state?.projects||initialProjects,assets=state?.assets||initialAssets;
@@ -753,18 +783,38 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
   },[]);
   useEffect(()=>{void import('fabric').catch(()=>{});},[]);
   const asset=id=>assets.find(entry=>entry.id===id);
+  const orderKey='shiye-shelf-v1:'+state.accountId+':'+tab;
+  const [saved,setSaved]=useState(null);
+  const order=useMemo(()=>saved?.key===orderKey?saved.ids:shelfOrder(orderKey),[orderKey,saved]);
+  const rank=new Map(order.map((id,index)=>[id,index]));
   const list=projects.filter(project=>!isUntouchedLegacyExample(project)&&workInTab(project,tab))
-    .sort((a,b)=>compareWorksForCatalog(a,b,'created-desc'));
+    .sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)||compareWorksForCatalog(a,b,'created-desc'));
+  const gesture=useRef({});
+  const sensors=useMemo(()=>[PointerSensor.configure({activationConstraints:()=>[
+    new PointerActivationConstraints.Delay({value:430,tolerance:10})]})],[]);
+  const finishDrag=event=>{
+    const source=event.operation.source;
+    if(event.canceled||!isSortable(source))return;
+    if(source.initialIndex===source.index){
+      if(!gesture.current.moved)onEditWork?.(source.id);
+      return;
+    }
+    const ids=list.map(p=>p.id),from=ids.indexOf(source.id);
+    if(from<0)return;
+    ids.splice(from,1);ids.splice(source.index,0,source.id);
+    setSaved({key:orderKey,ids});
+    try{localStorage.setItem(orderKey,JSON.stringify(ids));}catch{onAction('shelf-order-unsaved');}
+  };
   const reveal=useCatalogReveal(`${state.accountId}:works:${tab}`,list.length);
   const visible=list.slice(0,reveal.count);
   const visibleCardKeys=visible.map(project=>project.id).join('\u0000');
   useEffect(()=>{onCardsChanged?.();},[revision,visibleCardKeys,tab]);
   return <div className="works-page journal-shelf">
     <header className="shelf-head">
-      <h1>我的手帐</h1><span>{list.length} 本</span>
       <button type="button" data-act="new-project" data-react-action="true" id="work-create"
         aria-label="新建手帐本" onClick={()=>onAction('new-project')}>
         新建</button>
+      <span>{list.length} 本</span>
     </header>
     <button hidden data-act="import-work" data-react-action="true" id="work-import" onClick={()=>onAction('import-work')}/>
     {!list.length?<button type="button" className="shelf-empty" onClick={()=>onAction('new-project')}>
@@ -772,6 +822,11 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         <rect x="14" y="10" width="68" height="92" rx="5" fill="#ebefe3"/><path d="M24 10v92M43 56h20M53 46v20"/>
         <path d="M61 10v23l6-5 6 5V10" fill="#c79d6b" stroke="none"/>
       </svg>新建第一本手帐</button>:null}
+    <DragDropProvider sensors={sensors} plugins={defaults=>[...defaults,Feedback.configure({dropAnimation:null})]}
+      onDragStart={()=>{gesture.current={...gesture.current,suppress:true,moved:false};}}
+      onDragMove={({operation})=>{
+        if(Math.hypot(operation.transform.x,operation.transform.y)>7)gesture.current.moved=true;
+      }} onDragEnd={finishDrag}>
     <div className="grid works-grid work-book-gallery">
       {tab!=='templates'&&visible.map((project,index)=>{
         const pages=workPages(project),draft=pages[0]||project.drafts[0];
@@ -792,12 +847,12 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         const independent=!project.isSnapshot;
         const coverDesign=workCoverDesign(project);
         const staticCover=project.isSnapshot?source(project.snapshotBlobId):null;
-        return <PressCard key={project.id} className="card work-book-card" data-work-revision={revision}
+        return <ShelfBook key={project.id} index={index} bookID={project.id} gesture={gesture} className="card work-book-card" data-work-revision={revision}
           data-act="open-project" data-id={project.id} data-react-action="true"
           onPointerEnter={()=>onPrefetchWork?.(project.id)}
           onTouchStart={()=>onPrefetchWork?.(project.id)}
           onFocus={()=>onPrefetchWork?.(project.id)}
-          onHold={()=>onEditWork?.(project.id)}
+          onEdit={()=>onEditWork?.(project.id)}
           onActivate={event=>{
               const cover=event.currentTarget.querySelector('.work-reference');
               onAction('open-project',project.id,{
@@ -805,7 +860,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
                 entryPreview:!independent&&cover?.complete&&cover.naturalWidth>1?
                 cover.currentSrc:null});
           }}>
-          <div className="card-image"><div className="work-book-shell" style={coverGeometry}><div className="thumb-sheet" style={{background:draft?paperBackgroundCSS(draft):'#fff'}}>
+          {handle=><><div className="card-image" ref={handle}><div className="work-book-shell" style={coverGeometry}><div className="thumb-sheet" style={{background:draft?paperBackgroundCSS(draft):'#fff'}}>
             {independent?<IndependentWorkCover design={coverDesign} title={project.title} source={source}/>:null}
             {staticCover?<img className="work-reference" loading={index<4?'eager':'lazy'} decoding="async"
               src={staticCover} alt={`${project.title} ${project.isSnapshot?'快照':'完整预览'}`}/>:null}
@@ -816,9 +871,10 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
           </div></div></div><div className="card-body"><div className="work-card-title-row"><h3>{project.title}</h3>
             <button className="work-card-more" data-no-batch-brush aria-label={`更多操作：${project.title}`} onClick={event=>{event.preventDefault();event.stopPropagation();onEditWork?.(project.id);}}>…</button></div>
             {sizeLabel?<p className="work-card-meta" title={sizeLabel}>{sizeLabel}</p>:null}</div>
-        </PressCard>;
+          </>}
+        </ShelfBook>;
       })}
-    </div><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
+    </div></DragDropProvider><div ref={reveal.marker} className="catalog-reveal-marker" aria-hidden="true"/>
   </div>;
 }
 

@@ -2340,6 +2340,7 @@ async function runAppAction(action,id,value){try{
   case 'preview-back':navigateBack('works');break;case 'preview-continue':{await handle('open-project',state.previewProjectID);break;}
   case 'snapshot-favorite':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const next={...p,isFavorite:!p.isFavorite};await db.put('projects',next);Object.assign(p,next);
     render();break;}
+  case 'shelf-order-unsaved':toast('当前浏览器无法保存书架顺序');break;
   case 'project-meta':openProjectMetadata();break;
   case 'save-snapshot':toast('画面快照功能已关闭');break;
   case 'download-snapshot':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const id=p.snapshotDocumentBlobId||p.snapshotBlobId,blob=(await db.get('blobs',id))?.data;if(!blob)throw Error('快照文件尚未同步，稍后重试');const ext=p.snapshotFormat==='application/pdf'?'pdf':p.snapshotFormat==='image/jpeg'?'jpg':p.snapshotFormat==='image/webp'?'webp':'png';download(blob,p.title+'.'+ext);break;}
@@ -4041,6 +4042,7 @@ function openProjectMetadata(){
   if(!project||project.isDraft)return;
   openOverlay(createElement(ProjectMetadataDialog,{
     project,source:image,onClose:closeOverlay,
+    onDelete:()=>moveProjectsToTrash([project.id]),
     onSave:async({title,introduction,coverDesign,coverFile})=>{
       if(!title)throw Error('请填写手帐名称');
       if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');
