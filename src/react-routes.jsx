@@ -750,10 +750,10 @@ function ShelfBook({index,bookID,onActivate,onEdit,gesture,children,...props}){
   const sortable=useSortable({id:bookID,index,group:'journal-shelf',
     transition:{duration:180,easing:'ease-out',idle:true}});
   return <div {...props} ref={sortable.ref} role="button" tabIndex={0} data-press-surface=""
-    onPointerDown={()=>{gesture.current.suppress=false;}}
+    onPointerDown={event=>{gesture.current={suppress:false,touch:event.pointerType==='touch'};}}
     onContextMenu={event=>{
       event.preventDefault();
-      if(event.nativeEvent.pointerType==='mouse'&&event.button===2)onEdit();
+      if(!gesture.current.touch&&event.nativeEvent.pointerType!=='touch')onEdit();
     }}
     onKeyDown={event=>{
       if(event.target!==event.currentTarget)return;
@@ -823,7 +823,7 @@ export function WorksPage({state,projects:initialProjects,isUntouchedLegacyExamp
         <path d="M61 10v23l6-5 6 5V10" fill="#c79d6b" stroke="none"/>
       </svg>新建第一本手帐</button>:null}
     <DragDropProvider sensors={sensors} plugins={defaults=>[...defaults,Feedback.configure({dropAnimation:null})]}
-      onDragStart={()=>{gesture.current={suppress:true,moved:false};}}
+      onDragStart={()=>{gesture.current={...gesture.current,suppress:true,moved:false};}}
       onDragMove={({operation})=>{
         if(Math.hypot(operation.transform.x,operation.transform.y)>7)gesture.current.moved=true;
       }} onDragEnd={finishDrag}>
