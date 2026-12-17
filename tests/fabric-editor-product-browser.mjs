@@ -44,10 +44,11 @@ try{
   assert.deepEqual(browser.errors,[]);
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
   await click('[data-val="pen"]','.tray-section[data-tool=pen] .desk-brush');
-  await click('[data-val="pen"]');
+  await click('[data-val="pen"]','.tray-section[data-tool=match]');
+  await wait('[data-val="select"][aria-pressed=true]');
   const mobileMenu=await evaluate('document.querySelector(".journal-tray").getBoundingClientRect().toJSON()');
   assert.ok(mobileMenu.left>=0&&mobileMenu.right<=390&&mobileMenu.bottom<=844&&mobileMenu.height>100,
-    'Pen settings must stay visible after a second tap on phone: '+JSON.stringify(mobileMenu));
+    'Matching must return after a second tap on phone: '+JSON.stringify(mobileMenu));
   await command('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await wait('.journal-tray[data-docked=true]');
   await click('[data-val="select"]','.tray-section[data-tool=match]');

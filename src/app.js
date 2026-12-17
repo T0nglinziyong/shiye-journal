@@ -47,7 +47,7 @@ import {sceneDisplaySiblings} from './craft-display.js';
 import {reconcileManualSceneMove,solveSceneLayout} from './scene-layout.js';
 import {copySceneLasso,deleteSceneLasso,mergeSceneLasso,sceneLassoBounds} from './scene-lasso.js';
 import {selectionGroupID,duplicateSceneGroup,deleteSceneGroup} from './scene-selection-actions.js';
-import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks} from './scene-cut-ops.js';
+import {planSceneCut,rejoinMaterialPieces,restoreSceneMasks,restoreCutText,restoreCutMaterial} from './scene-cut-ops.js';
 import {silhouetteFromImage} from './raster-silhouette.js';
 import {createTapeStrip,reshapeTapeStrip,tapeDimensions} from './tape-strip.js';
 import {beginSceneEditSession,acceptSceneEditStep,stepSceneEditSession,sceneEditSessionChanged} from './scene-edit-session.js';
@@ -284,7 +284,13 @@ function cutGeometryOnCanvas(draft){
       if(outline?.length&&outline.flat(2).length<800)shapeOutlines[node.id]=outline;
     }catch(error){console.warn('图形轮廓使用矢量路径',node.id,error);}
   }
-  return {assets,shapeOutlines};
+  const imageSizes={};
+  for(const [id,object] of objects)if(object.sceneType==='material'&&object.getElement){
+    const el=object.getElement();
+    const w=el?.naturalWidth||el?.width,h=el?.naturalHeight||el?.height;
+    if(w&&h)imageSizes[id]=[w,h];
+  }
+  return {assets,shapeOutlines,imageSizes};
 }
 const assetOrganization=createAssetOrganization();
 function refreshRotatedMaterial(id,blob){
@@ -1837,6 +1843,11 @@ async function runAppAction(action,id,value){try{
       'undo','redo','back-works','editor-done'].includes(action)){
     toast('请先完成或放弃剪刀操作');return;
   }
+  if(state.route==='editor'&&state.inspectorSession?.materialID&&
+    ['fabric-tool','fabric-inspector-select','fabric-replace-material','duplicate','delete-object',
+      'back-works','editor-done'].includes(action)){
+    toast('请先完成或取消素材编辑');return;
+  }
   if(state.route==='editor'&&state.inspectorSession&&
     !/^fabric-inspector-/.test(action)&&
     !['fabric-tool','fabric-text-property','fabric-shape-property','fabric-paint-effects',
@@ -2329,6 +2340,7 @@ async function runAppAction(action,id,value){try{
   case 'preview-back':navigateBack('works');break;case 'preview-continue':{await handle('open-project',state.previewProjectID);break;}
   case 'snapshot-favorite':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const next={...p,isFavorite:!p.isFavorite};await db.put('projects',next);Object.assign(p,next);
     render();break;}
+  case 'shelf-order-unsaved':toast('当前浏览器无法保存书架顺序');break;
   case 'project-meta':openProjectMetadata();break;
   case 'save-snapshot':toast('画面快照功能已关闭');break;
   case 'download-snapshot':{const p=state.projects.find(x=>x.id===state.previewProjectID);if(!p?.isSnapshot)break;const id=p.snapshotDocumentBlobId||p.snapshotBlobId,blob=(await db.get('blobs',id))?.data;if(!blob)throw Error('快照文件尚未同步，稍后重试');const ext=p.snapshotFormat==='application/pdf'?'pdf':p.snapshotFormat==='image/jpeg'?'jpg':p.snapshotFormat==='image/webp'?'webp':'png';download(blob,p.title+'.'+ext);break;}
@@ -2378,42 +2390,67 @@ async function runAppAction(action,id,value){try{
     state.tool=state.toolHighlight='scissors';
     state.fabricInspectorOpen=false;
     state.cutPreview=null;
-    state.cutSettings={operation:'split',scope:'object',inset:.18,hideRegion:true};
+    state.cutSettings={operation:'split',scope:'object',inset:.18};
     render();break;
+  }
+  case 'fabric-cut-select':{
+    const entry=sceneLayerEntries(current()).find(e=>(e.kind==='material'||e.kind==='text'&&e.value.vectorMask)&&e.value.id===id);
+    if(entry&&![entry.value,...entry.parents].some(n=>n.locked||n.isLocked)){
+      state.selected=id;state.multiSelected=[id];render();
+    }
+    break;
+  }
+  case 'fabric-cut-restore-text':{
+    const d=current(),session=state.cutSession;
+    if(!d||!state.selected)break;
+    const result=restoreCutText(d,state.selected);
+    validateScenePhysical(result.draft,state.assets);
+    if(session)acceptSceneEditStep(session,result.draft,result.nodeID);
+    else{checkpoint();d.layers=result.draft.layers;saveProject();}
+    state.selected=result.nodeID;state.multiSelected=[result.nodeID];state.cutPreview=null;
+    render();break;
+  }
+  case 'fabric-cut-restore':{
+    const session=state.cutSession;if(!session)break;
+    try{
+      const result=restoreCutMaterial(current(),state.selected);
+      validateScenePhysical(result.draft,state.assets);
+      acceptSceneEditStep(session,result.draft,result.nodeID);
+      state.selected=result.nodeID;state.multiSelected=[result.nodeID];state.cutPreview=null;render();
+    }catch(error){toast(error.message);}
+    break;
   }
   case 'fabric-cut-setting':{
     const previous=state.cutPreview;
-    if(!['operation','inset','hideRegion'].includes(id))break;
-    state.cutSettings={operation:'split',scope:'object',inset:.18,
-      hideRegion:true,...state.cutSettings,[id]:value,scope:'object'};
-    state.cutPreview=null;
-    if(previous&&id==='inset'&&previous.spec.preset)
-      void handle('fabric-cut-preview',previous.spec.preset);
-    else if(previous&&id==='hideRegion')
+    if(!['operation','inset'].includes(id))break;
+    state.cutSettings={...state.cutSettings,[id]:value};
+    if(previous&&(id==='operation'||previous.spec.preset))
       void handle('fabric-cut-preview',previous.spec.preset||previous.spec.points,previous.spec.pathType);
     else render();break;
   }
   case 'fabric-cut-preview':{
     const d=current();if(!d)break;
-    const settings={operation:'split',scope:'object',inset:.18,
-      hideRegion:true,targetIDs:[],...state.cutSettings};
+    const settings={operation:'split',scope:'object',inset:.18,independent:true,...state.cutSettings};
     const spec={...settings,scope:'object',selectedID:state.selected,
       points:Array.isArray(id)?id:[],preset:typeof id==='string'?id:null};
     spec.pathType=Array.isArray(id)&&value==='loop'?'loop':'line';
     try{
-      const {assets:cutAssets,shapeOutlines}=cutGeometryOnCanvas(d);
+      const {assets:cutAssets,shapeOutlines,imageSizes}=cutGeometryOnCanvas(d);
       spec.shapeOutlines=shapeOutlines;
+      spec.imageSizes=imageSizes;
       const plan=planSceneCut(d,{...spec,previewOnly:true},cutAssets);
-      const keepKeys=settings.operation==='mask'?plan.defaultKeepKeys:plan.pieces.filter(piece=>piece.area===
+      const keepKeys=plan.pieces.filter(piece=>piece.area===
         Math.max(...plan.pieces.filter(other=>other.sourceID===piece.sourceID).map(other=>other.area)))
         .map(piece=>piece.key);
       state.cutPreview={spec,pieces:plan.pieces,keepKeys,
         sceneRevision:(saveVersions.get(state.activeProject.id)||0),
         sessionRevision:state.cutSession?.revision||0,draftID:d.id};
       render();
-    }catch(error){console.error('剪切预览失败',error);
-      recordRuntimeIssue('handled',error,state.route,{phase:'canvas-cut-preview'});
-      state.cutPreview=null;toast(error.message||'无法预览剪切');render();}
+    }catch(error){
+      state.cutPreview=null;
+      render();
+      toast(spec.points.length&&error.message?.includes('切线没有')?'未能分出区域，请重新画线或圈选':error.message||'无法预览剪切');
+    }
     break;
   }
   case 'fabric-cut-keep':{
@@ -2492,12 +2529,12 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-cut-rejoin':{
     const d=current(),session=state.cutSession,ids=Array.isArray(id)?id:[state.selected,id].filter(Boolean);
-    if(!session||ids.length!==2)break;
+    if(!session||ids.length<2)break;
     try{
       const plan=rejoinMaterialPieces(d,ids,state.assets);
       validateScenePhysical(plan.draft,state.assets);
       acceptSceneEditStep(session,plan.draft,plan.nodeID);
-      state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];render();toast('裁片已拼回');
+      state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];state.cutPreview=null;render();toast('裁片已拼回');
     }catch(error){toast(error.message||'裁片无法拼回');}
     break;
   }
@@ -2537,6 +2574,7 @@ async function runAppAction(action,id,value){try{
       projectID:state.activeProject.id,
       saveRevision:saveVersions.get(state.activeProject.id)||0,
       selectedID:state.selected});
+    if(findSceneNode(d,state.selected)?.type==='material')state.inspectorSession.materialID=state.selected;
     state.fabricInspectorOpen=true;render();break;
   }
   case 'fabric-inspector-select':{
@@ -2639,6 +2677,7 @@ async function runAppAction(action,id,value){try{
     if(['bold','italic','underline','strikethrough'].includes(id))next=!!next;
     const entry=editorEntry(current()).find(item=>item.value.id===state.selected);
     if(entry?.kind==='text'){
+      if(entry.value.vectorMask)break;
       if(entry.value[id]===next)break;
       assertSceneEditable(current(),entry.value.id);
       const fontFrame=['fontName','style'].includes(id)?{
@@ -2688,11 +2727,13 @@ async function runAppAction(action,id,value){try{
     state.selectionFilter={material:true,shape:true,text:true,ink:true,lockInk:false,...state.selectionFilter,[id]:!!value,...(id==='ink'?{lockInk:!value}:{})};
     render();break;
   }
+  case 'duplicate':
   case 'fabric-lasso-copy':{
-    const d=current(),ids=state.multiSelected||[];if(!d||!ids.length)break;
+    const d=current(),ids=action==='duplicate'?[state.selected].filter(Boolean):state.multiSelected||[];if(!d||!ids.length)break;
     ids.forEach(key=>assertSceneEditable(d,key));
     const context=confirmVisualCopy(d,ids);if(!context)break;
-    checkpoint();const copies=copySceneLasso(d,ids,uid,context);
+    checkpoint();const copies=copySceneLasso(d,ids,uid,action==='duplicate'?
+      {...context,offset:{x:25,y:25}}:context);
     state.tool='select';
     state.selected=copies.length===1?copies[0]:null;state.multiSelected=copies;
     state.fabricSelectionBounds=sceneLassoBounds(d,copies);
@@ -3045,28 +3086,6 @@ async function runAppAction(action,id,value){try{
       if(selected!==null){state.selected=selected;state.multiSelected=selected?[selected]:[];render();}
     }else await actionStore.dispatch({type:'editor/'+action});
     break;
-  }
-  case 'duplicate':{
-    const d=current(),node=d&&findSceneNode(d,state.selected);
-    if(node?.type==='ink'){
-      assertSceneEditable(d,node.id);
-      checkpoint();const [copy]=copySceneLasso(d,[node.id],uid,{policy:USER_SCENE_POLICY});
-      state.selected=copy;state.multiSelected=[copy];state.fabricSelectionBounds=sceneLassoBounds(d,[copy]);
-      saveProject();render();break;
-    }
-    editSelected((e,d)=>{
-      if(!e)throw Error('没有选中可复制的图层');
-      const copy={...structuredClone({...e.value}),id:uid(),x:e.value.x+25,y:e.value.y+25};
-      if(e.kind==='material'){
-        const a=asset(e.value.assetID);if(!a)throw Error('原素材不存在');
-        if(a.kind!=='tape')throw Error('此方案已取用这件素材；可复制文字或图形，或裁切原素材');
-        copy.materialUnitIndex=Math.max(-1,...d.items.filter(item=>item.assetID===a.id)
-          .map(item=>item.materialUnitIndex??0))+1;
-        const trial=attachSceneV2(structuredClone(d));trial.items.push(structuredClone(copy));
-        validateScenePhysical(trial,state.assets);
-        insertSceneLayer(d,{...copy,type:'material'},{policy:USER_SCENE_POLICY});
-      }else copyEditableScene(d,[e.value.id],uid,{policy:USER_SCENE_POLICY,offset:{x:25,y:25}});
-    });break;
   }
    case 'flip':editSelected((e,d)=>{applySceneNodePatch(d,e.value.id,{isFlippedHorizontally:!e.value.isFlippedHorizontally},{policy:USER_SCENE_POLICY});});break;
   case 'front':editSelected((e,d)=>{const parent=e.parents?.at(-1);moveEditableScene(d,e.value.id,{parentID:parent?.id||null},{policy:USER_SCENE_POLICY});});break;
@@ -4023,6 +4042,7 @@ function openProjectMetadata(){
   if(!project||project.isDraft)return;
   openOverlay(createElement(ProjectMetadataDialog,{
     project,source:image,onClose:closeOverlay,
+    onDelete:()=>moveProjectsToTrash([project.id]),
     onSave:async({title,introduction,coverDesign,coverFile})=>{
       if(!title)throw Error('请填写手帐名称');
       if(!coverFile&&!validCoverDesign(coverDesign))throw Error('请选择有效的封面');

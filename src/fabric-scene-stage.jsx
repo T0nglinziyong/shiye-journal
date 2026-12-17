@@ -1,3 +1,4 @@
+import {cutStroke,snapsToStart} from './cut-stroke.js';
 import {removeEditableScene} from './scene-structure-edit.js';
 import {insertSceneLayer} from './scene-edit-kernel.js';
 import {eraseSceneInk} from './scene-ink-edit.js';
@@ -72,6 +73,38 @@ function showCoveredCutTarget(canvas,draft,tool,ids){
 
 // Fabric owns this canvas for the whole draft lifetime. React owns the host,
 // tool panels and route lifecycle; a pointer packet never crosses a JSX render.
+// Ignore transparent source padding in the guide without changing the
+// physical inventory dimensions or shrinking a frame after a vector mask.
+const guideBounds=new WeakMap();
+function materialGuide(object){
+  const corners=object.getCoords(),image=object.getElement?.();
+  if(!image)return corners;
+  let bounds=guideBounds.get(object);
+  if(bounds===undefined){
+    bounds=null;
+    try{
+      const size=192,canvas=document.createElement('canvas');
+      canvas.width=canvas.height=size;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,object.cropX||0,object.cropY||0,object.width,object.height,0,0,size,size);
+      const pixels=ctx.getImageData(0,0,size,size).data;
+      let left=size,top=size,right=0,bottom=0;
+      for(let i=0;i<size*size;i++)if(pixels[i*4+3]>4){
+        const x=i%size,y=Math.floor(i/size);
+        left=Math.min(x,left);top=Math.min(y,top);right=Math.max(x+1,right);bottom=Math.max(y+1,bottom);
+      }
+      if(right>left)bounds=[left/size,top/size,right/size,bottom/size];
+    }catch{/* Fall back to the fitted rectangle for cross-origin images. */}
+    guideBounds.set(object,bounds);
+  }
+  if(!bounds)return corners;
+  const [l,t,r,b]=bounds,[a,h,,v]=corners;
+  return [[l,t],[r,t],[r,b],[l,b]].map(([u,y])=>{
+    const x=object.flipX?1-u:u;
+    return {x:a.x+x*(h.x-a.x)+y*(v.x-a.x),y:a.y+x*(h.y-a.y)+y*(v.y-a.y)};
+  });
+}
+
 export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBeforeChange,onChange,onTransform,onIssue,onReady,onInitialPaint,
   tool='select',pen={widthMM:.5,color:'#2b5245'},marker={widthMM:2,color:'#f5cf45'},
   eraser={widthMM:4},selectionMode='contain',readOnly=false,sceneRevision=0,
@@ -533,7 +566,9 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             const ids=callbacks.current.selectedIDs?.length?callbacks.current.selectedIDs:
               callbacks.current.selectedID?[callbacks.current.selectedID]:[];
             const object=ids.length===1?canvas.getObjects().find(item=>item.sceneID===ids[0]):null;
-            const node=ids.length===1?byID(callbacks.current.draft.layers,ids[0]):null;
+            // Avoid constructing world views for every layer on every pen frame.
+            const node=ids.length===1?(callbacks.current.draft.layers.find(n=>n.id===ids[0])||
+              sceneLayerEntries(callbacks.current.draft).find(e=>e.value.id===ids[0])?.value):null;
             if(node&&['material','shape','text'].includes(node.type)){
               let silhouette=null;
               const key=node.type==='shape'?object:null;
@@ -546,7 +581,14 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
                 }catch{silhouette=null;}
                 alphaOutlines.current.set(key,silhouette);}}
               try{
-                const outline=sourceOutline(node,null,node.type==='shape'?silhouette:null);
+                const outline=node.type==='material'&&object?.getCoords?
+                  null:sourceOutline(node,null,node.type==='shape'?silhouette:null);
+                if(!outline){
+                  const corners=materialGuide(object),scale=uiScale();
+                  ctx.strokeStyle='#b65736';ctx.lineWidth=2/scale;ctx.setLineDash([6/scale,4/scale]);
+                  ctx.beginPath();corners.forEach(({x,y},i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+                  ctx.closePath();ctx.stroke();ctx.setLineDash([]);return;
+                }
                 if(outline.length){const scale=uiScale();ctx.strokeStyle='#b65736';
                   ctx.lineWidth=2/scale;ctx.setLineDash([6/scale,4/scale]);ctx.beginPath();
                   for(const polygon of outline)for(const ring of polygon){
@@ -569,26 +611,35 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             ctx.strokeStyle='#c26942';ctx.lineWidth=2/uiScale();ctx.setLineDash([7/uiScale(),4/uiScale()]);
             ctx.beginPath();gesture.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
             ctx.stroke();ctx.setLineDash([]);
+            if(snapsToStart(gesture.points,uiScale())){
+              const start=gesture.points[0];
+              ctx.beginPath();ctx.arc(start.x,start.y,5/uiScale(),0,Math.PI*2);
+              ctx.fillStyle='#276d50';ctx.fill();ctx.strokeStyle='white';ctx.stroke();
+            }
           }else if(cut){
-            cutFrame();
+            // A single solid stroke paints coincident edges once, even when
+            // adjacent fragments trace the same boundary in opposite directions.
+            const edges=new Path2D();
             for(const piece of cut.pieces||[]){
               if(!piece.outline?.length)continue;
-              const keep=cut.keepKeys.includes(piece.key);
-              ctx.strokeStyle=keep?'#276d50':'#c26942';ctx.fillStyle=keep?'rgba(44,128,83,.10)':'rgba(194,105,66,.12)';
-              ctx.lineWidth=2/uiScale();ctx.setLineDash(keep?[]:[6/uiScale(),4/uiScale()]);
-              ctx.beginPath();
+              const path=new Path2D(),ink=piece.type==='ink';
+              const trace=ring=>{
+                ring.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));
+                if(!ink)path.closePath();
+              };
               if(piece.hitGeometry?.length){
-                for(const polygon of piece.hitGeometry)for(const ring of polygon){
-                  ring.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
-                }
-                ctx.fill('evenodd');
+                for(const polygon of piece.hitGeometry)for(const ring of polygon)trace(ring);
+              }else trace(piece.outline);
+              const keep=cut.keepKeys.includes(piece.key);
+              ctx.fillStyle=keep?'rgba(44,128,83,.22)':'rgba(202,57,54,.24)';
+              if(ink){
+                ctx.lineWidth=2/uiScale();ctx.strokeStyle=keep?'#276d50':'#bc413d';ctx.stroke(path);
               }else{
-                piece.outline.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-                if(piece.type!=='ink'){ctx.closePath();ctx.fill();}
+                ctx.fill(path,'evenodd');edges.addPath(path);
               }
-              ctx.stroke();
             }
-            ctx.setLineDash([]);
+            ctx.setLineDash([]);ctx.lineWidth=1.5/uiScale();ctx.lineJoin='round';
+            ctx.strokeStyle='#435c52';ctx.stroke(edges);
           }else if(callbacks.current.tool==='scissors'&&
             (callbacks.current.selectedID||callbacks.current.selectedIDs?.length)){
             cutFrame();
@@ -845,10 +896,8 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
             preview();
             if(!finished.moved)callbacks.current.onCutTap?.(event);
             else if(finished.points.length>=2){
-              const start=finished.points[0],end=finished.points.at(-1);
-              const closed=finished.points.length>=4&&
-                Math.hypot(start.x-end.x,start.y-end.y)*uiScale()<=18;
-              callbacks.current.onCutPath?.(finished.points,closed);
+              const scale=uiScale(),points=cutStroke(finished.points,scale);
+              callbacks.current.onCutPath?.(points,snapsToStart(finished.points,scale));
             }
           }else if(finished.tool==='lasso'){
             if(finished.points.length<3){callbacks.current.onSelection?.([]);return;}

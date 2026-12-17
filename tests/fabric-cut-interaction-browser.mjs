@@ -17,7 +17,7 @@ try{
   await click('.fabric-selected-actions [aria-label="剪切选中对象"]','.fabric-cut-panel');
   assert.equal(await evaluate('!!document.querySelector(".swift-editor-toolbar [data-val=scissors]")'),false);
   assert.equal(await evaluate('document.querySelectorAll(".fabric-cut-presets button").length'),3);
-  assert.ok(await evaluate('document.querySelector(".fabric-cut-target")?.textContent.includes("图形")'));
+  assert.equal(await evaluate('!!document.querySelector(".fabric-cut-target")'),false);
   assert.equal(await evaluate('document.querySelector(".fabric-cut-row [aria-pressed=true]")?.textContent'),'裁剪');
   const center=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
     return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
@@ -28,6 +28,18 @@ try{
   await tap();
   assert.equal(await evaluate('!!document.querySelector(".fabric-cut-preview-status")'),false,
     'A tap before a cut must not switch target or start a preview');
+  // An open bent line must not gain a closing chord in mask mode.
+  for(const mode of [2,1]){
+    await click('.fabric-cut-panel .studio-tabs button:nth-child('+mode+')');
+    for(const [type,dx,dy] of [['mousePressed',-140,0],['mouseMoved',0,-10],
+      ['mouseMoved',140,0],['mouseReleased',140,0]]){
+      await command('Input.dispatchMouseEvent',{type,x:center.x+dx,y:center.y+dy,
+        button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+    }
+    await wait('.fabric-cut-preview-status',3000);
+    assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status").textContent.includes("/ 2")'));
+    await click('.fabric-cut-actions button:first-child');
+  }
   await click('.fabric-cut-presets button:first-child','.fabric-cut-preview-status');
   assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status")?.textContent.includes("绿色保留 1 / 2")'));
   await tap();
@@ -36,6 +48,11 @@ try{
   await tap();
   assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status")?.textContent.includes("绿色保留 1 / 2")'),
     'A second tap reverses the choice');
+  await click('.fabric-cut-panel .studio-tabs button:nth-child(2)');
+  await sleep(150);
+  await tap();
+  assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status")?.textContent.includes("2 / 2")'));
+  await click('.fabric-cut-panel .studio-tabs button:first-child');
   assert.equal(await evaluate('!!document.querySelector(".fabric-cut-scope")'),false,
     'Scissors always acts on the selected object');
   await click('.fabric-cut-presets button:first-child','.fabric-cut-preview-status');
@@ -46,7 +63,7 @@ try{
   await sleep(250);
   assert.ok(await evaluate('document.querySelector(".fabric-cut-inset")?.textContent.includes("30%")'));
   assert.ok(await evaluate('!!document.querySelector(".fabric-cut-preview-status")'));
-  const header=await evaluate(`(()=>{const r=document.querySelector('.fabric-cut-panel header strong').getBoundingClientRect();
+  const header=await evaluate(`(()=>{const r=document.querySelector('.fabric-cut-panel header h2').getBoundingClientRect();
     return {x:r.left+r.width/2,y:r.top+r.height/2,bottom:innerHeight}})()`);
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,x:header.x,y:header.y});
   await command('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:header.x,y:header.bottom-15});

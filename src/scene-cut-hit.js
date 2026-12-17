@@ -3,7 +3,7 @@ import {polygonContains} from './canvas-selection.js';
 // Preview pieces are in scene coordinates. The latest painted piece wins when
 // multiple selected layers overlap; a tap never changes the cut target.
 export function cutPreviewPieceAt(preview,point,{inkTolerance=8,topSourceID=null}={}){
-  if(preview?.spec?.operation!=='split'||!Number.isFinite(point?.x)||!Number.isFinite(point?.y))return null;
+  if(!['split','mask'].includes(preview?.spec?.operation)||!Number.isFinite(point?.x)||!Number.isFinite(point?.y))return null;
   const distance=(p,a,b)=>{
     const dx=b[0]-a[0],dy=b[1]-a[1],length=dx*dx+dy*dy;
     const t=length?Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.y-a[1])*dy)/length)):0;

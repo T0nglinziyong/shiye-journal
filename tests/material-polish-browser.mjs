@@ -9,12 +9,12 @@ try{
  for(let i=0;i<150;i++){if(await b.evaluate('(()=>{const font=window.__polish?.fontStatus();return font?.status==="web-artistic-ready"&&font.faces.some(f=>f.status==="loaded");})()'))break;await b.sleep(40);}
  const font=await b.evaluate('window.__polish.fontStatus()');assert.equal(font.status,'web-artistic-ready');assert.ok(font.faces.some(f=>f.status==='loaded'),JSON.stringify(font));assert.match(font.family,/^"Ma Shan Zheng"/);
  const pixels=await b.evaluate('window.__polish.fontPixels()');assert.notEqual(pixels.hand,pixels.serif,'actual loaded artistic glyphs differ from system serif');
- const pixel=(x,y)=>b.evaluate(`Array.from(document.querySelector('#processed canvas').getContext('2d').getImageData(${x},${y},1,1).data)`);
- const center=await pixel(90,72);assert.ok(center[2]>240&&center[0]<10&&center[3]===255,JSON.stringify(center));assert.equal((await pixel(2,2))[3],0);
+ const pixel=(x,y)=>b.evaluate(`(()=>{const c=document.querySelector('#processed canvas');return Array.from(c.getContext('2d').getImageData(c.width*${x},c.height*${y},1,1).data)})()`);
+ const center=await pixel(.5,.5);assert.ok(center[2]>240&&center[0]<10&&center[3]===255,JSON.stringify(center));assert.equal((await pixel(.01,.01))[3],0);
  const sourceImage=await b.evaluate('document.querySelector("#processed img").src');assert.equal(sourceImage,await b.evaluate('window.__polish.image'),'pinned old source must not switch to the new library blob');
  const canvasID=await b.evaluate('window.__savedPreview=document.querySelector("#processed canvas");true');
- await b.click('#mask');await b.sleep(80);assert.equal((await pixel(90,72))[3],0);assert.ok((await pixel(90,35))[3]>240);assert.equal(await b.evaluate('document.querySelectorAll("#processed canvas").length'),1);
- await b.click('#flip');await b.sleep(80);assert.ok((await pixel(40,72))[2]>240);assert.ok((await pixel(140,72))[0]>240);
+ await b.click('#mask');await b.sleep(80);assert.equal((await pixel(.5,.5))[3],0);assert.ok((await pixel(.5,.25))[3]>240);assert.equal(await b.evaluate('document.querySelectorAll("#processed canvas").length'),1);
+ await b.click('#flip');await b.sleep(80);assert.ok((await pixel(.25,.5))[2]>240);assert.ok((await pixel(.75,.5))[0]>240);
  assert.equal(await b.evaluate(`(()=>[...document.querySelectorAll('#original img,#original canvas')]
    .some(node=>getComputedStyle(node).visibility!=='hidden'&&getComputedStyle(node).display!=='none'&&
      node.getBoundingClientRect().width>0&&node.getBoundingClientRect().height>0))()`),true);

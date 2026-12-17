@@ -7,7 +7,7 @@ import {paperPresets,paperPreset,paperDimensions} from './paper-sizes.js';
 import {workDisplayMode} from './work-pages.js';
 import {useDialogFocus} from './react-utility-dialogs.jsx';
 
-function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4',creating=false,lockedMode=null,lockedRatio=null}){
+function ProjectInformationDialog({project,onClose,onSave,onDelete,source,defaultSize='a4',creating=false,lockedMode=null,lockedRatio=null}){
   const initialCover=creating?{kind:'preset',id:'linen-sage'}:workCoverDesign(project);
   const [title,setTitle]=useState(creating?'新手帐本':project.title),
     [introduction,setIntroduction]=useState(creating?'':project.introduction||''),
@@ -81,6 +81,13 @@ function ProjectInformationDialog({project,onClose,onSave,source,defaultSize='a4
         </div>
         <button type="button" className="btn primary" id={creating?'blank-create-confirm':'project-meta-save'} disabled={busy}
           onClick={()=>void save()}>{creating?'新建手帐本':'保存手帐信息'}</button>
+        {!creating&&onDelete?<button type="button" className="btn" id="project-meta-delete" disabled={busy}
+          onClick={async()=>{
+            if(busy||!confirm('将「'+project.title+'」移到最近删除？'))return;
+            setBusy(true);setError('');
+            try{await onDelete();onClose();}
+            catch(cause){setError(cause.message||'删除失败');setBusy(false);}
+          }}>删除手帐本</button>:null}
         {error?<p role="alert">{error}</p>:null}
       </div>
     </section>
