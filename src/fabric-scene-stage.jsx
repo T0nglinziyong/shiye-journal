@@ -617,29 +617,29 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               ctx.fillStyle='#276d50';ctx.fill();ctx.strokeStyle='white';ctx.stroke();
             }
           }else if(cut){
-            cutFrame();
-            if(cut.failed){
-              ctx.strokeStyle='#b65736';ctx.lineWidth=2/uiScale();ctx.beginPath();
-              cut.spec.points.forEach(({x,y},i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
-            }
+            // A single solid stroke paints coincident edges once, even when
+            // adjacent fragments trace the same boundary in opposite directions.
+            const edges=new Path2D();
             for(const piece of cut.pieces||[]){
               if(!piece.outline?.length)continue;
-              const keep=cut.keepKeys.includes(piece.key);
-              ctx.strokeStyle=keep?'#276d50':'#bc413d';ctx.fillStyle=keep?'rgba(44,128,83,.18)':'rgba(202,57,54,.20)';
-              ctx.lineWidth=2/uiScale();ctx.setLineDash(keep?[]:[6/uiScale(),4/uiScale()]);
-              ctx.beginPath();
+              const path=new Path2D(),ink=piece.type==='ink';
+              const trace=ring=>{
+                ring.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));
+                if(!ink)path.closePath();
+              };
               if(piece.hitGeometry?.length){
-                for(const polygon of piece.hitGeometry)for(const ring of polygon){
-                  ring.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
-                }
-                ctx.fill('evenodd');
+                for(const polygon of piece.hitGeometry)for(const ring of polygon)trace(ring);
+              }else trace(piece.outline);
+              const keep=cut.keepKeys.includes(piece.key);
+              ctx.fillStyle=keep?'rgba(44,128,83,.22)':'rgba(202,57,54,.24)';
+              if(ink){
+                ctx.lineWidth=2/uiScale();ctx.strokeStyle=keep?'#276d50':'#bc413d';ctx.stroke(path);
               }else{
-                piece.outline.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-                if(piece.type!=='ink'){ctx.closePath();ctx.fill();}
+                ctx.fill(path,'evenodd');edges.addPath(path);
               }
-              ctx.stroke();
             }
-            ctx.setLineDash([]);
+            ctx.setLineDash([]);ctx.lineWidth=1.5/uiScale();ctx.lineJoin='round';
+            ctx.strokeStyle='#435c52';ctx.stroke(edges);
           }else if(callbacks.current.tool==='scissors'&&
             (callbacks.current.selectedID||callbacks.current.selectedIDs?.length)){
             cutFrame();

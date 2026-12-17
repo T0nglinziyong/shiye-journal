@@ -2409,23 +2409,6 @@ async function runAppAction(action,id,value){try{
     }catch(error){toast(error.message);}
     break;
   }
-  case 'fabric-cut-retry':{
-    const points=state.cutPreview?.spec.points;
-    if(!points?.length)break;
-    if(id==='shrink'){
-      const center=k=>(Math.min(...points.map(p=>p[k]))+Math.max(...points.map(p=>p[k])))/2;
-      const x=center('x'),y=center('y');
-      void handle('fabric-cut-preview',points.map(p=>({x:x+.85*(p.x-x),y:y+.85*(p.y-y)})),'loop');
-    }else if(id==='loop')void handle('fabric-cut-preview',points,'loop');
-    else{
-      const extend=(a,b)=>{
-        const dx=a.x-b.x,dy=a.y-b.y,k=Math.hypot(current().canvas.width,current().canvas.height)/Math.max(.01,Math.hypot(dx,dy));
-        return {x:a.x+k*dx,y:a.y+k*dy};
-      };
-      void handle('fabric-cut-preview',[extend(points[0],points[1]),...points,extend(points.at(-1),points.at(-2))],'line');
-    }
-    break;
-  }
   case 'fabric-cut-setting':{
     const previous=state.cutPreview;
     if(!['operation','inset'].includes(id))break;
@@ -2439,7 +2422,7 @@ async function runAppAction(action,id,value){try{
     const settings={operation:'split',scope:'object',inset:.18,independent:true,...state.cutSettings};
     const spec={...settings,scope:'object',selectedID:state.selected,
       points:Array.isArray(id)?id:[],preset:typeof id==='string'?id:null};
-    spec.pathType=Array.isArray(id)&&(value==='loop'||(value!=='line'&&settings.operation==='mask'&&id.length>=3))?'loop':'line';
+    spec.pathType=Array.isArray(id)&&value==='loop'?'loop':'line';
     try{
       const {assets:cutAssets,shapeOutlines,imageSizes}=cutGeometryOnCanvas(d);
       spec.shapeOutlines=shapeOutlines;
@@ -2453,12 +2436,14 @@ async function runAppAction(action,id,value){try{
         sessionRevision:state.cutSession?.revision||0,draftID:d.id};
       render();
     }catch(error){
-      state.cutPreview=spec.points.length?{spec,failed:error.message||'请调整路径',pieces:[],keepKeys:[]}:null;
-      if(!state.cutPreview)toast(error.message||'无法预览剪切');render();}
+      state.cutPreview=null;
+      render();
+      toast(spec.points.length&&error.message?.includes('切线没有')?'未能分出区域，请重新画线或圈选':error.message||'无法预览剪切');
+    }
     break;
   }
   case 'fabric-cut-keep':{
-    if(!state.cutPreview||state.cutPreview.failed)break;
+    if(!state.cutPreview)break;
     const keys=new Set(state.cutPreview.keepKeys);
     if(keys.has(id))keys.delete(id);else keys.add(id);
     state.cutPreview={...state.cutPreview,keepKeys:[...keys]};render();break;

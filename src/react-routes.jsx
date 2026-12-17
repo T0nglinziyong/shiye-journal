@@ -1660,7 +1660,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           tapeOptions={state.tapeOptions||null}
           onTapePath={points=>onAction('fabric-place-tape',points)}
           cutPreview={state.cutPreview}
-          onCutPath={(points,closed)=>onAction('fabric-cut-preview',points,closed?'loop':null)}
+          onCutPath={(points,closed)=>onAction('fabric-cut-preview',points,closed?'loop':'line')}
           onCutTap={tapCutPreview}
           textDefaults={state.textDefaults||null}
           pen={{widthMM:state.canvasTools?.fabricPenWidthMM??.5,color:state.canvasTools?.penColor||'#2b5245',

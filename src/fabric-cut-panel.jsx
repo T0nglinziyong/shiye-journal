@@ -44,13 +44,7 @@ export function FabricCutPanel({tray,state,draft,onAction}){
       </div>
       <label className="fabric-cut-inset">快捷样式宽度 · {Math.round(settings.inset*100)}% <input type="range" min="0.025" max="0.45" step="any"
         value={settings.inset} onChange={event=>set('inset',Number(event.target.value))}/></label>
-      {preview?.failed?<><p role="status">{preview.failed}</p>
-        <div className="fabric-cut-row">
-          <button type="button" onClick={()=>onAction('fabric-cut-retry','extend')}>延长切线</button>
-          {preview.spec.pathType==='loop'?<button type="button" onClick={()=>onAction('fabric-cut-retry','shrink')}>缩小圈选</button>:
-            <button type="button" onClick={()=>onAction('fabric-cut-retry','loop')}>闭合路径</button>}
-          <button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
-        </div></>:preview?<><p className="fabric-cut-preview-status">
+      {preview?<><p className="fabric-cut-preview-status">
         {`绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} · 红色${settings.operation==='mask'?'隐藏':'放入备选'}，点按切换`}</p>
         <div className="fabric-cut-row fabric-cut-actions"><button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
         <button type="button" className="primary" disabled={!preview.keepKeys.length} onClick={()=>onAction('fabric-cut-confirm')}>应用本次</button></div></>:null}
