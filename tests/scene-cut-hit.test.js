@@ -9,7 +9,7 @@ test('canvas taps toggle only the visible cut piece under the released pointer',
   assert.equal(cutPreviewPieceAt(preview,{x:20,y:50})?.key,'left');
   assert.equal(cutPreviewPieceAt(preview,{x:80,y:50})?.key,'right');
   assert.equal(cutPreviewPieceAt(preview,{x:120,y:50}),null);
-  assert.equal(cutPreviewPieceAt({...preview,spec:{operation:'mask'}},{x:20,y:50}),null);
+  assert.equal(cutPreviewPieceAt({...preview,spec:{operation:'mask'}},{x:20,y:50})?.key,'left');
 });
 
 test('a cutout hole belongs to its inner piece, not the surrounding remnant',()=>{

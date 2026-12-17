@@ -1,27 +1,18 @@
 import React from 'react';
 import {createPortal} from 'react-dom';
-import {findSceneNode,sceneLayerEntries} from './scene-v2.js';
+import {findSceneNode} from './scene-v2.js';
 import {Grip,ScenePanelHeader} from './editor-studio.jsx';
 
 export function FabricCutPanel({tray,state,draft,onAction}){
 
-  const settings={operation:'split',scope:'object',inset:.18,
-    hideRegion:true,...state.cutSettings};
-  const preview=state.cutPreview,node=findSceneNode(draft,state.selected);
-  const leaves=current=>current?.type==='group'?(current.children||[]).flatMap(leaves):current?[current]:[];
-  const masked=leaves(node).filter(child=>child.vectorMask);
-  const rejoinNode=leaves(node).find(child=>child.type==='material'&&child.splitParentId);
-  const session=state.cutSession;
-  const joinCandidates=node?.type==='material'&&node.splitParentId?
-    sceneLayerEntries(draft,{hidden:true}).filter(entry=>entry.kind==='material'&&
-      entry.value.id!==node.id&&entry.value.assetID===node.assetID&&
-      entry.value.splitParentId===node.splitParentId):[];
-  const entryIndex=sceneLayerEntries(draft,{hidden:true,ink:true})
-    .findIndex(entry=>entry.value.id===node?.id);
-  const materialTitle=node?.type==='material'?state.assets?.find(asset=>asset.id===node.assetID)?.title:null;
-  const label=node?(node.title||node.name||materialTitle||
-    ({material:'素材',shape:'图形',text:'文字',ink:'笔迹',group:'组合'}[node.type]||'对象'))+
-    (entryIndex>=0?` · 图层 ${entryIndex+1}`:''):'未选择对象';
+  const settings={operation:'split',scope:'object',inset:.18,...state.cutSettings};
+  const preview=state.cutPreview,node=findSceneNode(draft,state.selected),session=state.cutSession;
+  const leaves=current=>current?.type==='group'?current.children.flatMap(leaves):current?[current]:[];
+  const tape=leaves(node).find(n=>n.tapeStrip&&n.splitParentId);
+  const strips=tape?draft.items.filter(n=>n.tapeStrip&&n.splitParentId===tape.splitParentId&&
+    n.assetID===tape.assetID&&n.materialUnitIndex===tape.materialUnitIndex&&n.x===tape.x&&n.y===tape.y):[];
+  const masked=leaves(node).some(child=>child.vectorMask);
+  const cut=leaves(node).some(child=>child.type==='material'&&child.splitParentId&&!child.tapeStrip);
   const set=(key,value)=>onAction('fabric-cut-setting',key,value);
   if(state.tool!=='scissors')return null;
   return createPortal(<section className="fabric-cut-panel floating-scene-panel" aria-label="剪刀与局部显示"
@@ -29,7 +20,7 @@ export function FabricCutPanel({tray,state,draft,onAction}){
     <ScenePanelHeader title="剪切" finishLabel="完成剪刀操作"
       onDiscard={()=>onAction('fabric-cut-discard')} onFinish={()=>onAction('fabric-cut-finish')}/>
     <div className="fabric-cut-body">
-      <div className="fabric-cut-target"><span>{label}</span></div>
+
       <div className="fabric-cut-row studio-tabs" role="group" aria-label="裁剪或蒙版">
         {[['split','裁剪'],['mask','蒙版']].map(([key,title])=><button key={key} type="button"
           disabled={key==='mask'&&!node} aria-pressed={settings.operation===key}
@@ -41,7 +32,11 @@ export function FabricCutPanel({tray,state,draft,onAction}){
         <button type="button" disabled={!session||session.index>=session.steps.length-1||!!preview}
           onClick={()=>onAction('fabric-cut-step','redo')}>重做一步</button>
       </div>
-      <p className="fabric-cut-help">{settings.operation==='mask'?'在画布上圈出要隐藏或显示的区域。':'在画布上画切线，或选下方样式。点裁片切换保留状态，绿色保留，红色放入备选。'}</p>
+      <div className="fabric-cut-row">
+        {strips.length>1?<button type="button" onClick={()=>onAction('fabric-cut-rejoin',strips.map(n=>n.id))}>拼回胶带</button>:null}
+        {masked?<button type="button" onClick={()=>onAction('fabric-cut-reset-mask','all')}>恢复蒙版</button>:null}
+        {cut?<button type="button" onClick={()=>onAction('fabric-cut-restore')}>恢复裁剪</button>:null}
+      </div>
       <div className="fabric-cut-row fabric-cut-presets" aria-label="快捷裁切">
         {[['window','开窗'],['ellipse','椭圆'],['edge','剪边']]
           .map(([key,label])=><button key={key} type="button"
@@ -49,26 +44,16 @@ export function FabricCutPanel({tray,state,draft,onAction}){
       </div>
       <label className="fabric-cut-inset">快捷样式宽度 · {Math.round(settings.inset*100)}% <input type="range" min="0.025" max="0.45" step="any"
         value={settings.inset} onChange={event=>set('inset',Number(event.target.value))}/></label>
-      {settings.operation==='mask'?<div className="fabric-cut-row" role="group" aria-label="局部显示方式">
-        <button type="button" aria-pressed={settings.hideRegion} onClick={()=>set('hideRegion',true)}>隐藏画出的区域</button>
-        <button type="button" aria-pressed={!settings.hideRegion} onClick={()=>set('hideRegion',false)}>只显示画出的区域</button>
-      </div>:null}
-      {masked.length?<div className="fabric-cut-row" role="group" aria-label="恢复蒙版">
-        <button type="button" disabled={!masked.some(child=>child.vectorMaskHistory?.length)}
-          onClick={()=>onAction('fabric-cut-reset-mask','last')}>撤回上一层蒙版</button>
-        <button type="button" onClick={()=>onAction('fabric-cut-reset-mask','all')}>恢复完整裁片</button>
-      </div>:null}
-      {preview?<><p className="fabric-cut-preview-status">
-        {`绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} 片 · 点击画布上的区域切换`}</p>
+      {preview?.failed?<><p role="status">{preview.failed}</p>
+        <div className="fabric-cut-row">
+          <button type="button" onClick={()=>onAction('fabric-cut-retry','extend')}>延长切线</button>
+          {preview.spec.pathType==='loop'?<button type="button" onClick={()=>onAction('fabric-cut-retry','shrink')}>缩小圈选</button>:
+            <button type="button" onClick={()=>onAction('fabric-cut-retry','loop')}>闭合路径</button>}
+          <button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
+        </div></>:preview?<><p className="fabric-cut-preview-status">
+        {`绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} · 红色${settings.operation==='mask'?'隐藏':'放入备选'}，点按切换`}</p>
         <div className="fabric-cut-row fabric-cut-actions"><button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
-        <button type="button" className="primary" onClick={()=>onAction('fabric-cut-confirm')}>应用本次</button></div></>:null}
-      {rejoinNode&&joinCandidates.length?<div className="fabric-cut-rejoin-list">
-        <span>拼回同源裁片</span>{joinCandidates.map((entry,index)=><button key={entry.value.id}
-          type="button" className="fabric-cut-rejoin"
-          onClick={()=>onAction('fabric-cut-rejoin',[rejoinNode.id,entry.value.id])}>
-          拼回裁片 {index+1}</button>)}
-      </div>:null}
-      <p className="fabric-cut-help">应用后可继续剪切。点「完成」保存，点「取消」放弃本次更改。</p>
+        <button type="button" className="primary" disabled={!preview.keepKeys.length} onClick={()=>onAction('fabric-cut-confirm')}>应用本次</button></div></>:null}
     </div>
 </section>,tray||document.body);
 }

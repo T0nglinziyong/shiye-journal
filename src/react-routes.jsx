@@ -48,7 +48,7 @@ const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_
 const materialProcessingEnabled=!publicSite||import.meta.env?.VITE_SHIYE_ENABLE_MATERIAL_PROCESSING==='1';
 import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
-import {selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
+import {fabricMemberAt,selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
 import {SceneCover} from './scene-cover.jsx';
 import {MatchingCanvasScene} from './react-matching-canvas-scene.jsx';
 import {IndependentWorkCover} from './react-work-cover.jsx';
@@ -1368,7 +1368,7 @@ function EditorInspector({selected,draft,asset,format,onChange,onAction,material
       {(item.vectorPaths?.length||item.vectorLayers?.length||item.svgPaths?.length)?<EditorVectorPanel key={item.id} node={item} onAction={onAction}/>:null}
       <PaintEffectsPanel node={item} page={draft} onChange={style=>onAction('fabric-paint-effects',style)}/>
     </>:null}
-    {selected.kind==='material'?<MaterialProperties item={item} page={draft} asset={asset(item.assetID)}
+    {selected.kind==='material'?<MaterialProperties item={item} page={draft} asset={asset(item.assetID)} getAsset={asset}
       onChange={onChange} onAction={onAction}>
       {field('inspector-opacity','不透明度',item.opacity??1,'range',{min:0,max:1,step:.01})}
     </MaterialProperties>:field('inspector-opacity','透明度',item.opacity??1,'range',{min:0,max:1,step:.05})}
@@ -1530,12 +1530,18 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
       return active.containsPoint(point);
     }
     if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
-    return !!(active?.sceneID===state.selected&&active.containsPoint(point));
+    return !!(active?.sceneID===state.selected&&fabricMemberAt(active,point)&&
+      (!active.clipPath||!canvas.isTargetTransparent(active,viewport.x,viewport.y)));
   };
   const tapCutPreview=event=>{
-    if(!state.cutPreview)return;
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
     const {scene:point,viewport}=fabricPointer(canvas,event);
+    if(!state.cutPreview){
+      const hit=canvas.getObjects().findLast(object=>object.sceneType==='material'&&object.visible&&
+        fabricMemberAt(object,point)&&!canvas.isTargetTransparent(object,viewport.x,viewport.y));
+      if(hit)onAction('fabric-cut-select',hit.sceneID);
+      return;
+    }
     const targets=new Set(state.selected?[state.selected]:[]);
     for(const entry of sceneLayerEntries(draft,{hidden:true,ink:true}))
       if(entry.parents.some(parent=>targets.has(parent.id)))targets.add(entry.value.id);
@@ -1611,12 +1617,14 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     </div><div className="page-wrap"
       key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       onBackgroundTap={()=>{
+        if(state.inspectorSession)return;
         const canvas=editorFabricCanvases.get(draft.id);
         canvas?.discardActiveObject();canvas?.requestRenderAll();
         if(!state.inspectorSession&&(state.selected||state.multiSelected?.length))
           onAction('fabric-clear-selection');
       }}
       tool={state.tool} onCanvasTap={event=>{
+        if(state.inspectorSession)return;
         if(state.tool==='scissors'){tapCutPreview(event);return;}
         if(state.tool==='lasso'){
           if(state.selected||state.multiSelected?.length)onAction('fabric-clear-selection');
@@ -1652,7 +1660,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           tapeOptions={state.tapeOptions||null}
           onTapePath={points=>onAction('fabric-place-tape',points)}
           cutPreview={state.cutPreview}
-          onCutPath={(points,closed)=>onAction('fabric-cut-preview',points,closed?'loop':'line')}
+          onCutPath={(points,closed)=>onAction('fabric-cut-preview',points,closed?'loop':null)}
           onCutTap={tapCutPreview}
           textDefaults={state.textDefaults||null}
           pen={{widthMM:state.canvasTools?.fabricPenWidthMM??.5,color:state.canvasTools?.penColor||'#2b5245',
