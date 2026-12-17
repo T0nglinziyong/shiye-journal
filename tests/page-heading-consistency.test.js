@@ -13,7 +13,8 @@ test('materials use compact navigation, notebooks lead with covers and matching 
  assert.match(react,/FROM YOUR DESK TO YOUR PAGES/);
  assert.match(react,/<LibraryHeader browser=\{browser\}/);
  const shelf=react.slice(react.indexOf('export function WorksPage('),react.indexOf('const sortAscending='));
- assert.match(shelf,/<header className="shelf-head">[\s\S]*?<h1>我的手帐<\/h1>[\s\S]*?id="work-create"/);
+ assert.match(shelf,/<header className="shelf-head">[\s\S]*?id="work-create"[\s\S]*?list.length/);
+ assert.doesNotMatch(shelf,/<h1>/);
  assert.match(shelf,/work-book-gallery/);
  assert.doesNotMatch(shelf,/MaterialTopbar|CatalogControls|ReactSelectionTray|work-search/);
  assert.match(react,/<h1>素材搭配<\/h1>/);
