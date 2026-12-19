@@ -9,7 +9,7 @@ const assets=Array.from({length:48},(_,index)=>({
   reviewStatus:'ready',
   physicalWidthMM:30,physicalHeightMM:40,stockCount:1,
   contentTags:[`主题${index}`,`装饰${index%12}`],contentCategories:['plants'],
-  staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="30" height="40"/%3E',
+  staticPath:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="30" height="40"%3E%3Crect width="30" height="40" fill="red"/%3E%3C/svg%3E',
 }));
 const at=new Date().toISOString();
 const records=[
@@ -276,6 +276,11 @@ try{
   assert.ok(densePie.labels.some(item=>item.text.startsWith('测试细分类…')));
   assert.ok(densePie.labels.every(item=>item.box.left>=densePie.bounds.left-1&&
     item.box.right<=densePie.bounds.right+1),JSON.stringify(densePie));
+  await browser.evaluate(`(()=>{const picker=document.querySelector('[aria-label="选择素材与购买分类"]');
+    picker.value='color';picker.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await browser.click('.inventory-colors .btn');
+  await browser.click('.color-disc button[aria-label="红色 48 种"]');
+  assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent'),'红');
   assert.deepEqual(browser.errors,[]);
   console.log('Inventory insight cards fit responsive clouds while their lists scroll');
 }catch(error){

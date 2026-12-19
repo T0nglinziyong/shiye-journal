@@ -16,7 +16,7 @@ try{
   assert.equal(await evaluate('document.querySelectorAll(".fabric-selected-actions button").length'),4);
   await click('.fabric-selected-actions [aria-label="剪切选中对象"]','.fabric-cut-panel');
   assert.equal(await evaluate('!!document.querySelector(".swift-editor-toolbar [data-val=scissors]")'),false);
-  assert.equal(await evaluate('document.querySelectorAll(".fabric-cut-presets button").length'),3);
+  assert.equal(await evaluate('document.querySelectorAll(".fabric-cut-presets button").length'),5);
   assert.equal(await evaluate('!!document.querySelector(".fabric-cut-target")'),false);
   assert.equal(await evaluate('document.querySelector(".fabric-cut-row [aria-pressed=true]")?.textContent'),'裁剪');
   const center=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();

@@ -1,4 +1,5 @@
 // CPU-only projection of already indexed images. No private assets or geometry on disk.
+import {stat} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
@@ -90,8 +91,13 @@ async function main(){
     if(!response.ok)throw Error('RPC HTTP '+response.status);
     return response.json();
   };
+  // The compute worker signals successful index writes in the shared user
+  // runtime directory. No database heartbeat while the library is idle.
+  const marker=process.env.XDG_RUNTIME_DIR+'/shiye-vectors-updated';
+  const stamp=()=>stat(marker).then(s=>s.mtimeMs,()=>0);
   let failures=0,first=true;
   do{
+    const before=await stamp();
     try{
       const counts=await reconcile(rpc,scope,{check:mode==='--check'});
       if(mode!=='--watch'||counts.pending||failures||first)console.log(mode,JSON.stringify(counts));
@@ -104,7 +110,9 @@ async function main(){
       failures++;
     }
     if(mode!=='--watch')return;
-    await sleep(Math.min(90000*2**failures,900000));
+    if(failures){await sleep(Math.min(1800000*2**(failures-1),21600000));continue;}
+    const deadline=Date.now()+21600000;
+    while(Date.now()<deadline&&await stamp()===before)await sleep(15000);
   }while(true);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)

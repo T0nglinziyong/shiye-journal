@@ -305,3 +305,13 @@ body.editing .journal-tray .material-piece-image[data-piece-preview]{position:re
 body.editing .journal-tray .material-piece-image[data-piece-preview] > :is(img,canvas.material-piece-thumbnail){
   position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;object-fit:contain;
 }
+.fabric-cut-panel .cut-instruction,.cut-confirmation [role=alert]{margin:0;color:#af3e33;font-size:13px;line-height:1.5}
+.fabric-cut-panel .cut-styles-title{font-size:14px;color:var(--desk-active)}
+.fabric-cut-panel .fabric-cut-session-actions button:disabled{opacity:.43}
+.cut-adjustments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.cut-adjustments label{min-width:0;gap:4px}
+.cut-adjustments output{width:3em;text-align:right;font-variant-numeric:tabular-nums}
+.cut-confirmation{flex:none;padding:6px 14px max(6px,env(safe-area-inset-bottom));border-top:1px solid #e3e7df}
+.cut-confirmation .fabric-cut-actions{position:static}
+.cut-confirmation p{margin:0}
+body.editing .journal-tray .fabric-cut-presets button{padding-inline:2px;font-size:14px}

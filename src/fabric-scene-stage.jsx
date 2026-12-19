@@ -608,6 +608,13 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
           };
           if(gesture?.tool==='scissors'){
             cutFrame();
+            ctx.save();
+            const target=canvas.getObjects().find(o=>o.sceneID===callbacks.current.selectedID);
+            const frame=target?.getCoords?.();
+            if(frame?.length){
+              ctx.beginPath();frame.forEach(({x,y},i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+              ctx.closePath();ctx.clip();
+            }
             ctx.strokeStyle='#c26942';ctx.lineWidth=2/uiScale();ctx.setLineDash([7/uiScale(),4/uiScale()]);
             ctx.beginPath();gesture.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
             ctx.stroke();ctx.setLineDash([]);
@@ -616,6 +623,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
               ctx.beginPath();ctx.arc(start.x,start.y,5/uiScale(),0,Math.PI*2);
               ctx.fillStyle='#276d50';ctx.fill();ctx.strokeStyle='white';ctx.stroke();
             }
+            ctx.restore();
           }else if(cut){
             // A single solid stroke paints coincident edges once, even when
             // adjacent fragments trace the same boundary in opposite directions.

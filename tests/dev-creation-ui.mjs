@@ -58,7 +58,7 @@ assert.equal(win.document.querySelector('.editor-page-counter'),null);
 $('.mobile-editor-more').click();
 await waitUpTo(()=>!!win.document.querySelector('.mobile-editor-more-menu'),'Matching canvas menu did not open');
 assert.deepEqual([...win.document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim()),
-  ['重做','将此页添加至…','导出本页']);
+  ['将此页添加至…','导出本页']);
 $('[data-act="back-works"]').click();
 await waitUpTo(()=>!!win.document.querySelector('.matching-page'),'Matching canvas did not return to matching');
 assert.ok(win.document.querySelector('.match-canvas-scene'),'Temporary Scene was not retained');

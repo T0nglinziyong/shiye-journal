@@ -50,7 +50,7 @@ const browser=await browserHarness('shiye-journal-match-manual',
 const {command,evaluate,wait,click,sleep,errors}=browser;
 try{
   await wait('.series-grid');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-act="match-materials"]','.import-nav');
   await evaluate(`(async()=>{
     const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=850;
@@ -69,6 +69,9 @@ try{
   }
   await wait('.match-candidate-grid .match-candidate-choice',30000);
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'));
+  await click(".match-candidate-choice .import-review-candidate","dialog.match-asset-detail[open]");
+  assert.ok(await evaluate('document.querySelector(".match-asset-detail .match-detail-meta").textContent.includes("素材库")'));
+  await click(".match-asset-detail header button");
   await click('.match-candidate-grid .match-candidate-choice .import-candidate-tile');
   assert.ok(await evaluate('!document.querySelector(".match-candidate-grid .match-candidate-choice .import-candidate-tile").classList.contains("selected")'));
   await click('[data-act="manual-import-box"]','.multi-box-editor');

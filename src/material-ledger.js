@@ -12,7 +12,12 @@ export function buildMaterialLedger(draft,assets){
   const unit=item.materialUnitIndex??0;
   craftAssert(Number.isInteger(unit)&&unit>=0,'INVALID_SOURCE_INSTANCE','素材来源段编号无效',{assetId:asset.id});
   craftAssert(asset.kind==='tape'||asset.isCreativePreset||unit===0,'MULTIPLE_SOURCE_INSTANCES','普通素材在一个方案中只能取用一份',{assetId:asset.id});
-  const geometry=itemSourceGeometry(item,asset),source=rectangleGeometry(0,0,asset.physicalWidthMM,asset.physicalHeightMM);
+  // Crops reconstruct shared vertices from different local coordinate systems.
+  // Snap sub-nanometre roundoff before testing and unioning adjacent pieces.
+  const raw=itemSourceGeometry(item,asset);
+  const geometry=item.splitParentId?normalizeGeometry(raw.map(poly=>poly.map(ring=>
+    ring.map(point=>point.map(value=>Math.round(value*1e9)/1e9))))):raw;
+  const source=rectangleGeometry(0,0,asset.physicalWidthMM,asset.physicalHeightMM);
   assertSubset(geometry,source,{assetId:asset.id,pieceId:pieceKey(item)});
   if(asset.kind==='tape'){
    const crop=item.cropRect||{width:1,height:1};
@@ -47,7 +52,13 @@ export function buildMaterialLedger(draft,assets){
  }
  const entries=[];
  for(const group of groups.values()){
-  const used=geometryUnion(...group.allocations.map(a=>a.geometry)),remaining=geometryDifference(group.source,used);
+  // Each allocation was checked for containment and pairwise overlap above.
+  // A complete partition has no remainder. Re-unioning its coincident seams
+  // can create spurious slivers after repeated crop-local coordinate changes.
+  const allocated=group.allocations.reduce((sum,a)=>sum+a.areaMM2,0);
+  const complete=Math.abs(group.sourceAreaMM2-allocated)<=AREA_EPSILON;
+  const used=complete?group.source:geometryUnion(...group.allocations.map(a=>a.geometry));
+  const remaining=complete?[]:geometryDifference(group.source,used);
   const usedAreaMM2=geometryArea(used),remainingAreaMM2=geometryArea(remaining);
   craftAssert(Math.abs(group.sourceAreaMM2-usedAreaMM2-remainingAreaMM2)<=AREA_EPSILON,'MATERIAL_CONSERVATION','源区域账本面积不守恒',{assetId:group.assetId});
   const {source:_source,...entry}=group;entries.push({...entry,usedAreaMM2,remainingAreaMM2,remaining});

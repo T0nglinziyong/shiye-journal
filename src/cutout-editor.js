@@ -209,7 +209,10 @@ export async function showCutoutEditor({
     return rotated;
   }
 
-  const updateTransform=()=>{preview.style.transform=`translate(${panX}px, ${panY}px) scale(${zoom})`;};
+  const updateTransform=()=>{
+    const label=document.getElementById('cutout-zoom-value');
+    if(label)label.textContent=Math.round(zoom*100)+'%';
+    preview.style.transform=`translate(${panX}px, ${panY}px) scale(${zoom})`;};
   const fit=()=>{
     const host=preview.parentElement,r=host.getBoundingClientRect(),
       box=containBox(displayWidth,displayHeight,r.width,r.height),
@@ -566,7 +569,7 @@ export async function showCutoutEditor({
         originX=gesture.centerX-(host.left+host.width/2),originY=gesture.centerY-(host.top+host.height/2),factor=next/gesture.zoom;
       zoom=next;panX=cx-(host.left+host.width/2)-(originX-gesture.panX)*factor;
       panY=cy-(host.top+host.height/2)-(originY-gesture.panY)*factor;updateTransform();
-      const zoomValue=document.getElementById('cutout-zoom-value');if(zoomValue)zoomValue.textContent=Math.round(zoom*100)+'%';return;
+      return;
     }
     if(gesture?.kind==='pan'){panX=gesture.panX+e.clientX-gesture.x;panY=gesture.panY+e.clientY-gesture.y;updateTransform();return;}
     if(pendingTouch?.id===e.pointerId){

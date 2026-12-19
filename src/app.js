@@ -2422,7 +2422,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-cut-setting':{
     const previous=state.cutPreview;
-    if(!['operation','inset'].includes(id))break;
+    if(!['operation','inset','insetY','offsetX','offsetY'].includes(id))break;
     state.cutSettings={...state.cutSettings,[id]:value};
     if(previous&&(id==='operation'||previous.spec.preset))
       void handle('fabric-cut-preview',previous.spec.preset||previous.spec.points,previous.spec.pathType);
@@ -2430,7 +2430,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-cut-preview':{
     const d=current();if(!d)break;
-    const settings={operation:'split',scope:'object',inset:.18,independent:true,...state.cutSettings};
+    const settings={operation:'split',scope:'object',inset:.18,insetY:.18,independent:true,...state.cutSettings};
     const spec={...settings,scope:'object',selectedID:state.selected,
       points:Array.isArray(id)?id:[],preset:typeof id==='string'?id:null};
     spec.pathType=Array.isArray(id)&&value==='loop'?'loop':'line';
@@ -2457,7 +2457,7 @@ async function runAppAction(action,id,value){try{
     if(!state.cutPreview)break;
     const keys=new Set(state.cutPreview.keepKeys);
     if(keys.has(id))keys.delete(id);else keys.add(id);
-    state.cutPreview={...state.cutPreview,keepKeys:[...keys]};render();break;
+    state.cutPreview={...state.cutPreview,error:null,keepKeys:[...keys]};render();break;
   }
   case 'fabric-cut-cancel':state.cutPreview=null;render();break;
   case 'fabric-cut-step':{
@@ -2523,6 +2523,7 @@ async function runAppAction(action,id,value){try{
       state.multiSelected=state.selected?[state.selected]:[];
       render();toast(preview.spec.operation==='mask'?'蒙版已加入本次操作':'裁片已加入本次操作，可继续剪切');
     }catch(error){console.error('剪切应用失败',error);
+      state.cutPreview={...preview,error:error.message||'无法完成剪切'};render();
       recordRuntimeIssue('handled',error,state.route,{phase:'canvas-cut-confirm'});
       toast(error.message||'无法完成剪切');}
     break;

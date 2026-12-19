@@ -43,12 +43,16 @@ export function freeLinePartitions(localPoints){
     geometryArea(region)>=1e-5&&geometryArea(region)<1-1e-5);
 }
 export const freeLinePartition=localPoints=>freeLinePartitions(localPoints)[0]||null;
-function presetRegion(preset,inset=.18){
+function presetRegion({preset,inset=.18,insetY=inset,offsetX=.5,offsetY=.5}){
   const v=Math.max(.025,Math.min(.45,Number(inset)||.18));
-  if(preset==='window')return rectangleGeometry(v,v,1-2*v,1-2*v);
+  const h=Math.max(.025,Math.min(.45,Number(insetY)||.18));
+  const x=2*v*offsetX,y=2*h*offsetY,w=1-2*v,height=1-2*h;
+  if(preset==='window')return rectangleGeometry(x,y,w,height);
+  if(preset==='horizontal')return rectangleGeometry(0,0,1,Math.min(.975,insetY));
+  if(preset==='diagonal')return normalizeGeometry([[[[0,0],[1,0],[0,1]]]]);
   if(preset==='ellipse')return normalizeGeometry([[Array.from({length:65},(_,i)=>{
-    const a=i*Math.PI*2/64;return [.5+(.5-v)*Math.cos(a),.5+(.5-v)*Math.sin(a)];})]]);
-  if(preset==='edge')return rectangleGeometry(0,0,v,1);
+    const a=i*Math.PI*2/64;return [x+w*(1+Math.cos(a))/2,y+height*(1+Math.sin(a))/2];})]]);
+  if(preset==='edge')return rectangleGeometry(0,0,Math.min(.975,inset),1);
   if(preset==='ring')return rectangleGeometry(v,v,1-2*v,1-2*v);
   throw Error('未知的裁切预设');
 }
@@ -96,7 +100,7 @@ function regionFor(node,spec,asset){
     return clipped.length>=3?[normalizeGeometry([[clipped]])]:[];
   }
   if(spec.preset){
-    const region=presetRegion(spec.preset,spec.inset);
+    const region=presetRegion(spec);
     if(!node.vectorMask||!spec.independent)return [region];
     const bounds=geometryBounds(polygon(node.vectorMask));
     return [transformGeometry(region,([x,y])=>[bounds.x+x*bounds.width,bounds.y+y*bounds.height])];
