@@ -8,6 +8,20 @@ const within=t=>t>=-EPS&&t<=1+EPS;
 const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<EPS;
 const rounded=p=>p.map(n=>Math.round(n*1e7)).join(',');
 
+// Clip each segment separately so re-entry never connects two exit points.
+function inFrame(a,b){
+  let lo=0,hi=1;
+  for(let k=0;k<2;k++){
+    const delta=b[k]-a[k];
+    if(!delta){if(a[k]<0||a[k]>1)return null;continue;}
+    const t0=-a[k]/delta,t1=(1-a[k])/delta;
+    lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+    if(lo>=hi)return null;
+  }
+  const start=at(a,b,lo),end=at(a,b,hi);
+  return near(start,end)?null:{a:start,b:end,ts:[0,1]};
+}
+
 // Polygonize the whole drawing, including its self crossings. The centerline
 // has zero area, so every resulting face still belongs to exactly one piece.
 export function cutFaces(source,stroke){
@@ -19,8 +33,10 @@ export function cutFaces(source,stroke){
       if(!near(a,b))segments.push({a,b,ts:[0,1]});
     }
   }
-  for(let i=1;i<stroke.length;i++)if(!near(stroke[i-1],stroke[i]))
-    segments.push({a:stroke[i-1],b:stroke[i],ts:[0,1]});
+  for(let i=1;i<stroke.length;i++){
+    const segment=inFrame(stroke[i-1],stroke[i]);
+    if(segment)segments.push(segment);
+  }
   if(segments.length>900)throw Error('切线路径过于复杂，请分次剪切');
   for(let i=0;i<segments.length;i++)for(let j=i+1;j<segments.length;j++){
     const one=segments[i],two=segments[j],r=subtract(one.b,one.a),s=subtract(two.b,two.a),

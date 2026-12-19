@@ -4,16 +4,15 @@ import {buildMaterialLedger} from './material-ledger.js';
 import {validateDisplaySlices} from './craft-display.js';
 import {applyCraftPlan} from './craft-plan.js';
 import {applyRegionOperation,itemSourceGeometry} from './craft-region-ops.js';
-import {normalizeGeometry,geometryIntersection,geometryArea} from './craft-topology.js';
 import {isManagedUnchanged,recordManagedChanges,layerFingerprint} from './craft-fingerprint.js';
 import {craftDiagnostic,craftAssert} from './craft-errors.js';
-import {buildCraftEdge,craftPermission,sourceFootprint,sourceIntersectionArea} from './craft-geometry.js';
+import {buildCraftEdge,craftPermission,sourceIntersectionArea} from './craft-geometry.js';
 import {solveCraftRelations} from './craft-relations.js';
 import {uid,itemFromAsset} from './domain.js';
 import {sceneLayerEntries,sceneLayerStyle,groupSceneLayers,ungroupSceneLayers,removeSceneNode,validateSceneExtensions,attachSceneV2} from './scene-model.js';
 import {textLines,textFont} from './editor-tools-model.js';
 import {reviewCreativeDraft} from './creative-quality.js';
-import {materialMaskPoints,materialMaskArea,materialMaskGeometry,cutMaterialDiagonal,addMaterialWindow} from './material-mask.js';
+import {materialMaskPoints,materialMaskArea,cutMaterialDiagonal,addMaterialWindow} from './material-mask.js';
 import {agentTools,directPageContract,directPageToTools,validateTool,validateValue} from './creative-contract.js';
 import {createTapeStrip,validateTapeStrip} from './tape-strip.js';
 import {arrangeSceneSelection} from './scene-arrangement.js';
@@ -34,7 +33,7 @@ function assertRect(r){if(!r||[r.x,r.y,r.width,r.height].some(v=>!Number.isFinit
 function baseline(i){i.generationBaseline={...i.generationBaseline,x:i.x,y:i.y,width:i.width,height:i.height,rotation:i.rotation,zIndex:i.zIndex,cropRect:i.cropRect,materialMask:i.materialMask?structuredClone(i.materialMask):null,operation:i.operation,materialSteps:structuredClone(i.materialSteps||[])};}
 function checkDraft(d,assets){
   finite(d.canvas?.width,'画布宽度',1,20000);finite(d.canvas?.height,'画布高度',1,20000);
-  const keys=new Set(),usage=new Map();
+  const keys=new Set();
   for(const i of entries(d)){
     const key=keyOf(i);if(keys.has(key))throw Error('图层编号重复：'+key);keys.add(key);
     for(const k of ['x','y','width','height'])finite(i[k],k,k==='width'||k==='height'?EPS:-20000);
@@ -68,8 +67,8 @@ function checkDraft(d,assets){
     if(!Number.isFinite(expectedW)||!Number.isFinite(expectedH)||
       !i.tapeStrip&&!i.manualVisualResize&&(Math.abs(i.width-expectedW)>EPS||Math.abs(i.height-expectedH)>EPS))
       throw Error(a.title+' 实物尺寸与来源不一致');
-    if(!i.manualVisualCopy&&!i.tapeStrip&&!i.imprintPlacement){const group=a.id+':'+unit,used=usage.get(group)||[],region=sourceFootprint(i,a,materialMaskGeometry(i.materialMask));if(used.some(previous=>geometryArea(geometryIntersection(normalizeGeometry([[previous.outer,...previous.holes]]),normalizeGeometry([[region.outer,...region.holes]])))>1e-6))throw Error(a.title+' 同一源素材的裁片重叠或重复使用');used.push(region);usage.set(group,used);} // Intersection tolerance is in source mm².
   }
+  // Check source-space overlap once, using canonical crop coordinates.
   buildMaterialLedger(d,assets);
 }
 export function validateScenePhysical(draft,assets){validateSceneExtensions(draft);checkDraft(draft,assets);return true;}
