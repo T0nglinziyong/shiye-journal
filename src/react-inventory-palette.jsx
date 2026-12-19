@@ -9,7 +9,7 @@ const schemes=[
   ['分裂互补',[0,-150,150],'相隔 150°，平衡冷暖'],
   ['互补色',[0,180],'相对 180°，强调对比']
 ];
-const shades=[.92,.82,.7,.58,.47,.36,.24];
+const shades=[.93,.855,.765,.665,.565,.465,.365];
 const xy=(a,r)=>[110+r*Math.cos(a*Math.PI/180),110-r*Math.sin(a*Math.PI/180)];
 const tiles=Array.from({length:24},(_,index)=>shades.map((_,tone)=>{
   const hue=index*15,inner=20+tone*12.5,outer=inner+12.5,a=hue-7.5,b=hue+7.5;
@@ -17,7 +17,7 @@ const tiles=Array.from({length:24},(_,index)=>shades.map((_,tone)=>{
 })).flat();
 
 export function InventoryPalette({colors,total,initial,onSelect}){
-  const [settings,setSettings]=useState(initial||{hue:30,tone:3,saturation:65,scheme:1,choice:0});
+  const [settings,setSettings]=useState(initial||{hue:30,tone:3,saturation:48,scheme:1,choice:0});
   const {hue,tone,saturation,scheme,choice}=settings;
   const [label,angles,note]=schemes[scheme];
   const palette=(scheme?angles:[0,0,0]).map((offset,i)=>{
@@ -41,7 +41,7 @@ export function InventoryPalette({colors,total,initial,onSelect}){
       <div className="palette-picker">
         <svg className="palette-wheel" viewBox="0 0 220 220" role="group" aria-label="24 色相环，内浅外深">
           {tiles.map(({hue:h,tone:t,d})=><path key={h+'-'+t} d={d} fill={hex(wheelRGB(h,shades[t],saturation/100))}
-            stroke="#fffefa" strokeWidth=".45" onClick={()=>pick(h,t,true)}/>)}
+            stroke="#fffefa" strokeOpacity=".22" strokeWidth=".28" onClick={()=>pick(h,t,true)}/>)}
           {palette.map(({h,t},i)=>{
             const [x,y]=xy(h,26.25+t*12.5);
             return <g key={i} pointerEvents="none">
