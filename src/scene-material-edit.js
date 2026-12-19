@@ -2,12 +2,18 @@
 // Ordinary property edits cannot use this module to bypass physical limits.
 import {assertSceneEditable,findSceneNode,sceneLayerEntries} from './scene-v2.js';
 import {sceneStructureTransaction} from './scene-structure-edit.js';
-import {validateScenePhysical} from './creative.js';
+import {validateScenePhysical,validateUserSceneEdit} from './creative.js';
 import {replaceSceneMaterial} from './scene-advanced-ops.js';
 import {reshapeTapeStrip} from './tape-strip.js';
 import {materialMaskGeometry} from './material-mask.js';
 import {AI_SCENE_POLICY,requireScenePolicy,assertPolicyOwnership,assertSceneCapability} from './scene-edit-policy.js';
 
+function editValidator(page,assets,policy){
+ if(!policy.takeover)return ()=>validateScenePhysical(page,assets);
+ const before={canvas:{...page.canvas},physicalPageHeightMM:page.physicalPageHeightMM,
+   items:page.items.map(item=>structuredClone({...item}))};
+ return ()=>validateUserSceneEdit(before,page,assets);
+}
 function target(page,id,policy){requireScenePolicy(policy);const node=assertSceneEditable(page,id);assertPolicyOwnership(node,policy);if(node.type!=='material')throw Error('请选择实体素材');return node;}
 export function naturalMaterialSize(page,node,asset){
  const crop=node?.cropRect||{width:1,height:1};
@@ -18,7 +24,8 @@ export function naturalMaterialSize(page,node,asset){
 }
 export function replaceEditableMaterial(page,id,assetID,assets,{policy=AI_SCENE_POLICY}={}){
  target(page,id,policy);
- return sceneStructureTransaction(page,()=>{replaceSceneMaterial(page,id,assetID,assets);validateScenePhysical(page,assets);return findSceneNode(page,id);},{policy});
+ const validate=editValidator(page,assets,policy);
+ return sceneStructureTransaction(page,()=>{replaceSceneMaterial(page,id,assetID,assets);validate();return findSceneNode(page,id);},{policy});
 }
 export function reshapeEditableTape(page,id,asset,points,options,assets,{policy=AI_SCENE_POLICY}={}){
  const node=target(page,id,policy);if(!node.tapeStrip)throw Error('请选择胶带段');
@@ -26,7 +33,8 @@ export function reshapeEditableTape(page,id,asset,points,options,assets,{policy=
  // through the canonical world view before applying its validated result.
  const view=sceneLayerEntries(page,{hidden:true}).find(entry=>entry.value.id===id).value;
  const next=reshapeTapeStrip(view,asset,page,points,options);
- return sceneStructureTransaction(page,()=>{Object.assign(view,next);validateScenePhysical(page,assets);return node;},{policy});
+ const validate=editValidator(page,assets,policy);
+ return sceneStructureTransaction(page,()=>{Object.assign(view,next);validate();return node;},{policy});
 }
 export function editMaterialGeometry(page,id,geometry,assets,{policy=AI_SCENE_POLICY,confirmation}={}){
  const node=target(page,id,policy);assertSceneCapability(policy,'material.geometry',[node],confirmation);
@@ -37,6 +45,7 @@ export function editMaterialGeometry(page,id,geometry,assets,{policy=AI_SCENE_PO
  const slices=Object.hasOwn(geometry,'craftDisplaySlices')?geometry.craftDisplaySlices:node.craftDisplaySlices;
  if(['x','y','width','height'].some(key=>!Number.isFinite(crop[key]))||crop.x<0||crop.y<0||crop.width<=0||crop.height<=0||crop.x+crop.width>1+1e-9||crop.y+crop.height>1+1e-9||crop.width*asset.physicalWidthMM<2||crop.height*asset.physicalHeightMM<2)throw Error('裁片必须在原素材内，且短边不少于 2 mm');
  if(mask)materialMaskGeometry(mask);
+ const validate=editValidator(page,assets,policy);
  return sceneStructureTransaction(page,()=>{
   const oldCrop=node.cropRect||{width:1,height:1},scale=page.canvas.height/(page.physicalPageHeightMM||297);
   const sx=node.manualVisualResize?node.width/(oldCrop.width*asset.physicalWidthMM*scale):1;
@@ -45,10 +54,11 @@ export function editMaterialGeometry(page,id,geometry,assets,{policy=AI_SCENE_PO
   if(slices)node.craftDisplaySlices=structuredClone(slices);else delete node.craftDisplaySlices;
   node.width=crop.width*asset.physicalWidthMM*scale*sx;node.height=crop.height*asset.physicalHeightMM*scale*sy;
   node.manualGeometryOverride=true;node.userOverrideFlags=[...new Set([...(node.userOverrideFlags||[]),'cropRect','materialMask','craftDisplaySlices'])];
-  validateScenePhysical(page,assets);return node;
+  validate();return node;
  },{policy});
 }
 export function restoreMaterialBaseline(page,id,assets,{policy=AI_SCENE_POLICY}={}){
  const node=target(page,id,policy);if(!policy.takeover)throw Error('恢复人工参考基线只能由用户主动执行');if(!node.generationBaseline)return node;
- return sceneStructureTransaction(page,()=>{Object.assign(node,structuredClone(node.generationBaseline));delete node.manualGeometryOverride;node.userOverrideFlags=[];validateScenePhysical(page,assets);return node;},{policy});
+ const validate=editValidator(page,assets,policy);
+ return sceneStructureTransaction(page,()=>{Object.assign(node,structuredClone(node.generationBaseline));delete node.manualGeometryOverride;node.userOverrideFlags=[];validate();return node;},{policy});
 }

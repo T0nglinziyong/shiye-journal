@@ -1,7 +1,7 @@
 // Fabric compares collinear edges using Point.eq. Preserve event Points and
 // use a fresh Point from the object for plain coordinates and offset samples.
 // This keeps the Fabric engine out of the initial library bundle.
-function containsScenePoint(object,point){
+export function containsScenePoint(object,point){
   const probe=typeof point.eq==='function'?point:
     object.getRelativeXY?.().setXY(point.x,point.y)??point;
   return object.containsPoint(probe);

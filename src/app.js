@@ -182,7 +182,7 @@ import {rectifyA4Frame,suggestPaperCorners} from './perspective.js';
 import {selectCapturedPaperCorners,validCameraCorners} from './camera-paper-corners.js';
 import {analysisPixels,decodeRecognitionImage,sourcePixels} from './recognition-raster.js';
 import {isUntouchedLegacyExample} from './legacy-builtins.js';
-import {applyToolCalls,validateScenePhysical} from './creative.js';
+import {applyToolCalls,validateUserSceneEdit} from './creative.js';
 import {loadOfflineMaterialCover,loadOfflineMaterialOriginal,mapOfflineExportLimited,prepareOfflineMaterialPreview,prefetchOfflineImportImages} from './offline-export-assets.js';
 import {addMatchingFromLibrary,addMatchingFromRecommendation} from './matching-selection.js';
 import {matchingScopeForState} from './matching-view.js';
@@ -2404,7 +2404,7 @@ async function runAppAction(action,id,value){try{
     const d=current(),session=state.cutSession;
     if(!d||!state.selected)break;
     const result=restoreCutText(d,state.selected);
-    validateScenePhysical(result.draft,state.assets);
+    validateUserSceneEdit(current(),result.draft,state.assets);
     if(session)acceptSceneEditStep(session,result.draft,result.nodeID);
     else{checkpoint();d.layers=result.draft.layers;saveProject();}
     state.selected=result.nodeID;state.multiSelected=[result.nodeID];state.cutPreview=null;
@@ -2414,7 +2414,7 @@ async function runAppAction(action,id,value){try{
     const session=state.cutSession;if(!session)break;
     try{
       const result=restoreCutMaterial(current(),state.selected);
-      validateScenePhysical(result.draft,state.assets);
+      validateUserSceneEdit(current(),result.draft,state.assets);
       acceptSceneEditStep(session,result.draft,result.nodeID);
       state.selected=result.nodeID;state.multiSelected=[result.nodeID];state.cutPreview=null;render();
     }catch(error){toast(error.message);}
@@ -2484,7 +2484,7 @@ async function runAppAction(action,id,value){try{
       toast('作品已在其他地方变化；本次剪刀操作尚未保存，请先检查');break;
     }
     if(sceneEditSessionChanged(session)){
-      validateScenePhysical(session.working,state.assets);
+      validateUserSceneEdit(saved,session.working,state.assets);
       state.cutSession=null;
       try{checkpoint();commitSceneEditSession(saved,session,state.assets,{policy:USER_SCENE_POLICY});}
       catch(error){state.cutSession=session;throw error;}
@@ -2497,7 +2497,7 @@ async function runAppAction(action,id,value){try{
     const session=state.cutSession,d=current();if(!session||!d||!state.selected)break;
     try{
       const trial=restoreSceneMasks(d,state.selected,{last:id==='last'});
-      validateScenePhysical(trial,state.assets);
+      validateUserSceneEdit(d,trial,state.assets);
       acceptSceneEditStep(session,trial,state.selected);
       state.cutPreview=null;render();toast(id==='last'?'已撤回上一层蒙版':'已恢复当前裁片完整显示');
     }catch(error){toast(error.message||'无法恢复蒙版');}
@@ -2515,7 +2515,7 @@ async function runAppAction(action,id,value){try{
     if(!preview.keepKeys.length){toast('请至少保留一片在画布上');break;}
     try{
       const plan=planSceneCut(d,{...preview.spec,keepKeys:preview.keepKeys},state.assets);
-      validateScenePhysical(plan.draft,state.assets);
+      validateUserSceneEdit(d,plan.draft,state.assets);
       const selected=plan.selectionID||plan.pieces.find(piece=>!piece.parked)?.nodeID||plan.affected[0]||null;
       acceptSceneEditStep(session,plan.draft,selected);
       state.cutPreview=null;
@@ -2533,7 +2533,7 @@ async function runAppAction(action,id,value){try{
     if(!session||ids.length<2)break;
     try{
       const plan=rejoinMaterialPieces(d,ids,state.assets);
-      validateScenePhysical(plan.draft,state.assets);
+      validateUserSceneEdit(d,plan.draft,state.assets);
       acceptSceneEditStep(session,plan.draft,plan.nodeID);
       state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];state.cutPreview=null;render();toast('裁片已拼回');
     }catch(error){toast(error.message||'裁片无法拼回');}
@@ -2633,7 +2633,7 @@ async function runAppAction(action,id,value){try{
       toast('作品已在其他地方变化；对象修改尚未保存，请先检查');break;
     }
     if(sceneEditSessionChanged(session)){
-      validateScenePhysical(session.working,state.assets);
+      validateUserSceneEdit(saved,session.working,state.assets);
       state.inspectorSession=null;
       try{checkpoint();commitSceneEditSession(saved,session,state.assets,{policy:USER_SCENE_POLICY});}
       catch(error){state.inspectorSession=session;throw error;}
@@ -2783,7 +2783,7 @@ async function runAppAction(action,id,value){try{
     const context=confirmVisualCopy(d,[groupID]);if(!context)break;
     const trial=attachSceneV2(structuredClone(d));
     duplicateSceneGroup(trial,groupID,()=>uid(),context);
-    validateScenePhysical(trial,state.assets);
+    validateUserSceneEdit(d,trial,state.assets);
     checkpoint();const next=duplicateSceneGroup(d,groupID,uid,context);
     state.selected=next;state.multiSelected=[next];
     state.fabricSelectionBounds=sceneLassoBounds(d,sceneLayerEntries(d,{hidden:true})
@@ -3002,7 +3002,7 @@ async function runAppAction(action,id,value){try{
       const trial=attachSceneV2(structuredClone(d));
       if(original)Object.assign(trial.items.find(node=>node.id===original.id),structuredClone(item));
       else trial.items.push(structuredClone(item));
-      validateScenePhysical(trial,state.assets);
+      validateUserSceneEdit(d,trial,state.assets);
       checkpoint();if(original){reshapeEditableTape(d,original.id,a,id,state.tapeOptions,state.assets,{policy:USER_SCENE_POLICY});state.tapeEditID=null;state.tool='select';
         state.selected=original.id;state.multiSelected=[original.id];}
       else insertSceneLayer(d,item,{policy:USER_SCENE_POLICY});
@@ -3035,7 +3035,7 @@ async function runAppAction(action,id,value){try{
     try{
       const trial=attachSceneV2(structuredClone(d));
       replaceEditableMaterial(trial,selectedID,id,state.assets,{policy:USER_SCENE_POLICY});
-      validateScenePhysical(trial,state.assets);
+      validateUserSceneEdit(d,trial,state.assets);
       checkpoint();replaceEditableMaterial(d,selectedID,id,state.assets,{policy:USER_SCENE_POLICY});
       saveProject();render();toast('素材已更换，位置与层级已保留');
     }catch(error){toast(error.message||'无法更换素材');}

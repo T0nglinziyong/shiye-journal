@@ -40,7 +40,11 @@ try{
     assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status").textContent.includes("/ 2")'));
     await click('.fabric-cut-actions button:first-child');
   }
+  const panelPositions=()=>evaluate(`['.fabric-cut-presets','.cut-adjustments','.cut-confirmation']
+    .map(sel=>Math.round(document.querySelector(sel).getBoundingClientRect().top))`);
+  const idlePositions=await panelPositions();
   await click('.fabric-cut-presets button:first-child','.fabric-cut-preview-status');
+  assert.deepEqual(await panelPositions(),idlePositions,'quick style keeps the controls in place');
   assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status")?.textContent.includes("绿色保留 1 / 2")'));
   await tap();
   assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status")?.textContent.includes("绿色保留 2 / 2")'),
