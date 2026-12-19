@@ -190,11 +190,22 @@ async function matchFinishedJournal(job,input,output,temp){
   if(manualBoxes.length&&pageWords.manualRegions?.length!==manualBoxes.length)
     throw Error('手动画框无效，请贴近素材重新框选');
   timing.preparedMs=Math.round(performance.now()-matchStarted);
+  // Bound the regions × library cross join and JSON feature transfer.
+  // Retain all global texture evidence and leave manual requests untouched.
+  if(!manualOnly){
+    const segments=pageWords.regions.slice(0,pageWords.segmentRegionCount);
+    const tiles=pageWords.regions.slice(pageWords.segmentRegionCount);
+    const sample=(rows,max)=>rows.length<=max?rows:
+      Array.from({length:max},(_,i)=>rows[Math.round(i*(rows.length-1)/(max-1))]);
+    const selected=sample(segments,24);
+    pageWords.regions=[...selected,...sample(tiles,4)];
+    pageWords.segmentRegionCount=selected.length;
+  }
   const databaseStarted=performance.now();
   const [candidates,manualCandidates]=await Promise.all([
     manualOnly?[]:rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
-      p_texture_limit:40,p_colour_limit:180}),
+      p_texture_limit:32,p_colour_limit:72}),
     pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
       p_user_id:job.user_id,p_regions:pageWords.manualRegions}):[]]);
   if(pageWords.manualRegions?.some(region=>
@@ -348,6 +359,10 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
       await boundedMap(valid,8,entry=>rm(entry.file,{force:true}));
     }
     if(missing.length<60)break;
+  }
+  if(embedded>0&&env.XDG_RUNTIME_DIR){
+    await writeFile(path.join(env.XDG_RUNTIME_DIR,'shiye-vectors-updated'),'',{mode:0o600})
+      .catch(()=>console.warn('Profile notification deferred to scheduled reconciliation'));
   }
   return {indexed,embedded};
 }

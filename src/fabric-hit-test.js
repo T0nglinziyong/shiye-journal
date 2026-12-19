@@ -23,10 +23,10 @@ export function selectableFabricObjectAt(canvas,object,point,viewport,{includeIn
   // A small screen-space tolerance helps thin ink, lettering and unfilled
   // shape outlines without selecting the whole transparent object frame.
   // Sample painted pixels only; transparent interiors and group gaps stay empty.
-  if(!['ink','shape','text'].includes(object.sceneType))return false;
+  if(!['ink','shape','text','material'].includes(object.sceneType))return false;
   const screenScale=canvas.upperCanvasEl?.getBoundingClientRect?.().width/canvas.width||1;
-  const radius=Math.min(16,8/Math.max(.25,screenScale));
-  for(const [dx,dy] of [[radius,0],[-radius,0],[0,radius],[0,-radius],
+  const reach=Math.min(16,8/Math.max(.25,screenScale));
+  for(const radius of [2,4,6,8].map(n=>n*reach/8))for(const [dx,dy] of [[radius,0],[-radius,0],[0,radius],[0,-radius],
     [radius*.7,radius*.7],[-radius*.7,radius*.7],[radius*.7,-radius*.7],[-radius*.7,-radius*.7]]){
     const sample={x:point.x+dx,y:point.y+dy};
     if(fabricMemberAt(object,sample)&&!canvas.isTargetTransparent(object,viewport.x+dx,viewport.y+dy))return true;
@@ -47,22 +47,30 @@ export function installSelectionFramePriority(canvas){
   canvas.findTarget=event=>{
     // Reuse Fabric's per-event target. Recomputing controls during the same
     // event can change its active corner while a transform is being prepared.
-    // A disabled hit test must also bypass our text-frame fallback.
+    // A disabled hit test must also bypass our thin-object fallback.
     if(canvas.skipTargetFind)return findTarget(event);
     if(canvas._targetInfo)return canvas._targetInfo;
     const active=canvas.getActiveObject();
     if(active?.selectable!==false&&active?.visible!==false&&active&&
       (active.findControl(canvas.getViewportPoint(event),event.pointerType==='touch')||
-        (active.sceneTextGraphic&&selectableFabricObjectAt(canvas,active,canvas.getScenePoint(event),canvas.getViewportPoint(event)))||
-        (active.containsPoint(canvas.getScenePoint(event))&&
-          (!active.clipPath||!canvas.isTargetTransparent(active,canvas.getViewportPoint(event).x,canvas.getViewportPoint(event).y))))){
+        active.containsPoint(canvas.getScenePoint(event)))){
       return {target:active,container:active,subTargets:[],currentTarget:active,
         currentContainer:active,currentSubTargets:[]};
     }
     const found=findTarget(event);
     if(found?.target)return found;
-    const text=selectableTextFrameAt(canvas,canvas.getScenePoint(event));
-    return text?{target:text,container:text,subTargets:[],currentTarget:text,
-      currentContainer:text,currentSubTargets:[]}:found;
+    const scene=canvas.getScenePoint(event),view=canvas.getViewportPoint?.(event);
+    const thin=canvas.getObjects().findLast(object=>{
+      const bounds=object.getBoundingRect?.();
+      if(!bounds||!view)return false;
+      const scale=canvas.getZoom?.()||1,margin=12/scale;
+      if(scene.x<bounds.left-margin||scene.x>bounds.left+bounds.width+margin||
+        scene.y<bounds.top-margin||scene.y>bounds.top+bounds.height+margin)return false;
+      const size=object.getScaledWidth?Math.min(object.getScaledWidth(),object.getScaledHeight()):
+        Math.min(bounds.width,bounds.height);
+      return size*scale<=18&&selectableFabricObjectAt(canvas,object,scene,view);
+    });
+    return thin?{target:thin,container:thin,subTargets:[],currentTarget:thin,
+      currentContainer:thin,currentSubTargets:[]}:found;
   };
 }

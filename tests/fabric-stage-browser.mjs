@@ -282,10 +282,13 @@ try{
   assert.ok(emptyFrame,'text frame exposes a transparent selection area');
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...emptyFrame});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...emptyFrame});
-  assert.equal(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneID'),'paper-text',
-    'clicking an unselected empty text frame selects the text object');
+  assert.notEqual(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneID'),'paper-text',
+    'blank pixels outside painted text must not select it');
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x:textX,y:textY,clickCount:1});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:textX,y:textY,clickCount:1});
+  assert.equal(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneID'),'paper-text');
   assert.equal(await evaluate('!!window.__fabricCanvas.getActiveObject()?.isEditing'),false,
-    'clicking the empty text frame keeps object selection instead of typing');
+    'the first painted-pixel tap only selects');
   await command('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x:textX,y:textY,clickCount:1});
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:textX,y:textY,clickCount:1});
   assert.equal(await evaluate('window.__fabricCanvas.getActiveObject()?.sceneID'),'paper-text');

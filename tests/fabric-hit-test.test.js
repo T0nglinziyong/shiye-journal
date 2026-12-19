@@ -59,7 +59,7 @@ test('disabled object picking never falls through to text, even inside text boun
   installSelectionFramePriority(canvas);
   assert.equal(canvas.findTarget({}).target,undefined);
   canvas.skipTargetFind=false;
-  assert.equal(canvas.findTarget({}).target,hit);
+  assert.equal(canvas.findTarget({}).target,undefined);
 });
 
 test('horizontal text edges retain Fabric Point methods for direct and tolerance hits',()=>{
@@ -75,4 +75,12 @@ test('horizontal text edges retain Fabric Point methods for direct and tolerance
     assert.equal(selectableFabricObjectAt(stage,text,near,near),true);
   }
   assert.deepEqual([text.left,text.top],[0,0]);
+});
+
+test('an active clipped object owns the entire drag frame',()=>{
+  const active={...rect(0,0,100,100),clipPath:{},findControl:()=>null};
+  const c={getActiveObject:()=>active,getScenePoint:()=>({x:50,y:50}),
+    getViewportPoint:()=>({x:50,y:50}),isTargetTransparent:()=>true,findTarget:()=>null};
+  installSelectionFramePriority(c);
+  assert.equal(c.findTarget({}).target,active);
 });

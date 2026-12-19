@@ -16,6 +16,18 @@ export function FabricCutPanel({tray,state,draft,onAction}){
   const masked=leaves(node).some(child=>child.vectorMask);
   const cut=leaves(node).some(child=>child.type==='material'&&child.splitParentId&&!child.tapeStrip);
   const set=(key,value)=>onAction('fabric-cut-setting',key,value);
+  const preset=preview?.spec.preset;
+  const restore=textPiece?()=>onAction('fabric-cut-restore-text'):
+    masked?()=>onAction('fabric-cut-reset-mask','all'):
+    cut?()=>onAction('fabric-cut-restore'):
+    strips.length>1?()=>onAction('fabric-cut-rejoin',strips.map(n=>n.id)):null;
+  const slider=(label,key,initial,extent=false)=>{
+    const value=settings[key]??initial;
+    return <label className="fabric-cut-inset">{label}
+      <input type="range" min={extent ? .1:.025} max={extent ? .95:.975} step=".005"
+        value={extent ? 1-2*value:value} onChange={e=>set(key,extent ? (1-Number(e.target.value))/2:Number(e.target.value))}/>
+      <output>{Math.round((extent?1-2*value:value)*100)}%</output></label>;
+  };
   if(state.tool!=='scissors')return null;
   return createPortal(<section className="fabric-cut-panel floating-scene-panel" aria-label="剪刀与局部显示"
     ><Grip label="剪刀"/>
@@ -30,26 +42,26 @@ export function FabricCutPanel({tray,state,draft,onAction}){
       </div>
       <div className="fabric-cut-row fabric-cut-session-actions">
         <button type="button" disabled={session?.index===0&&!preview}
-          onClick={()=>onAction('fabric-cut-step','undo')}>撤销一步</button>
+          onClick={()=>onAction('fabric-cut-step','undo')}>撤销</button>
         <button type="button" disabled={!session||session.index>=session.steps.length-1||!!preview}
-          onClick={()=>onAction('fabric-cut-step','redo')}>重做一步</button>
+          onClick={()=>onAction('fabric-cut-step','redo')}>重做</button>
+        <button type="button" disabled={!restore||!!preview} onClick={restore}>恢复</button>
       </div>
-      <div className="fabric-cut-row">
-        {strips.length>1?<button type="button" onClick={()=>onAction('fabric-cut-rejoin',strips.map(n=>n.id))}>拼回胶带</button>:null}
-        {textPiece?<button type="button" onClick={()=>onAction('fabric-cut-restore-text')}>恢复文字</button>:masked?<button type="button" onClick={()=>onAction('fabric-cut-reset-mask','all')}>恢复蒙版</button>:null}
-        {cut?<button type="button" onClick={()=>onAction('fabric-cut-restore')}>恢复裁剪</button>:null}
-      </div>
+      <p className="cut-instruction">在图中自由画线，点按分区切换保留状态。绿色保留，红色{settings.operation==='mask'?'隐藏':'放入备选'}。</p>
+      <strong className="cut-styles-title">快捷样式</strong>
       <div className="fabric-cut-row fabric-cut-presets" aria-label="快捷裁切">
-        {[['window','开窗'],['ellipse','椭圆'],['edge','剪边']]
-          .map(([key,label])=><button key={key} type="button"
+        {[['window','开窗'],['ellipse','椭圆'],['edge','竖剪'],['horizontal','横剪'],['diagonal','斜剪']]
+          .map(([key,label])=><button key={key} type="button" aria-pressed={key===preset}
           onClick={()=>onAction('fabric-cut-preview',key)}>{label}</button>)}
       </div>
-      <label className="fabric-cut-inset">快捷样式宽度 · {Math.round(settings.inset*100)}% <input type="range" min="0.025" max="0.45" step="any"
-        value={settings.inset} onChange={event=>set('inset',Number(event.target.value))}/></label>
-      {preview?<><p className="fabric-cut-preview-status">
-        {`绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} · 红色${settings.operation==='mask'?'隐藏':'放入备选'}，点按切换`}</p>
-        <div className="fabric-cut-row fabric-cut-actions"><button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
-        <button type="button" className="primary" disabled={!preview.keepKeys.length} onClick={()=>onAction('fabric-cut-confirm')}>应用本次</button></div></>:null}
+      {preset==='window'||preset==='ellipse'?<div className="cut-adjustments">
+        {slider('宽度','inset',.18,true)}{slider('高度','insetY',.18,true)}
+        {slider('左右','offsetX',.5)}{slider('上下','offsetY',.5)}
+      </div>:preset==='edge'?slider('位置','inset',.18):preset==='horizontal'?slider('位置','insetY',.18):null}
     </div>
+    {preview?<footer className="cut-confirmation">{preview.error?<p role="alert">{preview.error}</p>:<p className="fabric-cut-preview-status">
+        {`绿色保留 ${preview.keepKeys.length} / ${preview.pieces.length} · 红色${settings.operation==='mask'?'隐藏':'放入备选'}，点按切换`}</p>}
+        <div className="fabric-cut-row fabric-cut-actions"><button type="button" onClick={()=>onAction('fabric-cut-cancel')}>取消预览</button>
+        <button type="button" className="primary" disabled={!preview.keepKeys.length} onClick={()=>onAction('fabric-cut-confirm')}>应用本次</button></div></footer>:null}
 </section>,tray||document.body);
 }

@@ -238,3 +238,22 @@ test('restoring a text copy leaves the source cut and parked text intact',()=>{
   assert.ok(full.layers.every(n=>!n.vectorMask&&n.content==='拾页'&&n.bold));
   assert.equal(validateScenePhysical(full,[]),true);
 });
+
+test('a diagonal offcut and a large window share a source without seam failures',()=>{
+  for(const j of [56,400]){
+    const a={...asset,physicalWidthMM:32.115+j*.124,physicalHeightMM:42.8+j*.153};
+    let draft=scene(),id='piece';
+    const n=draft.items[0];
+    n.width=a.physicalWidthMM*1000/297;n.height=a.physicalHeightMM*1000/297;
+    for(const action of [{points:[[200-n.width*.8,200-n.height*.02],[200-n.width*.02,200-n.height*.8]]},
+      {preset:'window',inset:.025+(j%50)*.006}]){
+      const spec={...split,independent:true,selectedID:id,...action};
+      const preview=planSceneCut(draft,{...spec,previewOnly:true},[a],{uid});
+      const keepKeys=[preview.pieces.sort((a,b)=>b.area-a.area)[0].key];
+      const result=planSceneCut(draft,{...spec,keepKeys},[a],{uid});
+      draft=result.draft;id=result.selectionID;
+      assert.equal(validateScenePhysical(draft,[a]),true);
+    }
+    assert.equal(draft.items.length,3);
+  }
+});

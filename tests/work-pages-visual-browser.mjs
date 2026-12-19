@@ -91,9 +91,9 @@ try{
         `journal title and more button must share the same vertical center: ${JSON.stringify(titleRow)}`);
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
-        ['重做','将此页移至...','在此页前插入','在此页后插入',
+        ['将此页移至...','在此页前插入','在此页后插入',
           '导出本页','导出全部','删除本页']);
-      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
+      await b.click('.mobile-editor-more-menu>button:nth-child(4)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
         ['‹ 返回','PDF','图像（ZIP）','Goodnotes（ZIP）','PowerPoint（PPTX）']);
       await b.click('.mobile-editor-more');
@@ -246,7 +246,7 @@ try{
         'two spread scenes must be represented by two whole-page tiles');
       await b.click('.work-page-tile:nth-child(2) .work-page-select','#canvas-page');
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
-      await b.click('.mobile-editor-more-menu>button:nth-child(4)');
+      await b.evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu>button')].find(button=>button.textContent.trim()==='在此页后插入').click()`);
       await b.click('.editor-page-overview-trigger','.work-pages-panel');
       assert.equal(await b.evaluate('document.querySelectorAll(".work-page-tile").length'),3,
         'adding after a spread inserts one complete spread page');

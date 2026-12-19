@@ -1,3 +1,4 @@
+import {swatches,sampleThumbnail} from './inventory-colors.js';
 import {showDialog} from './input-focus.js';
 import {BookReader} from './editor-collage.jsx';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
@@ -1507,7 +1508,7 @@ function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
     {open?<div ref={menuRef} className="mobile-editor-more-menu">
-      {open==='main'?<button type="button" onClick={()=>act('redo')}>重做</button>:null}
+
       {open==='main'?temporary?<>
         <button type="button" onClick={()=>act('match-canvas-add')}>将此页添加至…</button>
         <button type="button" onClick={()=>setOpen('export-page')}>导出本页</button>
@@ -1642,6 +1643,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           <button type="button" className="editor-temp-preview" aria-label="预览画布"
             onClick={()=>setReading(true)} dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>}
         <button className="btn" data-act="undo" aria-label="撤销">↶</button>
+        <button className="btn" data-act="redo" aria-label="重做">↷</button>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
           pageID={activeLeafID} temporary={temporary}/>
       </div></div>
@@ -2123,6 +2125,69 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
+function useInventoryColors(available,account,load){
+  const cache=useRef({account,values:new Map()});
+  const [progress,setProgress]=useState(null);
+  const [revision,refresh]=useState(0);
+  const task=useRef(null);
+  useEffect(()=>{
+    if(cache.current.account!==account){
+      cache.current={account,values:new Map()};setProgress(null);refresh(v=>v+1);
+    }
+    return ()=>{task.current=null;};
+  },[account]);
+  const key=a=>JSON.stringify([a.id,a.blobId,a.imageHash,a.staticPath]);
+  const items=useMemo(()=>{
+    const groups=swatches.map(item=>({...item,count:0,assetIDs:[]}));
+    if(cache.current.account===account)for(const a of available){
+      const group=groups[cache.current.values.get(key(a))];
+      if(group){group.count++;group.assetIDs.push(a.id);}
+    }
+    return groups;
+  },[available,account,revision]);
+  const scan=async()=>{
+    if(task.current){task.current=null;setProgress(null);return;}
+    const token=task.current={},map=cache.current.values;
+    const pending=available.filter(a=>!map.has(key(a)));
+    let index=0,done=0;
+    setProgress('0 / '+pending.length);
+    const run=async()=>{
+      while(task.current===token&&index<pending.length){
+        const a=pending[index++];
+        try{
+          const url=a.staticPath||a.blobId&&await load(a.blobId);
+          if(!url||task.current!==token)continue;
+          const bucket=await sampleThumbnail(url);
+          if(bucket!=null&&task.current===token)map.set(key(a),bucket);
+        }catch{/* Missing or offline covers remain eligible for retry. */}
+        finally{
+          if(task.current===token&&++done%12===0){
+            refresh(v=>v+1);setProgress(done+' / '+pending.length);
+          }
+        }
+      }
+    };
+    await Promise.all([run(),run()]);
+    if(task.current===token){task.current=null;setProgress(null);refresh(v=>v+1);}
+  };
+  return {items,progress,scan};
+}
+function InventoryColorWheel({colors,total,selected,onSelect}){
+  const count=colors.items.reduce((n,g)=>n+g.count,0);
+  return <div className="inventory-colors">
+    <div className="color-disc">
+      {colors.items.map(({id,name,paint,count},i)=><button type="button" key={id}
+        title={name+'色 · '+count+' 种'} aria-label={name+'色 '+count+' 种'} aria-pressed={selected===id}
+        disabled={!count} onClick={()=>onSelect(id)}
+        style={{background:paint,left:(i>=12?50+(i-13)*18:50+41*Math.sin(i*Math.PI/6))+'%',
+          top:(i>=12?50:50-41*Math.cos(i*Math.PI/6))+'%',color:i===12?'white':'#243326'}}>{count||''}</button>)}
+    </div>
+    <div>按封面主色归类 · 已统计 {count} / {total} 种</div>
+    {count<total?<button type="button" className="btn mini" onClick={colors.scan}>
+      {colors.progress?'停止 · '+colors.progress:count?'补充统计缩略图':'从缩略图取色'}</button>:null}
+  </div>;
+}
+
 export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source,onAction}){
   const savedView=useRef(state.inventoryDataView?.account===state.accountId?
     state.inventoryDataView:null);
@@ -2162,8 +2227,9 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
   const insightRange=activityView==='calendar'?'all':activityRange;
   const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
-  const dimensionItems=useMemo(()=>inventoryDimensionInsights(available,records,dimension),
-    [available,records,dimension]);
+  const colors=useInventoryColors(available,state.accountId,loadInventoryPhoto);
+  const dimensionItems=useMemo(()=>dimension==='color'?colors.items.filter(item=>item.count).sort((a,b)=>b.count-a.count):
+    inventoryDimensionInsights(available,records,dimension),[available,records,dimension,colors.items]);
   const pieItems=useMemo(()=>pieDimensionItems(dimensionItems),[dimensionItems]);
   const keywords=useMemo(()=>keywordMetric==='discover'&&!includeColorMaterial?insights.keywords:
     inventoryKeywordInsights(available,{metric:keywordMetric,includeColorMaterial}),
@@ -2308,17 +2374,20 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     <section className="inventory-insight-section" aria-label="素材与购买分布">
       <div className="inventory-insight-heading"><h2>素材与购买</h2>
         <div className="inventory-keyword-view" role="group" aria-label="素材类型显示方式">
-          <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>饼图</button>
+          <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>{dimension==='color'?'色盘':'饼图'}</button>
           <button type="button" aria-pressed={kindView==='rank'} onClick={()=>setKindView('rank')}>排行</button>
         </div></div>
       <label className="inventory-dimension-picker">
         <select value={dimension} onChange={event=>chooseDimension(event.target.value)} aria-label="选择素材与购买分类">
-          <option value="kind">素材大类</option><option value="detail">细分类型</option>
+          <option value="kind">素材大类</option><option value="color">颜色分布</option><option value="detail">细分类型</option>
           <option value="content">内容类别</option><option value="role">画面作用</option>
           <option value="method">购买方式</option><option value="merchant">购买商家</option>
         </select></label>
       <div className="inventory-insight-scroll" tabIndex="0" aria-label="素材类型内容">
-      {dimensionItems.length?kindView==='pie'?<InventoryKindPie items={pieItems} unit={dimensionUnit}
+      {dimension==='color'&&(kindView==='pie'||!dimensionItems.length)?
+        <InventoryColorWheel colors={colors} total={available.length} onSelect={selectDimension}
+          selected={focus?.dimension==='color'?focus.value:null}/>:
+        dimensionItems.length?kindView==='pie'?<InventoryKindPie items={pieItems} unit={dimensionUnit}
         label={{kind:'素材大类',detail:'细分类型',content:'内容类别',role:'画面作用',method:'购买方式',merchant:'购买商家'}[dimension]}
         selected={focus?.type==='dimension'&&focus.dimension===dimension?focus.value:null}
         onSelect={selectDimension}/>:
@@ -2733,6 +2802,33 @@ function matchInspectionProgress(record,candidateCount){
 const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
   `M${ring.map(point=>point.join(' ')).join('L')}Z`:'').join('');
 
+function MatchAssetDetails({asset,state,source,photo,result,locations,onClose}){
+  const dialog=useRef(null);
+  useLayoutEffect(()=>{const el=dialog.current;showDialog(el);return ()=>el.close();},[]);
+  const index=catalogIndex({folders:state.folders,series:state.series});
+  const path=index.path(asset.seriesID).map(id=>index.groups.get(id)?.title).join(' / ');
+  const polygons=locations.filter(item=>polygonBox(item.polygon));
+  return createPortal(<dialog className="match-asset-detail" ref={dialog} aria-label="原素材详情"
+    onCancel={onClose} onClick={event=>{if(event.target===dialog.current)onClose();}}>
+    <section>
+      <header><strong>{asset.title||'原素材'}</strong><button type="button" onClick={onClose}>完成</button></header>
+      <div className="match-detail-photos">
+        <div><RouteImage asset={asset} source={source} priority/></div>
+        {photo&&result?.width&&result?.height?<svg viewBox={`0 0 ${result.width} ${result.height}`} aria-label="在照片中的位置">
+          <image href={photo} width={result.width} height={result.height}/>
+          {polygons.map((item,i)=><polygon key={i} points={item.polygon.map(p=>p.join(',')).join(' ')}
+            fill="#ffb94942" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
+        </svg>:null}
+      </div>
+      <div className="match-detail-meta"><b>{materialKindName(asset.kind)}{asset.physicalWidthMM&&asset.physicalHeightMM?
+        ` · ${asset.physicalWidthMM} × ${asset.physicalHeightMM} mm`:''}</b>
+        <span>素材库 / {path||OUTSIDE_TITLE}</span>
+        <span>{polygons.length?`照片中标出了 ${polygons.length} 处匹配位置`:'暂无定位信息'}</span>
+      </div>
+    </section>
+  </dialog>,document.body);
+}
+
 export function ImportInspectionPage({state,format,onAction,onSettingChange,assetImage,onMatchToggle,
   onMatchReplace,onMatchAdd,onMatchRemoveAdded,
   onRecognitionSettingChange,onRemoveRecord,onCheckCandidate,onCandidateSizeChange,onManualCancel,onManualDone,onManualError,onPaperChange,
@@ -2763,6 +2859,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const matchCandidates=matching?(()=>{const seen=new Set();return [...matchView.reliable,...matchView.uncertain]
     .filter(item=>{if(item.manualSuggestion)return true;
       if(seen.has(item.assetId))return false;seen.add(item.assetId);return true;});})():[];
+  const [detailID,setDetailID]=useState(null);
+  useEffect(()=>setDetailID(null),[state.importIndex,matching]);
   const matchAssets=new Map(availableMatchAssets.map(asset=>[asset.id,asset]));
   const pickerOriginal=matchPicker?.originalId;
   const pickerScores=new Map();
@@ -2818,7 +2916,13 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     busy&&!candidates.length
   );
   const button=(action,label,disabled=false,kind='btn')=><button className={kind} data-act={action} data-react-action="true" disabled={busy||disabled} onClick={()=>onAction(action)}>{label}</button>;
+  const detailsButton=id=><button type="button" className="btn mini import-review-candidate"
+    onClick={()=>setDetailID(id)}>查看详情</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
+    {matching&&matchAssets.has(detailID)?<MatchAssetDetails asset={matchAssets.get(detailID)} source={assetImage}
+      state={state} photo={state.correctedURL||state.importURL} result={activeMatch.matchResult}
+      locations={[...matchView.reliable,...matchView.uncertain].filter(item=>item.assetId===detailID)}
+      onClose={()=>setDetailID(null)}/>:null}
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong></div>
         <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>拾页相机</button>
@@ -2902,6 +3006,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                 status={item.manualSuggestion?`框 ${item.manualIndex+1} · 待人工确认`:
                   index<matchView.reliable.length?`已定位${matchView.uncertain.some(other=>other.assetId===item.assetId)?' · 另有待确认位置':''}`:'待人工确认'}
                 onClick={()=>onMatchToggle(state.importIndex,item.assetId)}/>
+              {asset&&detailsButton(item.assetId)}
             </div>;})}
             {[...(activeMatch?.matchAddedAssetIds||[])].map(id=>{
               const asset=matchAssets.get(id);return asset?<div className="candidate-choice match-candidate-choice" key={`added-${id}`}>
@@ -2909,6 +3014,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                   title={asset.title}
                   selected={activeMatch.matchSelected?.has(id)} status="手动添加" checkInTitle
                   onClick={()=>onMatchToggle(state.importIndex,id)}/>
+                {detailsButton(id)}
                 <button type="button" className="btn mini" onClick={()=>onMatchRemoveAdded(state.importIndex,id)}>移除</button>
               </div>:null;})}
             <button type="button" className="match-candidate-add" onClick={()=>{
