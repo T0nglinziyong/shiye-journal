@@ -2835,10 +2835,10 @@ function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,fo
           </div>
         </div>
         <div className="match-detail-meta">
-          <InventoryStats asset={asset} inventoryRecords={state.inventoryRecords} projects={state.projects}/>
           <span>素材库 / {path||OUTSIDE_TITLE}</span>
           <span>{canLocate&&polygons.length?`照片中标出了 ${polygons.length} 处匹配位置`:'暂无定位信息'}</span>
           <AssetFacts asset={asset} format={format} kindName={materialKindName}/>
+          <InventoryStats asset={asset} inventoryRecords={state.inventoryRecords} projects={state.projects}/>
         </div>
       </div>
     </section>
