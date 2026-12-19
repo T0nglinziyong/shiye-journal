@@ -4,7 +4,7 @@ import {coverPrefetchMargin,createImageLoadPolicy} from './image-load-policy.js'
 const EMPTY='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
 const placeholder=id=>id?EMPTY+'#shiye-image='+encodeURIComponent(id):'';
 export const imagePlaceholder=id=>id?(cachedImageSource(id)||placeholder(id)):'';
-export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=console.warn,onEvent=()=>{}}){
+export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=console.warn,onEvent=()=>{},onCover=()=>{}}){
   const pending=new Map(),jobs=new Map(),previews=new Map(),variants=new Map(),sizes=new Map(),previewSizes=new Map(),variantSizes=new Map(),retained=new Map(),queue=[],versions=new Map(),retryTimers=new Map(),retryCounts=new Map(),resizeTimers=new Map(),brokenPreviews=new Set(),observed=new WeakSet(),decodeStarts=new WeakMap(),activeIDs=new Map();
   let active=0,focusedActive=0,scrollActive=0,generation=0,disposed=false,trimTimer=null,focusedID=null,scrollFrame=null;
   const emit=event=>{try{onEvent(event);}catch{/* Diagnostics never block image loading. */}};
@@ -128,7 +128,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       if(full&&urls.has(id))return urls.get(id);
       const url=URL.createObjectURL(blob);
       if(full){urls.set(id,url);sizes.set(id,blob.size);}
-      else if(tier===COVER_EDGE){previews.set(id,url);previewSizes.set(id,blob.size);}
+      else if(tier===COVER_EDGE){previews.set(id,url);previewSizes.set(id,blob.size);onCover(id,url);}
       else{variants.set(key,{id,tier,url});variantSizes.set(id+':'+tier,blob.size);}
       emit({phase:'loaded',tier:imageTierName,context:context(),source:'store',waitMs,durationMs:Date.now()-started});
       queueTrim();return url;
@@ -328,7 +328,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       const small=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.85));
       if(!small?.size||disposed||epoch!==generation||previews.has(id))return;
       const url=URL.createObjectURL(small);
-      previews.set(id,url);previewSizes.set(id,small.size);
+      previews.set(id,url);previewSizes.set(id,small.size);onCover(id,url);
       notifyImageInvalidation([id]);
       for(const img of root.querySelectorAll('img')){
         const src=img.getAttribute('src')||'';

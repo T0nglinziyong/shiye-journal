@@ -131,6 +131,7 @@ import {renderWorkCoverSnapshot} from './work-cover-snapshot.js';
 import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
+import {scheduleCoverColors} from './inventory-color-cache.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
 import {inventoryRecords,applyInventoryRecordMutation,createMatchedInventoryRecord,
   applyMaterialConsumptionMode} from './inventory-records.js';
@@ -430,7 +431,7 @@ const image=id=>staticSources.get(id)||
 // uses one fixed 480-pixel snapshot stored in COS.
 const privateImages=mountPrivateImages({root:document.body,db,urls,fullView:img=>
   (state.route==='editor'&&!!img.closest('#canvas-page .canvas-object.material'))||
-  (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading});
+  (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading,onCover:(id,url)=>scheduleCoverColors(state,id,url)});
 const retainFabricAssets=ids=>privateImages.retain(ids.map(id=>asset(id)?.blobId||id)
   .filter(id=>typeof id==='string'&&id&&!id.startsWith('/')));
 async function loadMatchingAsset(id,node){
@@ -1049,6 +1050,7 @@ function render(){
       onAction:handle,onMatchingChange:updateMatchingFromReact})
     :state.route==='data'
     ?createElement(InventoryDataPage,{state,source:image,onAction:handle,onInventoryRecordCommit:commitInventoryRecordChanges,
+      loadColorCover:id=>privateImages.load(id,false,{background:true,allowRemoteOriginal:false}),
       loadInventoryPhoto:id=>privateImages.load(id,false,{background:true})})
     :state.route==='editor'&&state.activeProject&&current()
     ?createElement(EditorPage,{state,draft:current(),editorEntry,asset,source:image,
