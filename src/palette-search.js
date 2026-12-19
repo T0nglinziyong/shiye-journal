@@ -1,6 +1,15 @@
 import {colorDistribution,unpackDistribution,lab,distance} from './inventory-colors.js';
 import {decodeImageBlob} from './image-blob-decoder.js';
 
+export const MAX_PALETTE_COLORS=6;
+
+export function limitPalette(settings){
+  if(!settings||settings.colors.length<=MAX_PALETTE_COLORS)return settings;
+  const kept=settings.colors.slice(0,MAX_PALETTE_COLORS);
+  const total=kept.reduce((sum,c)=>sum+c.w,0);
+  return {colors:kept.map(c=>({...c,w:c.w/total})),choice:Math.min(settings.choice,kept.length-1),scheme:-1};
+}
+
 // One vote per visible pixel. The closest target gets it, even if neighbouring
 // swatches overlap. Neutral paper can neither create nor cancel a blue match.
 function similarity([l,a,b],[L,A,B]){
@@ -44,7 +53,7 @@ export function extractScheme(data){
   if(!points?.length)return [];
   points.sort((a,b)=>b.w-a.w);
   const centers=[points[0].lab];
-  while(centers.length<7){
+  while(centers.length<MAX_PALETTE_COLORS){
     let winner=null,best=0;
     for(const point of points){
       const d=Math.min(...centers.map(c=>distance(point.lab,c)));

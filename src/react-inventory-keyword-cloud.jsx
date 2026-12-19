@@ -21,11 +21,10 @@ function wordAnchor(index,width,height){
   return {x:Math.round(width*(x-.5)),y:Math.round(height*(y-.5))};
 }
 
-function layoutWords(words,width){
-  if(width<120||typeof document==='undefined')return null;
+function layoutWords(words,width,height){
+  if(width<120||height<120||typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
   if(typeof canvas.getContext('2d')?.getImageData!=='function')return null;
-  const height=width>=400?Math.round(width/2):width;
   try{
     const cloud=new CloudLayout().size([width,height]).overflow(false)
       .strategy('rectangular').random(seededRandom(words));
@@ -49,11 +48,14 @@ function layoutWords(words,width){
 
 export function InventoryKeywordCloud({words,selected,onSelect}){
   const container=useRef(null);
-  const [width,setWidth]=useState(0);
+  const [{width,height},setSize]=useState({width:0,height:0});
   useEffect(()=>{
     const element=container.current;
     if(!element)return;
-    const measure=()=>setWidth(Math.round(element.getBoundingClientRect().width));
+    const measure=()=>{
+      const {clientWidth:width,clientHeight:height}=element;
+      setSize(size=>size.width===width&&size.height===height?size:{width,height});
+    };
     measure();
     if(typeof ResizeObserver==='undefined'){
       window.addEventListener('resize',measure);
@@ -63,9 +65,8 @@ export function InventoryKeywordCloud({words,selected,onSelect}){
     observer.observe(element);
     return()=>observer.disconnect();
   },[]);
-  const layout=useMemo(()=>layoutWords(words,width),[words,width]);
-  return <div className="inventory-keyword-cloud" ref={container}
-    style={layout?{aspectRatio:`${layout.width} / ${layout.height}`}:{}}>
+  const layout=useMemo(()=>layoutWords(words,width,height),[words,width,height]);
+  return <div className="inventory-keyword-cloud" ref={container}>
     {layout?.placed.length?<svg className="inventory-keyword-svg"
       viewBox={`0 0 ${layout.width} ${layout.height}`} role="group" aria-label="可点选的素材关键词">
       <g transform={`translate(${layout.width/2} ${layout.height/2})`}>

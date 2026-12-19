@@ -1,3 +1,4 @@
+import {installRangeDrag} from './range-drag.js';
 import {refreshImageAttributes} from './material-image-attributes.js';
 import {creationMaterial,confirmedImprint,applyImprint} from './creation-material.js';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
@@ -11,6 +12,7 @@ import {inspectorSelection,applyInkInspectorChange,applyGroupInspectorChange} fr
 import {canStartCreation} from './creation-methods.js';
 import {configureJournalFontLoader} from './journal-fonts.js';
 import {styleFor} from './scene-node-properties.js';
+installRangeDrag(document);
 configureJournalFontLoader(family=>import('./journal-web-fonts.js').then(module=>module.loadJournalWebFont(family)));
 import {commitSceneEditSession} from './scene-edit-session.js';
 import {editMaterialGeometry,restoreMaterialBaseline,replaceEditableMaterial,reshapeEditableTape,naturalMaterialSize} from './scene-material-edit.js';
