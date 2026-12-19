@@ -35,7 +35,6 @@ function generate(base,scheme){
 
 export function InventoryPalette({total,initial,onSelect}){
   const [settings,setSettings]=useState(initial||{colors:[initialColor],choice:0,scheme:-1});
-  const [fine,setFine]=useState(false);
   const [message,setMessage]=useState('');
   const input=useRef(null),drag=useRef(null),request=useRef(0);
   const {colors,choice,scheme}=settings,active=colors[choice];
@@ -81,16 +80,15 @@ export function InventoryPalette({total,initial,onSelect}){
   return <section className="inventory-palette" aria-label="配色灵感">
     <div className="inventory-insight-heading"><h2>配色灵感</h2>
       <input ref={input} hidden type="file" accept="image/*" onChange={upload}/>
-      <div className="palette-tools"><button aria-expanded={fine} onClick={()=>setFine(!fine)}>微调</button>
-      <button className="palette-upload" onClick={()=>input.current.click()}>图片取色</button></div>
+      <button className="palette-upload" onClick={()=>input.current.click()}>图片取色</button>
     </div>
     {message?<p role="status">{message}</p>:null}
     <div className="palette-layout">
       <div className="palette-picker">
         <svg className="palette-wheel" viewBox="0 0 220 220" role="group" aria-label="24 色相环，内浅外深">
-          {tiles.map(({hue:h,tone:t,d})=><path key={h+'-'+t} d={d} fill={hex(wheelRGB(h,shades[t],(saturation||48)/100))}
+          {tiles.map(({hue:h,tone:t,d})=><path key={h+'-'+t} d={d} fill={hex(wheelRGB(h,shades[t],saturation/100))}
             stroke="#fffefa" strokeOpacity=".22" strokeWidth=".28"
-            onClick={()=>tune({hue:h,light:Math.round(shades[t]*100),saturation:saturation||48})}/>)}
+            onClick={()=>tune({hue:h,light:Math.round(shades[t]*100)})}/>)}
           {colors.map(({rgb},i)=>{
             const c=coordinates(rgb),[x,y]=xy(c.hue,26+Math.min(75,Math.max(0,(93-c.light)*1.33)));
             return <g key={i} pointerEvents="none">
@@ -101,17 +99,17 @@ export function InventoryPalette({total,initial,onSelect}){
           })}
           <circle cx="110" cy="110" r="19.5" fill={hex(active.rgb)} stroke="white" strokeWidth="2"/>
         </svg>
+        <label className="palette-saturation">饱和度
+          <input type="range" min="0" max="100" value={saturation}
+            style={{'--vivid':hex(makeColor({...tuning,saturation:100}))}}
+            onChange={e=>tune({saturation:+e.target.value})}/>
+        </label>
       </div>
-      <div className="palette-options">
         <div className="palette-schemes" role="group" aria-label="配色方式">
           {schemes.map(([name,,note],i)=><button title={note} key={name} aria-pressed={scheme===i}
             onClick={()=>update(generate(tuning,i),0,i,false,tuning)}>{name}</button>)}
         </div>
-        {fine?<div className="palette-tuning">
-          <label>色相<input type="range" min="0" max="359" value={hue} onChange={e=>tune({hue:+e.target.value})}/></label>
-          <label>明度<input type="range" min="0" max="100" value={light} onChange={e=>tune({light:+e.target.value})}/></label>
-          <label>饱和度<input type="range" min="0" max="100" value={saturation} onChange={e=>tune({saturation:+e.target.value})}/></label>
-        </div>:null}
+      <div className="palette-options">
         <p>{colors.length>1?'点色块调色，拖动分界线调比重':'点色环选色，或点 ＋ 添加颜色'}</p>
         <div className="palette-samples">
           {colors.map(({rgb,w},i)=><button key={i} aria-pressed={choice===i} aria-label={'颜色 '+(i+1)+' '+hex(rgb)}

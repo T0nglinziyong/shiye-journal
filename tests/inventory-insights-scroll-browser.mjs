@@ -35,10 +35,12 @@ try{
       const rect=s=>document.querySelector(s).getBoundingClientRect();
       const panel=rect('.inventory-palette'),keywords=rect('.inventory-insight-keywords'),
         results=rect('.inventory-insight-results');
-      return {height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
+      const buttons=[...document.querySelectorAll('.palette-schemes button')].map(b=>b.getBoundingClientRect());
+      const singleColumn=buttons.length===6&&buttons.every((b,i)=>b.left===buttons[0].left&&(!i||b.top>=buttons[i-1].bottom));
+      return {singleColumn,height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
         fits:panel.right<=innerWidth&&panel.left>=0};
     })()`);
-    assert.ok(layout.fits&& (width>=700||layout.after&&layout.height<460),JSON.stringify({width,layout}));
+    assert.ok(layout.fits&&layout.singleColumn&& (width>=700||layout.after&&layout.height<490),JSON.stringify({width,layout}));
     await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
     const smallPieLabels=await browser.evaluate(`(()=>[...document.querySelectorAll('.inventory-kind-callout')]
       .filter(node=>/照片|卡片|胶带/.test(node.textContent)).map(node=>({
