@@ -1753,6 +1753,17 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
+function AssetFacts({asset,format,kindName}){
+  const tags=tagGroups.flatMap(([key])=>asset[key]||[])
+    .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
+  return <><div className="detail-facts">
+        <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
+        <div><small>素材类型</small><span>{kindName(asset.kind)}{asset.kind==='other'?'':` · ${materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}`}</span></div>
+        <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
+        <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
+      </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div></>;
+}
+
 export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onCloseSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,reopenSimilarScrollY=0,account='browser'}){
   const defaultCoverView=asset.coverView||(asset.kind==='tape'?'stack':'original');
   const [coverView,setCoverView]=useState(defaultCoverView);
@@ -1807,8 +1818,6 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
   },[similarOpen,asset.id]);
   const similar=similarResults.map(row=>assets.find(entry=>entry.id===row.assetId))
     .filter(entry=>entry&&!entry.hidden&&!entry.isProjectInternal);
-  const tags=tagGroups.flatMap(([key])=>asset[key]||[])
-    .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const act=name=>()=>onAction(name);
   const libraryDetail=onNavigate&&!fromSimilar;
   return <>
@@ -1844,12 +1853,7 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
       <h1>{asset.title}</h1>
       {!asset.isCreativePreset?<button className="detail-heart" data-act="detail-favorite" data-react-action="true" aria-label={asset.isFavorite?'取消收藏':'收藏'}
         aria-pressed={!!asset.isFavorite} onClick={act('detail-favorite')}>{asset.isFavorite?'♥':'♡'}</button>:null}
-      </div><div className="detail-facts">
-        <div><small>{asset.isCreativePreset?'设计尺寸':'真实尺寸'}</small><span>{format(asset.physicalWidthMM||0)} × {format(asset.physicalHeightMM||0)} mm</span></div>
-        <div><small>素材类型</small><span>{kindName(asset.kind)}{asset.kind==='other'?'':` · ${materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}`}</span></div>
-        <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
-        <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
-      </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>
+      </div><AssetFacts asset={asset} format={format} kindName={kindName}/>
       <hr/>
       {publicSite&&!asset.isCreativePreset?<section className="detail-inventory">
         <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
@@ -2800,7 +2804,9 @@ function matchInspectionProgress(record,candidateCount){
 const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
   `M${ring.map(point=>point.join(' ')).join('L')}Z`:'').join('');
 
-function MatchAssetDetails({asset,state,source,photo,result,locations,onClose}){
+function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,format}){
+  const [position,setPosition]=useState(false);
+  const canLocate=!!(photo&&result?.width&&result?.height);
   const dialog=useRef(null);
   useLayoutEffect(()=>{const el=dialog.current;showDialog(el);return ()=>el.close();},[]);
   const index=catalogIndex({folders:state.folders,series:state.series});
@@ -2810,18 +2816,26 @@ function MatchAssetDetails({asset,state,source,photo,result,locations,onClose}){
     onCancel={onClose} onClick={event=>{if(event.target===dialog.current)onClose();}}>
     <section>
       <header><strong>{asset.title||'原素材'}</strong><button type="button" onClick={onClose}>完成</button></header>
-      <div className="match-detail-photos">
-        <div><RouteImage asset={asset} source={source} priority/></div>
-        {photo&&result?.width&&result?.height?<svg viewBox={`0 0 ${result.width} ${result.height}`} aria-label="在照片中的位置">
-          <image href={photo} width={result.width} height={result.height}/>
-          {polygons.map((item,i)=><polygon key={i} points={item.polygon.map(p=>p.join(',')).join(' ')}
-            fill="#ffb94942" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
-        </svg>:null}
-      </div>
-      <div className="match-detail-meta"><b>{materialKindName(asset.kind)}{asset.physicalWidthMM&&asset.physicalHeightMM?
-        ` · ${asset.physicalWidthMM} × ${asset.physicalHeightMM} mm`:''}</b>
-        <span>素材库 / {path||OUTSIDE_TITLE}</span>
-        <span>{polygons.length?`照片中标出了 ${polygons.length} 处匹配位置`:'暂无定位信息'}</span>
+      <div className="match-detail-body">
+        <div className="match-detail-media">
+          {canLocate?<div className="match-detail-switch" role="group" aria-label="预览方式">
+            <button type="button" aria-pressed={!position} onClick={()=>setPosition(false)}>素材原图</button>
+            <button type="button" aria-pressed={position} onClick={()=>setPosition(true)}>照片位置</button>
+          </div>:null}
+          <div className="match-detail-photos">
+            {position&&canLocate?<svg viewBox={`0 0 ${result.width} ${result.height}`} aria-label="在照片中的位置">
+              <image href={photo} width={result.width} height={result.height}/>
+              {polygons.map((item,i)=><polygon key={i} points={item.polygon.map(p=>p.join(',')).join(' ')}
+                fill="#ffb94942" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
+            </svg>:<RouteImage asset={asset} source={source} priority viewMode="original"/>}
+          </div>
+        </div>
+        <div className="match-detail-meta">
+          <strong>库存余量 {stockCount(asset,state.inventoryRecords||[])} 件</strong>
+          <span>素材库 / {path||OUTSIDE_TITLE}</span>
+          <span>{canLocate&&polygons.length?`照片中标出了 ${polygons.length} 处匹配位置`:'暂无定位信息'}</span>
+          <AssetFacts asset={asset} format={format} kindName={materialKindName}/>
+        </div>
       </div>
     </section>
   </dialog>,document.body);
@@ -2917,7 +2931,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const detailsButton=id=><button type="button" className="btn mini import-review-candidate"
     onClick={()=>setDetailID(id)}>查看详情</button>;
   return <><ImportNavigation state={state} onAction={onAction}/>
-    {matching&&matchAssets.has(detailID)?<MatchAssetDetails asset={matchAssets.get(detailID)} source={assetImage}
+    {matching&&matchAssets.has(detailID)?<MatchAssetDetails key={detailID} format={format} asset={matchAssets.get(detailID)} source={assetImage}
       state={state} photo={state.correctedURL||state.importURL} result={activeMatch.matchResult}
       locations={[...matchView.reliable,...matchView.uncertain].filter(item=>item.assetId===detailID)}
       onClose={()=>setDetailID(null)}/>:null}
@@ -2964,14 +2978,11 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                 {matching?<button type="button" className="btn match-region-disabled" disabled title="匹配素材时暂不支持区域编辑">区域编辑</button>:
                   !snapshot?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
           </div>
-          {!snapshot?<small className="import-action-hint" role="status">{matching?
-            '调整框选会在框内重新分割并细查素材库；每个框至少给出一个待确认候选，区域编辑暂不可用。':
-            state.importSamMerging?draft?.message||'点选区域后选择合并或拆分。':
+          {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?draft?.message||'点选区域后选择合并或拆分。':
             <>对结果不满意？用 <strong>区域编辑</strong> 调整分割颗粒度；有遗漏或边界不准时，用 <strong>调整框选</strong> 重新识别。</>}</small>:null}
         </>}
       </div></section>
-      <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
-        {!snapshot&&matching?<><p>校正后对照素材库；漏检时可调整框选，在框内重新分割并查找。</p><hr/></>:null}
+      <section className="panel import-inspector">{!matching?<h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>:null}
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <div className="import-paper-size-heading"><label htmlFor="paper-size">{snapshot?'页面规格':'纸张尺寸'}</label>
             {!snapshot&&!matching?<button type="button" className="import-paper-rerun" disabled={busy} onClick={()=>onAction('import-recalibrate-recognize')}>重新校正识别</button>:null}</div>
@@ -2988,10 +2999,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
             </>:null}
         </div>:null}{matching?<><h3>使用素材 · {matchView.reliable.length} 处已定位 · {matchView.uncertain.length} 处待确认</h3>
-          <p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
-            activeMatch?.matchStatus==='ready'?'请核对图中标注与库内原素材':
-            matchInspectionProgress(activeMatch,candidates.length)}</p>
-          <small>自动查找素材；手动调整框选时会细查所画区域。低置信度结果需人工确认。</small>
+          {activeMatch?.matchStatus!=='ready'?<p role="status">{activeMatch?.matchStatus==='failed'?`匹配失败：${activeMatch.matchError||'请重试'}`:
+            matchInspectionProgress(activeMatch,candidates.length)}</p>:null}
           {activeMatch?.matchStatus==='failed'?<div className="review-actions">
             <button className="btn mini" onClick={()=>onAction('import-retry-match')}>重试匹配</button>
             <button className="btn mini" onClick={()=>onAction('import-skip-match')}>跳过匹配</button></div>:null}

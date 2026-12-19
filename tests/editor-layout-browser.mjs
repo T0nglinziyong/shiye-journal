@@ -46,6 +46,7 @@ try{
     assert.ok(controls.every((c,i)=>c.visible&&Math.abs(c.y-controls[0].y)<2&&(!i||c.x>controls[i-1].x)),
       JSON.stringify({width,controls}));
     assert.equal(header.saved,1,'28509aa9 retained auto-save status node');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".swift-editor-toolbar")).userSelect'),"none");
     assert.equal(header.duplicateUtilities,0,'Do not duplicate editor controls in a second toolbar');
     assert.equal(header.toolbarParts,1);
     const dock=await evaluate('document.querySelector(".swift-editor-toolbar").getBoundingClientRect().toJSON()');

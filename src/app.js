@@ -432,6 +432,7 @@ const image=id=>staticSources.get(id)||
 // uses one fixed 480-pixel snapshot stored in COS.
 const privateImages=mountPrivateImages({root:document.body,db,urls,fullView:img=>
   (state.route==='editor'&&!!img.closest('#canvas-page .canvas-object.material'))||
+  !!img.closest('.match-detail-photos')||
   (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading,onCover:(id,url)=>scheduleCoverColors(state,id,url)});
 const retainFabricAssets=ids=>privateImages.retain(ids.map(id=>asset(id)?.blobId||id)
   .filter(id=>typeof id==='string'&&id&&!id.startsWith('/')));
