@@ -23,7 +23,11 @@ export function MatchingCanvasScene({page,loadAsset,selectedID,onSelect,onDesele
         tool="select" selectedID={selectedID}
         assetURL={loadAsset}
         onSelection={ids=>{if(ids.length)onSelect({value:{id:ids[0]}});else onDeselect?.();}}
-        onChange={()=>onChange?.()}
+        onChange={node=>{
+          // Directly dragging a standby fragment can put it back on paper.
+          if(node?.isParked&&node.splitParentId)node.isParked=false;
+          onChange?.();
+        }}
         onTransform={onTransform}
         onIssue={onIssue}/>
     </div>

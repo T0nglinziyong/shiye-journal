@@ -1,4 +1,4 @@
-import {swatches,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
+import {insightSwatches,dominantShade,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
 import {readColors} from './inventory-color-cache.js';
 import {InventoryPalette} from './react-inventory-palette.jsx';
 import {showDialog} from './input-focus.js';
@@ -1264,7 +1264,7 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
       {scope.candidateAssetIDs.length&&guidance.summary?<p className="muted" data-creation-guidance>{guidance.summary}</p>:null}
       </div>
     </details>
-    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>本页画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{sceneEntries.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
+    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>临时画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{sceneEntries.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
       <div className="match-fold-body">
       <div className="match-stage-settings"><select id="match-mode" aria-label="页面模式" value={state.matchMode} onChange={event=>change('matchMode',event.target.value)}><option value="single">单页</option><option value="spread">双页</option></select>
         <select id="match-ratio" aria-label="纸张规格" value={state.matchRatio} onChange={event=>change('matchRatio',event.target.value)}><PaperSizeOptions includeCustom={false}/></select></div>
@@ -1451,24 +1451,22 @@ function FloatingInspectorPanel({tray,selected,draft,asset,format,materials,onCh
   </section>,tray||document.body);
 }
 
-function FabricSelectedActions({material=false,onAction,mode='object',canUngroup=false,count=0,temporary=false}){
+function FabricSelectedActions({material=false,onAction,mode='object',canUngroup=false,count=0}){
   const collective=mode==='selection',group=mode==='group';
   return <div className="fabric-selected-actions"
     aria-label={collective?'选区操作':group?'组合操作':'选中对象操作'}>
     <button type="button" title="复制" aria-label={collective?'复制套选对象':group?'复制组合':'复制对象'}
       onClick={()=>onAction(collective?'fabric-lasso-copy':group?'fabric-group-copy':'duplicate')}
       dangerouslySetInnerHTML={{__html:iconMarkup('copy')}}/>
-    {group&&!temporary?<button type="button" title="编辑" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
-    {!temporary?<button type="button" title={collective||group?canUngroup?'解开组合':'组合':'编辑'} aria-label={collective||group?
+    {group?<button type="button" title="编辑" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
+    <button type="button" title={collective||group?canUngroup?'解开组合':'组合':'编辑'} aria-label={collective||group?
       canUngroup?'解开组合':'组合所选对象':'编辑对象'}
       disabled={collective&&!canUngroup&&count<2}
       onClick={()=>onAction(collective||group?'fabric-selection-toggle-group':'fabric-inspector-open')}
-      dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>:
-      <button type="button" title="编辑" aria-label="对象属性" onClick={()=>onAction('fabric-inspector-open')}
-        dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>}
-    {!temporary?<button type="button" title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
-      dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>:null}
-    {material&&!temporary?<button type="button" className="collage-match" title="找搭配" aria-label="找搭配"
+      dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>
+    <button type="button" title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
+      dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>
+    {material?<button type="button" className="collage-match" title="找搭配" aria-label="找搭配"
       onClick={()=>onAction('show-match')}
       dangerouslySetInnerHTML={{__html:iconMarkup('sparkles')}}/>:null}
     <button type="button" title="删除" aria-label={collective?'删除套选对象':group?'删除组合':'删除对象'}
@@ -1620,14 +1618,14 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   };
   const selectionActions=action=><>
     {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
-      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={action} temporary={temporary}/>:null}
+      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={action}/>:null}
     {state.tool==='select'&&selectedIDs.length>1?<FabricSelectedActions mode="selection"
       count={selectedIDs.length} canUngroup={canUngroup} bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={action} temporary={temporary}/>:null}
+      draft={draft} onAction={action}/>:null}
     {selectedIDs.length<2&&selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions mode="group"
-      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={action} temporary={temporary}/>:null}
+      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={action}/>:null}
     {selectedIDs.length<2&&selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions material={selected.kind==='material'} bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={action} temporary={temporary}/>:null}
+      draft={draft} onAction={action}/>:null}
   </>;
   return <><div className="view-head swift-editor-head">
     <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'返回翻阅'}
@@ -1658,7 +1656,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     }} state={state} draft={draft} materials={materials} source={source} sceneRevision={sceneRevision}
       visibleSide={null}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
-    {!temporary?<FabricCutPanel tray={tray} state={state} draft={draft} onAction={onAction}/>:null}
+    <FabricCutPanel tray={tray} state={state} draft={draft} onAction={onAction}/>
 
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor" data-book={draft.pageMode} style={{'--editor-height':viewportHeight+'px',paddingLeft:inset.left,paddingRight:inset.right,paddingBottom:inset.bottom,boxSizing:'border-box'}}><section className="editor-stage"
@@ -1677,8 +1675,8 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     ><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
-      {!temporary?<button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>:null}
-      {!temporary?<button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>:null}
+      <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
+      <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
     </div><div className="page-wrap"
       key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       onBackgroundTap={()=>{
@@ -2177,11 +2175,11 @@ function useInventoryColors(available,account,load,state){
     return ()=>{live=false;};
   },[account,imageKey,state]);
   return useMemo(()=>{
-    const items=swatches.map(item=>({...item,count:0,assetIDs:[]}));
+    const items=insightSwatches.map(item=>({...item,count:0,assetIDs:[]}));
     const entries=[];
     const current=snapshot?.account===account&&snapshot?.imageKey===imageKey;
     if(current)for(const asset of available){
-      const colors=snapshot.values.get(asset.id),group=items[colors?.bucket];
+      const colors=snapshot.values.get(asset.id),group=items[dominantShade(colors?.palette)];
       if(group){group.count++;group.assetIDs.push(asset.id);entries.push({asset,palette:colors.palette});}
     }
     return {items,entries,progress:!current||snapshot.progress};
@@ -2807,9 +2805,6 @@ function matchInspectionProgress(record,candidateCount){
   return candidateCount?`${prefix} · 正在查找已有素材…`:'等待页面校正';
 }
 
-const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
-  `M${ring.map(point=>point.join(' ')).join('L')}Z`:'').join('');
-
 function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,format}){
   const [position,setPosition]=useState(false);
   const canLocate=!!(photo&&result?.width&&result?.height);
@@ -2832,7 +2827,7 @@ function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,fo
             {position&&canLocate?<svg viewBox={`0 0 ${result.width} ${result.height}`} aria-label="在照片中的位置">
               <image href={photo} width={result.width} height={result.height}/>
               {polygons.map((item,i)=><polygon key={i} points={item.polygon.map(p=>p.join(',')).join(' ')}
-                fill="#ffb94942" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
+                fill="none" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
             </svg>:<RouteImage asset={asset} source={source} priority viewMode="original"/>}
           </div>
         </div>
@@ -2959,8 +2954,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div></div>
         {!snapshot&&previewing?<p>检查边缘和文字方向，必要时返回调整。</p>:null}
         <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材与圆形位置'}>
-          {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask reliable" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
-          {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask uncertain" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
+          {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
+          {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.circles.map((item,index)=><rect key={`shape-${index}`} className="shape" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
         </svg>:null}{showRegions?<SamRegionOverlay regions={draft?.regions||candidates}
           frameSize={state.correctedBitmap||state.importBitmap}

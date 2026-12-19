@@ -142,7 +142,7 @@ test('matching remains in progress while the material index and database lookup 
  assert.match(render(),/匹配完成 · 已核对素材库/);
 });
 
-test('a hand-drawn match keeps its mask and review candidate while region editing stays disabled',()=>{
+test('a hand-drawn match shows only an outline and review candidate while region editing stays disabled',()=>{
  const result={width:200,height:100,matches:[{assetId:'manual',score:.01,
    manualSuggestion:true,manualIndex:0,matchSource:'segment',
    polygon:[[20,10],[80,10],[80,70],[20,70]],
@@ -156,7 +156,8 @@ test('a hand-drawn match keeps its mask and review candidate while region editin
  const markup=renderToStaticMarkup(createElement(inspection,{state,format:String,onAction:()=>{},
    onSettingChange:()=>{},onRecognitionSettingChange:()=>{},assetImage:()=>'/manual.png',
    onMatchToggle:()=>{}}));
- assert.match(markup,/class="match-mask uncertain"/);
+ assert.doesNotMatch(markup,/match-mask/);
+ assert.match(markup,/<polygon class="uncertain"/);
  assert.match(markup,/框 1 · 待人工确认/);
  assert.match(markup,/手动候选/);
  assert.match(markup,/data-act="manual-import-box"/);
