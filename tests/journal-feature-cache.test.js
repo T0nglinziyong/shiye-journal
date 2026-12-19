@@ -17,7 +17,7 @@ function setup(){
   const region={words:[1,2],ratio:1,labMedian:[80,50,110],manualIndex:1};
   const match=async(user,manual=false)=>cache.match(await cache.prepare(user),
     {words:[1,1,2,3],regions:[region],manualRegions:[region]},manual);
-  return {put,calls,match};
+  return {put,calls,match,cache};
 }
 
 test('local matching reuses verified payloads across modes, keeping accounts and revisions separate',async()=>{
@@ -49,4 +49,32 @@ test('hidden, removed, internal and outdated materials cannot be retrieved from 
   }
   row.user_id='other';
   assert.deepEqual((await match('one')).result,[[],[]]);
+});
+
+test('automatic retry cache is scoped to one verified account and exact index snapshot',async()=>{
+  const {put,cache}=setup();
+  const row=put('a','asset',1);
+  const original=await cache.prepare('a');
+  cache.remember(original,'photo','{}');
+  assert.equal(cache.recent('b','photo'),null);
+  assert.equal(cache.recent('a','other'),null);
+  assert.equal(cache.recent('a','photo').index,await cache.prepare('a'));
+  row.hidden='true';
+  const old=cache.recent('a','photo');
+  assert.notEqual(old.index,await cache.prepare('a'));
+  assert.equal(cache.recent('a','photo'),null);
+});
+
+test('all 120 dense sheet regions contribute local evidence, including late proposals',async()=>{
+  const {put,cache}=setup();
+  const regions=[];
+  for(let i=0;i<120;i++){
+    const lab=[i*2,128,128];
+    put('a','paper'+i,1,{lab,words:[i]});
+    regions.push({labMedian:lab,words:[i],ratio:1});
+  }
+  const index=await cache.prepare('a');
+  const {result:[rows]}=await cache.match(index,{words:[],regions},false);
+  assert.equal(rows.length,120);
+  for(const r of rows)assert.equal(r.asset_id,'paper'+r.region_index);
 });

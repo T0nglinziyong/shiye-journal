@@ -71,7 +71,9 @@ dialog.match-asset-detail{box-sizing:border-box;width:min(960px,calc(100vw - 32p
 .match-detail-photos{flex:1;position:relative;min-height:0;overflow:hidden;display:grid;place-items:center}
 .match-detail-photos :is(svg,img){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;max-height:100%}
 .match-detail-meta{padding:16px;overflow:auto;overscroll-behavior:contain;font-size:14px;overflow-wrap:anywhere}
-.match-detail-meta>span{display:block;font-size:13px;color:#657761;margin-top:6px}
+.match-detail-meta>span{display:block;font-size:15px;line-height:1.45;color:#48634c;margin-top:6px}
+.match-detail-meta>span:first-child{font-size:16px;font-weight:600;color:#284332}
+.match-detail-switch button{font-size:15px}
 .match-detail-meta .detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 10px;margin-top:18px}
 .match-detail-meta .detail-facts span{font-size:14px}
 @media(max-width:699px){

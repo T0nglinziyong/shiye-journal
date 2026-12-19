@@ -197,34 +197,32 @@ def segmented_regions(path, page_path, expected_size, page=None):
         page = cv2.imread(str(page_path), cv2.IMREAD_COLOR)
     lab = cv2.cvtColor(page, cv2.COLOR_BGR2LAB)
     gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
-    detector = cv2.SIFT_create(nfeatures=350, contrastThreshold=.015)
-    regions = []
-    for item in manifest['objects']:
+    def describe(item):
         box = item.get('bbox_xyxy', [])
         if len(box) != 4 or not all(isinstance(v, int) for v in box):
-            continue
+            return None
         x0, y0, x1, y1 = box
         if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
-            continue
+            return None
         if not ((.00005 if isinstance(item.get('manualIndex'), int) else .001) <
                 item.get('area', 0) / (width * height) <
                 (.95 if isinstance(item.get('manualIndex'), int) else .55)):
-            continue
+            return None
         shape = (y1-y0, x1-x0)
         if item.get('manualBox') is True and isinstance(item.get('manualIndex'), int):
             mask = np.ones(shape, dtype=bool)
         elif item.get('maskAlphaZlib'):
             raw = zlib.decompress(base64.b64decode(item['maskAlphaZlib']))
             if len(raw) != shape[0]*shape[1]:
-                continue
+                return None
             mask = np.frombuffer(raw, np.uint8).reshape(shape) >= 128
         else:
             raw = base64.b64decode(item.get('maskBits', ''))
             if len(raw) != (shape[0]*shape[1]+7)//8:
-                continue
+                return None
             mask = np.unpackbits(np.frombuffer(raw, np.uint8), bitorder='little')[:shape[0]*shape[1]].reshape(shape).astype(bool)
         if not mask.any():
-            continue
+            return None
         contour, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL,
                                       cv2.CHAIN_APPROX_SIMPLE)
         largest = max(contour, key=cv2.contourArea) if contour else None
@@ -241,6 +239,7 @@ def segmented_regions(path, page_path, expected_size, page=None):
         rgb = np.median(page[y0:y1, x0:x1][mask], axis=0).astype(int)[::-1].tolist()
         crop = gray[y0:y1, x0:x1].copy()
         crop[~mask] = 255
+        detector = cv2.SIFT_create(nfeatures=350, contrastThreshold=.015)
         _, descriptors = detector.detectAndCompute(crop, None)
         contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP,
                                        cv2.CHAIN_APPROX_SIMPLE)
@@ -255,12 +254,21 @@ def segmented_regions(path, page_path, expected_size, page=None):
                 simplified = simplified[::max(1, len(simplified)//512 + 1)]
             if len(simplified) >= 3:
                 rings.append([[int(px+x0), int(py+y0)] for px, py in simplified])
-        regions.append({'bbox': box, 'labMedian': median, 'rgbMedian': rgb,
+        return {'bbox': box, 'labMedian': median, 'rgbMedian': rgb,
                         'regularShape': 'circle' if circle else None,
                         'ratio': (x1-x0)/(y1-y0),
                         'words': visual_words(descriptors, limit=96, bands=3),
                         'maskContours': rings,
-                        **({'manualIndex': item['manualIndex']} if isinstance(item.get('manualIndex'), int) else {})})
+                        **({'manualIndex': item['manualIndex']} if isinstance(item.get('manualIndex'), int) else {})}
+
+    # Each worker owns its detector. Ordered mapping preserves the original
+    # order of equally sized proposals and the user's manual box indices.
+    objects = manifest['objects']
+    if len(objects) >= 8:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            regions = list(filter(None, pool.map(describe, objects)))
+    else:
+        regions = list(filter(None, map(describe, objects)))
     regions.sort(key=lambda item: (0 if 'manualIndex' in item else 1,
         -(item['bbox'][2]-item['bbox'][0])*(item['bbox'][3]-item['bbox'][1])))
     return regions
@@ -924,12 +932,15 @@ def serve():
     # database lookup and geometry verification. Requests are intentionally
     # serialized: the worker already limits jobs and this bounds GPU memory.
     if os.environ.get('SHIYE_MATCH_GPU_BATCH') == '1':
-        from batched_gpu_matcher import BatchedGpuMatcher
-        BatchedGpuMatcher()
-        import torch
-        with torch.inference_mode():
-            warm = torch.zeros((32, 128), device='cuda')
-            (warm @ warm.T).sum().item()
+        try:
+            from batched_gpu_matcher import BatchedGpuMatcher
+            BatchedGpuMatcher()
+            import torch
+            with torch.inference_mode():
+                warm = torch.zeros((32, 128), device='cuda')
+                (warm @ warm.T).sum().item()
+        except Exception as error:
+            print('GPU warmup unavailable:', error, file=sys.stderr, flush=True)
     print(json.dumps({'ready': True}), flush=True)
     for line in sys.stdin:
         request = None

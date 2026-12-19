@@ -1,8 +1,8 @@
-import {createJournalCache} from './journal-feature-cache.mjs';
+import {createJournalCache,textureLimit,colourLimit} from './journal-feature-cache.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import mqtt from 'mqtt';
 import {spawn} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm,writeFile,rename,mkdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -141,7 +141,7 @@ async function runFastOrLegacy(input,output,job,refineMaskPath=null){
     }
   },{priority:job.kind==='material-segmentation'});
 }
-async function matchFinishedJournal(job,input,output,temp){
+async function matchFinishedJournal(job,input,output,temp,snapshot,photoKey){
   if(!['sift-v1','sift-v2'].includes(job.model))throw Error('Unsupported journal matcher');
   const manualBoxes=job.parameters?.manualBoxes||[];
   if(!Array.isArray(manualBoxes)||manualBoxes.length>6||manualBoxes.some(box=>
@@ -152,8 +152,14 @@ async function matchFinishedJournal(job,input,output,temp){
   if((job.parameters?.manualOnly!==undefined&&typeof job.parameters.manualOnly!=='boolean')||
     (manualOnly&&!manualBoxes.length))throw Error('Invalid manual-only match mode');
   const matchStarted=performance.now(),timing={};
-  // Check ownership, visibility and image versions during segmentation.
-  const snapshot=journalCache?.prepare(job.user_id).catch(()=>null);
+  // Only reuse an automatic result after this job's fresh visibility and
+  // revision checks. A changed library creates a different snapshot object.
+  const recent=photoKey&&journalCache?.recent(job.user_id,photoKey);
+  if(recent&&await snapshot===recent.index){
+    await writeFile(output,recent.json);
+    console.log('Journal repeat match',job.id);
+    return;
+  }
   let segmentArgs=[];
   let segmentManifest=null;
   const fastOutput=path.join(temp,'fastsam-match');
@@ -194,21 +200,11 @@ async function matchFinishedJournal(job,input,output,temp){
   if(manualBoxes.length&&pageWords.manualRegions?.length!==manualBoxes.length)
     throw Error('手动画框无效，请贴近素材重新框选');
   timing.preparedMs=Math.round(performance.now()-matchStarted);
-  // Bound the regions × library cross join and JSON feature transfer.
-  // Retain all global texture evidence and leave manual requests untouched.
-  if(!manualOnly){
-    const segments=pageWords.regions.slice(0,pageWords.segmentRegionCount);
-    const tiles=pageWords.regions.slice(pageWords.segmentRegionCount);
-    const sample=(rows,max)=>rows.length<=max?rows:
-      Array.from({length:max},(_,i)=>rows[Math.round(i*(rows.length-1)/(max-1))]);
-    const selected=sample(segments,24);
-    pageWords.regions=[...selected,...sample(tiles,4)];
-    pageWords.segmentRegionCount=selected.length;
-  }
+  // Preserve all proposed regions and their indices for geometry verification.
   const databaseStarted=performance.now();
-  let local=null;
+  let local=null,index=null;
   if(snapshot){
-    const index=await Promise.race([snapshot,delay(80,null)]);
+    index=await Promise.race([snapshot,delay(450,null)]);
     if(index)try{
       local=await journalCache.match(index,pageWords,manualOnly);
     }catch{console.warn('Journal index refresh required; using database shortlist');}
@@ -218,7 +214,7 @@ async function matchFinishedJournal(job,input,output,temp){
   const [candidates,manualCandidates]=local?.result||await Promise.all([
     manualOnly?[]:rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
-      p_texture_limit:32,p_colour_limit:72}),
+      p_texture_limit:textureLimit,p_colour_limit:colourLimit}),
     pageWords.manualRegions?.length?rpc('shiye_material_match_manual_candidates_v1',{
       p_user_id:job.user_id,p_regions:pageWords.manualRegions}):[]]);
   if(pageWords.manualRegions?.some(region=>
@@ -249,8 +245,8 @@ async function matchFinishedJournal(job,input,output,temp){
       '--candidates',manifest,'--output',geometryPath],!manualOnly);
     return JSON.parse(await readFile(geometryPath,'utf8'));
   };
-  let verified={matches:[],regions:[],manualMasks:[]};
-  try{verified=await verify();}
+  let verified={matches:[],regions:[],manualMasks:[]},geometryComplete=false;
+  try{verified=await verify();geometryComplete=true;}
   catch(error){
     if(manualBoxes.length)throw error;
     console.warn('Optional journal location check failed',job.id,error.message);
@@ -304,16 +300,22 @@ async function matchFinishedJournal(job,input,output,temp){
           ...(location.maskContours?{maskContours:location.maskContours}:{})}:{}),
         matchSource:row.matchSource}));
     }),...manualSuggestions])};
-  await writeFile(output,JSON.stringify(result));
+  const json=JSON.stringify(result);
+  await writeFile(output,json);
+  if(local&&geometryComplete&&photoKey&&segmentManifest&&result.matches.length<=1000)
+    journalCache.remember(index,photoKey,json);
   console.log('Journal database match',job.id,'words',pageWords.words.length,
     'matches',selectedCandidates.length,'located',geometry.length,'regions',segments.length,
     'timingMs',{...timing,totalMs:Math.round(performance.now()-matchStarted)});
 }
-function runJournalPython(args,gpuBatch=true){
+async function runJournalPython(args,gpuBatch=true){
   // One manually selected window has too little work to amortize CUDA
   // transfers; use the same resident process but its faster CPU matcher.
-  return journalMatchDaemon.run(gpuBatch&&env.SHIYE_MATCH_GPU_BATCH==='1'&&args.includes('--candidates')
-    ?[...args,'--gpu-batch']:args);
+  if(gpuBatch&&env.SHIYE_MATCH_GPU_BATCH==='1'&&args.includes('--candidates')){
+    try{return await journalMatchDaemon.run([...args,'--gpu-batch']);}
+    catch(error){console.warn('GPU verification unavailable, retrying on CPU:',error.message);}
+  }
+  return journalMatchDaemon.run(args);
 }
 async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmbedding=true){
   let after='',indexed=0,embedded=0;
@@ -407,24 +409,32 @@ async function processJob(job){
       return;
     }
     const input=path.join(temp,'input.png'),output=path.join(temp,'output');
-    await writeFile(input,await download(job.input_path));
+    // Check image revisions while the corrected image is still in transit.
+    const snapshot=job.kind==='journal-material-match'&&journalCache?
+      journalCache.prepare(job.user_id).catch(()=>null):null;
+    const bytes=await download(job.input_path);
+    const photoKey=snapshot&&!job.parameters?.manualBoxes?.length&&job.model==='sift-v2'?
+      createHash('sha256').update(bytes).digest('hex'):null;
+    await writeFile(input,bytes);
     stages.downloadMs=Math.round(performance.now()-started);
     if(job.kind==='journal-material-match'){
       stage='model';
       const manifestPath=path.join(temp,'match-result.json');
-      await matchFinishedJournal(job,input,manifestPath,temp);
+      await matchFinishedJournal(job,input,manifestPath,temp,snapshot,photoKey);
       const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
       if(manifest.version!==1||!Array.isArray(manifest.matches)||manifest.matches.length>1000)
         throw Error('Journal matcher output invalid');
+      const verifiedAt=performance.now();
       stage='upload';
       await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
+      stages.uploadMs=Math.round(performance.now()-verifiedAt);
       stage='commit';
       const finished=await rpc('shiye_finish_compute_job_v1',{
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Job completion not committed');
       await notify(job.id);
       console.log('Completed journal match',job.id,'candidates',manifest.matches.length,
-        'timing',JSON.stringify({queueMs:stages.queueMs,downloadMs:stages.downloadMs,
+        'timing',JSON.stringify({...stages,
           totalMs:Math.round(performance.now()-started)}));
       return;
     }

@@ -5090,8 +5090,14 @@ async function startImportJournalMatch(record,{retry=false}={}){
           Math.min(height,Math.ceil((box.y+box.h)*height))]);
       }
       const manualOnly=Boolean(manualBoxes.length&&record.matchResult);
-      const jobId=await submitJournalMaterialMatch(page,{sourceJobId:record.computeSourceJobId||null,
-        manualBoxes,manualOnly});
+      // A manual adjustment of the same rectification reuses its upload.
+      // Never copy the input of an older crop or a different account.
+      const prior=record.lastMatchInput;
+      const sourceJobId=record.computeSourceJobId||
+        (prior?.account===account&&prior?.url===record.correctedURL?prior.jobId:null);
+      const inputURL=record.correctedURL;
+      const jobId=await submitJournalMaterialMatch(page,{sourceJobId,manualBoxes,manualOnly});
+      record.lastMatchInput={account,url:inputURL,jobId};
       mark('submitMs');
       record.matchJobId=jobId;
       const result=await waitForJournalMaterialMatch(jobId,{manualOnly,onStatus:status=>{

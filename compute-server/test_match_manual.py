@@ -19,6 +19,20 @@ spec.loader.exec_module(matcher)
 
 
 class ManualMatchTest(unittest.TestCase):
+    def test_parallel_proposals_keep_order_and_ignore_tiny_holes(self):
+        mask = np.ones((32, 32), np.uint8)
+        mask[12, 12] = 0
+        bits = base64.b64encode(np.packbits(mask, bitorder='little')).decode()
+        boxes = [[i*40, 0, i*40+32, 32] for i in range(8)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'segments.json'
+            path.write_text(json.dumps(dict(version=2, width=320, height=100,
+                objects=[dict(bbox_xyxy=b, area=1023, maskBits=bits) for b in boxes])))
+            rows = matcher.segmented_regions(path, None, (320, 100),
+                                             np.zeros((100, 320, 3), np.uint8))
+            self.assertEqual([r['bbox'] for r in rows], boxes)
+            self.assertTrue(all(len(r['maskContours']) == 1 for r in rows))
+
     def test_full_ranking_stays_internal_while_review_result_has_five(self):
         regions = [{'bbox': [0, 0, 100, 100], 'labMedian': [120, 130, 140],
                     'ratio': 1, 'maskContours': [[[0, 0], [100, 0], [100, 100]]]}]
