@@ -16,7 +16,7 @@ const tiles=Array.from({length:24},(_,index)=>shades.map((_,tone)=>{
   return {hue,tone,d:`M${xy(a,inner)} L${xy(a,outer)} A${outer} ${outer} 0 0 0 ${xy(b,outer)} L${xy(b,inner)} A${inner} ${inner} 0 0 1 ${xy(a,inner)}Z`};
 })).flat();
 
-export function InventoryPalette({colors,total,initial,onSelect}){
+export function InventoryPalette({total,initial,onSelect}){
   const [settings,setSettings]=useState(initial||{hue:30,tone:3,saturation:48,scheme:1,choice:0});
   const {hue,tone,saturation,scheme,choice}=settings;
   const [label,angles,note]=schemes[scheme];
@@ -35,8 +35,7 @@ export function InventoryPalette({colors,total,initial,onSelect}){
   }
   const pick=(h,t,jump=false)=>update({hue:h,tone:t,choice:0},jump);
   return <section className="inventory-palette" aria-label="配色灵感">
-    <div className="inventory-insight-heading"><h2>配色灵感</h2>
-      <span role="status">{colors.progress?'取色中 · ':''}{colors.entries.length} / {total} 种</span></div>
+    <div className="inventory-insight-heading"><h2>配色灵感</h2></div>
     <div className="palette-layout">
       <div className="palette-picker">
         <svg className="palette-wheel" viewBox="0 0 220 220" role="group" aria-label="24 色相环，内浅外深">
@@ -71,7 +70,6 @@ export function InventoryPalette({colors,total,initial,onSelect}){
         <p>点色环或色卡，查看相近素材。</p>
       </div>
     </div>
-    {!colors.progress&&colors.entries.length<total?<button className="btn mini" onClick={colors.scan}>重试未取色的素材</button>:null}
     {!total?<p>添加素材后，即可按配色查找。</p>:null}
   </section>;
 }

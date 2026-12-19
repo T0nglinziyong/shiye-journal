@@ -1,3 +1,4 @@
+import {extractPalette,hex as colorHex,dominantBucket} from './inventory-colors.js';
 import {decodeImageBlob} from './image-blob-decoder.js';
 
 export async function materialImageAttributes(blob,{decode=decodeImageBlob,createCanvas=()=>document.createElement('canvas')}={}){
@@ -38,6 +39,8 @@ export async function materialImageAttributes(blob,{decode=decodeImageBlob,creat
       visualCenter:area?{x:cx/(alphaSum*255*w),y:cy/(alphaSum*255*h)}:null,
       contourComplexity:area?perimeter/Math.sqrt(area):null,
       sharpness:sharpPixels?Math.max(0,laplaceSquare/sharpPixels-mean*mean):null,
+      colorDistribution:{bucket:dominantBucket(data),
+        colors:extractPalette(data).map(p=>[colorHex(p.rgb),Number(p.w.toFixed(6))])},
       primaryColorHex:colors[0]||null,secondaryColorHex:colors.slice(1),
       cutoutState:'mask_applied',imageState:'derived'};
   }finally{bitmap.close?.();}

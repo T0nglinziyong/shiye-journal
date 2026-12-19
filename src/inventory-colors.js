@@ -2,11 +2,11 @@
 export const swatches=['红','橙','黄','黄绿','绿','青绿','青','天蓝','蓝','紫','洋红','粉','黑','灰','白']
   .map((name,i)=>({name,id:'color-'+i,paint:['#ca7065','#db985b','#e0be58','#a3b562','#6aa672','#62aa8e',
     '#54a5a9','#6b9dca','#7887c1','#a486c5','#bd7eaf','#d78096','#373e38','#a5aaa2','#fff'][i]}));
-export function dominantBucket(data){
+export function dominantBucket(data,weighted=false){
   const votes=Array(15).fill(0);
   for(let i=0;i<data.length;i+=4){
     const alpha=data[i+3]/255;
-    if(alpha<.2)continue;
+    if(!weighted&&alpha<.2)continue;
     const r=data[i],g=data[i+1],b=data[i+2],hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
     const hue=hi===r?(g-b)/d:hi===g?2+(b-r)/d:4+(r-g)/d;
     const index=hi<48?12:d<21?(lo>218?14:13):Math.round((hue+6)*2)%12;
@@ -92,4 +92,25 @@ export function extractPalette(data){
 // neighbourhood lets nearby shades contribute without a hard bin boundary.
 export function colorAffinity(palette,target){
   return palette.reduce((sum,p)=>sum+p.w*Math.exp(-distance(p.lab,target)/.022),0);
+}
+
+// New imports store pixel clusters. Existing recommendation profiles store
+// area-weighted zone colours in the same [hex, fraction] format.
+export function storedColors(asset,row){
+  const saved=asset.systemAttributes?.colorDistribution;
+  const current=saved?.imageHash&&saved.imageHash===asset.imageHash;
+  const profile=row&&row.assetId===asset.id&&row.blobId===asset.blobId&&
+    row.imageHash===(asset.imageHash||'blob:'+asset.blobId)?row.profile:null;
+  const pairs=current?saved.colors:profile?.colors;
+  if(!Array.isArray(pairs)||!pairs.length)return null;
+  const palette=[],pixels=[];
+  for(const pair of pairs){
+    if(!Array.isArray(pair))return null;
+    const [code,w]=pair;
+    if(!/^#[a-f0-9]{6}$/i.test(code)||!Number.isFinite(w)||w<=0||w>1)return null;
+    const rgb=code.slice(1).match(/../g).map(v=>parseInt(v,16));
+    palette.push({rgb,lab:lab(rgb),w});
+    pixels.push(...rgb,w*255);
+  }
+  return {bucket:current?saved.bucket:dominantBucket(pixels,true),palette};
 }

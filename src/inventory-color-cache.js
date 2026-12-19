@@ -1,5 +1,5 @@
 import {privateCache} from './private-cache.js';
-import {sampleThumbnail} from './inventory-colors.js';
+import {sampleThumbnail,storedColors} from './inventory-colors.js';
 
 const pending=new Map();
 const owner=account=>(import.meta.env?.VITE_SHIYE_CLOUDBASE_ENV_ID||'cloud')+':'+account;
@@ -29,7 +29,7 @@ export function scheduleCoverColors(state,id,url){
   queue.set(id,async()=>{
     if(state.accountId!==account)return;
     const asset=state.assets.find(a=>a.blobId===id&&!a.hidden&&!a.isCreativePreset&&!a.isProjectInternal);
-    if(asset)await readColors(account,asset,()=>url);
+    if(asset&&!storedColors(asset))await readColors(account,asset,()=>url);
   });
   if(scheduled)return;
   scheduled=true;

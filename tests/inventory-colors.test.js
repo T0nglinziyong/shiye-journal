@@ -23,3 +23,19 @@ test('red background and red accents rank differently, regardless of transparent
   assert.ok(colorAffinity(near,lab(red))>colorAffinity(mix(1),lab(red)));
   assert.ok(colorAffinity(mix(9),lab(red))===colorAffinity(mix(9).reverse(),lab(red)));
 });
+
+import {storedColors} from '../src/inventory-colors.js';
+import {materialImageAttributes} from '../src/material-image-attributes.js';
+
+test('reuse imported fractions or a matching profile only for the same image',async()=>{
+  const data=[255,0,0,255,255,0,0,255,0,0,255,255,0,255,0,0];
+  const attrs=await materialImageAttributes({size:12},{decode:async()=>({width:4,height:1}),
+    createCanvas:()=>({getContext:()=>({drawImage(){},getImageData:()=>({data})})})});
+  const a={id:'a',blobId:'b',imageHash:'hash',systemAttributes:attrs};
+  attrs.colorDistribution.imageHash='hash';
+  const row={assetId:'a',blobId:'b',imageHash:'hash',profile:{colors:[['#0000ff',.9],['#ff0000',.1]]}};
+  assert.equal(storedColors(a,row).bucket,0);
+  assert.equal(storedColors(a,row).palette[0].w,.666667);
+  assert.equal(storedColors({...a,systemAttributes:null},row).bucket,8);
+  assert.equal(storedColors({...a,imageHash:'changed'},row),null);
+});
