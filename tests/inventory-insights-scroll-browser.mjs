@@ -183,8 +183,7 @@ try{
         resultsHeight:document.querySelector('.inventory-insight-results').getBoundingClientRect().height,
         keywordsHeight:card.getBoundingClientRect().height,
         overscroll:getComputedStyle(scroll).overscrollBehaviorY};})()`);
-    const expectedRatio=cloudSpace.cloudWidth>=400?2:1;
-    assert.ok(Math.abs(cloudSpace.cloudWidth/cloudSpace.cloudHeight-expectedRatio)<.03,
+    assert.ok(cloudSpace.cloudHeight>=cloudSpace.clientHeight-70&&cloudSpace.cloudHeight<=cloudSpace.clientHeight,
       JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.scrollHeight<=cloudSpace.clientHeight+2,JSON.stringify({width,cloudSpace}));
     assert.ok(cloudSpace.selectionBottom<=cloudSpace.scrollBottom+2,JSON.stringify({width,cloudSpace}));
@@ -206,13 +205,13 @@ try{
   await browser.wait('.inventory-keyword-svg');
   const cloud=await browser.evaluate(`(()=>{const svg=document.querySelector('.inventory-keyword-svg');
     const bounds=svg?.querySelector('g')?.getBBox();
-    return {viewBox:svg?.getAttribute('viewBox'),vertical:!!svg?.querySelector('text[transform*="rotate(90"]'),
+    return {width:svg.clientWidth,height:svg.clientHeight,viewBox:svg?.getAttribute('viewBox'),vertical:!!svg?.querySelector('text[transform*="rotate(90"]'),
       aspect:bounds?.width/bounds?.height,centerX:bounds?.x+bounds?.width/2,
       centerY:bounds?.y+bounds?.height/2};})()`);
   const [,,cloudWidth,cloudHeight]=cloud.viewBox?.split(' ').map(Number)||[];
-  assert.ok(cloudWidth/cloudHeight>1.9&&cloudWidth/cloudHeight<2.1,JSON.stringify(cloud));
+  assert.ok(cloudWidth===cloud.width&&cloudHeight===cloud.height,JSON.stringify(cloud));
   assert.ok(cloud.vertical,'The word cloud should include some vertical keywords');
-  assert.ok(cloud.aspect>1.3&&cloud.aspect<2.7,JSON.stringify(cloud));
+  assert.ok(Math.abs(cloud.aspect/(cloudWidth/cloudHeight)-1)<.3,JSON.stringify(cloud));
   assert.ok(Math.abs(cloud.centerX)<cloudWidth*.12&&Math.abs(cloud.centerY)<cloudHeight*.12,
     `The word cloud should stay centered: ${JSON.stringify(cloud)}`);
   await browser.click('[aria-label="入库与使用显示方式"] button:first-child','.inventory-activity-calendar');

@@ -364,8 +364,9 @@
 .inventory-keyword-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:18px}
 .inventory-keyword-scope{min-height:34px;padding:5px 10px;border:1px solid #dce5d8;border-radius:8px;background:transparent;color:#758375;font:inherit;font-size:12px;cursor:pointer}
 .inventory-keyword-scope[aria-pressed="true"]{border-color:#8fa78b;background:#edf3e9;color:#294d36}
-.inventory-keyword-cloud{width:100%;aspect-ratio:1;margin-top:12px;overflow:hidden}
-.inventory-keyword-svg{display:block;width:100%;height:auto;overflow:visible}
+/* Leave one selection row below the cloud so the words stay put on tap. */
+.inventory-keyword-cloud{width:100%;height:calc(100% - 66px);min-height:120px;margin-top:12px;overflow:hidden}
+.inventory-keyword-svg{display:block;width:100%;height:100%;overflow:visible}
 .inventory-keyword-word{fill:#82917c;color:#82917c;cursor:pointer;transition:fill .15s ease,color .15s ease,opacity .15s ease}
 .inventory-keyword-word.inventory-keyword-tone-1{fill:#54725e}.inventory-keyword-word.inventory-keyword-tone-2{fill:#365f4a}.inventory-keyword-word.inventory-keyword-tone-3{fill:#9bad9a}
 @media (hover:hover) and (pointer:fine){.inventory-keyword-word:hover{fill:#214b36;color:#214b36;outline:none;text-decoration:underline;text-underline-offset:4px}}
