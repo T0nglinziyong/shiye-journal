@@ -54,7 +54,7 @@ export function FabricCutPanel({tray,state,draft,onAction}){
       </ol>
       <strong className="cut-styles-title">快捷样式</strong>
       <div className="fabric-cut-row fabric-cut-presets" aria-label="快捷裁切">
-        {[['window','开窗'],['ellipse','椭圆'],['edge','竖剪'],['horizontal','横剪'],['diagonal','斜剪']]
+        {[['window','开窗'],['ellipse','椭圆'],['line','直线']]
           .map(([key,label])=><button key={key} type="button" aria-pressed={key===preset}
           onClick={()=>onAction('fabric-cut-preview',key)}>{label}</button>)}
       </div>
@@ -62,8 +62,14 @@ export function FabricCutPanel({tray,state,draft,onAction}){
         {preset==='window'||preset==='ellipse'?<>
           {slider('宽度','inset',.18,true)}{slider('高度','insetY',.18,true)}
           {slider('左右','offsetX',.5)}{slider('上下','offsetY',.5)}
-        </>:preset==='edge'?slider('位置','inset',.18):preset==='horizontal'?slider('位置','insetY',.18):
-          <span>{preset==='diagonal'?'沿对角线分为两片':preview?'取消预览后可以重新画线':'选开窗或椭圆可调大小和位置，横剪、竖剪可调切线位置。'}</span>}
+        </>:preset==='line'?<div className="cut-line-settings">
+          <div className="fabric-cut-row" role="group" aria-label="直线方向">
+            {[['vertical','竖切'],['horizontal','横切'],['diagonal','斜切']].map(([key,label])=>
+              <button key={key} type="button" aria-pressed={(settings.lineDirection||'vertical')===key}
+                onClick={()=>set('lineDirection',key)}>{label}</button>)}
+          </div>
+          {slider('位置','linePosition',.5)}
+        </div>:<span>{preview?'取消预览后可以重新画线':'开窗和椭圆可调大小与位置，直线可调方向与位置。'}</span>}
       </div>
     </div>
     <footer className="cut-confirmation">

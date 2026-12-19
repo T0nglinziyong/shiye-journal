@@ -16,7 +16,7 @@ try{
   assert.equal(await evaluate('document.querySelectorAll(".fabric-selected-actions button").length'),4);
   await click('.fabric-selected-actions [aria-label="剪切选中对象"]','.fabric-cut-panel');
   assert.equal(await evaluate('!!document.querySelector(".swift-editor-toolbar [data-val=scissors]")'),false);
-  assert.equal(await evaluate('document.querySelectorAll(".fabric-cut-presets button").length'),5);
+  assert.equal(await evaluate('document.querySelectorAll(".fabric-cut-presets button").length'),3);
   assert.equal(await evaluate('!!document.querySelector(".fabric-cut-target")'),false);
   assert.equal(await evaluate('document.querySelector(".fabric-cut-row [aria-pressed=true]")?.textContent'),'裁剪');
   const center=await evaluate(`(()=>{const r=document.querySelector('.upper-canvas').getBoundingClientRect();
@@ -43,6 +43,12 @@ try{
   const panelPositions=()=>evaluate(`['.fabric-cut-presets','.cut-adjustments','.cut-confirmation']
     .map(sel=>Math.round(document.querySelector(sel).getBoundingClientRect().top))`);
   const idlePositions=await panelPositions();
+  await click('.fabric-cut-presets button:last-child','.cut-line-settings');
+  for(const index of [2,3,1]){
+    await click('.cut-line-settings button:nth-child('+index+')');
+    assert.deepEqual(await panelPositions(),idlePositions);
+    assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status").textContent.includes("/ 2")'));
+  }
   await click('.fabric-cut-presets button:first-child','.fabric-cut-preview-status');
   assert.deepEqual(await panelPositions(),idlePositions,'quick style keeps the controls in place');
   assert.ok(await evaluate('document.querySelector(".fabric-cut-preview-status")?.textContent.includes("绿色保留 1 / 2")'));

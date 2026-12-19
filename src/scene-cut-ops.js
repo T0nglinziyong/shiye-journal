@@ -43,13 +43,20 @@ export function freeLinePartitions(localPoints){
     geometryArea(region)>=1e-5&&geometryArea(region)<1-1e-5);
 }
 export const freeLinePartition=localPoints=>freeLinePartitions(localPoints)[0]||null;
-function presetRegion({preset,inset=.18,insetY=inset,offsetX=.5,offsetY=.5}){
+function presetRegion({preset,inset=.18,insetY=inset,offsetX=.5,offsetY=.5,lineDirection="vertical",linePosition=.5}){
   const v=Math.max(.025,Math.min(.45,Number(inset)||.18));
   const h=Math.max(.025,Math.min(.45,Number(insetY)||.18));
   const x=2*v*offsetX,y=2*h*offsetY,w=1-2*v,height=1-2*h;
   if(preset==='window')return rectangleGeometry(x,y,w,height);
-  if(preset==='horizontal')return rectangleGeometry(0,0,1,Math.min(.975,insetY));
-  if(preset==='diagonal')return normalizeGeometry([[[[0,0],[1,0],[0,1]]]]);
+  if(preset==='line'){
+    const t=Math.max(.025,Math.min(.975,linePosition));
+    if(lineDirection==='horizontal')return rectangleGeometry(0,0,1,t);
+    if(lineDirection==='vertical')return rectangleGeometry(0,0,t,1);
+    // Intersect x + y <= 2t with the unit frame, including both corner cases.
+    const k=2*t;
+    return normalizeGeometry([[k<=1?[[0,0],[k,0],[0,k]]:
+      [[0,0],[1,0],[1,k-1],[k-1,1],[0,1]]]]);
+  }
   if(preset==='ellipse')return normalizeGeometry([[Array.from({length:65},(_,i)=>{
     const a=i*Math.PI*2/64;return [x+w*(1+Math.cos(a))/2,y+height*(1+Math.sin(a))/2];})]]);
   if(preset==='edge')return rectangleGeometry(0,0,Math.min(.975,inset),1);

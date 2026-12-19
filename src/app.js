@@ -2422,7 +2422,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-cut-setting':{
     const previous=state.cutPreview;
-    if(!['operation','inset','insetY','offsetX','offsetY'].includes(id))break;
+    if(!['operation','inset','insetY','offsetX','offsetY','lineDirection','linePosition'].includes(id))break;
     state.cutSettings={...state.cutSettings,[id]:value};
     if(previous&&(id==='operation'||previous.spec.preset))
       void handle('fabric-cut-preview',previous.spec.preset||previous.spec.points,previous.spec.pathType);

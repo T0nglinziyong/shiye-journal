@@ -257,3 +257,15 @@ test('a diagonal offcut and a large window share a source without seam failures'
     assert.equal(draft.items.length,3);
   }
 });
+
+test('line presets share a position and cut both sides of the diagonal midpoint',()=>{
+  for(const lineDirection of ['horizontal','vertical','diagonal']){
+    for(const linePosition of [.25,.5,.75]){
+      const plan=planSceneCut(scene(),{...split,preset:'line',lineDirection,linePosition},[asset],{uid});
+      assert.equal(plan.pieces.length,2);
+      const fraction=lineDirection==='diagonal'&&linePosition!==.5 ? .125 : Math.min(linePosition,1-linePosition);
+      assert.ok(Math.abs(Math.min(...plan.pieces.map(p=>p.area))-8000*fraction)<1e-5);
+      assert.equal(validateScenePhysical(plan.draft,[asset]),true);
+    }
+  }
+});
