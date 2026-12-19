@@ -1,4 +1,6 @@
-import {swatches,sampleThumbnail} from './inventory-colors.js';
+import {swatches,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
+import {readColors} from './inventory-color-cache.js';
+import {InventoryPalette} from './react-inventory-palette.jsx';
 import {showDialog} from './input-focus.js';
 import {BookReader} from './editor-collage.jsx';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
@@ -33,7 +35,7 @@ import {importPaperDimensions} from './import-save.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
-import {matchingViewModel} from './matching-view.js';
+import {matchingViewModel,matchingVectorsForState} from './matching-view.js';
 import {normalizeRecommendationDirection,recommendationDirections} from './matching-materials.js';
 import {styleGroups,purposeGroups,matchingContentOptions,matchingIntentPlaceholder} from './matching-directions.js';
 import {visualStyles} from './creative-style-brief.js';
@@ -49,7 +51,7 @@ const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_
 const materialProcessingEnabled=!publicSite||import.meta.env?.VITE_SHIYE_ENABLE_MATERIAL_PROCESSING==='1';
 import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
-import {fabricMemberAt,selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
+import {containsScenePoint,fabricMemberAt,selectableFabricObjectAt} from './fabric-hit-test.js';
 import {SceneCover} from './scene-cover.jsx';
 import {MatchingCanvasScene} from './react-matching-canvas-scene.jsx';
 import {IndependentWorkCover} from './react-work-cover.jsx';
@@ -1588,13 +1590,12 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
       active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
       if(active.findControl(viewport,event.pointerType==='touch'))return true;
-      return active.containsPoint(point);
+      return containsScenePoint(active,point);
     }
-    if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
-    if(active?.sceneTextGraphic&&active.sceneID===state.selected)
-      return selectableFabricObjectAt(canvas,active,point,viewport);
-    return !!(active?.sceneID===state.selected&&fabricMemberAt(active,point)&&
-      (!active.clipPath||!canvas.isTargetTransparent(active,viewport.x,viewport.y)));
+    // The viewport routes touch gestures before Fabric performs hit testing.
+    // Once selected, the full rotated frame owns the drag, including holes.
+    return !!(active&&active.sceneID===state.selected&&
+      (active.findControl(viewport,event.pointerType==='touch')||containsScenePoint(active,point)));
   };
   const tapCutPreview=event=>{
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1642,12 +1643,12 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:
           <button type="button" className="editor-temp-preview" aria-label="预览画布"
             onClick={()=>setReading(true)} dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>}
-        <button className="btn" data-act="undo" aria-label="撤销">↶</button>
-        <button className="btn" data-act="redo" aria-label="重做">↷</button>
+        <button className="btn" data-act="undo" aria-label="撤销" dangerouslySetInnerHTML={{__html:iconMarkup('undo')}}/>
+        <button className="btn" data-act="redo" aria-label="重做" dangerouslySetInnerHTML={{__html:iconMarkup('redo')}}/>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
           pageID={activeLeafID} temporary={temporary}/>
       </div></div>
-    <WorkbenchTray mobile={mobile} viewportHeight={viewportHeight} onHost={setTray}/>
+    <WorkbenchTray cutting={state.tool==='scissors'} mobile={mobile} viewportHeight={viewportHeight} onHost={setTray}/>
     <FabricEditorToolbar selectionActions={selectionActions} mobile={mobile} tray={tray} loadAsset={loadFabricAsset}
       dropPoint={(clientX,clientY)=>{
       const canvas=editorFabricCanvases.get(draft.id);
@@ -1702,8 +1703,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
         // The active frame's transparent interior is a drag target only after
         // selection; it must never turn an empty tap into a new selection.
         const hit=[...canvas.getObjects()].reverse().find(object=>
-          selectableFabricObjectAt(canvas,object,point,viewport))||
-          selectableTextFrameAt(canvas,point);
+          selectableFabricObjectAt(canvas,object,point,viewport));
         if(hit)canvas.setActiveObject(hit);
         else{
           canvas.discardActiveObject();
@@ -2125,70 +2125,60 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-function useInventoryColors(available,account,load){
-  const cache=useRef({account,values:new Map()});
-  const [progress,setProgress]=useState(null);
-  const [revision,refresh]=useState(0);
-  const task=useRef(null);
+function useInventoryColors(available,account,load,state){
+  const [snapshot,setSnapshot]=useState(null);
+  const loader=useRef(load);loader.current=load;
   useEffect(()=>{
-    if(cache.current.account!==account){
-      cache.current={account,values:new Map()};setProgress(null);refresh(v=>v+1);
-    }
-    return ()=>{task.current=null;};
-  },[account]);
-  const key=a=>JSON.stringify([a.id,a.blobId,a.imageHash,a.staticPath]);
-  const items=useMemo(()=>{
-    const groups=swatches.map(item=>({...item,count:0,assetIDs:[]}));
-    if(cache.current.account===account)for(const a of available){
-      const group=groups[cache.current.values.get(key(a))];
-      if(group){group.count++;group.assetIDs.push(a.id);}
-    }
-    return groups;
-  },[available,account,revision]);
-  const scan=async()=>{
-    if(task.current){task.current=null;setProgress(null);return;}
-    const token=task.current={},map=cache.current.values;
-    const pending=available.filter(a=>!map.has(key(a)));
-    let index=0,done=0;
-    setProgress('0 / '+pending.length);
-    const run=async()=>{
-      while(task.current===token&&index<pending.length){
-        const a=pending[index++];
-        try{
-          const url=a.staticPath||a.blobId&&await load(a.blobId);
-          if(!url||task.current!==token)continue;
-          const bucket=await sampleThumbnail(url);
-          if(bucket!=null&&task.current===token)map.set(key(a),bucket);
-        }catch{/* Missing or offline covers remain eligible for retry. */}
-        finally{
-          if(task.current===token&&++done%12===0){
-            refresh(v=>v+1);setProgress(done+' / '+pending.length);
+    let live=true;
+    const values=new Map(),rows=[];
+    const profiles=new Map(matchingVectorsForState(state).map(row=>[row.assetId,row]));
+    const publish=progress=>setSnapshot({account,available,values:new Map(values),progress});
+    async function run(){
+      publish(true);
+      // Read cached colours first, then load only missing low-resolution covers.
+      for(let i=0;i<available.length&&live;i+=48){
+        const batch=available.slice(i,i+48);
+        await Promise.all(batch.map(async a=>{
+          const colors=storedColors(a)||await readColors(account,a,()=>null).catch(()=>null);
+          if(colors?.bucket!=null)values.set(a.id,colors);
+          else{
+            const estimate=storedColors(a,profiles.get(a.id));
+            if(estimate)values.set(a.id,estimate);
+            rows.push(a);
           }
-        }
+        }));
+        if(live&&values.size)publish(true);
       }
-    };
-    await Promise.all([run(),run()]);
-    if(task.current===token){task.current=null;setProgress(null);refresh(v=>v+1);}
-  };
-  return {items,progress,scan};
-}
-function InventoryColorWheel({colors,total,selected,onSelect}){
-  const count=colors.items.reduce((n,g)=>n+g.count,0);
-  return <div className="inventory-colors">
-    <div className="color-disc">
-      {colors.items.map(({id,name,paint,count},i)=><button type="button" key={id}
-        title={name+'色 · '+count+' 种'} aria-label={name+'色 '+count+' 种'} aria-pressed={selected===id}
-        disabled={!count} onClick={()=>onSelect(id)}
-        style={{background:paint,left:(i>=12?50+(i-13)*18:50+41*Math.sin(i*Math.PI/6))+'%',
-          top:(i>=12?50:50-41*Math.cos(i*Math.PI/6))+'%',color:i===12?'white':'#243326'}}>{count||''}</button>)}
-    </div>
-    <div>按封面主色归类 · 已统计 {count} / {total} 种</div>
-    {count<total?<button type="button" className="btn mini" onClick={colors.scan}>
-      {colors.progress?'停止 · '+colors.progress:count?'补充统计缩略图':'从缩略图取色'}</button>:null}
-  </div>;
+      let index=0;
+      const fill=async()=>{
+        while(live&&index<rows.length){
+          const a=rows[index++];
+          try{
+            const colors=await readColors(account,a,()=>!live?null:a.staticPath||a.blobId&&loader.current(a.blobId));
+            if(colors?.bucket!=null)values.set(a.id,colors);
+          }catch{/* A failed cover can be retried without discarding the others. */}
+          if(live&&index%12===0)publish(true);
+        }
+      };
+      await Promise.all([fill(),fill()]);
+      if(live)publish(false);
+    }
+    run();
+    return ()=>{live=false;};
+  },[account,available,state]);
+  return useMemo(()=>{
+    const items=swatches.map(item=>({...item,count:0,assetIDs:[]}));
+    const entries=[];
+    const current=snapshot?.account===account&&snapshot?.available===available;
+    if(current)for(const asset of available){
+      const colors=snapshot.values.get(asset.id),group=items[colors?.bucket];
+      if(group){group.count++;group.assetIDs.push(asset.id);entries.push({asset,palette:colors.palette});}
+    }
+    return {items,entries,progress:!current||snapshot.progress};
+  },[available,account,snapshot]);
 }
 
-export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,source,onAction}){
+export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,loadColorCover,source,onAction}){
   const savedView=useRef(state.inventoryDataView?.account===state.accountId?
     state.inventoryDataView:null);
   const initial=savedView.current;
@@ -2227,7 +2217,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
   const insightRange=activityView==='calendar'?'all':activityRange;
   const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
-  const colors=useInventoryColors(available,state.accountId,loadInventoryPhoto);
+  const colors=useInventoryColors(available,state.accountId,loadColorCover||loadInventoryPhoto,state);
   const dimensionItems=useMemo(()=>dimension==='color'?colors.items.filter(item=>item.count).sort((a,b)=>b.count-a.count):
     inventoryDimensionInsights(available,records,dimension),[available,records,dimension,colors.items]);
   const pieItems=useMemo(()=>pieDimensionItems(dimensionItems),[dimensionItems]);
@@ -2246,13 +2236,19 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
   const dimensionIDs=focus?.type==='dimension'&&focus.dimension===dimension?
     new Set(pieItems.find(item=>item.id===focus.value)?.assetIDs||
       dimensionItems.find(item=>item.id===focus.value)?.assetIDs||[]):null;
-  const focused=available.filter(asset=>dimensionIDs?dimensionIDs.has(asset.id):
+  const paletteResults=useMemo(()=>{
+    if(focus?.type!=='palette')return null;
+    const target=lab(focus.rgb);
+    return colors.entries.map(({asset,palette})=>({asset,score:colorAffinity(palette,target)}))
+      .sort((a,b)=>b.score-a.score).map(row=>row.asset);
+  },[colors.entries,focus]);
+  const focused=paletteResults||available.filter(asset=>dimensionIDs?dimensionIDs.has(asset.id):
     focus?.type==='kind'?asset.kind===focus.value:
     focus?.type==='keywords'?focus.values.every(value=>assetInsightKeywords(asset).includes(value)):
       activityIDs?activityIDs.has(asset.id):true)
     .sort((a,b)=>(insights.usageByAsset.get(b.id)||0)-(insights.usageByAsset.get(a.id)||0)||
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
-  const focusLabel=focus?.type==='dimension'?pieItems.find(item=>item.id===focus.value)?.name||
+  const focusLabel=paletteResults?<><i className="palette-target" style={{background:hex(focus.rgb)}}/>相近素材</>:focus?.type==='dimension'?pieItems.find(item=>item.id===focus.value)?.name||
     dimensionItems.find(item=>item.id===focus.value)?.name||'素材一览':
     focus?.type==='kind'?materialKindName(focus.value):
     focus?.type==='keywords'?focus.values.join(' + '):
@@ -2374,7 +2370,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     <section className="inventory-insight-section" aria-label="素材与购买分布">
       <div className="inventory-insight-heading"><h2>素材与购买</h2>
         <div className="inventory-keyword-view" role="group" aria-label="素材类型显示方式">
-          <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>{dimension==='color'?'色盘':'饼图'}</button>
+          <button type="button" aria-pressed={kindView==='pie'} onClick={()=>setKindView('pie')}>饼图</button>
           <button type="button" aria-pressed={kindView==='rank'} onClick={()=>setKindView('rank')}>排行</button>
         </div></div>
       <label className="inventory-dimension-picker">
@@ -2384,11 +2380,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
           <option value="method">购买方式</option><option value="merchant">购买商家</option>
         </select></label>
       <div className="inventory-insight-scroll" tabIndex="0" aria-label="素材类型内容">
-      {dimension==='color'&&(kindView==='pie'||!dimensionItems.length)?
-        <InventoryColorWheel colors={colors} total={available.length} onSelect={selectDimension}
-          selected={focus?.dimension==='color'?focus.value:null}/>:
-        dimensionItems.length?kindView==='pie'?<InventoryKindPie items={pieItems} unit={dimensionUnit}
-        label={{kind:'素材大类',detail:'细分类型',content:'内容类别',role:'画面作用',method:'购买方式',merchant:'购买商家'}[dimension]}
+      {dimensionItems.length?kindView==='pie'?<InventoryKindPie items={pieItems} unit={dimensionUnit}
+        label={{kind:'素材大类',color:'颜色分布',detail:'细分类型',content:'内容类别',role:'画面作用',method:'购买方式',merchant:'购买商家'}[dimension]}
         selected={focus?.type==='dimension'&&focus.dimension===dimension?focus.value:null}
         onSelect={selectDimension}/>:
         <div className="inventory-kind-list">{dimensionItems.map(item=><button
@@ -2396,11 +2389,16 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         title={item.name}
         aria-pressed={focus?.type==='dimension'&&focus.dimension===dimension&&focus.value===item.id}
         onClick={()=>selectDimension(item.id)}>
-        <span>{item.name}</span><span className="inventory-kind-track"><i style={{width:`${item.count/maxKind*100}%`}}/></span>
+        <span>{item.name}</span><span className="inventory-kind-track"><i style={{width:`${item.count/maxKind*100}%`,background:item.paint}}/></span>
         <strong>{item.count}</strong>
-      </button>)}</div>:<p className="inventory-insight-empty">此维度暂无已填写的数据。</p>}
+      </button>)}</div>:<p className="inventory-insight-empty">{dimension==='color'&&colors.progress?'正在整理封面主色…':'此维度暂无已填写的数据。'}</p>}
       </div>
     </section>
+    <InventoryPalette total={available.length} initial={initial?.focus?.settings}
+      onSelect={(next,jump)=>{
+        setFocus(next);setShown(24);
+        if(jump)requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
+      }}/>
     <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
       aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
@@ -2447,7 +2445,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         onClick={()=>onAction?.('detail',asset.id)}>
         <span className="inventory-insight-cover"><RouteImage asset={asset} source={source}/></span>
         <span className="inventory-insight-asset-name">{asset.title}</span>
-      </button>)}</div>:<p className="inventory-insight-empty">没有符合条件的素材。</p>}
+      </button>)}</div>:<p className="inventory-insight-empty">{paletteResults&&colors.progress?'正在整理素材颜色…':'没有符合条件的素材。'}</p>}
       </div>
     </section>
     {dialog?<InventoryRecordsDialog assets={state.assets} series={state.series} records={records}

@@ -1,6 +1,6 @@
 import {craftSceneHash} from './craft-fingerprint.js';
 import {AI_SCENE_POLICY,requireScenePolicy} from './scene-edit-policy.js';
-import {validateScenePhysical} from './creative.js';
+import {validateUserSceneEdit} from './creative.js';
 import {sceneStructureTransaction} from './scene-structure-edit.js';
 import {attachSceneV2} from './scene-v2.js';
 
@@ -55,7 +55,7 @@ export function commitSceneEditSession(page,session,assets,{policy=AI_SCENE_POLI
  if(!policy.takeover)throw Object.assign(Error('暂存会话只能由用户主动提交；AI 必须使用受校验的 Commands'),{code:'EDIT_POLICY_DENIED'});
  if(!sessions.has(session)||page.id!==session.draftID)throw Error('编辑会话无效');
  if(craftSceneHash(page)!==session.baseSceneHash)throw Error('作品已变化，不能提交过期编辑会话');
- validateScenePhysical(session.working,assets);
+ validateUserSceneEdit(page,session.working,assets);
  const result=sceneStructureTransaction(page,()=>{page.layers=structuredClone(session.working.layers);
   restoreMaterials(page,materialState(session.working));
   return true;},{policy});

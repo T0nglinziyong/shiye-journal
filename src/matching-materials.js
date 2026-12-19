@@ -1,3 +1,4 @@
+import {pageColorScorer} from './inventory-colors.js';
 import {visualEvidence,roleContext} from './matching-evidence.js';
 import {isCurrentBuiltinMaterial} from './legacy-builtins.js';
 import {cosineVector,preparedMatchingVector,optionSimilarity,matchedOptions} from './matching-vector-ranker.js';
@@ -146,9 +147,11 @@ export function scoreRecommendationCandidates({assets=[],basket=[],coreIDs=[],st
  const byVector=new Map(vectors.map(row=>[row.assetId,preparedMatchingVector(row)]).filter(([,row])=>row));
  const anchors=selected.map(asset=>({row:byVector.get(asset.id),weight:coreIDs.includes(asset.id)?3:1})).filter(item=>item.row);
  const roleGain=roleContext(selected,byVector);
+ const colorScore=pageColorScorer(selected,coreIDs);
  const hasPersonal=assets.some(asset=>usableForMatching(asset)&&!asset.isProjectInternal&&!isCurrentBuiltinMaterial(asset)&&!asset.isCreativePreset);
  return assets.filter(asset=>asset?.id&&!selectedIDs.has(asset.id)&&!excludedIDs.has(asset.id)&&usableForMatching(asset)&&!asset.isProjectInternal&&asset.usageStatus!=='used'&&!asset.hidden).map(asset=>{
   const vector=byVector.get(asset.id),scores=directionScores(asset,selected,anchors,vector,intent,styles,purposes,pageSize,roleGain);
+  if(colorScore)scores['配色协调']=colorScore(asset,scores['配色协调']);
   const penalty=hasPersonal&&(asset.isCreativePreset||isCurrentBuiltinMaterial(asset))?-5:0;
   const reasons=Object.keys(recommendationWeights).sort((a,b)=>scores[b]*recommendationWeights[b]-scores[a]*recommendationWeights[a]);
   if(selected.length&&scores['配色协调']>=8)reasons.push('同色呼应');

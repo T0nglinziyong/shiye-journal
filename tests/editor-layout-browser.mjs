@@ -38,6 +38,13 @@ try{
     const header=await evaluate('(()=>({actions:[...document.querySelectorAll(".swift-editor-head .actions > button:not([hidden])")].filter(b=>getComputedStyle(b).display!=="none").map(b=>b.getAttribute("aria-label")||b.textContent.trim()),saved:document.querySelectorAll(".swift-editor-head .swift-auto-saved").length,duplicateUtilities:document.querySelectorAll(".canvas-editor-utilities").length,toolbarParts:document.querySelector(".swift-editor-toolbar").children.length,canvas:!!document.querySelector("#canvas-page"),overflow:document.documentElement.scrollWidth-innerWidth}))()');
     assert.deepEqual(header.actions,['总览，第 1 / 1 页','撤销','重做','更多编辑操作'],
       'Editor header keeps redo beside undo at every width: '+JSON.stringify({width,header}));
+    const controls=await evaluate(`[...document.querySelectorAll('.swift-editor-head .actions>button')].map(b=>{
+      const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      return {x,y,visible:!!b.querySelector('svg')?.getBoundingClientRect().width&&
+        document.elementFromPoint(x,y)?.closest('button')===b};
+    })`);
+    assert.ok(controls.every((c,i)=>c.visible&&Math.abs(c.y-controls[0].y)<2&&(!i||c.x>controls[i-1].x)),
+      JSON.stringify({width,controls}));
     assert.equal(header.saved,1,'28509aa9 retained auto-save status node');
     assert.equal(header.duplicateUtilities,0,'Do not duplicate editor controls in a second toolbar');
     assert.equal(header.toolbarParts,1);

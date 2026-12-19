@@ -31,7 +31,12 @@ const cropOf=i=>i.cropRect||{x:0,y:0,width:1,height:1};
 const overlap=(a,b)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>EPS&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>EPS;
 function assertRect(r){if(!r||[r.x,r.y,r.width,r.height].some(v=>!Number.isFinite(v))||r.x<0||r.y<0||r.width<=0||r.height<=0||r.x+r.width>1+EPS||r.y+r.height>1+EPS)throw Error('裁片必须在原素材范围内');}
 function baseline(i){i.generationBaseline={...i.generationBaseline,x:i.x,y:i.y,width:i.width,height:i.height,rotation:i.rotation,zIndex:i.zIndex,cropRect:i.cropRect,materialMask:i.materialMask?structuredClone(i.materialMask):null,operation:i.operation,materialSteps:structuredClone(i.materialSteps||[])};}
-function checkDraft(d,assets){
+// Display-only edits (including vector masks) do not consume physical stock.
+// Compare against the live page, never against fields supplied by an AI tool.
+const physicalSignature=i=>JSON.stringify([i.assetID,i.materialUnitIndex,i.width,i.height,
+  i.cropRect,i.materialMask,i.tapeStrip,i.sourceBlobId,i.imprintPlacement,i.manualVisualCopy,
+  i.manualVisualResize,i.craftDisplaySlices,i.generationBaseline]);
+function checkDraft(d,assets,before=null){
   finite(d.canvas?.width,'画布宽度',1,20000);finite(d.canvas?.height,'画布高度',1,20000);
   const keys=new Set();
   for(const i of entries(d)){
@@ -42,7 +47,10 @@ function checkDraft(d,assets){
     // Intentional bleed/overhang is clipped by the page renderer; dimensions,
     // source crops are still checked below.
   }
+  const prior=before&&scale(before)===scale(d)?new Map(before.items.map(i=>[i.id,i])):null;
   for(const i of d.items){
+    const old=prior?.get(i.id);
+    if(old&&physicalSignature(old)===physicalSignature(i))continue;
     const a=assets.find(a=>a.id===i.assetID);if(!a)throw Error('缺少素材 '+i.assetID);
     if(!i.generationBaseline)throw Error(a.title+' 缺少生成基线');
     const unit=i.materialUnitIndex??0;finite(unit,'来源段编号',0,10000);if(!Number.isInteger(unit))throw Error('来源段编号必须是整数');
@@ -70,6 +78,11 @@ function checkDraft(d,assets){
   }
   // Check source-space overlap once, using canonical crop coordinates.
   buildMaterialLedger(d,assets);
+}
+export function validateUserSceneEdit(before,draft,assets){
+  validateSceneExtensions(draft);
+  checkDraft(draft,assets,before);
+  return true;
 }
 export function validateScenePhysical(draft,assets){validateSceneExtensions(draft);checkDraft(draft,assets);return true;}
 function measure(t,options){

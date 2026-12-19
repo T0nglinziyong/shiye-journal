@@ -257,3 +257,18 @@ test('a diagonal offcut and a large window share a source without seam failures'
     assert.equal(draft.items.length,3);
   }
 });
+
+test('line angle and two position controls split a non-square material at the expected location',()=>{
+  for(const lineAngle of [0,27,45,90,135,180]){
+    for(const [lineX,lineY] of [[.5,.5],[.25,.7],[.75,.3]]){
+      const plan=planSceneCut(scene(),{...split,preset:'line',lineAngle,lineX,lineY},[asset],{uid});
+      assert.equal(plan.pieces.length,2);
+      const area=Math.min(...plan.pieces.map(p=>p.area));
+      if(lineX===.5)assert.ok(Math.abs(area-4000)<1e-5);
+      else if(lineAngle===90)assert.ok(Math.abs(area-2000)<1e-5);
+      else if(lineAngle%180===0)assert.ok(Math.abs(area-2400)<1e-5);
+      else if(lineAngle===45)assert.ok(Math.abs(area-49*49/2)<1e-5);
+      assert.equal(validateScenePhysical(plan.draft,[asset]),true);
+    }
+  }
+});
