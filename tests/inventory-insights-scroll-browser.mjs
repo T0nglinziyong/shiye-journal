@@ -321,6 +321,35 @@ try{
     assert.ok(await browser.evaluate('window.returnFrames.every(n=>n>0)'));
     assert.ok(Math.abs(restored[0]-pos[0])<3&&Math.abs(restored[1]-pos[1])<12,JSON.stringify({pos,restored}));
   }
+  await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await browser.click('.palette-chips [aria-label="添加颜色"]');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),3);
+  await browser.evaluate(`(async()=>{
+    const canvas=document.createElement('canvas');canvas.width=100;canvas.height=50;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#5b90c2';ctx.fillRect(0,0,75,50);
+    ctx.fillStyle='#df2834';ctx.fillRect(75,0,25,50);
+    const file=new File([await new Promise(done=>canvas.toBlob(done))],'palette.png',{type:'image/png'});
+    const transfer=new DataTransfer();transfer.items.add(file);
+    const input=document.querySelector('.inventory-palette input[type=file]');
+    input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await browser.wait('.palette-samples [aria-label="颜色 1 #5B90C2"]');
+  const ratio=()=>browser.evaluate(`document.querySelector('.palette-samples button').getBoundingClientRect().width/
+    document.querySelector('.palette-samples').getBoundingClientRect().width`);
+  assert.ok(Math.abs(await ratio()-.75)<.01);
+  await browser.evaluate('document.querySelector(".palette-grip").scrollIntoView({block:"center",behavior:"instant"})');
+  await browser.sleep(200);
+  const grip=await browser.evaluate(`(()=>{const b=document.querySelector('.palette-grip').getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+  await browser.command('Emulation.setTouchEmulationEnabled',{enabled:true});
+  for(const [type,dx] of [['touchStart',0],['touchMove',-25],['touchMove',-90],['touchEnd',0]])
+    await browser.command('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:grip.x+dx,y:grip.y}]});
+  await browser.sleep(200);
+  assert.ok(await ratio()<.6);
+  assert.ok(await browser.evaluate('document.documentElement.scrollWidth<=391'));
+  await browser.click('.palette-search button:first-child');
+  await browser.wait('.inventory-insight-results .inventory-insight-empty');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),0);
   assert.deepEqual(browser.errors,[]);
   console.log('Inventory insight cards fit responsive clouds while their lists scroll');
 }catch(error){
