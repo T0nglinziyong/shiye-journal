@@ -1,4 +1,4 @@
-import {referenceColors} from './palette-search.js';
+import {referenceColors,MAX_PALETTE_COLORS} from './palette-search.js';
 import React,{useRef,useState} from 'react';
 import {wheelRGB,hex} from './inventory-colors.js';
 
@@ -69,7 +69,7 @@ export function InventoryPalette({total,initial,onSelect}){
       else setMessage('图片完全透明，请换一张图片。');
     }catch{if(id===request.current)setMessage('图片读取失败，请换一张图片。');}
   }
-  return <section className="inventory-palette" aria-label="配色灵感">
+  return <section className="inventory-insight-section inventory-palette" aria-label="配色灵感">
     <div className="inventory-insight-heading"><h2>配色灵感</h2>
       <input ref={input} hidden type="file" accept="image/*" onChange={upload}/>
       <button className="palette-upload" onClick={()=>input.current.click()}>
@@ -111,18 +111,21 @@ export function InventoryPalette({total,initial,onSelect}){
           {colors.map(({rgb,w},i)=><button key={i} aria-pressed={choice===i} aria-label={'颜色 '+(i+1)+' '+hex(rgb)}
             style={{background:hex(rgb),flex:w}} onClick={()=>update(colors,i,scheme)}/>)}
         </div>
-        <div className="palette-chips" role="group" aria-label="当前配色">
-          {colors.map((c,i)=><button key={i} aria-label={'选择颜色 '+(i+1)} aria-pressed={choice===i}
-            style={{background:hex(c.rgb)}} onClick={()=>update(colors,i,scheme)}/>)}
-          {colors.length<8?<button aria-label="添加颜色" onClick={()=>update([...colors.map(c=>({...c,w:c.w*colors.length/(colors.length+1)})),
-            {rgb:makeColor({...tuning,hue:(hue+45)%360,saturation:saturation||48,light:Math.max(20,Math.min(85,light))}),w:1/(colors.length+1)}],colors.length)}>＋</button>:null}
-        </div>
         <div className="palette-edit">
+          <div className="palette-chips" role="group" aria-label="当前配色">
+            {colors.map((c,i)=><button key={i} aria-label={'选择颜色 '+(i+1)} aria-pressed={choice===i}
+              style={{background:hex(c.rgb)}} onClick={()=>update(colors,i,scheme)}/>)}
+            {colors.length<MAX_PALETTE_COLORS?<button aria-label="添加颜色" onClick={()=>update([...colors.map(c=>({...c,w:c.w*colors.length/(colors.length+1)})),
+              {rgb:makeColor({...tuning,hue:(hue+45)%360,saturation:saturation||48,light:Math.max(20,Math.min(85,light))}),w:1/(colors.length+1)}],colors.length)}>＋</button>:null}
+          </div>
           <label className="palette-code">{hex(active.rgb)}<input type="color" aria-label="自定义颜色" value={hex(active.rgb)}
             onChange={e=>update(colors.map((c,i)=>i===choice?{...c,rgb:e.target.value.slice(1).match(/../g).map(x=>parseInt(x,16))}:c),choice)}/></label>
-          {colors.length>1?<><label>比重<input aria-label="选中颜色比重" type="range" min="1" max="95"
-            value={Math.round(active.w*100)} onChange={e=>resize(choice,+e.target.value/100)}/></label>
-            <button onClick={()=>update(colors.filter((_,i)=>i!==choice).map(c=>({...c,w:c.w/(1-active.w)})),Math.max(0,choice-1))}>移除</button></>:null}
+          {colors.length>1?<button onClick={()=>update(colors.filter((_,i)=>i!==choice)
+            .map(c=>({...c,w:c.w/(1-active.w)})),Math.max(0,choice-1))}>移除</button>:null}
+        </div>
+        <div className="palette-weight">
+          {colors.length>1?<label>比重<input aria-label="选中颜色比重" type="range" min="1" max="95"
+            value={Math.round(active.w*100)} onChange={e=>resize(choice,+e.target.value/100)}/></label>:null}
         </div>
       </div>
     </div>

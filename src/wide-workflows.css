@@ -93,6 +93,7 @@
   #view .inventory-insight-section{height:420px}
   #view .inventory-insight-keywords:not(.cloud-mode),
   #view .inventory-insight-keywords.cloud-mode,
+  #view .inventory-palette,
   #view .inventory-insight-results{height:clamp(540px,calc(100dvh - 260px),620px)}
   .cloud-admin-panel.inventory-record-dialog{box-sizing:border-box;padding-inline:max(24px,calc((100vw - 1392px)/2))}
   .inventory-record-dialog .asset-inventory-head,.inventory-record-dialog .asset-inventory-scroll{width:100%;max-width:none}

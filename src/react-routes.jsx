@@ -1,4 +1,4 @@
-import {paletteScorer} from './palette-search.js';
+import {paletteScorer,limitPalette} from './palette-search.js';
 import {insightSwatches,dominantShade,hex,storedColors} from './inventory-colors.js';
 import {readColors} from './inventory-color-cache.js';
 import {InventoryPalette} from './react-inventory-palette.jsx';
@@ -2192,7 +2192,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     state.inventoryDataView:null);
   const initial=savedView.current;
   const [dialog,setDialog]=useState(null);
-  const [focus,setFocus]=useState(initial?.focus||null);
+  const [focus,setFocus]=useState(()=>initial?.focus?.type==='palette'?
+    {...initial.focus,settings:limitPalette(initial.focus.settings)}:initial?.focus||null);
   const [shown,setShown]=useState(initial?.shown||24);
   const [keywordView,setKeywordView]=useState(initial?.keywordView||'cloud');
   const [keywordMetric,setKeywordMetric]=useState(initial?.keywordMetric||'discover');
@@ -2403,8 +2404,6 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">{dimension==='color'&&colors.progress?'正在整理封面主色…':'此维度暂无已填写的数据。'}</p>}
       </div>
     </section>
-    <InventoryPalette total={available.length} initial={initial?.focus?.settings}
-      onSelect={next=>{setFocus(next);setShown(24);}}/>
     <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
       aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
@@ -2441,6 +2440,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </div>:null}
       </div>
     </section>
+    <InventoryPalette total={available.length} initial={focus?.settings}
+      onSelect={next=>{setFocus(next);setShown(24);}}/>
     <section className="inventory-insight-section inventory-insight-results" ref={resultsRef}
       aria-label="相关素材">
       <div className="inventory-insight-heading"><h2>{focusLabel}</h2><span>{focused.length} 种</span></div>

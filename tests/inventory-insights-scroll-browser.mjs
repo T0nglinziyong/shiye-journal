@@ -37,15 +37,15 @@ try{
         results=rect('.inventory-insight-results');
       const buttons=[...document.querySelectorAll('.palette-schemes button')].map(b=>b.getBoundingClientRect());
       const singleColumn=buttons.length===6&&buttons.every((b,i)=>b.left===buttons[0].left&&(!i||b.top>=buttons[i-1].bottom));
-      const singleRow=buttons.length===6&&buttons.every((b,i)=>b.top===buttons[0].top&&(!i||b.left>=buttons[i-1].right));
       const wheel=rect('.palette-wheel'),slider=rect('.palette-saturation input');
-      const rightTrack=slider.width>slider.height&&slider.left>=wheel.right&&slider.top>=buttons[0].bottom&&
-        slider.bottom<=rect('.palette-samples').top&&slider.right<=panel.right;
       const horizontal=slider.width>slider.height&&slider.top>=wheel.bottom;
-      return {singleColumn,singleRow,rightTrack,horizontal,wheel:wheel.width,height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
-        fits:panel.right<=innerWidth&&panel.left>=0};
+      const sameSize=Math.abs(panel.width-keywords.width)<1&&panel.height===keywords.height;
+      const placed=innerWidth>=700?panel.top===keywords.top&&panel.left>=keywords.right:panel.top>=keywords.bottom;
+      const fullRow=results.left===keywords.left&&Math.abs(results.right-panel.right)<1&&results.top>=panel.bottom;
+      return {singleColumn,horizontal,sameSize,placed,fullRow,
+        fits:panel.right<=innerWidth&&panel.left>=0&&rect('.palette-weight').bottom<=panel.bottom};
     })()`);
-    assert.ok(layout.fits&&(width>=700?layout.rightTrack&&layout.singleRow&&layout.wheel>195&&layout.wheel<=236:layout.horizontal&&layout.singleColumn&&layout.after&&layout.height<490),JSON.stringify({width,layout}));
+    assert.ok(Object.values(layout).every(Boolean),JSON.stringify({width,layout}));
     await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
     const smallPieLabels=await browser.evaluate(`(()=>[...document.querySelectorAll('.inventory-kind-callout')]
       .filter(node=>/照片|卡片|胶带/.test(node.textContent)).map(node=>({
@@ -97,7 +97,7 @@ try{
       .dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     await browser.sleep(80);
     const before=await browser.evaluate(`(()=>{
-      const cards=[...document.querySelectorAll('.inventory-insight-section')];
+      const cards=[...document.querySelectorAll('.inventory-insight-section:not(.inventory-palette)')];
       const list=document.querySelector('.inventory-insight-results .inventory-insight-scroll');
       return {heights:cards.map(card=>card.getBoundingClientRect().height),
         bodyHeights:cards.map(card=>card.querySelector('.inventory-insight-scroll').clientHeight),
@@ -342,8 +342,18 @@ try{
     assert.ok(Math.abs(restored[0]-pos[0])<3&&Math.abs(restored[1]-pos[1])<12,JSON.stringify({pos,restored}));
   }
   await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await browser.click('.palette-chips [aria-label="添加颜色"]');
-  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),3);
+  const weightHeight=()=>browser.evaluate('document.querySelector(".palette-weight").offsetHeight');
+  const reserved=await weightHeight();
+  for(let i=2;i<6;i++)await browser.click('.palette-chips [aria-label="添加颜色"]');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),6);
+  assert.ok(await browser.evaluate(`(()=>{
+    const edit=document.querySelector('.palette-edit'),bounds=edit.getBoundingClientRect();
+    return !edit.querySelector('[aria-label="添加颜色"]')&&edit.scrollWidth<=edit.clientWidth&&
+      [...edit.querySelectorAll('.palette-code,button')].every(node=>{
+        const box=node.getBoundingClientRect();
+        return box.top>=bounds.top&&box.bottom<=bounds.bottom;
+      });
+  })()`));
   await browser.evaluate(`(async()=>{
     const canvas=document.createElement('canvas');canvas.width=100;canvas.height=50;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#5b90c2';ctx.fillRect(0,0,75,50);
@@ -360,26 +370,53 @@ try{
   assert.equal(await browser.evaluate('document.querySelectorAll(".palette-grip,.palette-search").length'),0);
   assert.ok(await browser.evaluate(`[...document.querySelectorAll('.palette-samples button')].every(b=>
     getComputedStyle(b).backgroundImage==='none'&&getComputedStyle(b).backgroundColor!=='rgba(0, 0, 0, 0)')`));
-  await browser.evaluate('document.querySelector(".palette-edit input[type=range]").scrollIntoView({block:"center",behavior:"instant"})');
+  await browser.evaluate('document.querySelector(".palette-weight input[type=range]").scrollIntoView({block:"center",behavior:"instant"})');
   await browser.sleep(200);
   const track=await browser.evaluate(`(()=>{
-    const input=document.querySelector('.palette-edit input[type=range]'),b=input.getBoundingClientRect();
+    const input=document.querySelector('.palette-weight input[type=range]'),b=input.getBoundingClientRect();
     return {x:b.x,y:b.y+b.height/2,w:b.width,
       protected:[input,input.closest('label'),document.querySelector('.palette-saturation')].every(n=>getComputedStyle(n).userSelect==='none')};
   })()`);
   assert.ok(track.protected);
+  const mouse=(type,fraction)=>browser.command('Input.dispatchMouseEvent',{type,
+    x:track.x+track.w*fraction,y:track.y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+  const startingRatio=await ratio();
+  for(const start of [.14,.75]){
+    await mouse('mousePressed',start);
+    await browser.sleep(600);
+    assert.equal(await ratio(),startingRatio);
+    await mouse('mouseMoved',.54);
+    await mouse('mouseReleased',.54);
+    if(start===.14)assert.equal(await ratio(),startingRatio);
+    else assert.ok(await ratio()<.6);
+  }
+  const beforeKey=await ratio();
+  for(const type of ['keyDown','keyUp'])await browser.command('Input.dispatchKeyEvent',{
+    type,key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  assert.ok(await ratio()>beforeKey);
   await browser.command('Emulation.setTouchEmulationEnabled',{enabled:true});
-  for(const [type,fraction] of [['touchStart',.75],['touchMove',.6],['touchMove',.32],['touchEnd',0]]){
-    await browser.command('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:track.x+track.w*fraction,y:track.y}]});
-    if(type==='touchStart')await browser.sleep(600);
+  const touch=(type,fraction)=>browser.command('Input.dispatchTouchEvent',{type,
+    touchPoints:type==='touchEnd'?[]:[{x:track.x+track.w*fraction,y:track.y}]});
+  const beforeTouch=await ratio();
+  for(const start of [.12,beforeTouch]){
+    await touch('touchStart',start);
+    await browser.sleep(600);
+    assert.equal(await ratio(),beforeTouch);
+    await touch('touchMove',.4);
+    await touch('touchMove',.32);
+    await touch('touchEnd');
+    if(start===.12)assert.equal(await ratio(),beforeTouch);
   }
   await browser.sleep(200);
   assert.equal(await browser.evaluate('getSelection().toString()'),'');
   assert.ok(await ratio()<.5);
   assert.ok(await browser.evaluate('document.documentElement.scrollWidth<=391'));
   await browser.click('.palette-samples button:nth-child(2)');
-  await browser.click('.palette-edit button');
+  await browser.click('.palette-edit > button');
   assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),1);
+  assert.equal(await weightHeight(),reserved);
+  assert.ok(reserved>0);
+  assert.equal(await browser.evaluate('document.querySelector(".palette-weight input")'),null);
   await browser.wait('.inventory-insight-results .inventory-insight-empty');
   assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),0);
   assert.deepEqual(browser.errors,[]);
