@@ -297,6 +297,11 @@ try{
   assert.equal(await browser.evaluate('document.querySelectorAll(".palette-wheel path").length'),168);
   await browser.click('.palette-schemes button:nth-child(6)');
   await browser.click('.palette-samples button:nth-child(2)');
+  assert.ok(await browser.evaluate(`(()=>{
+    const selected=document.querySelector('.palette-samples button:nth-child(2)');
+    return selected.matches('[aria-pressed=true]')&&getComputedStyle(selected).boxShadow.includes('3px')&&
+      getComputedStyle(selected,'::after').content==='none';
+  })()`));
   await browser.wait('.inventory-insight-results .palette-target');
   assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent'),'相近素材');
   assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),2);
