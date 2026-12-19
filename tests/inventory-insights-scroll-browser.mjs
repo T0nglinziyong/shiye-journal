@@ -278,8 +278,14 @@ try{
     item.box.right<=densePie.bounds.right+1),JSON.stringify(densePie));
   await browser.evaluate(`(()=>{const picker=document.querySelector('[aria-label="选择素材与购买分类"]');
     picker.value='color';picker.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await browser.click('.inventory-colors .btn');
-  await browser.click('.color-disc button[aria-label="红色 48 种"]');
+  await browser.wait('.inventory-kind-slice[aria-label^="红，48"]');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-wheel path").length'),168);
+  await browser.click('.palette-schemes button:nth-child(6)');
+  await browser.click('.palette-samples button:nth-child(2)');
+  await browser.wait('.inventory-insight-results .palette-target');
+  assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent'),'相近素材');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),2);
+  await browser.evaluate(`document.querySelector('.inventory-kind-slice[aria-label^="红，48"]').dispatchEvent(new MouseEvent("click",{bubbles:true}))`);
   assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent'),'红');
   assert.deepEqual(browser.errors,[]);
   console.log('Inventory insight cards fit responsive clouds while their lists scroll');
