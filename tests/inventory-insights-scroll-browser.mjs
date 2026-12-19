@@ -299,7 +299,7 @@ try{
   await browser.click('.palette-samples button:nth-child(2)');
   assert.ok(await browser.evaluate(`(()=>{
     const selected=document.querySelector('.palette-samples button:nth-child(2)');
-    return selected.matches('[aria-pressed=true]')&&getComputedStyle(selected).boxShadow.includes('3px')&&
+    return selected.matches('[aria-pressed=true]')&&getComputedStyle(selected).boxShadow.split('inset').length===3&&
       getComputedStyle(selected,'::after').content==='none';
   })()`));
   await browser.wait('.inventory-insight-results .palette-target');
