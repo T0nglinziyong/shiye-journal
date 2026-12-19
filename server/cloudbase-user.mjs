@@ -1,7 +1,7 @@
 const idPattern=/^[A-Za-z0-9_-]{1,64}$/;
 import {ServiceError} from './cloudbase/errors.mjs';
 
-export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
+export async function verifySessionUser(token,{envId,fetcher=fetch}={}){
   if(!envId||!idPattern.test(envId)||!token)return null;
   const origin=`https://${envId}.api.tcloudbasegateway.com`;
   const headers={Authorization:`Bearer ${token}`,Accept:'application/json'};
@@ -19,6 +19,15 @@ export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
   if(!idPattern.test(userID||'')||
     ['BLOCKED','INACTIVE','DISABLED','DELETED','BANNED','SUSPENDED'].includes(identityStatus))
     throw new ServiceError(403,'ACCOUNT_INACTIVE','账号尚未激活或身份信息无效');
+  return {userID};
+}
+
+export async function verifyCloudBaseUser(token,{envId,fetcher=fetch}={}){
+  const identity=await verifySessionUser(token,{envId,fetcher});
+  if(!identity)return null;
+  const {userID}=identity;
+  const origin=`https://${envId}.api.tcloudbasegateway.com`;
+  const headers={Authorization:`Bearer ${token}`,Accept:'application/json'};
   const query=new URL(`${origin}/v1/rdb/rest/shiye_accounts`);
   query.searchParams.set('select','user_id,username,is_admin');
   query.searchParams.set('user_id',`eq.${userID}`);

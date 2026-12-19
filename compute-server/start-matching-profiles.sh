@@ -24,9 +24,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+StateDirectory=shiye-compute-activity
+StateDirectoryMode=0700
 WorkingDirectory=$root
 EnvironmentFile=$env_file
-ExecStart="$node_path" "$root/compute-server/matching-profiles.mjs" --watch
+ExecStart="$node_path" compute-server/matching-profiles.mjs --watch
 Restart=on-failure
 RestartSec=30
 NoNewPrivileges=true

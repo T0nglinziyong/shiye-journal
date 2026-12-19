@@ -11,13 +11,30 @@ const unwrap=(result,label)=>{
   return result?.data;
 };
 const file=(blob)=>blob instanceof Blob&&blob.size>0;
+// One best-effort prepare per upload burst. No timer, task or database read.
+let preparedAt=-Infinity;
+function prepareCompute(){
+  const now=performance.now();
+  if(now-preparedAt<120000)return;
+  preparedAt=now;
+  void cloudApiRequest('/api/job-prepare',{method:'POST'}).catch(()=>{});
+}
+// A resumed job must be checked immediately. Only defer the first read
+// when this tab has just submitted it and can receive an early MQTT notice.
+const freshJobs=new Map(),pendingWakes=new Set();
+function trackNewJob(id,ms){
+  if(freshJobs.size>=128)freshJobs.delete(freshJobs.keys().next().value);
+  freshJobs.set(id,performance.now()+ms);
+}
 function wakeComputeJob(jobId,label){
+  pendingWakes.add(jobId);
   // The durable enqueue has already succeeded. Start the MQTT hint without
   // holding the photo workflow on another HTTP round trip; the waiter has a
   // bounded retry if this best-effort hint is lost.
   void cloudApiRequest('/api/job-submit',{method:'POST',body:JSON.stringify({jobId})})
     .then(response=>{if(!response.ok)throw Error('唤醒请求未被接收：HTTP '+response.status);})
-    .catch(error=>console.warn(label+'实时唤醒暂不可用',error?.message));
+    .catch(error=>console.warn(label+'实时唤醒暂不可用',error?.message))
+    .finally(()=>pendingWakes.delete(jobId));
 }
 
 export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=24,cropNLayers=1,
@@ -36,11 +53,13 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
     (refineMaskBlob!==null&&(kind!=='material-segmentation'||!file(refineMaskBlob)||sourceJobId)))
     throw Error('分割模型或参数无效');
   const user=await requireCloudUser(),id=crypto.randomUUID(),inputPath=`${user.id}/compute/${id}/input.png`;
+  prepareCompute();
+  let copiedFrom;
   if(sourceJobId){
     // CloudBase checks SELECT on the source and INSERT on this new job path.
     // A corrected page already uploaded for automatic recognition need not
     // travel from the phone again when the user adjusts a box.
-    try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),'识别输入复制');}
+    try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),'识别输入复制');copiedFrom=sourceJobId;}
     catch(error){
       // Old scratch inputs expire. An open import page can still make a new
       // manual correction from its local rectified bitmap.
@@ -52,7 +71,7 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   }else unwrap(await bucket().upload(inputPath,correctedBlob,{contentType:correctedBlob.type||'image/png',upsert:false}),'识别输入上传');
   if(refineMaskBlob)unwrap(await bucket().upload(`${user.id}/compute/${id}/mask.png`,refineMaskBlob,
     {contentType:'image/png',upsert:false}),'细化蒙版上传');
-  const parameters={pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
+  const parameters={...(copiedFrom?{copiedFrom}:{}),pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
     ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2',
       ...(kind==='material-recognition'&&import.meta.env?.VITE_SHIYE_CLOUDBASE_FUNCTION_NAME==='shiye-api-preview'
         ?{electronicCutout:true}:{})}:{}),
@@ -65,6 +84,7 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   });
   unwrap(result,'识别任务提交');
   // The active client re-sends a lost MQTT hint while waiting for this job.
+  trackNewJob(id,kind==='material-segmentation'?750:1700);
   wakeComputeJob(id,'识别任务');
   return id;
 }
@@ -95,7 +115,7 @@ async function readJob(jobId){
   return unwrap(result,'识别任务状态查询');
 }
 
-async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initialPollMs=2000}={}){
+async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initialPollMs=2000,firstHintMs=1500}={}){
   if(!uuid.test(jobId||''))throw Error('任务编号无效');
   let wake=()=>{},timer,lastHintRetry=Date.now(),hintRetries=0,
     hintUnavailable=false,hintAuthRequired=false;
@@ -110,7 +130,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
   });
   // A completion notice can arrive while the status read is in flight.
   // Don't sleep for another poll interval after receiving that notice.
-  let notice=0;
+  let notice=0,closed=false;
   const changed=event=>{if(event.detail?.jobId===jobId){notice++;wake();}};
   const focused=()=>wake();
   const visible=()=>{if(document.visibilityState==='visible')wake();};
@@ -120,6 +140,28 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
   document.addEventListener('visibilitychange',visible);
   try{
     const deadline=Date.now()+30*60_000;
+    // A just-enqueued job is already known to be queued. A completion event
+    // interrupts this grace period, including while an HTTP hint is in flight.
+    const firstReadMs=(freshJobs.get(jobId)||0)-performance.now();
+    freshJobs.delete(jobId);
+    if(firstReadMs>0)await pause(firstReadMs);
+    let retryPending=false;
+    const retry=async()=>{
+      retryPending=true;
+      try{
+        const response=await cloudApiRequest('/api/job-submit',{
+          method:'POST',body:JSON.stringify({jobId})});
+        if(!response.ok)throw Object.assign(Error('唤醒请求未被接收：HTTP '+response.status),
+          {status:response.status});
+        hintUnavailable=false;hintAuthRequired=false;
+      }catch(error){
+        if(closed||signal?.aborted)return;
+        hintUnavailable=true;
+        hintAuthRequired=Number(error?.status)===401;
+        onStatus(hintAuthRequired?'wake-auth-required':'wake-failed');
+        console.warn('识别唤醒重试暂不可用',error?.message);
+      }finally{retryPending=false;}
+    };
     while(Date.now()<deadline){
       if(signal?.aborted)throw signal.reason||Error('识别已取消');
       const beforeRead=notice;
@@ -139,22 +181,12 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       // Re-send a queued job's hint promptly. For an interrupted worker, start
       // re-sending near the 15-minute lease expiry so the client can recover
       // without an idle database scan on the GPU host.
-      if((job.status==='queued'||job.status==='running'&&Date.now()>=deadline-16*60_000)&&
-        Date.now()-lastHintRetry>=(hintRetries===0?3000:10000)){
+      const hintAge=Date.now()-lastHintRetry;
+      if(!retryPending&&(job.status==='queued'||job.status==='running'&&Date.now()>=deadline-16*60_000)&&
+        hintAge>=(hintRetries===0?firstHintMs:10000)&&(!pendingWakes.has(jobId)||hintAge>=4500)){
         lastHintRetry=Date.now();
         hintRetries++;
-        try{
-          const response=await cloudApiRequest('/api/job-submit',{
-            method:'POST',body:JSON.stringify({jobId})});
-          if(!response.ok)throw Object.assign(Error('唤醒请求未被接收：HTTP '+response.status),
-            {status:response.status});
-          hintUnavailable=false;hintAuthRequired=false;
-        }catch(error){
-          hintUnavailable=true;
-          hintAuthRequired=Number(error?.status)===401;
-          onStatus(hintAuthRequired?'wake-auth-required':'wake-failed');
-          console.warn('识别唤醒重试暂不可用',error?.message);
-        }
+        void retry();
       }
       // Long backoff is only a lost-notice safety net, not the source of truth.
       // MQTT is the primary wake-up path. During an active photo workflow a
@@ -162,11 +194,12 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       // another 15-second wait after the model has already finished.
       const elapsed=30*60_000-(deadline-Date.now());
       if(notice!==beforeRead)continue;
-      await pause(elapsed<15000?initialPollMs:job.status==='queued'?8000:5000);
+      const checkQueued=job.status==='queued'&&!hintRetries;
+      await pause(checkQueued?Math.min(firstHintMs,initialPollMs):elapsed<15000?initialPollMs:job.status==='queued'?8000:5000);
     }
     throw Error('识别任务等待超时；结果仍保存在云端，可重新打开后检查');
   }finally{
-    clearTimeout(timer);
+    closed=true;clearTimeout(timer);
     window.removeEventListener('shiye-compute-job-notice',changed);
     window.removeEventListener('online',focused);
     window.removeEventListener('focus',focused);
@@ -190,9 +223,11 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     throw Error('手动匹配模式无效');
   const user=await requireCloudUser(),id=crypto.randomUUID();
   const inputPath=`${user.id}/compute/${id}/input.png`;
+  prepareCompute();
+  let copiedFrom;
   if(sourceJobId){
     try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),
-      '校正图复用');}
+      '校正图复用');copiedFrom=sourceJobId;}
     catch(error){
       if(![400,404].includes(Number(error?.status))||!file(pageBlob))throw error;
       unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),
@@ -202,8 +237,9 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
-    p_parameters:manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{},
+    p_parameters:{...(copiedFrom?{copiedFrom}:{}),...(manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{})},
     p_input_path:inputPath}),'匹配任务提交');
+  trackNewJob(id,manualOnly?700:1750);
   wakeComputeJob(id,'匹配任务');
   return id;
 }
@@ -292,7 +328,7 @@ export async function prepareMaterialImageEmbeddings({onProgress=()=>{}}={}){
 export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{},manualOnly=false}={}){
   // Reuse the durable job wait/retry mechanism, with a different result decoder.
   return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult,
-    initialPollMs:manualOnly?750:2000});
+    initialPollMs:manualOnly?1100:1650});
 }
 
 async function loadJournalMaterialResult(job){

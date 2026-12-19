@@ -101,7 +101,7 @@ async function batches(ids,load){
   return (await boundedMap(groups,3,load)).flat();
 }
 
-export function createJournalCache(query){
+export function createJournalCache(query,disk=null){
   const accounts=new Map(),payloads=new Map();
   let bytes=0;
   function evict(k){
@@ -120,11 +120,14 @@ export function createJournalCache(query){
   timer.unref();
   async function sync(user){
     const params={user_id:'eq.'+user};
-    const prior=accounts.get(user),previous=prior?.map||new Map();
+    const prior=accounts.get(user);
+    const saved=disk?.summaries(user)||new Map();
+    const previous=prior?.map||saved;
+    const incremental=!!prior||saved.size>0;
     const [records,versions]=await Promise.all([
       pages(query,'shiye_records',{...params,store:'eq.assets',
         select:'id,blob:record->>blobId,hash:record->>imageHash,hidden:record->>hidden,internal:record->>isProjectInternal,preset:record->>isCreativePreset'},'id'),
-      pages(query,featureTable,{...params,select:prior?identity:identity+','+summary},'asset_id')
+      pages(query,featureTable,{...params,select:incremental?identity:identity+','+summary},'asset_id')
     ]);
     const visible=new Map(records.filter(r=>![r.hidden,r.internal,r.preset].some(v=>String(v)==='true')).map(r=>[r.id,r]));
     const map=new Map(),missing=[];
@@ -132,12 +135,12 @@ export function createJournalCache(query){
       const a=visible.get(row.asset_id);
       if(!a||a.blob!==row.blob_id||(a.hash??'blob:'+a.blob)!==row.image_hash)continue;
       const old=previous.get(row.asset_id);
-      if(old?.versionKey===key(row))map.set(row.asset_id,old);
+      if(old?.versionKey===key(row))map.set(row.asset_id,prior?old:{...old,tokens:new Set(old.tokens)});
       else {missing.push(row.asset_id);map.set(row.asset_id,{versionKey:key(row)});}
     }
     for(const item of payloads.values())if(item.user===user&&map.get(item.id)?.versionKey!==item.versionKey)evict(item.k);
     if(missing.length){
-      const rows=!prior?versions:missing.length>72?
+      const rows=!incremental?versions:missing.length>72?
         await pages(query,featureTable,{...params,select:identity+','+summary},'asset_id'):
         await batches(missing,asset_id=>query(featureTable,{...params,asset_id,select:identity+','+summary}));
       for(const r of rows){
@@ -150,6 +153,7 @@ export function createJournalCache(query){
       }
     }
     if([...map.values()].some(r=>!r.tokens))throw Error('Incomplete index');
+    disk?.sync(user,map,saved);
     const unchanged=prior&&map.size===previous.size&&[...map].every(([id,row])=>previous.get(id)===row);
     const entry=unchanged?prior:{user,map,count:wordIndex([...map.values()])};
     entry.at=Date.now();
@@ -173,22 +177,33 @@ export function createJournalCache(query){
       payloads.delete(k);item.at=Date.now();payloads.set(k,item);
       found.set(id,item.feature);
     }
-    const rows=await batches(missing,asset_id=>query(featureTable,{user_id:'eq.'+user,asset_id,select:identity+',feature'}));
+    const memoryHits=found.size;
+    if(disk)for(const id of missing){
+      const feature=disk.read(user,id,map.get(id).versionKey);
+      if(feature)found.set(id,feature);
+    }
+    const diskHits=found.size-memoryHits;
+    const rows=await batches(missing.filter(id=>!found.has(id)),asset_id=>query(featureTable,{user_id:'eq.'+user,asset_id,select:identity+',feature'}));
     for(const row of rows){
       const id=row.asset_id;
       if(!row.feature||map.get(id)?.versionKey!==key(row))throw Error('Journal candidate changed');
-      const k=cacheKey(id),size=Buffer.byteLength(JSON.stringify(row.feature));
+      found.set(id,row.feature);
+    }
+    if(rows.length)disk?.write(user,rows.map(row=>({id:row.asset_id,rev:key(row),feature:row.feature})));
+    for(const id of missing){
+      const feature=found.get(id);
+      if(!feature)throw Error('Missing journal candidate');
+      const k=cacheKey(id),size=Buffer.byteLength(JSON.stringify(feature));
       evict(k);
-      payloads.set(k,{k,user,id,versionKey:key(row),at:Date.now(),bytes:size,feature:row.feature});
+      payloads.set(k,{k,user,id,versionKey:map.get(id).versionKey,at:Date.now(),bytes:size,feature});
       bytes+=size;
       while(bytes>96*1024*1024)evict(payloads.keys().next().value);
-      found.set(id,row.feature);
     }
     for(const list of result)for(const row of list){
       row.feature=found.get(row.asset_id);
       if(!row.feature)throw Error('Missing journal candidate');
     }
-    return {result,loaded:missing.length};
+    return {result,loaded:rows.length,memoryHits,diskHits};
   }
   // Keep one small result per account for a short retry window, never its photo.
   function remember(index,photoKey,json){
@@ -201,5 +216,50 @@ export function createJournalCache(query){
       return {index,json:last.json};
     return null;
   }
-  return {prepare:sync,match,remember,recent};
+  // Serialize refreshes for one account so an older response cannot overwrite
+  // a newer library. Index jobs already have descriptors and need not fetch them again.
+  const pending=new Map();
+  function prepare(user){
+    const next=(pending.get(user)||Promise.resolve()).catch(()=>{}).then(()=>sync(user));
+    pending.set(user,next);
+    const done=()=>{if(pending.get(user)===next)pending.delete(user);};
+    next.then(done,done);
+    return next;
+  }
+  async function indexed(user,features){
+    if(!disk||!features.length)return;
+    const {map}=await prepare(user);
+    const rows=[];
+    for(const {assetId:id,blobId,imageHash,feature} of features){
+      const rev=map.get(id)?.versionKey;
+      if(!rev)continue;
+      const [,blob,hash]=JSON.parse(rev);
+      if(blob===blobId&&hash===imageHash)rows.push({id,rev,feature});
+    }
+    disk.write(user,rows);
+  }
+  return {prepare,match,remember,recent,indexed};
+}
+
+// A storage copy has identical bytes, but gets its own job path and lifetime.
+// Keep only a short bounded retry window in RAM, never the user's photo on SSD.
+export function journalInputs(limit=32*1024*1024,ttl=120000){
+  const entries=new Map();
+  let size=0;
+  const discard=k=>{size-=entries.get(k).data.length;entries.delete(k);};
+  const sweep=()=>{for(const [k,v] of entries)if(v.until<=Date.now())discard(k);};
+  setInterval(sweep,30000).unref();
+  return async(job,download)=>{
+    sweep();
+    const old=entries.get(job.parameters?.copiedFrom);
+    const reused=!!old&&old.user===job.user_id;
+    const data=reused?old.data:await download(job.input_path);
+    if(data.length<=limit){
+      if(entries.has(job.id))discard(job.id);
+      entries.set(job.id,{data,user:job.user_id,until:reused?old.until:Date.now()+ttl});
+      size+=data.length;
+      while(size>limit)discard(entries.keys().next().value);
+    }
+    return {data,reused};
+  };
 }

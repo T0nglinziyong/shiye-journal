@@ -46,3 +46,26 @@ test('daily creative cleanup also removes private quality and trace reports',asy
  const result=await sweepCreativeArtifacts({apply:true,rpc:async()=>({names}),removeObject:async name=>deleted.push(name)});
  assert.equal(result.deleted,2);assert.deepEqual(deleted,names);
 });
+
+test('scheduled cleanup makes no request without a local event and consumes one batch exactly once',async t=>{
+ const {execFileSync}=await import('node:child_process');
+ const {mkdtemp,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {workSignals}=await import('../compute-server/work-signals.mjs');
+ const dir=await mkdtemp(tmpdir()+'/shiye-cleanup-');
+ t.after(()=>rm(dir,{force:true,recursive:true}));
+ const run=()=>execFileSync(process.execPath,['--input-type=module','-e',`
+   process.argv.push('cleanup','--apply');
+   globalThis.fetch=async url=>{
+     if(!String(url).includes('/shiye_compute_jobs?'))throw Error('unexpected request');
+     console.log('query');
+     return Response.json([]);
+   };
+   await import('./compute-server/cleanup.mjs');
+ `],{encoding:'utf8',env:{STATE_DIRECTORY:dir,SHIYE_CLEANUP_ON_ACTIVITY:'1',
+   SHIYE_CLOUDBASE_ENV_ID:'test',SHIYE_CLOUDBASE_SERVICE_KEY:'stub'}});
+ assert.equal(run(),'');
+ await workSignals(dir+'/pending').mark('cleanup');
+ assert.equal(run().match(/query/g)?.length,1);
+ assert.equal(run(),'');
+});
