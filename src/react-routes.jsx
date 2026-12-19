@@ -1264,7 +1264,7 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
       {scope.candidateAssetIDs.length&&guidance.summary?<p className="muted" data-creation-guidance>{guidance.summary}</p>:null}
       </div>
     </details>
-    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>本页画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{sceneEntries.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
+    <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>临时画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{sceneEntries.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
       <div className="match-fold-body">
       <div className="match-stage-settings"><select id="match-mode" aria-label="页面模式" value={state.matchMode} onChange={event=>change('matchMode',event.target.value)}><option value="single">单页</option><option value="spread">双页</option></select>
         <select id="match-ratio" aria-label="纸张规格" value={state.matchRatio} onChange={event=>change('matchRatio',event.target.value)}><PaperSizeOptions includeCustom={false}/></select></div>
@@ -1451,7 +1451,7 @@ function FloatingInspectorPanel({tray,selected,draft,asset,format,materials,onCh
   </section>,tray||document.body);
 }
 
-function FabricSelectedActions({material=false,onAction,mode='object',canUngroup=false,count=0,temporary=false}){
+function FabricSelectedActions({material=false,onAction,mode='object',canUngroup=false,count=0}){
   const collective=mode==='selection',group=mode==='group';
   return <div className="fabric-selected-actions"
     aria-label={collective?'选区操作':group?'组合操作':'选中对象操作'}>
@@ -1464,7 +1464,7 @@ function FabricSelectedActions({material=false,onAction,mode='object',canUngroup
       disabled={collective&&!canUngroup&&count<2}
       onClick={()=>onAction(collective||group?'fabric-selection-toggle-group':'fabric-inspector-open')}
       dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>
-    <button type="button" aria-disabled={temporary||undefined} title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
+    <button type="button" title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
       dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>
     {material?<button type="button" className="collage-match" title="找搭配" aria-label="找搭配"
       onClick={()=>onAction('show-match')}
@@ -1618,14 +1618,14 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   };
   const selectionActions=action=><>
     {state.tool==='lasso'&&selectedIDs.length?<FabricSelectedActions mode="selection" count={selectedIDs.length}
-      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={action} temporary={temporary}/>:null}
+      canUngroup={canUngroup} bounds={state.fabricSelectionBounds} draft={draft} onAction={action}/>:null}
     {state.tool==='select'&&selectedIDs.length>1?<FabricSelectedActions mode="selection"
       count={selectedIDs.length} canUngroup={canUngroup} bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={action} temporary={temporary}/>:null}
+      draft={draft} onAction={action}/>:null}
     {selectedIDs.length<2&&selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions mode="group"
-      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={action} temporary={temporary}/>:null}
+      canUngroup bounds={state.fabricSelectionBounds} draft={draft} onAction={action}/>:null}
     {selectedIDs.length<2&&selected&&!selectedGroup&&state.tool==='select'&&!state.fabricInspectorOpen?<FabricSelectedActions material={selected.kind==='material'} bounds={state.fabricSelectionBounds}
-      draft={draft} onAction={action} temporary={temporary}/>:null}
+      draft={draft} onAction={action}/>:null}
   </>;
   return <><div className="view-head swift-editor-head">
     <button className="btn" data-act="back-works" data-react-action="true" aria-label={temporary?'返回':'返回翻阅'}
@@ -1656,7 +1656,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     }} state={state} draft={draft} materials={materials} source={source} sceneRevision={sceneRevision}
       visibleSide={null}
       selected={selected} onInspectorChange={onInspectorChange} onAction={onAction}/>
-    {!temporary?<FabricCutPanel tray={tray} state={state} draft={draft} onAction={onAction}/>:null}
+    <FabricCutPanel tray={tray} state={state} draft={draft} onAction={onAction}/>
 
     <div className={`editor-shell swift-editor-workspace ${state.pageOverviewOpen?'work-pages-open':''}`}
       data-react-page="editor" data-book={draft.pageMode} style={{'--editor-height':viewportHeight+'px',paddingLeft:inset.left,paddingRight:inset.right,paddingBottom:inset.bottom,boxSizing:'border-box'}}><section className="editor-stage"
@@ -1675,8 +1675,8 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     ><div className="object-toolbar">
       <button className="btn mini" data-act="zoom-out">－</button><span>{Math.round(state.zoom*100)}%</span><button className="btn mini" data-act="zoom-in">＋</button>
       <button className="btn mini" data-act="paper-menu">纸张</button>
-      {!temporary?<button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>:null}
-      {!temporary?<button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>:null}
+      <button className="btn mini" data-act="restore-baseline" disabled={selected?.kind!=='material'||!selected.value.generationBaseline}>恢复初稿</button>
+      <button className="btn mini" data-act="park" disabled={selected?.kind!=='material'}>放入备选</button>
     </div><div className="page-wrap"
       key={draft.id}><FabricPageViewport draft={draft} width={width} height={height}
       onBackgroundTap={()=>{

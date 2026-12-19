@@ -29,12 +29,20 @@ export function materialTouchesPaper(page,item,asset){
     rectangleGeometry(0,0,page.canvas.width,page.canvas.height)))>1e-6;
 }
 
+// A discarded piece keeps its paper coordinates for restore, unlike a piece
+// dragged into the matching shelf beside the paper.
+export function matchingStandbyVisible(page,node){
+  return node.type==='material'&&!node.cutHiddenByMask&&
+    (!node.splitParentId||!materialTouchesPaper(page,node));
+}
+
 export function reconcileMatchingMaterialPresence(page,assets){
   const byID=new Map(assets.map(asset=>[asset.id,asset]));
   let changed=false;
   const visit=nodes=>{for(const node of nodes||[]){
     if(node.type==='group')visit(node.children);
     else if(node.type==='material'){
+      if(node.isParked&&(node.splitParentId||node.cutHiddenByMask))continue;
       const parked=!materialTouchesPaper(page,node,byID.get(node.assetID));
       if(!!node.isParked!==parked){node.isParked=parked;changed=true;}
     }

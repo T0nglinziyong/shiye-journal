@@ -1,3 +1,4 @@
+import {matchingStandbyVisible} from './scene-material-presence.js';
 import {cutStroke,snapsToStart} from './cut-stroke.js';
 import {removeEditableScene} from './scene-structure-edit.js';
 import {insertSceneLayer} from './scene-edit-kernel.js';
@@ -308,7 +309,7 @@ export function FabricSceneStage({draft,assetURL,retainAssets,onSelection,onBefo
         canvas.requestRenderAll();
         callbacks.current.onReady?.(canvas);
         const bridge=createFabricSceneBridge(fabric,{
-          includeParked:matchingPreview,editableText:!matchingPreview,
+          includeParked:matchingPreview&&((node)=>matchingStandbyVisible(callbacks.current.draft,node)),editableText:!matchingPreview,
           tapeBitmapLimit:matchingPreview?1024:4096,
           assetURL:(id,node)=>callbacks.current.assetURL?.(id,node,()=>{
             if(disposed||!projected().some(item=>renderKey(item)===renderKey(node)&&
