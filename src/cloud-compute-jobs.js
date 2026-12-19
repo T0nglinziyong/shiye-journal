@@ -108,7 +108,10 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
     signal?.addEventListener('abort',abort,{once:true});
     if(signal?.aborted)abort();
   });
-  const changed=event=>{if(event.detail?.jobId===jobId)wake();};
+  // A completion notice can arrive while the status read is in flight.
+  // Don't sleep for another poll interval after receiving that notice.
+  let notice=0;
+  const changed=event=>{if(event.detail?.jobId===jobId){notice++;wake();}};
   const focused=()=>wake();
   const visible=()=>{if(document.visibilityState==='visible')wake();};
   window.addEventListener('shiye-compute-job-notice',changed);
@@ -119,6 +122,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
     const deadline=Date.now()+30*60_000;
     while(Date.now()<deadline){
       if(signal?.aborted)throw signal.reason||Error('识别已取消');
+      const beforeRead=notice;
       let job;
       try{job=await readJob(jobId);}
       catch(error){
@@ -157,6 +161,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       // missed completion notice should add at most about five seconds, not
       // another 15-second wait after the model has already finished.
       const elapsed=30*60_000-(deadline-Date.now());
+      if(notice!==beforeRead)continue;
       await pause(elapsed<15000?initialPollMs:job.status==='queued'?8000:5000);
     }
     throw Error('识别任务等待超时；结果仍保存在云端，可重新打开后检查');

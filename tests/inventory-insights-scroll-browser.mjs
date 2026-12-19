@@ -239,7 +239,7 @@ try{
   assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),2);
   const dataPosition=await browser.evaluate('scrollY');
   await browser.click('.inventory-insight-asset:first-child','.detail-columns');
-  await browser.click('[data-act="detail-back"]','.inventory-data-page');
+  await browser.click('[data-act="detail-back"]','div:not([inert]) > .inventory-data-page');
   await browser.sleep(200);
   assert.ok(Math.abs(await browser.evaluate('scrollY')-dataPosition)<12,
     'Returning from an insight material restores the data page position');
@@ -253,13 +253,13 @@ try{
     list.scrollTop=120;list.dispatchEvent(new Event('scroll',{bubbles:true}));return list.scrollTop;})()`);
   assert.ok(resultScroll>0);
   await browser.click('.inventory-insight-asset:first-child','.detail-columns');
-  await browser.click('[data-act="detail-back"]','.inventory-data-page');
+  await browser.click('[data-act="detail-back"]','div:not([inert]) > .inventory-data-page');
   await browser.sleep(100);
   assert.ok(Math.abs(await browser.evaluate('document.querySelector(".inventory-insight-results .inventory-insight-scroll").scrollTop')-resultScroll)<12,
     'Returning from a material restores the scroll position inside the results panel');
   await browser.click('.inventory-insight-asset:first-child','.detail-columns');
   await browser.evaluate('history.back()');
-  await browser.wait('.inventory-data-page');
+  await browser.wait('div:not([inert]) > .inventory-data-page');
   assert.ok(Math.abs(await browser.evaluate('document.querySelector(".inventory-insight-results .inventory-insight-scroll").scrollTop')-resultScroll)<12,
     'Browser Back also restores the data results position');
   await browser.evaluate(`(()=>{const picker=document.querySelector('[aria-label="选择素材与购买分类"]');
@@ -300,13 +300,25 @@ try{
     })()`);
     assert.ok(pos[0]>0);
     await browser.click('.inventory-insight-asset:nth-child(10)','.detail-columns');
-    await browser.click('[data-act="detail-back"]','.inventory-data-page');
+    assert.ok(await browser.evaluate('!!document.querySelector("[inert] .inventory-data-page[data-return-test=same]")'));
+    await browser.evaluate(`(()=>{
+      window.returnFrames=[];
+      function tick(){
+        const page=document.querySelector('.inventory-data-page');
+        if(!page||!page.isConnected)window.returnFrames.push(-1);
+        else if(!page.closest('[inert]'))window.returnFrames.push(page.querySelectorAll('.inventory-insight-asset').length);
+        if(window.returnFrames.length<6)requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })()`);
+    await browser.click('[data-act="detail-back"]','div:not([inert]) > .inventory-data-page');
     await browser.sleep(300);
     const restored=await browser.evaluate(`(()=>{
       const page=document.querySelector('.inventory-data-page');
       return [page.querySelector('.inventory-insight-results .inventory-insight-scroll').scrollTop,scrollY,page.dataset.returnTest];
     })()`);
     assert.equal(restored[2],'same');
+    assert.ok(await browser.evaluate('window.returnFrames.every(n=>n>0)'));
     assert.ok(Math.abs(restored[0]-pos[0])<3&&Math.abs(restored[1]-pos[1])<12,JSON.stringify({pos,restored}));
   }
   assert.deepEqual(browser.errors,[]);

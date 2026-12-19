@@ -1759,7 +1759,7 @@ function InventoryStats({asset,inventoryRecords=[],projects=[]}){
           <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>;
 }
 
-function AssetFacts({asset,format,kindName}){
+function AssetFacts({asset,format,kindName,showTags=true}){
   const tags=tagGroups.flatMap(([key])=>asset[key]||[])
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
   return <><div className="detail-facts">
@@ -1767,7 +1767,7 @@ function AssetFacts({asset,format,kindName}){
         <div><small>素材类型</small><span>{kindName(asset.kind)}{asset.kind==='other'?'':` · ${materialKindDetails.find(([id])=>id===asset.kindDetail)?.[1]||'待细分'}`}</span></div>
         <div><small>耗材类型</small><span>{asset.nonConsumable===true?'非消耗品':'消耗品'}</span></div>
         <div><small>材质与质感</small><span>{(asset.materialTags||[]).join('、')||'待记录'}</span></div>
-      </div><div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div></>;
+      </div>{showTags&&<div className="detail-tags">{tags.map(tag=><span key={tag}>{tag}</span>)}</div>}</>;
 }
 
 export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,kindName,format,onAction,assets=[],projects=[],seriesList=[],inventoryRecords=[],onInventoryRecordCommit,loadInventoryPhoto,onSelectSimilar,onCloseSimilar,onFindSimilar,onExportPrint,fromSimilar=false,reopenSimilarToken=0,reopenSimilarScrollY=0,account='browser'}){
@@ -2135,12 +2135,14 @@ function OfflineStorageStatus({state,cloudEnabled}){
 
 function useInventoryColors(available,account,load,state){
   const [snapshot,setSnapshot]=useState(null);
+  // Metadata-only refreshes must not clear the colour results for a frame.
+  const imageKey=useMemo(()=>JSON.stringify(available.map(a=>[a.id,a.blobId,a.imageHash,a.staticPath])),[available]);
   const loader=useRef(load);loader.current=load;
   useEffect(()=>{
     let live=true;
     const values=new Map(),rows=[];
     const profiles=new Map(matchingVectorsForState(state).map(row=>[row.assetId,row]));
-    const publish=progress=>setSnapshot({account,available,values:new Map(values),progress});
+    const publish=progress=>setSnapshot({account,imageKey,values:new Map(values),progress});
     async function run(){
       publish(true);
       // Read cached colours first, then load only missing low-resolution covers.
@@ -2173,17 +2175,17 @@ function useInventoryColors(available,account,load,state){
     }
     run();
     return ()=>{live=false;};
-  },[account,available,state]);
+  },[account,imageKey,state]);
   return useMemo(()=>{
     const items=swatches.map(item=>({...item,count:0,assetIDs:[]}));
     const entries=[];
-    const current=snapshot?.account===account&&snapshot?.available===available;
+    const current=snapshot?.account===account&&snapshot?.imageKey===imageKey;
     if(current)for(const asset of available){
       const colors=snapshot.values.get(asset.id),group=items[colors?.bucket];
       if(group){group.count++;group.assetIDs.push(asset.id);entries.push({asset,palette:colors.palette});}
     }
     return {items,entries,progress:!current||snapshot.progress};
-  },[available,account,snapshot]);
+  },[available,account,snapshot,imageKey]);
 }
 
 export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPhoto,loadColorCover,source,onAction}){
@@ -2837,7 +2839,7 @@ function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,fo
         <div className="match-detail-meta">
           <span>素材库 / {path||OUTSIDE_TITLE}</span>
           <span>{canLocate&&polygons.length?`照片中标出了 ${polygons.length} 处匹配位置`:'暂无定位信息'}</span>
-          <AssetFacts asset={asset} format={format} kindName={materialKindName}/>
+          <AssetFacts asset={asset} format={format} kindName={materialKindName} showTags={false}/>
           <InventoryStats asset={asset} inventoryRecords={state.inventoryRecords} projects={state.projects}/>
         </div>
       </div>
@@ -2986,7 +2988,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             <>对结果不满意？用 <strong>区域编辑</strong> 调整分割颗粒度；有遗漏或边界不准时，用 <strong>调整框选</strong> 重新识别。</>}</small>:null}
         </>}
       </div></section>
-      <section className="panel import-inspector">{!matching?<h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>:null}
+      <section className="panel import-inspector"><h2>{snapshot?'页面与颜色校正':work?'准备页面':'检查识别结果'}</h2>
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <div className="import-paper-size-heading"><label htmlFor="paper-size">{snapshot?'页面规格':'纸张尺寸'}</label>
             {!snapshot&&!matching?<button type="button" className="import-paper-rerun" disabled={busy} onClick={()=>onAction('import-recalibrate-recognize')}>重新校正识别</button>:null}</div>
