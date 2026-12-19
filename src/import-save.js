@@ -30,7 +30,6 @@ export function primeImportCandidateStorage(candidate,recognitionPixels=900){
       stored.cutout.arrayBuffer().then(bytes=>sha256Hex(bytes)).then(hash=>'sha256:'+hash),
       extractAlphaMask(stored.cutout,{maxEdge})
     ]);
-    if(systemAttributes.colorDistribution)systemAttributes.colorDistribution.imageHash=imageHash;
     return {stored,systemAttributes,imageHash,encodedMask};
   })();
   preparedStorage.set(candidate,{blob:candidate.blob,frame,width:candidate.width,
