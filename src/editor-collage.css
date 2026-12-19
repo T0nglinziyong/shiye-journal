@@ -31,7 +31,6 @@ body.editing .collage-picker .canvas-picker-grid button[data-material-id]>*{poin
 body.editing .fabric-selected-actions{border-radius:24px;background:#fffefa;border:1px solid #22332920;box-shadow:0 4px 18px #172f2524,0 1px 3px #172f2510;gap:2px;padding:3px;z-index:120}
 body.editing .fabric-selected-actions button{width:40px;min-width:40px;height:40px;min-height:40px;border-radius:50%;color:#36483e}
 body.editing .fabric-selected-actions button .shiye-icon{width:19px;height:19px}
-body.editing .fabric-selected-actions button[aria-disabled="true"]{opacity:.4;filter:grayscale(1);cursor:not-allowed}
 body.editing .fabric-selected-actions button:last-child{color:#ab5446}
 body.editing .fabric-selected-actions button.collage-match{background:#e5efe3;color:#356549}
 @media (hover:hover) and (pointer:fine){body.editing .fabric-selected-actions button:hover{background:#dce8dc}}
