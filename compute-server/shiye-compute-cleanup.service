@@ -4,7 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-StateDirectory=shiye-compute
+StateDirectory=shiye-compute-activity
 StateDirectoryMode=0700
 Environment=SHIYE_CLEANUP_ON_ACTIVITY=1
 Type=oneshot

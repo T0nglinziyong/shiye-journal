@@ -4,7 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-StateDirectory=shiye-compute
+StateDirectory=shiye-compute-activity
 StateDirectoryMode=0700
 Type=simple
 WorkingDirectory=/home/linziyong/Desktop/拾页项目/shiye-cover-fix
