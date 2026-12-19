@@ -15,6 +15,7 @@ const {command,evaluate,wait,click,sleep}=browser;
 try{
   await wait('.series-grid');
   await click('[data-route="matching"]','.matching-page');
+  assert.equal(await evaluate('document.querySelector(".match-stage-section h2").textContent'),'临时画布');
   await click('.match-shelf-tabs [role="tab"]:nth-child(2)');
   await click('[data-match-asset="lower-red"] [data-act="basket"]');
   await click('[data-match-asset="upper-blue"] [data-act="basket"]');
@@ -22,13 +23,14 @@ try{
   await wait('.upper-canvas');
   await sleep(350);
   // Locate the blue material independently of automatic placement.
-  const pos=await evaluate(`(()=>{const c=document.querySelector('#canvas-page .lower-canvas');
+  const blue=()=>evaluate(`(()=>{const c=document.querySelector('#canvas-page .lower-canvas');
     const b=c.getBoundingClientRect(),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
     let n=0,x=0,y=0;
     for(let i=0;i<p.length;i+=4)if(p[i+2]>p[i+1]+100){
       n++;x+=i/4%c.width;y+=Math.floor(i/4/c.width);
     }
     return {n,x:b.x+b.width*x/n/c.width,y:b.y+b.height*y/n/c.height}})()`);
+  const pos=await blue();
   assert.ok(pos.n,JSON.stringify(pos));
   const center={x:pos.x,y:pos.y};
   for(const type of ['mousePressed','mouseReleased'])await command('Input.dispatchMouseEvent',
@@ -36,10 +38,29 @@ try{
   await wait('.fabric-selected-actions [aria-label="编辑对象"]');
   const scissors='.fabric-selected-actions [aria-label="剪切选中对象"]';
   assert.ok(await evaluate(`!!document.querySelector('.fabric-selected-actions [aria-label="找搭配"]')`));
-  assert.ok(await evaluate(`getComputedStyle(document.querySelector('${scissors}[aria-disabled="true"]')).opacity<1`));
-  await click(scissors);
-  assert.match(await evaluate('document.querySelector("#toast").textContent'),/进入手帐本/);
+  await evaluate('window.confirm=()=>{window.prompted=true;return false}');
+  await click(scissors,'.fabric-cut-panel');
+  await click('.fabric-cut-presets button:first-child','.fabric-cut-actions button.primary:enabled');
+  await click('.fabric-cut-actions button.primary');
+  await sleep(150);
+  await click('.fabric-cut-panel .floating-scene-panel-actions button.primary');
+  await sleep(500);
   assert.equal(await evaluate('!!document.querySelector(".fabric-cut-panel")'),false);
+  const cut=await blue();
+  assert.ok(cut.n>pos.n*.3&&cut.n<pos.n*.8,JSON.stringify({cut,pos}));
+  await click('[data-act="back-works"]','.match-canvas-scene .lower-canvas');
+  await sleep(420);
+  await click('[data-act="match-canvas-enter"]','#canvas-page .upper-canvas');
+  await sleep(420);
+  assert.ok(Math.abs((await blue()).n-cut.n)<pos.n*.03,"cut area survives return without selection handles");
+  for(const type of ['mousePressed','mouseReleased'])await command('Input.dispatchMouseEvent',
+    {type,x:center.x,y:center.y-24,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+  await click('[aria-label="复制对象"]');
+  await sleep(350);
+  assert.ok(await evaluate('!window.prompted'));
+  assert.ok((await blue()).n>cut.n);
+  await click('[data-act="undo"]');
+  await sleep(250);
   await click('[data-val="lasso"]');
   await sleep(250);
   const lasso=await evaluate(`(()=>{const b=document.querySelector('.upper-canvas').getBoundingClientRect();
@@ -50,5 +71,12 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,...lasso[0]});
   await click('[aria-label="组合所选对象"]:enabled','[aria-label="解开组合"]');
   await click('[aria-label="解开组合"]','[aria-label="组合所选对象"]:enabled');
+  await sleep(200);
+  await click('.mobile-editor-more','.mobile-editor-more-menu');
+  await click('.mobile-editor-more-menu>button:first-child','.matching-target-list');
+  await click('.matching-target-list + button','#blank-create-confirm');
+  await click('#blank-create-confirm','.editor-page-overview-trigger');
+  await sleep(600);
+  assert.ok(Math.abs((await blue()).n-cut.n)<pos.n*.03,'notebook keeps the same visible fragments');
   assert.deepEqual(browser.errors,[]);
 }finally{await browser.close();}

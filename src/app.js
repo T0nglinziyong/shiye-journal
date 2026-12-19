@@ -1494,10 +1494,9 @@ function updateEditorInspector(id,value){
     if(!entry)throw Error('请先选择一个图层');
     let parsed;try{parsed=JSON.parse(value);}catch{throw Error('请输入合法的 JSON 几何数据');}
     if(entry.kind!=='material')throw Error('请选择实体素材');
-    if(!confirm('确认修改这件素材的实体裁片几何？操作仍会检查来源范围和材料用量。'))return;
     const confirmation=confirmSceneCapability([findSceneNode(d,entry.value.id)],'material.geometry');
     checkpoint();editMaterialGeometry(d,entry.value.id,parsed,state.assets,{policy:USER_SCENE_POLICY,confirmation});
-    saveProject();if(!state.inspectorSession)render();toast('裁片与工艺已应用');return;
+    saveProject();if(!state.inspectorSession)render();return;
   }
   const numeric={'inspector-x':'x','inspector-y':'y','inspector-width':'width','inspector-height':'height',
     'inspector-rotation':'rotation','inspector-z':'zIndex',
@@ -1834,10 +1833,8 @@ function handle(action,id,value){
 }
 async function runAppAction(action,id,value){try{
   if(state.route==='editor'&&state.activeProject?.matchingTemporary&&
-    (/^fabric-cut-/.test(action)||
-      action==='fabric-tool'&&value==='scissors'||
-      ['work-pages-toggle','work-page-add','work-page-add-before','work-page-delete',
-        'work-display-mode'].includes(action))){
+    ['work-pages-toggle','work-page-add','work-page-add-before','work-page-delete',
+      'work-display-mode'].includes(action)){
     toast('请进入手帐本使用该功能');return;
   }
   if(state.route==='editor'&&state.cutSession&&
@@ -2480,7 +2477,7 @@ async function runAppAction(action,id,value){try{
     const selected=session.steps[0].selectedID;
     state.cutSession=null;state.cutPreview=null;
     state.selected=selected;state.multiSelected=selected?[selected]:[];
-    state.tool=state.toolHighlight='select';render();toast('已放弃本次剪刀操作');break;
+    state.tool=state.toolHighlight='select';render();break;
   }
   case 'fabric-cut-finish':{
     const session=state.cutSession;if(!session)break;
@@ -2498,7 +2495,7 @@ async function runAppAction(action,id,value){try{
       saveProject();
     }else state.cutSession=null;
     state.cutPreview=null;state.tool=state.toolHighlight='select';
-    render();toast('剪刀操作已完成');break;
+    render();break;
   }
   case 'fabric-cut-reset-mask':{
     const session=state.cutSession,d=current();if(!session||!d||!state.selected)break;
@@ -2506,7 +2503,7 @@ async function runAppAction(action,id,value){try{
       const trial=restoreSceneMasks(d,state.selected,{last:id==='last'});
       validateUserSceneEdit(d,trial,state.assets);
       acceptSceneEditStep(session,trial,state.selected);
-      state.cutPreview=null;render();toast(id==='last'?'已撤回上一层蒙版':'已恢复当前裁片完整显示');
+      state.cutPreview=null;render();
     }catch(error){toast(error.message||'无法恢复蒙版');}
     break;
   }
@@ -2528,7 +2525,7 @@ async function runAppAction(action,id,value){try{
       state.cutPreview=null;
       state.selected=selected;
       state.multiSelected=state.selected?[state.selected]:[];
-      render();toast(preview.spec.operation==='mask'?'蒙版已加入本次操作':'裁片已加入本次操作，可继续剪切');
+      render();
     }catch(error){console.error('剪切应用失败',error);
       state.cutPreview={...preview,error:error.message||'无法完成剪切'};render();
       recordRuntimeIssue('handled',error,state.route,{phase:'canvas-cut-confirm'});
@@ -2542,7 +2539,7 @@ async function runAppAction(action,id,value){try{
       const plan=rejoinMaterialPieces(d,ids,state.assets);
       validateUserSceneEdit(d,plan.draft,state.assets);
       acceptSceneEditStep(session,plan.draft,plan.nodeID);
-      state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];state.cutPreview=null;render();toast('裁片已拼回');
+      state.selected=plan.nodeID;state.multiSelected=[plan.nodeID];state.cutPreview=null;render();
     }catch(error){toast(error.message||'裁片无法拼回');}
     break;
   }
@@ -2739,7 +2736,7 @@ async function runAppAction(action,id,value){try{
   case 'fabric-lasso-copy':{
     const d=current(),ids=action==='duplicate'?[state.selected].filter(Boolean):state.multiSelected||[];if(!d||!ids.length)break;
     ids.forEach(key=>assertSceneEditable(d,key));
-    const context=confirmVisualCopy(d,ids);if(!context)break;
+    const context=visualCopyContext(d,ids);
     checkpoint();const copies=copySceneLasso(d,ids,uid,action==='duplicate'?
       {...context,offset:{x:25,y:25}}:context);
     state.tool='select';
@@ -2787,7 +2784,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-group-copy':{
     const d=current(),groupID=state.selected;if(!d||findSceneNode(d,groupID)?.type!=='group')break;
-    const context=confirmVisualCopy(d,[groupID]);if(!context)break;
+    const context=visualCopyContext(d,[groupID]);
     const trial=attachSceneV2(structuredClone(d));
     duplicateSceneGroup(trial,groupID,()=>uid(),context);
     validateUserSceneEdit(d,trial,state.assets);
@@ -3216,11 +3213,10 @@ async function runAppAction(action,id,value){try{
   case 'tutorial':openOverlay(createElement(OnboardingDialog,{onClose:closeOverlay}));break;
   case 'help':{openOverlay(createElement(HelpDialog,{onClose:closeOverlay,onExport:async()=>{const {runtimeIssueReport}=await import('./runtime-diagnostics.js');download(new Blob([runtimeIssueReport()],{type:'application/json'}),'拾页运行诊断.json');}}));break;}case 'settings-open':if(publicSite&&value==='AI 与创作')break;captureSettings();await actionStore.dispatch({type:'settings/section',payload:{section:value}});break;case 'settings-back':if(state.settingsSection){captureSettings();await actionStore.dispatch({type:'settings/section',payload:{section:null}});}else navigateBack(settingsSession?.returnRoute||'series');break;case 'settings-save':{captureSettings();const cfg=state.aiSettings;if(!cfg.model.trim())throw Error('请输入模型 ID');const endpoint=new URL(cfg.endpoint);if(endpoint.protocol!=='https:')throw Error('API 地址必须使用 HTTPS');if(cfg.provider!=='custom'&&endpoint.host!==new URL(AI_PROVIDERS[cfg.provider].endpoint).host)throw Error('服务商与 API 地址不一致；自定义地址请选“自定义兼容接口”');const returnRoute=settingsSession?.returnRoute||'series';if(cloudEnabled){await db.transaction(['meta'],tx=>{tx.objectStore('meta').put(cloudPreferencesRecord(state.preferences));tx.objectStore('meta').put(cloudAISettingsRecord(cfg));});}state.aiSettings=saveAISettings(cfg);state.preferences=savePreferences(state.preferences);deferredSyncedPreferences=null;deferredSyncedAISettings=null;settingsSession=null;state.settingsSection=null;navigateBack(returnRoute);toast('设置已保存');break;}
 }}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'action'});toast(e.message||'操作失败');}}
-function confirmVisualCopy(draft,ids){
+function visualCopyContext(draft,ids){
   const selected=new Set(ids),materials=sceneLayerEntries(draft,{hidden:true})
     .filter(entry=>entry.kind==='material'&&(selected.has(entry.value.id)||entry.parents.some(parent=>selected.has(parent.id))))
     .map(entry=>findSceneNode(draft,entry.value.id));
-  if(materials.length&&!confirm('复制的素材仅作为视觉参考，不会增加真实库存。确认复制？'))return null;
   return {policy:USER_SCENE_POLICY,...(materials.length?{confirmation:confirmSceneCapability(materials,'material.visualCopy')}:{})};
 }
 function editSelected(fn){const d=current(),e=editorEntry(d).find(x=>x.value.id===state.selected);if(!e&&state.selected)return;
@@ -3403,7 +3399,6 @@ async function addMatchingCanvasToBook(targetID,{newBook=false}={}){
   state.activeProject=notebook;state.activeDraft=page.id;state.zoom=1;
   state.offlineEditingReturnID=null;resetEditorHistory(state);state.tool='select';
   route('editor');
-  toast('已复制到手帐本；搭配画布已保留');
 }
 async function openMatchingDestination(){
   if(state.route==='matching')captureMatchingDirection();

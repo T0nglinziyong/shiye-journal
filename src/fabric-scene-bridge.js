@@ -105,7 +105,8 @@ export function createFabricSceneBridge(fabric,{assetURL=()=>null,canvasSize=()=
   const containsMaterial=nodes=>(nodes||[]).some(child=>child.type==='material'||
     child.type==='group'&&containsMaterial(child.children));
   async function fromNode(node){
-    if(!node||node.hidden||node.isHidden||!includeParked&&(node.isParked||node.parked))return null;
+    if(!node||node.hidden||node.isHidden)return null;
+    if((node.isParked||node.parked)&&!(typeof includeParked==='function'?includeParked(node):includeParked))return null;
     if(node.vectorMask)validateVectorMask(node.vectorMask);
     if(node.type==='group'){
       const children=(await Promise.all(sceneDisplaySiblings(node.children||[]).map(fromNode))).filter(Boolean);
