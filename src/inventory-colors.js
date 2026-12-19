@@ -2,11 +2,11 @@
 export const swatches=['红','橙','黄','黄绿','绿','青绿','青','天蓝','蓝','紫','洋红','粉','黑','灰','白']
   .map((name,i)=>({name,id:'color-'+i,paint:['#ca7065','#db985b','#e0be58','#a3b562','#6aa672','#62aa8e',
     '#54a5a9','#6b9dca','#7887c1','#a486c5','#bd7eaf','#d78096','#373e38','#a5aaa2','#fff'][i]}));
-export function dominantBucket(data){
+export function dominantBucket(data,weighted=false){
   const votes=Array(15).fill(0);
   for(let i=0;i<data.length;i+=4){
     const alpha=data[i+3]/255;
-    if(alpha<.2)continue;
+    if(!weighted&&alpha<.2)continue;
     const r=data[i],g=data[i+1],b=data[i+2],hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
     const hue=hi===r?(g-b)/d:hi===g?2+(b-r)/d:4+(r-g)/d;
     const index=hi<48?12:d<21?(lo>218?14:13):Math.round((hue+6)*2)%12;
@@ -17,11 +17,13 @@ export function dominantBucket(data){
 }
 export async function sampleThumbnail(url){
   const img=new Image();img.src=url;await img.decode();
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(1,256/Math.max(img.naturalWidth,img.naturalHeight));
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
   const ctx=canvas.getContext('2d');
-  ctx.drawImage(img,0,0,32,32);
-  const pixels=ctx.getImageData(0,0,32,32).data;
-  return {bucket:dominantBucket(pixels),palette:extractPalette(pixels)};
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  return colorDistribution(ctx.getImageData(0,0,canvas.width,canvas.height).data);
 }
 
 // Linear sRGB to OKLab. Squared Cartesian distance is used for nearest colours.
@@ -44,52 +46,144 @@ export function wheelRGB(hue,light,saturation){
   };
   return [channel(0),channel(8),channel(4)];
 }
-// Bound the working set before alpha-weighted clustering. Avoid seeding a
-// cluster from a single antialiased pixel at the edge of a large sticker.
-export function extractPalette(data){
+// Sparse 24 hue x 7 lightness x 3 saturation histogram, plus 7 neutrals.
+// Store the actual alpha-weighted mean RGB and summed alpha in each occupied
+// cell. Integer mass preserves even small accents without rounded percentages.
+export function colorDistribution(data){
   const bins=new Map();
   for(let i=0;i<data.length;i+=4){
-    const w=data[i+3]/255;if(w<.2)continue;
-    const key=(data[i]>>4)*256+(data[i+1]>>4)*16+(data[i+2]>>4);
+    const a=data[i+3];if(!a)continue;
+    const r=data[i],g=data[i+1],b=data[i+2];
+    const hi=Math.max(r,g,b),lo=Math.min(r,g,b),delta=hi-lo,sum=hi+lo;
+    const light=Math.min(6,Math.floor(sum*7/510));
+    let key=light;
+    if(delta>=12){
+      const hue=hi===r?(g-b)/delta:hi===g?2+(b-r)/delta:4+(r-g)/delta;
+      const sat=Math.min(2,Math.floor(3*delta/Math.min(sum,510-sum)));
+      key+=7*(1+sat+3*(Math.round((hue+6)*4)%24));
+    }
     let bin=bins.get(key);
-    if(!bin){bin={rgb:[0,0,0],w:0};bins.set(key,bin);}
-    bin.w+=w;
-    for(let j=0;j<3;j++)bin.rgb[j]+=data[i+j]*w;
+    if(!bin){bin=[0,0,0,0];bins.set(key,bin);}
+    bin[0]+=r*a;bin[1]+=g*a;bin[2]+=b*a;bin[3]+=a;
   }
-  const points=[...bins.values()].sort((a,b)=>b.w-a.w);
-  if(!points.length)return [];
-  for(const p of points){p.rgb=p.rgb.map(v=>Math.round(v/p.w));p.lab=lab(p.rgb);}
-  let centers=[points[0].lab];
-  while(centers.length<5){
-    let best,score=0;
-    for(const p of points){
-      const d=Math.min(...centers.map(c=>distance(c,p.lab)));
-      if(d>.0036&&d*p.w>score){best=p.lab;score=d*p.w;}
-    }
-    if(!best)break;
-    centers.push(best);
+  const cells=[];
+  for(const [r,g,b,mass] of bins.values()){
+    cells.push((Math.round(r/mass)<<16)|(Math.round(g/mass)<<8)|Math.round(b/mass),mass);
   }
-  let groups;
-  for(let pass=0;pass<5;pass++){
-    groups=centers.map(()=>({rgb:[0,0,0],w:0}));
-    for(const p of points){
-      let nearest=0,min=Infinity;
-      for(let i=0;i<centers.length;i++){
-        const d=distance(centers[i],p.lab);if(d<min){nearest=i;min=d;}
-      }
-      const g=groups[nearest];g.w+=p.w;
-      for(let j=0;j<3;j++)g.rgb[j]+=p.rgb[j]*p.w;
-    }
-    groups=groups.filter(g=>g.w>0);
-    for(const g of groups){g.rgb=g.rgb.map(v=>Math.round(v/g.w));g.lab=lab(g.rgb);}
-    centers=groups.map(g=>g.lab);
+  return {version:2,bucket:dominantBucket(data,true),cells};
+}
+
+export function unpackDistribution(record){
+  const cells=record?.cells;
+  if(record?.version!==2||!Array.isArray(cells)||!cells.length||cells.length%2||
+    cells.length>1022||!swatches[record.bucket])return null;
+  const palette=[];
+  let total=0;
+  for(let i=0;i<cells.length;i+=2){
+    const code=cells[i],w=cells[i+1];
+    if(!Number.isInteger(code)||code<0||code>0xffffff||!Number.isFinite(w)||w<=0)return null;
+    const rgb=[code>>16,(code>>8)&255,code&255];
+    palette.push({rgb,lab:lab(rgb),w});total+=w;
   }
-  const total=groups.reduce((n,g)=>n+g.w,0);
-  return groups.sort((a,b)=>b.w-a.w).map(g=>({...g,w:g.w/total}));
+  for(const p of palette)p.w/=total;
+  return {bucket:record.bucket,palette};
 }
 
 // Every cluster votes in proportion to its visible area. A smooth OKLab
 // neighbourhood lets nearby shades contribute without a hard bin boundary.
 export function colorAffinity(palette,target){
   return palette.reduce((sum,p)=>sum+p.w*Math.exp(-distance(p.lab,target)/.022),0);
+}
+
+// Old recommendation zones provide an immediate estimate until a detailed
+// histogram is available. Never persist those medians as measured pixels.
+export function storedColors(asset,row){
+  const saved=asset.systemAttributes?.colorDistribution;
+  if(saved?.imageHash&&saved.imageHash===asset.imageHash){
+    const result=unpackDistribution(saved);
+    if(result)return result;
+  }
+  const profile=row&&row.assetId===asset.id&&row.blobId===asset.blobId&&
+    row.imageHash===(asset.imageHash||'blob:'+asset.blobId)?row.profile:null;
+  const pairs=profile?.colors;
+  if(!Array.isArray(pairs)||!pairs.length)return null;
+  const palette=[],pixels=[];
+  for(const pair of pairs){
+    if(!Array.isArray(pair))return null;
+    const [code,w]=pair;
+    if(!/^#[a-f0-9]{6}$/i.test(code)||!Number.isFinite(w)||w<=0||w>1)return null;
+    const rgb=code.slice(1).match(/../g).map(v=>parseInt(v,16));
+    palette.push({rgb,lab:lab(rgb),w});
+    pixels.push(...rgb,w*255);
+  }
+  return {bucket:dominantBucket(pixels,true),palette};
+}
+
+// Older assets get a disposable local measurement. Keep it off synced records
+// and invalidate the ranking when the image or its measurement changes.
+const measured=new WeakMap();
+let revision=0;
+export function registerColors(asset,colors){
+  if(!colors)return;
+  const {imageHash,blobId,staticPath}=asset;
+  const before=measured.get(asset);
+  if(before&&before.imageHash===imageHash&&before.blobId===blobId&&before.staticPath===staticPath)return;
+  measured.set(asset,{imageHash,blobId,staticPath,colors,revision:++revision});
+}
+function currentMeasurement(asset){
+  const entry=measured.get(asset);
+  return entry&&entry.imageHash===asset.imageHash&&entry.blobId===asset.blobId&&entry.staticPath===asset.staticPath?entry:null;
+}
+export const colorRevision=asset=>currentMeasurement(asset)?.revision||0;
+
+// Trilinear interpolation shares mass between adjacent OKLab cells.
+// Compare sparse distributions instead of testing all pairs of pixels.
+const featureCache=new WeakMap();
+function features(asset){
+  const record=asset.systemAttributes?.colorDistribution;
+  const imported=record?.imageHash&&record.imageHash===asset.imageHash;
+  const source=imported?record:currentMeasurement(asset);
+  if(!source)return null;
+  if(featureCache.has(source))return featureCache.get(source);
+  const colors=imported?unpackDistribution(record):source.colors;
+  if(!colors)return null;
+  const bins=new Map();
+  for(const {lab:[l,a,b],w} of colors.palette){
+    const x=l*5,y=a*8,z=b*8;
+    const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
+    for(let u=i;u<=i+1;u++)for(let v=j;v<=j+1;v++)for(let t=k;t<=k+1;t++){
+      const mass=w*(1-Math.abs(x-u))*(1-Math.abs(y-v))*(1-Math.abs(z-t));
+      if(mass>0){
+        const key=u*256+v*16+t;
+        bins.set(key,(bins.get(key)||0)+mass);
+      }
+    }
+  }
+  featureCache.set(source,bins);
+  return bins;
+}
+
+export function pageColorScorer(selected,coreIDs){
+  const page=new Map();
+  let total=0,available=0;
+  for(const anchor of selected){
+    const weight=coreIDs.includes(anchor.id)?3:1;
+    total+=weight;
+    const bins=features(anchor);
+    if(!bins)continue;
+    available+=weight;
+    for(const [key,mass] of bins)page.set(key,(page.get(key)||0)+weight*mass);
+  }
+  if(!available)return null;
+  for(const [key,mass] of page)page.set(key,mass/available);
+  return (asset,prior)=>{
+    const bins=features(asset);
+    if(!bins)return prior;
+    // Bhattacharyya coefficient in [0,1]. When some anchors have no data,
+    // fall back proportionally to the existing semantic and visual score.
+    let overlap=0;
+    for(const [key,mass] of bins)overlap+=Math.sqrt(mass*(page.get(key)||0));
+    const weight=.5*available/total;
+    return prior*(1-weight)+10*Math.min(1,overlap)*weight;
+  };
 }

@@ -1,3 +1,4 @@
+import {refreshImageAttributes} from './material-image-attributes.js';
 import {renderHighResolutionCutout} from './cutout-full-resolution.js';
 import {materialStorageBlobs} from './material-storage-resolution.js';
 import {rotateMaterialPNG,rotatedPhysicalSize,wrapDisplayRotation} from './material-display-rotation.js';
@@ -27,6 +28,7 @@ export async function applyMaterialDisplayRotation(db,previous,next,{canCommit=(
   const image=(await materialStorageBlobs(rotated,rotated,width,height)).cutout;
   const asset={...next,physicalWidthMM:width,physicalHeightMM:height,
     imageHash:'sha256:'+await sha256Hex(await image.arrayBuffer()),updatedAt:new Date().toISOString()};
+  await refreshImageAttributes(asset,image);
   if(!canCommit())throw new DOMException('素材旋转已取消','AbortError');
   await db.transaction(['assets','blobs'],tx=>{
     tx.objectStore('assets').put(asset);

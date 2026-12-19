@@ -1,3 +1,4 @@
+import {refreshImageAttributes} from './material-image-attributes.js';
 import {creationMaterial,confirmedImprint,applyImprint} from './creation-material.js';
 import {addQuantity,validInventoryQuantity} from './inventory-quantity.js';
 import {folderRecords,catalogIndex,OUTSIDE,OUTSIDE_META,outsideSeries,saveHierarchy} from './library-hierarchy.js';
@@ -3865,6 +3866,7 @@ async function openCutoutCheck(id,candidate=null){
         physicalWidthMM:width||a.physicalWidthMM,physicalHeightMM:height||a.physicalHeightMM,
         candidateFrameBlobId:frameId,initialMaskBlobId:baselineId,finalMaskBlobId:nextMaskId,
         updatedAt:new Date().toISOString()};
+      await refreshImageAttributes(updated,blob);
       await db.transaction(['assets','blobs'],tx=>{
         tx.objectStore('assets').put(updated);
         tx.objectStore('blobs').put({id:a.blobId,data:blob});
