@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {extractScheme,paletteScorer} from '../src/palette-search.js';
+import {extractScheme,paletteScorer,limitPalette} from '../src/palette-search.js';
 import {lab} from '../src/inventory-colors.js';
 
 const blue=[91,144,194],red=[223,40,52],white=[255,255,255];
@@ -25,4 +25,15 @@ test('reference palette ignores transparent padding and measures visible area',(
   const data=[...blue,255,...blue,255,...blue,255,...red,255,...white,0];
   assert.deepEqual(extractScheme(data),[{rgb:blue,w:.75},{rgb:red,w:.25}]);
   assert.deepEqual(extractScheme([...white,0]),[]);
+});
+
+test('photo and restored palettes are limited to six normalized colors',()=>{
+  const rgb=[blue,red,white,[0,0,0],[255,255,0],[0,255,0],[255,0,255],[0,255,255]];
+  const colors=rgb.map(rgb=>({rgb,w:1/8}));
+  const saved=limitPalette({colors,choice:7});
+  assert.equal(saved.choice,5);
+  for(const result of [saved.colors,extractScheme(rgb.flatMap(c=>[...c,255]))]){
+    assert.equal(result.length,6);
+    assert.ok(Math.abs(result.reduce((sum,c)=>sum+c.w,0)-1)<1e-6);
+  }
 });
