@@ -307,3 +307,16 @@ test('control uses five weights, and new vectors invalidate a nonempty basket ra
  state.accountId='other';
  assert.ok(matchingRecommendations(state).every(x=>!x.vector));
 });
+
+test('measured colour area responds to core weighting without changing other directions',()=>{
+ const make=(id,red)=>({id,title:id,kind:'sticker',reviewStatus:'ready',imageHash:id,
+   systemAttributes:{colorDistribution:{version:2,bucket:0,imageHash:id,cells:[0xff0000,red,0x0000ff,100-red]}}});
+ const assets=[make('a',95),make('b',5),make('c',80),make('d',20)];
+ const score=core=>scoreRecommendationCandidates({assets,basket:['a','b'],coreIDs:[core]}).map(r=>r.directionScores);
+ const [c,d]=score('a'),[otherC,otherD]=score('b');
+ assert.ok(c['配色协调']>d['配色协调']);
+ assert.ok(otherC['配色协调']<otherD['配色协调']);
+ for(const key in c)if(key!=='配色协调')assert.equal(c[key],otherC[key]);
+ assets[2].imageHash='changed';
+ assert.equal(score('a')[0]['配色协调'],score('b')[0]['配色协调']);
+});

@@ -118,3 +118,72 @@ export function storedColors(asset,row){
   }
   return {bucket:dominantBucket(pixels,true),palette};
 }
+
+// Older assets get a disposable local measurement. Keep it off synced records
+// and invalidate the ranking when the image or its measurement changes.
+const measured=new WeakMap();
+let revision=0;
+export function registerColors(asset,colors){
+  if(!colors)return;
+  const {imageHash,blobId,staticPath}=asset;
+  const before=measured.get(asset);
+  if(before&&before.imageHash===imageHash&&before.blobId===blobId&&before.staticPath===staticPath)return;
+  measured.set(asset,{imageHash,blobId,staticPath,colors,revision:++revision});
+}
+function currentMeasurement(asset){
+  const entry=measured.get(asset);
+  return entry&&entry.imageHash===asset.imageHash&&entry.blobId===asset.blobId&&entry.staticPath===asset.staticPath?entry:null;
+}
+export const colorRevision=asset=>currentMeasurement(asset)?.revision||0;
+
+// Trilinear interpolation shares mass between adjacent OKLab cells.
+// Compare sparse distributions instead of testing all pairs of pixels.
+const featureCache=new WeakMap();
+function features(asset){
+  const record=asset.systemAttributes?.colorDistribution;
+  const imported=record?.imageHash&&record.imageHash===asset.imageHash;
+  const source=imported?record:currentMeasurement(asset);
+  if(!source)return null;
+  if(featureCache.has(source))return featureCache.get(source);
+  const colors=imported?unpackDistribution(record):source.colors;
+  if(!colors)return null;
+  const bins=new Map();
+  for(const {lab:[l,a,b],w} of colors.palette){
+    const x=l*5,y=a*8,z=b*8;
+    const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);
+    for(let u=i;u<=i+1;u++)for(let v=j;v<=j+1;v++)for(let t=k;t<=k+1;t++){
+      const mass=w*(1-Math.abs(x-u))*(1-Math.abs(y-v))*(1-Math.abs(z-t));
+      if(mass>0){
+        const key=u*256+v*16+t;
+        bins.set(key,(bins.get(key)||0)+mass);
+      }
+    }
+  }
+  featureCache.set(source,bins);
+  return bins;
+}
+
+export function pageColorScorer(selected,coreIDs){
+  const page=new Map();
+  let total=0,available=0;
+  for(const anchor of selected){
+    const weight=coreIDs.includes(anchor.id)?3:1;
+    total+=weight;
+    const bins=features(anchor);
+    if(!bins)continue;
+    available+=weight;
+    for(const [key,mass] of bins)page.set(key,(page.get(key)||0)+weight*mass);
+  }
+  if(!available)return null;
+  for(const [key,mass] of page)page.set(key,mass/available);
+  return (asset,prior)=>{
+    const bins=features(asset);
+    if(!bins)return prior;
+    // Bhattacharyya coefficient in [0,1]. When some anchors have no data,
+    // fall back proportionally to the existing semantic and visual score.
+    let overlap=0;
+    for(const [key,mass] of bins)overlap+=Math.sqrt(mass*(page.get(key)||0));
+    const weight=.5*available/total;
+    return prior*(1-weight)+10*Math.min(1,overlap)*weight;
+  };
+}

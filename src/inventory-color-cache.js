@@ -1,5 +1,5 @@
 import {privateCache} from './private-cache.js';
-import {sampleThumbnail,unpackDistribution,storedColors} from './inventory-colors.js';
+import {sampleThumbnail,unpackDistribution,storedColors,registerColors} from './inventory-colors.js';
 
 const pending=new Map();
 const owner=account=>(import.meta.env?.VITE_SHIYE_CLOUDBASE_ENV_ID||'cloud')+':'+account;
@@ -16,7 +16,10 @@ export function readColors(account,asset,load){
     if(colors.bucket!=null)await privateCache.put(owner(account),id,{version,colors}).catch(()=>{});
     return unpackDistribution(colors);
   })().finally(()=>pending.delete(key)));
-  return pending.get(key);
+  return pending.get(key).then(colors=>{
+    if(colorKey(asset)===version)registerColors(asset,colors);
+    return colors;
+  });
 }
 
 // Reuse covers already loaded for browsing or generated during import.
