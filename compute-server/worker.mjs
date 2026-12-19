@@ -1,3 +1,4 @@
+import {signals} from './work-signals.mjs';
 import {openJournalDisk} from './journal-disk-cache.mjs';
 import {createJournalCache,journalInputs,textureLimit,colourLimit} from './journal-feature-cache.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -378,10 +379,7 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
     }
     if(missing.length<60)break;
   }
-  if(embedded>0&&env.XDG_RUNTIME_DIR){
-    await writeFile(path.join(env.XDG_RUNTIME_DIR,'shiye-vectors-updated'),'',{mode:0o600})
-      .catch(()=>console.warn('Profile notification deferred to scheduled reconciliation'));
-  }
+  if(embedded>0)await signals.mark('profiles').catch(()=>console.error('Profile signal failed'));
   return {indexed,embedded};
 }
 async function processJob(job){
@@ -406,6 +404,7 @@ async function processJob(job){
       const finished=await rpc('shiye_finish_compute_job_v1',{
         p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
       if(finished?.status!=='completed')throw Error('Index completion not committed');
+      rememberCompletion(job.id);
       await notify(job.id);
       console.log('Indexed material features',job.id,indexed,'image embeddings',embedded,
         'timing',JSON.stringify({queueMs:stages.queueMs,totalMs:Math.round(performance.now()-started)}));
@@ -417,8 +416,8 @@ async function processJob(job){
       journalCache.prepare(job.user_id).catch(()=>null).finally(()=>{
         stages.indexSyncMs=Math.round(performance.now()-started);
       }):null;
-    const {data:bytes,reused}=snapshot?await readMatchInput(job,download):{data:await download(job.input_path)};
-    if(snapshot)Object.assign(stages,{inputReused:reused,inputBytes:bytes.length});
+    const {data:bytes,reused}=await readPhotoInput(job,download);
+    Object.assign(stages,{inputReused:reused,inputBytes:bytes.length});
     const photoKey=snapshot&&!job.parameters?.manualBoxes?.length&&job.model==='sift-v2'?
       createHash('sha256').update(bytes).digest('hex'):null;
     await writeFile(input,bytes);
@@ -441,6 +440,7 @@ async function processJob(job){
       if(finished?.status!=='completed')throw Error('Job completion not committed');
       stages.commitMs=Math.round(performance.now()-commitAt);
       const notifying=performance.now();
+      rememberCompletion(job.id);
       await notify(job.id);
       stages.notifyMs=Math.round(performance.now()-notifying);
       console.log('Completed journal match',job.id,'candidates',manifest.matches.length,
@@ -481,10 +481,15 @@ async function processJob(job){
     await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
     stages.uploadMs=Math.round(performance.now()-started-stages.downloadMs-stages.modelMs-(stages.orientationMs||0));
     stage='commit';
+    const commitAt=performance.now();
     const finished=await rpc('shiye_finish_compute_job_v1',{
       p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
     if(finished?.status!=='completed')throw Error('Job completion not committed');
+    stages.commitMs=Math.round(performance.now()-commitAt);
+    const notifying=performance.now();
+    rememberCompletion(job.id);
     await notify(job.id);
+    stages.notifyMs=Math.round(performance.now()-notifying);
     console.log('Completed job',job.id,'objects',manifest.objects.length,'timing',JSON.stringify({
       ...stages,...(modelResponse?.timing?{modelDetail:modelResponse.timing}:{}),
       totalMs:Math.round(performance.now()-started)}));
@@ -508,7 +513,13 @@ async function processJob(job){
     }catch(finishError){console.error('Failed to update job',job.id,finishError.message);}
   }finally{await rm(temp,{recursive:true,force:true});}
 }
-const notices=new Map();
+const notices=new Map(),completedNotices=new Map();
+// A late QoS 1 delivery or an already in-flight browser retry can arrive
+// after commit. Never suppress a queued/failed attempt or another job.
+function rememberCompletion(id){
+  if(completedNotices.size>=512)completedNotices.delete(completedNotices.keys().next().value);
+  completedNotices.set(id,Date.now()+120000);
+}
 const lanes=createJobLanePool({slots:jobSlots,
   // Notifications wake the pool; PostgreSQL chooses the next job fairly.
   // Claiming the hinted ID directly lets one account with many fast uploads
@@ -518,7 +529,7 @@ const lanes=createJobLanePool({slots:jobSlots,
     const job=await rpc('shiye_claim_compute_job_v1',{p_worker_id:workerID,p_id:null});
     const notice=notices.get(job?.id);
     notices.delete(job?.id);
-    if(job?.kind==='journal-material-match'){
+    if(job?.id){
       job.matchTimings={claimMs:Date.now()-at};
       if(notice){
         job.matchTimings.noticeToClaimMs=at-notice;
@@ -527,7 +538,10 @@ const lanes=createJobLanePool({slots:jobSlots,
     }
     return job;
   },
-  process:job=>processJob(job),
+  process:async job=>{
+    try{await processJob(job);}
+    finally{await signals.mark('cleanup').catch(()=>console.error('Cleanup signal failed'));}
+  },
   notifyFailed:id=>uuid.test(id)?notify(id):Promise.resolve(),
   onError:error=>console.error('Compute lane stopped:',error.message)});
 const query=async(table,params)=>{
@@ -535,12 +549,15 @@ const query=async(table,params)=>{
   const response=await fetch(url,{headers:{...auth,accept:'application/json'},signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw Error('CloudBase creative query failed: HTTP '+response.status);return response.json();
 };
-const readMatchInput=journalInputs();
+const readPhotoInput=journalInputs();
 const journalCache=env.SHIYE_JOURNAL_CACHE==='off'?null:createJournalCache(query,
   env.SHIYE_JOURNAL_DISK==='off'?null:openJournalDisk(env.SHIYE_JOURNAL_DISK||
     path.join(os.homedir(),'.cache','shiye-compute','journal-v1'),env.SHIYE_CLOUDBASE_ENV_ID));
 const creative=env.SHIYE_CREATIVE_API_KEY?createCreativeWorker({key:env.SHIYE_CREATIVE_API_KEY,dns:env.SHIYE_CREATIVE_DNS||'system',samRoot,rpc,
-  store:{download,upload},notify:id=>notify(id,'/api/creative-worker-notify'),
+  store:{download,upload},notify:async id=>{
+    await signals.mark('creative').catch(()=>console.error('Creative cleanup signal failed'));
+    await notify(id,'/api/creative-worker-notify');
+  },
   lookupRecords:async(userID,store,ids)=>query('shiye_records',{select:'id,record',user_id:'eq.'+userID,store:'eq.'+store,id:'in.('+ids.join(',')+')',limit:String(ids.length)}),
   listCheckpoints:id=>query('shiye_creative_checkpoints',{select:'job_id,seq,object_path,object_hash',job_id:'eq.'+id,order:'seq.asc',limit:'512'}),
   lookup:async id=>(await query('shiye_creative_jobs',{select:'id,status,lease_until',id:'eq.'+id}))[0],
@@ -561,6 +578,7 @@ client.on('message',(incoming,bytes)=>{
   try{const event=JSON.parse(bytes.toString());
     if(!uuid.test(event.jobId))return;
     if(event.type==='job_queued'){
+      if(completedNotices.get(event.jobId)>Date.now())return;
       if(!notices.has(event.jobId))notices.set(event.jobId,Date.now());
       if(notices.size>512)notices.delete(notices.keys().next().value);
       lanes.hint(event.jobId);

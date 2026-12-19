@@ -12,6 +12,7 @@ export const CLOUD_API_ROUTES=Object.freeze({
   '/api/classify-project':'POST',
   '/api/realtime-notify':'POST',
   '/api/realtime-session':'GET',
+  '/api/job-prepare':'POST',
   '/api/job-submit':'POST',
   '/api/worker-notify':'POST',
   '/api/creative-submit':'POST',

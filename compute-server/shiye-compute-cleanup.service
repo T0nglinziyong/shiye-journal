@@ -4,6 +4,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+StateDirectory=shiye-compute
+StateDirectoryMode=0700
+Environment=SHIYE_CLEANUP_ON_ACTIVITY=1
 Type=oneshot
 WorkingDirectory=/home/linziyong/Desktop/拾页项目/shiye-cover-fix
 EnvironmentFile=/home/linziyong/.config/shiye-compute/worker.env

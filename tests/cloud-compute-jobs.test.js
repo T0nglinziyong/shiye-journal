@@ -17,9 +17,9 @@ async function moduleUnderTest(){
         ?`export const cloudClient=()=>globalThis.__computeMock.client;
           export const cloudStorage=()=>globalThis.__computeMock.storage;
           export const requireCloudUser=async()=>({id:${JSON.stringify(userID)}});`
-        :`export const cloudApiRequest=async()=>globalThis.__computeMock.jobHint?.()||{ok:true};`,loader:'js'}));
+        :`export const cloudApiRequest=async(path)=>globalThis.__computeMock.jobHint?.(path)||{ok:true};`,loader:'js'}));
     }}]});
-  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64')+'#'+crypto.randomUUID());
 }
 
 test('manual match box reuses the owner-scoped corrected page in CloudBase',async()=>{
@@ -38,6 +38,7 @@ test('manual match box reuses the owner-scoped corrected page in CloudBase',asyn
     assert.equal(calls[0][2],`${userID}/compute/${id}/input.png`);
     assert.equal(calls[1][1],'shiye_enqueue_compute_job_v1');
     assert.equal(calls[1][2].p_input_path,calls[0][2]);
+    assert.equal(calls[1][2].p_parameters.copiedFrom,sourceID);
   }finally{delete globalThis.__computeMock;}
 });
 
@@ -206,4 +207,28 @@ test('packed SAM soft alpha retains subpixel edges and enclosed holes',()=>{
  const encoded=Buffer.from(zlibSync(input)).toString('base64');
  assert.deepEqual([...decodeSamMaskAlpha(encoded,4,2)],[...input]);
  assert.throws(()=>decodeSamMaskAlpha(encoded,5,2),/长度/);
+});
+
+test('burst upload and match share one prepare, MQTT preempts waiting without an initial database read',async()=>{
+  const events=[],before={window:globalThis.window,document:globalThis.document};
+  globalThis.window=new EventTarget();globalThis.document=new EventTarget();
+  let reads=0,release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  globalThis.__computeMock={jobHint:path=>{events.push(path);return pending;},
+    storage:{from:()=>({upload:async()=>{events.push('upload');return {data:{}};},
+      download:async()=>({data:new Blob([JSON.stringify({version:1,width:20,height:20,matches:[]})])})})},
+    client:{rpc:async()=>({data:{status:'queued'}}),from:()=>({select:()=>({eq:(_,id)=>({single:async()=>{
+      reads++;return {data:{id,status:'completed',result_path:`${userID}/compute/${id}/result.json`}};}})})})}};
+  try{
+    const api=await moduleUnderTest();
+    const page=new Blob(['photo'],{type:'image/png'});
+    await api.submitSegmentationJob(page,{model:'sam2-small'});
+    const id=await api.submitJournalMaterialMatch(page);
+    assert.deepEqual(events,['/api/job-prepare','upload','/api/job-submit','upload','/api/job-submit']);
+    const result=api.waitForJournalMaterialMatch(id);
+    assert.equal(reads,0);
+    window.dispatchEvent(new CustomEvent('shiye-compute-job-notice',{detail:{jobId:id}}));
+    assert.deepEqual((await result).matches,[]);
+    assert.equal(reads,1);
+  }finally{release({ok:true});delete globalThis.__computeMock;Object.assign(globalThis,before);}
 });
