@@ -1,4 +1,4 @@
-import {swatches,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
+import {insightSwatches,dominantShade,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
 import {readColors} from './inventory-color-cache.js';
 import {InventoryPalette} from './react-inventory-palette.jsx';
 import {showDialog} from './input-focus.js';
@@ -1458,17 +1458,15 @@ function FabricSelectedActions({material=false,onAction,mode='object',canUngroup
     <button type="button" title="复制" aria-label={collective?'复制套选对象':group?'复制组合':'复制对象'}
       onClick={()=>onAction(collective?'fabric-lasso-copy':group?'fabric-group-copy':'duplicate')}
       dangerouslySetInnerHTML={{__html:iconMarkup('copy')}}/>
-    {group&&!temporary?<button type="button" title="编辑" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
-    {!temporary?<button type="button" title={collective||group?canUngroup?'解开组合':'组合':'编辑'} aria-label={collective||group?
+    {group?<button type="button" title="编辑" aria-label="编辑组合" onClick={()=>onAction('fabric-inspector-open')} dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>:null}
+    <button type="button" title={collective||group?canUngroup?'解开组合':'组合':'编辑'} aria-label={collective||group?
       canUngroup?'解开组合':'组合所选对象':'编辑对象'}
       disabled={collective&&!canUngroup&&count<2}
       onClick={()=>onAction(collective||group?'fabric-selection-toggle-group':'fabric-inspector-open')}
-      dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>:
-      <button type="button" title="编辑" aria-label="对象属性" onClick={()=>onAction('fabric-inspector-open')}
-        dangerouslySetInnerHTML={{__html:iconMarkup('pen')}}/>}
-    {!temporary?<button type="button" title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
-      dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>:null}
-    {material&&!temporary?<button type="button" className="collage-match" title="找搭配" aria-label="找搭配"
+      dangerouslySetInnerHTML={{__html:iconMarkup(collective||group?canUngroup?'ungroup':'group':'pen')}}/>
+    <button type="button" aria-disabled={temporary||undefined} title="剪切" aria-label="剪切选中对象" onClick={()=>onAction('fabric-cut-open')}
+      dangerouslySetInnerHTML={{__html:iconMarkup('scissors')}}/>
+    {material?<button type="button" className="collage-match" title="找搭配" aria-label="找搭配"
       onClick={()=>onAction('show-match')}
       dangerouslySetInnerHTML={{__html:iconMarkup('sparkles')}}/>:null}
     <button type="button" title="删除" aria-label={collective?'删除套选对象':group?'删除组合':'删除对象'}
@@ -2177,11 +2175,11 @@ function useInventoryColors(available,account,load,state){
     return ()=>{live=false;};
   },[account,imageKey,state]);
   return useMemo(()=>{
-    const items=swatches.map(item=>({...item,count:0,assetIDs:[]}));
+    const items=insightSwatches.map(item=>({...item,count:0,assetIDs:[]}));
     const entries=[];
     const current=snapshot?.account===account&&snapshot?.imageKey===imageKey;
     if(current)for(const asset of available){
-      const colors=snapshot.values.get(asset.id),group=items[colors?.bucket];
+      const colors=snapshot.values.get(asset.id),group=items[dominantShade(colors?.palette)];
       if(group){group.count++;group.assetIDs.push(asset.id);entries.push({asset,palette:colors.palette});}
     }
     return {items,entries,progress:!current||snapshot.progress};
@@ -2807,9 +2805,6 @@ function matchInspectionProgress(record,candidateCount){
   return candidateCount?`${prefix} · 正在查找已有素材…`:'等待页面校正';
 }
 
-const matchMaskPath=rings=>(rings||[]).map(ring=>ring.length>=3?
-  `M${ring.map(point=>point.join(' ')).join('L')}Z`:'').join('');
-
 function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,format}){
   const [position,setPosition]=useState(false);
   const canLocate=!!(photo&&result?.width&&result?.height);
@@ -2832,7 +2827,7 @@ function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,fo
             {position&&canLocate?<svg viewBox={`0 0 ${result.width} ${result.height}`} aria-label="在照片中的位置">
               <image href={photo} width={result.width} height={result.height}/>
               {polygons.map((item,i)=><polygon key={i} points={item.polygon.map(p=>p.join(',')).join(' ')}
-                fill="#ffb94942" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
+                fill="none" stroke="#e64829" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
             </svg>:<RouteImage asset={asset} source={source} priority viewMode="original"/>}
           </div>
         </div>
@@ -2959,8 +2954,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div></div>
         {!snapshot&&previewing?<p>检查边缘和文字方向，必要时返回调整。</p>:null}
         <div className={`photo-preview ${scanning?'is-scanning':''}`} id="crop-preview" ref={previewRef} style={landscapePreview?{'--import-landscape-ratio':String(previewBitmap.width/previewBitmap.height)}:undefined}><img src={source} alt={snapshot?'页面预览':previewing?'校正结果':'待检查照片'}/><div id="crop-frame" hidden/>{matching&&activeMatch?.matchResult&&!previewing&&!state.editingPaperCorners&&!state.importSamMerging?<svg className="journal-inspection-overlay" viewBox={`0 0 ${activeMatch.matchResult.width} ${activeMatch.matchResult.height}`} preserveAspectRatio="xMidYMid meet" aria-label={publicSite?'已识别素材位置':'已识别素材与圆形位置'}>
-          {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask reliable" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
-          {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}>{item.maskContours?.length?<path className="match-mask uncertain" d={matchMaskPath(item.maskContours)} fillRule="evenodd"/>:null}<polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
+          {matchView.reliable.map((item,index)=><g key={`${item.assetId}-${index}`}><polygon className="reliable" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>{index+1}</text></g>)}
+          {matchView.uncertain.filter(item=>item.polygon?.length===4).map((item,index)=><g key={`maybe-${item.assetId}-${index}`}><polygon className="uncertain" points={item.polygon.map(point=>point.join(',')).join(' ')}/><text x={item.polygon[0][0]} y={item.polygon[0][1]}>?</text></g>)}
           {!publicSite&&matchView.circles.map((item,index)=><rect key={`shape-${index}`} className="shape" x={item.bbox[0]} y={item.bbox[1]} width={item.bbox[2]-item.bbox[0]} height={item.bbox[3]-item.bbox[1]}/>)}
         </svg>:null}{showRegions?<SamRegionOverlay regions={draft?.regions||candidates}
           frameSize={state.correctedBitmap||state.importBitmap}

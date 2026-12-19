@@ -28,11 +28,11 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
   const maxSideCount=Math.max(0,...['left','right'].map(side=>
     sectors.filter(sector=>sector.side===side).length));
   const chartHeight=Math.max(220,32+(maxSideCount-1)*22);
-  const centerY=chartHeight/2;
+  const centerY=chartHeight/2,radius=79;
   for(const sector of sectors){
-    sector.targetY=centerY-72*Math.cos(sector.middle);
-    sector.edgeX=170+65*Math.sin(sector.middle);
-    sector.edgeY=centerY-65*Math.cos(sector.middle);
+    sector.targetY=centerY-(radius+7)*Math.cos(sector.middle);
+    sector.edgeX=170+radius*Math.sin(sector.middle);
+    sector.edgeY=centerY-radius*Math.cos(sector.middle);
   }
   for(const side of ['left','right']){
     const group=sectors.filter(sector=>sector.side===side).sort((a,b)=>a.targetY-b.targetY);
@@ -48,8 +48,8 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
   return <div className="inventory-kind-pie-layout">
     <svg className="inventory-kind-pie" viewBox={`0 0 340 ${chartHeight}`} role="img" aria-label={`${label}比例`}>
       {sectors.map(({item,index,start,end})=><path key={item.id}
-          d={sortedItems.length===1?`M 170 ${centerY-65} A 65 65 0 1 1 169.999 ${centerY-65} Z`:
-            slicePath(start,end,170,centerY,65)}
+          d={sortedItems.length===1?`M 170 ${centerY-radius} A ${radius} ${radius} 0 1 1 169.999 ${centerY-radius} Z`:
+            slicePath(start,end,170,centerY,radius)}
           fill={item.paint||pieColors[index%pieColors.length]} stroke="#fffefa" strokeWidth="1.5"
           className="inventory-kind-slice" data-selected={selected===item.id?'true':undefined}
           onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
@@ -57,14 +57,15 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
           tabIndex="0" role="button" aria-label={`${item.name}，${item.count} ${unit}`} aria-pressed={selected===item.id}>
           <title>{item.name} · {item.count} {unit}</title>
         </path>)}
-      <circle cx="170" cy={centerY} r="34" fill="#fffefa" pointerEvents="none"/>
+      <circle cx="170" cy={centerY} r={radius} fill="none" stroke="#33463322" pointerEvents="none"/>
+      <circle cx="170" cy={centerY} r="39" fill="#fffefa" pointerEvents="none"/>
       <text x="170" y={centerY-3} textAnchor="middle" className="inventory-kind-pie-total">{total}</text>
       <text x="170" y={centerY+9} textAnchor="middle" className="inventory-kind-pie-label">{unit}</text>
       {sectors.map(sector=>{
         const {item,index,side,edgeX,edgeY,labelY}=sector;
-        const left=side==='left',lineEnd=left?94:246,labelX=left?85:255;
-        const elbowX=left?104:236;
-        const shortened=[...item.name].slice(0,5).join('')+([...item.name].length>5?'…':'');
+        const left=side==='left',lineEnd=left?84:256,labelX=left?76:264;
+        const elbowX=left?90:250;
+        const shortened=[...item.name].slice(0,4).join('')+([...item.name].length>4?'…':'');
         return <g key={`label-${item.id}`} className="inventory-kind-callout" tabIndex="0"
           role="button" aria-label={`${item.name}，${item.count} ${unit}`}
           aria-pressed={selected===item.id}
