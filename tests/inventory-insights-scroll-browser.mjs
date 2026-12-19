@@ -39,12 +39,13 @@ try{
       const singleColumn=buttons.length===6&&buttons.every((b,i)=>b.left===buttons[0].left&&(!i||b.top>=buttons[i-1].bottom));
       const singleRow=buttons.length===6&&buttons.every((b,i)=>b.top===buttons[0].top&&(!i||b.left>=buttons[i-1].right));
       const wheel=rect('.palette-wheel'),slider=rect('.palette-saturation input');
-      const vertical=slider.height>slider.width&&wheel.right<=buttons[0].left&&slider.left>=buttons.at(-1).right;
+      const rightTrack=slider.width>slider.height&&slider.left>=wheel.right&&slider.top>=buttons[0].bottom&&
+        slider.bottom<=rect('.palette-samples').top&&slider.right<=panel.right;
       const horizontal=slider.width>slider.height&&slider.top>=wheel.bottom;
-      return {singleColumn,singleRow,vertical,horizontal,wheel:wheel.width,height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
+      return {singleColumn,singleRow,rightTrack,horizontal,wheel:wheel.width,height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
         fits:panel.right<=innerWidth&&panel.left>=0};
     })()`);
-    assert.ok(layout.fits&&(width>=700?layout.vertical&&layout.singleRow&&layout.wheel>195&&layout.wheel<=236:layout.horizontal&&layout.singleColumn&&layout.after&&layout.height<490),JSON.stringify({width,layout}));
+    assert.ok(layout.fits&&(width>=700?layout.rightTrack&&layout.singleRow&&layout.wheel>195&&layout.wheel<=236:layout.horizontal&&layout.singleColumn&&layout.after&&layout.height<490),JSON.stringify({width,layout}));
     await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
     const smallPieLabels=await browser.evaluate(`(()=>[...document.querySelectorAll('.inventory-kind-callout')]
       .filter(node=>/照片|卡片|胶带/.test(node.textContent)).map(node=>({
