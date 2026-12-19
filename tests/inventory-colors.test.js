@@ -31,11 +31,12 @@ import {materialImageAttributes} from '../src/material-image-attributes.js';
 
 test('reuse imported fractions or a matching profile only for the same image',async()=>{
   const data=[255,0,0,255,255,0,0,255,0,0,255,255,0,255,0,0];
-  const attrs=await materialImageAttributes({size:12},{decode:async()=>({width:4,height:1}),
+  const attrs=await materialImageAttributes(new Blob([new Uint8Array(data)]),{decode:async()=>({width:4,height:1}),
     createCanvas:()=>({getContext:()=>({drawImage(){},getImageData:()=>({data})})})});
-  const a={id:'a',blobId:'b',imageHash:'hash',systemAttributes:attrs};
-  attrs.colorDistribution.imageHash='hash';
-  const row={assetId:'a',blobId:'b',imageHash:'hash',profile:{colors:[['#0000ff',.9],['#ff0000',.1]]}};
+  const imageHash=attrs.colorDistribution.imageHash;
+  assert.match(imageHash,/^sha256:[0-9a-f]{64}$/);
+  const a={id:'a',blobId:'b',imageHash,systemAttributes:attrs};
+  const row={assetId:'a',blobId:'b',imageHash,profile:{colors:[['#0000ff',.9],['#ff0000',.1]]}};
   assert.equal(storedColors(a,row).bucket,0);
   assert.equal(storedColors(a,row).palette[0].w,2/3);
   assert.equal(storedColors({...a,systemAttributes:null},row).bucket,8);
