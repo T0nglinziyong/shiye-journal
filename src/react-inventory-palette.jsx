@@ -33,37 +33,42 @@ function generate(base,scheme){
       (i===1?base.light*.62:base.light+(100-base.light)*.48):base.light})}));
 }
 
+// Blend only near the joins. The hit areas still follow the exact weights.
+function sampleBackground(colors){
+  if(colors.length===1)return hex(colors[0].rgb);
+  let edge=0;
+  const stops=colors.map(({rgb,w})=>{
+    const start=edge;
+    edge+=100*w;
+    const inset='min(9px, '+(w*25)+'%)';
+    return hex(rgb)+' calc('+start+'% + '+inset+') calc('+edge+'% - '+inset+')';
+  });
+  return 'linear-gradient(to right,'+stops.join(',')+')';
+}
+
 export function InventoryPalette({total,initial,onSelect}){
   const [settings,setSettings]=useState(initial||{colors:[initialColor],choice:0,scheme:-1});
   const [message,setMessage]=useState('');
-  const input=useRef(null),drag=useRef(null),request=useRef(0);
+  const input=useRef(null),request=useRef(0);
   const {colors,choice,scheme}=settings,active=colors[choice];
   const tuning=settings.tuning||coordinates(active.rgb);
   const {hue,light,saturation}=tuning;
-  function update(colors,choice,scheme=-1,jump=false,tuning=null){
+  function update(colors,choice,scheme=-1,tuning=null){
     request.current++;
     setMessage('');
     const next={colors,choice,scheme,tuning};
     setSettings(next);
-    onSelect({type:'palette',settings:next},jump);
+    onSelect({type:'palette',settings:next});
   }
   function tune(change){
     const next={...tuning,...change};
     const edited=colors.map((c,i)=>i===choice?{...c,rgb:makeColor(next)}:c);
     update(scheme>=0&&choice===0?generate(next,scheme).map((c,i)=>({...c,w:colors[i].w})):edited,
-      choice,choice===0?scheme:-1,false,next);
+      choice,choice===0?scheme:-1,next);
   }
   function resize(index,value){
     const other=colors.reduce((sum,c,i)=>i===index?sum:sum+c.w,0);
-    update(colors.map((c,i)=>({...c,w:i===index?value:c.w/other*(1-value)})),choice,scheme,false,tuning);
-  }
-  function move(e){
-    const start=drag.current;
-    if(!start||start.id!==e.pointerId)return;
-    const {index,base,width,x}=start,a=base[index].w,b=base[index+1].w;
-    const min=Math.min(.025,(a+b)/3);
-    const delta=Math.max(min-a,Math.min(b-min,(e.clientX-x)/width));
-    update(base.map((c,i)=>({...c,w:c.w+(i===index?delta:i===index+1?-delta:0)})),choice,scheme,false,tuning);
+    update(colors.map((c,i)=>({...c,w:i===index?value:c.w/other*(1-value)})),choice,scheme,tuning);
   }
   async function upload(e){
     const file=e.target.files?.[0];e.target.value='';
@@ -112,19 +117,12 @@ export function InventoryPalette({total,initial,onSelect}){
       </div>
         <div className="palette-schemes" role="group" aria-label="配色方式">
           {schemes.map(([name,,note],i)=><button title={note} key={name} aria-pressed={scheme===i}
-            onClick={()=>update(generate(tuning,i),0,i,false,tuning)}>{name}</button>)}
+            onClick={()=>update(generate(tuning,i),0,i,tuning)}>{name}</button>)}
         </div>
       <div className="palette-options">
-        <p>{colors.length>1?'点色块调色，拖动分界线调比重':'点色环选色，或点 ＋ 添加颜色'}</p>
-        <div className="palette-samples">
+        <div className="palette-samples" style={{background:sampleBackground(colors)}}>
           {colors.map(({rgb,w},i)=><button key={i} aria-pressed={choice===i} aria-label={'颜色 '+(i+1)+' '+hex(rgb)}
-            style={{background:hex(rgb),flex:w}} onClick={()=>update(colors,i,scheme)}/>)}
-          {colors.slice(1).map((_,i)=><span key={i} className="palette-grip" aria-hidden="true"
-            style={{left:colors.slice(0,i+1).reduce((s,c)=>s+c.w,0)*100+'%'}}
-            onPointerDown={e=>{
-              e.currentTarget.setPointerCapture(e.pointerId);
-              drag.current={id:e.pointerId,x:e.clientX,width:e.currentTarget.parentNode.clientWidth,index:i,base:colors};
-            }} onPointerMove={move} onLostPointerCapture={()=>{drag.current=null;}}/>)}
+            style={{flex:w}} onClick={()=>update(colors,i,scheme)}/>)}
         </div>
         <div className="palette-chips" role="group" aria-label="当前配色">
           {colors.map((c,i)=><button key={i} aria-label={'选择颜色 '+(i+1)} aria-pressed={choice===i}
@@ -138,10 +136,6 @@ export function InventoryPalette({total,initial,onSelect}){
           {colors.length>1?<><label>比重<input aria-label="选中颜色比重" type="range" min="1" max="95"
             value={Math.round(active.w*100)} onChange={e=>resize(choice,+e.target.value/100)}/></label>
             <button onClick={()=>update(colors.filter((_,i)=>i!==choice).map(c=>({...c,w:c.w/(1-active.w)})),Math.max(0,choice-1))}>移除</button></>:null}
-        </div>
-        <div className="palette-search">
-          {colors.length>1?<button onClick={()=>update([{...active,w:1}],0)}>仅留此色</button>:null}
-          <button onClick={()=>update(colors,choice,scheme,true,tuning)}>查看相近素材</button>
         </div>
       </div>
     </div>

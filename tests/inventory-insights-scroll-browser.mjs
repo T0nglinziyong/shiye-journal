@@ -38,11 +38,13 @@ try{
       const buttons=[...document.querySelectorAll('.palette-schemes button')].map(b=>b.getBoundingClientRect());
       const singleColumn=buttons.length===6&&buttons.every((b,i)=>b.left===buttons[0].left&&(!i||b.top>=buttons[i-1].bottom));
       const singleRow=buttons.length===6&&buttons.every((b,i)=>b.top===buttons[0].top&&(!i||b.left>=buttons[i-1].right));
-      const wheel=rect('.palette-wheel');
-      return {singleColumn,singleRow,wheel:wheel.width,height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
+      const wheel=rect('.palette-wheel'),slider=rect('.palette-saturation input');
+      const vertical=slider.height>slider.width&&slider.left>=wheel.right&&slider.right<=buttons[0].left;
+      const horizontal=slider.width>slider.height&&slider.top>=wheel.bottom;
+      return {singleColumn,singleRow,vertical,horizontal,wheel:wheel.width,height:panel.height,after:panel.top>=keywords.bottom&&results.top>=panel.bottom,
         fits:panel.right<=innerWidth&&panel.left>=0};
     })()`);
-    assert.ok(layout.fits&&(width>=700?layout.singleRow&&layout.wheel>218:layout.singleColumn&&layout.after&&layout.height<490),JSON.stringify({width,layout}));
+    assert.ok(layout.fits&&(width>=700?layout.vertical&&layout.singleRow&&layout.wheel>218:layout.horizontal&&layout.singleColumn&&layout.after&&layout.height<490),JSON.stringify({width,layout}));
     await browser.click('[aria-label="素材类型显示方式"] button:first-child','.inventory-kind-callout');
     const smallPieLabels=await browser.evaluate(`(()=>[...document.querySelectorAll('.inventory-kind-callout')]
       .filter(node=>/照片|卡片|胶带/.test(node.textContent)).map(node=>({
@@ -349,17 +351,28 @@ try{
   const ratio=()=>browser.evaluate(`document.querySelector('.palette-samples button').getBoundingClientRect().width/
     document.querySelector('.palette-samples').getBoundingClientRect().width`);
   assert.ok(Math.abs(await ratio()-.75)<.01);
-  await browser.evaluate('document.querySelector(".palette-grip").scrollIntoView({block:"center",behavior:"instant"})');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-grip,.palette-search").length'),0);
+  assert.match(await browser.evaluate('getComputedStyle(document.querySelector(".palette-samples")).backgroundImage'),/linear-gradient/);
+  await browser.evaluate('document.querySelector(".palette-edit input[type=range]").scrollIntoView({block:"center",behavior:"instant"})');
   await browser.sleep(200);
-  const grip=await browser.evaluate(`(()=>{const b=document.querySelector('.palette-grip').getBoundingClientRect();
-    return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+  const track=await browser.evaluate(`(()=>{
+    const input=document.querySelector('.palette-edit input[type=range]'),b=input.getBoundingClientRect();
+    return {x:b.x,y:b.y+b.height/2,w:b.width,
+      protected:[input,input.closest('label'),document.querySelector('.palette-saturation')].every(n=>getComputedStyle(n).userSelect==='none')};
+  })()`);
+  assert.ok(track.protected);
   await browser.command('Emulation.setTouchEmulationEnabled',{enabled:true});
-  for(const [type,dx] of [['touchStart',0],['touchMove',-25],['touchMove',-90],['touchEnd',0]])
-    await browser.command('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:grip.x+dx,y:grip.y}]});
+  for(const [type,fraction] of [['touchStart',.75],['touchMove',.6],['touchMove',.32],['touchEnd',0]]){
+    await browser.command('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:track.x+track.w*fraction,y:track.y}]});
+    if(type==='touchStart')await browser.sleep(600);
+  }
   await browser.sleep(200);
-  assert.ok(await ratio()<.6);
+  assert.equal(await browser.evaluate('getSelection().toString()'),'');
+  assert.ok(await ratio()<.5);
   assert.ok(await browser.evaluate('document.documentElement.scrollWidth<=391'));
-  await browser.click('.palette-search button:first-child');
+  await browser.click('.palette-samples button:nth-child(2)');
+  await browser.click('.palette-edit button');
+  assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),1);
   await browser.wait('.inventory-insight-results .inventory-insight-empty');
   assert.equal(await browser.evaluate('document.querySelectorAll(".inventory-insight-asset").length'),0);
   assert.deepEqual(browser.errors,[]);

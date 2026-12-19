@@ -2404,10 +2404,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </div>
     </section>
     <InventoryPalette total={available.length} initial={initial?.focus?.settings}
-      onSelect={(next,jump)=>{
-        setFocus(next);setShown(24);
-        if(jump)requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
-      }}/>
+      onSelect={next=>{setFocus(next);setShown(24);}}/>
     <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
       aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
