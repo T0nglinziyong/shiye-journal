@@ -111,7 +111,7 @@ test('material match can reuse the already corrected source without reuploading 
     await submitJournalMaterialMatch(null,{sourceJobId:sourceID});
     assert.equal(calls[0][0],'copy');
     assert.equal(calls[0][1],`${userID}/compute/${sourceID}/input.png`);
-    assert.deepEqual(calls[1][2].p_parameters,{});
+    assert.deepEqual(calls[1][2].p_parameters,{copiedFrom:sourceID});
   }finally{delete globalThis.__computeMock;}
 });
 

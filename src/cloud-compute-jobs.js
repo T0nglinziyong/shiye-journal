@@ -95,7 +95,7 @@ async function readJob(jobId){
   return unwrap(result,'识别任务状态查询');
 }
 
-async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initialPollMs=2000}={}){
+async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initialPollMs=2000,firstHintMs=3000}={}){
   if(!uuid.test(jobId||''))throw Error('任务编号无效');
   let wake=()=>{},timer,lastHintRetry=Date.now(),hintRetries=0,
     hintUnavailable=false,hintAuthRequired=false;
@@ -140,7 +140,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       // re-sending near the 15-minute lease expiry so the client can recover
       // without an idle database scan on the GPU host.
       if((job.status==='queued'||job.status==='running'&&Date.now()>=deadline-16*60_000)&&
-        Date.now()-lastHintRetry>=(hintRetries===0?3000:10000)){
+        Date.now()-lastHintRetry>=(hintRetries===0?firstHintMs:10000)){
         lastHintRetry=Date.now();
         hintRetries++;
         try{
@@ -162,7 +162,8 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       // another 15-second wait after the model has already finished.
       const elapsed=30*60_000-(deadline-Date.now());
       if(notice!==beforeRead)continue;
-      await pause(elapsed<15000?initialPollMs:job.status==='queued'?8000:5000);
+      const checkQueued=job.status==='queued'&&!hintRetries;
+      await pause(checkQueued?Math.min(firstHintMs,initialPollMs):elapsed<15000?initialPollMs:job.status==='queued'?8000:5000);
     }
     throw Error('识别任务等待超时；结果仍保存在云端，可重新打开后检查');
   }finally{
@@ -190,9 +191,10 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     throw Error('手动匹配模式无效');
   const user=await requireCloudUser(),id=crypto.randomUUID();
   const inputPath=`${user.id}/compute/${id}/input.png`;
+  let copiedFrom;
   if(sourceJobId){
     try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),
-      '校正图复用');}
+      '校正图复用');copiedFrom=sourceJobId;}
     catch(error){
       if(![400,404].includes(Number(error?.status))||!file(pageBlob))throw error;
       unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),
@@ -202,7 +204,7 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
-    p_parameters:manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{},
+    p_parameters:{...(copiedFrom?{copiedFrom}:{}),...(manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{})},
     p_input_path:inputPath}),'匹配任务提交');
   wakeComputeJob(id,'匹配任务');
   return id;
@@ -292,7 +294,7 @@ export async function prepareMaterialImageEmbeddings({onProgress=()=>{}}={}){
 export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{},manualOnly=false}={}){
   // Reuse the durable job wait/retry mechanism, with a different result decoder.
   return waitForComputeResult(jobId,{signal,onStatus,decode:loadJournalMaterialResult,
-    initialPollMs:manualOnly?750:2000});
+    initialPollMs:manualOnly?750:2000,firstHintMs:1000});
 }
 
 async function loadJournalMaterialResult(job){

@@ -40,7 +40,7 @@ const browser=await browserHarness('shiye-journal-match-cache',
 const {evaluate,wait,click,sleep,errors}=browser;
 try{
   await wait('.series-grid');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-act="match-materials"]','.import-nav');
   await evaluate(`(async()=>{
     const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=850;

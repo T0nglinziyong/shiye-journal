@@ -10,6 +10,8 @@ const compatiblePaths=new Set([
   'compute-server/resource-compat.mjs',
   'compute-server/test-resource-compat.mjs',
   'compute-server/worker.mjs',
+  'compute-server/journal-feature-cache.mjs',
+  'compute-server/journal-disk-cache.mjs',
   'compute-server/match-journal-materials.py',
   'creative-agent/runtime/resources.mjs'
 ]);
