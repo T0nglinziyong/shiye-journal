@@ -81,7 +81,7 @@ try{
         const picture=dialog.querySelector('.match-detail-photos > '+('${view}'==='last'?'svg':'img'));
         const p=picture.getBoundingClientRect(),m=meta.getBoundingClientRect();
         return [p.width>0&&p.height>0,${width}<700?p.bottom<=m.top:p.right<=m.left,
-          dialog.scrollWidth<=dialog.clientWidth,meta.textContent.includes('库存余量'),meta.textContent.includes('素材类型')];
+          dialog.scrollWidth<=dialog.clientWidth,['余量','累计入库','累计消耗'].every(label=>meta.textContent.includes(label)),meta.textContent.includes('素材类型')];
       })()`);
       assert.deepEqual(layout,[true,true,true,true,true]);
     }

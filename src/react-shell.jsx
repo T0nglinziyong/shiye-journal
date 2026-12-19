@@ -119,6 +119,41 @@ let retainedWorksScope=null;
 let retainedWorksContent=null;
 let retainedWorksKey=null;
 let routeRenderKey=null;
+let inventoryPage=null;
+
+// Preserve the live charts, palette results and decoded covers only while
+// drilling into an asset. Detach the host so detail selectors stay isolated.
+function retainInventory(mode,scope,view,content){
+  if(inventoryPage&&(!mode||inventoryPage.scope!==scope)){
+    inventoryPage.host.remove();
+    inventoryPage.root.unmount();
+    inventoryPage=null;
+  }
+  if(mode==='detail'&&inventoryPage?.host.isConnected){
+    const {host}=inventoryPage;
+    inventoryPage.positions=Array.from(host.querySelectorAll('.inventory-insight-scroll'),el=>el.scrollTop);
+    host.remove();
+  }
+  if(mode!=='data')return false;
+  if(!inventoryPage){
+    const host=document.createElement('div');
+    host.style.display='contents';
+    inventoryPage={scope,host,root:createRoot(host)};
+  }
+  const page=inventoryPage;
+  if(!page.host.isConnected){
+    flushSync(()=>routeRoot.render(null));
+    routeRenderKey=null;
+    view.append(page.host);
+  }
+  flushSync(()=>page.root.render(<RegionBoundary route="data"
+    onBack={()=>shellActions.navigate?.('library')}>{content}</RegionBoundary>));
+  if(page.positions){
+    page.host.querySelectorAll('.inventory-insight-scroll').forEach((el,i)=>{el.scrollTop=page.positions[i]||0;});
+    page.positions=null;
+  }
+  return true;
+}
 
 function retainedWorksTree(mode){return <React.Activity mode={mode}>
   <RegionBoundary key={retainedWorksKey} route="works"
@@ -150,7 +185,7 @@ export function mountReactShell(){
   </section>));
 }
 
-export function renderReactPage(content,{preserveKey=null,retainWorks=false,accountScope=null,
+export function renderReactPage(content,{preserveKey=null,retainWorks=false,accountScope=null,inventoryMode=null,
   remountOnKeyChange=false}={}){
   if(!root)mountReactShell();
   if(!React.isValidElement(content))throw Error('页面必须由 React 组件渲染');
@@ -166,6 +201,7 @@ export function renderReactPage(content,{preserveKey=null,retainWorks=false,acco
     retainedWorksContent=null;retainedWorksKey=null;
     retainedWorksScope=accountScope;
   }
+  if(!inventoryMode)retainInventory(null,accountScope,view);
   if(retainWorks){
     ensureRetainedWorks();
     flushSync(()=>routeRoot.render(null));
@@ -179,6 +215,7 @@ export function renderReactPage(content,{preserveKey=null,retainWorks=false,acco
     if(retainedWorksContent)flushSync(()=>retainedWorksRoot.render(retainedWorksTree('hidden')));
     retainedWorksParking.append(retainedWorksHost);
   }
+  if(inventoryMode&&retainInventory(inventoryMode,accountScope,view,content))return;
   // Fabric wraps and manages canvas nodes outside React's ownership. Finish
   // unmounting the previous page before mounting the next active journal page.
   if(remountOnKeyChange&&routeRenderKey!==null&&routeRenderKey!==preserveKey)

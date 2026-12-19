@@ -177,11 +177,11 @@
 #view .detail-inventory-head strong svg{flex:none;width:23px;height:23px;color:#315c2b}
 #view .detail-inventory-head button{flex:none;padding:0;border:0;background:transparent;color:#315b34;font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
 #view .detail-inventory-head button:last-child span{font-size:20px;line-height:0;vertical-align:-1px}
-#view .detail-inventory-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;margin-top:11px;padding:10px 3px;border-radius:9px;background:linear-gradient(100deg,#f1f5ed,#f7f8f2 48%,#f0f4ec);text-align:center;color:#3b433a;font-size:12px}
-#view .detail-inventory-stats span{min-width:0;white-space:nowrap}
-#view .detail-inventory-stats span+span{border-left:1px solid #dce1d8}
-#view .detail-inventory-stats .detail-inventory-balance{color:#2c6326;font-size:14px;font-weight:600}
-#view .detail-inventory-stats b{font-size:27px;line-height:1;color:#275623}
+:is(#view,.match-detail-meta) .detail-inventory-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;margin-top:11px;padding:10px 3px;border-radius:9px;background:linear-gradient(100deg,#f1f5ed,#f7f8f2 48%,#f0f4ec);text-align:center;color:#3b433a;font-size:12px}
+:is(#view,.match-detail-meta) .detail-inventory-stats span{min-width:0;white-space:nowrap}
+:is(#view,.match-detail-meta) .detail-inventory-stats span+span{border-left:1px solid #dce1d8}
+:is(#view,.match-detail-meta) .detail-inventory-stats .detail-inventory-balance{color:#2c6326;font-size:14px;font-weight:600}
+:is(#view,.match-detail-meta) .detail-inventory-stats b{font-size:27px;line-height:1;color:#275623}
 .cloud-admin-panel.asset-inventory-dialog,.cloud-admin-panel.similar-assets-dialog{box-sizing:border-box;display:flex;flex-direction:column;width:min(780px,calc(100vw - 20px));height:min(88dvh,850px);max-height:min(88dvh,850px);overflow:hidden;padding:16px}
 .similar-assets-dialog .mini-assets{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .similar-assets-dialog .mini-asset{display:flex;flex-direction:column;align-items:stretch;gap:6px;align-self:start;text-align:left}
@@ -423,7 +423,7 @@
  .inventory-record-dialog .inventory-record-empty{grid-template-columns:38px minmax(0,1fr);height:55px}
  .inventory-record-dialog .inventory-record-quantity{grid-template-columns:26px minmax(0,1fr) 26px}
 }
-@media(max-width:380px){#view .detail-inventory-head{gap:7px}#view .detail-inventory-head strong{gap:5px;font-size:14px}#view .detail-inventory-head strong svg{width:20px;height:20px}#view .detail-inventory-head button{font-size:12px}#view .detail-inventory-stats{font-size:10px}#view .detail-inventory-stats .detail-inventory-balance{font-size:12px}#view .detail-inventory-stats b{font-size:23px}}
+@media(max-width:380px){#view .detail-inventory-head{gap:7px}#view .detail-inventory-head strong{gap:5px;font-size:14px}#view .detail-inventory-head strong svg{width:20px;height:20px}#view .detail-inventory-head button{font-size:12px}:is(#view,.match-detail-meta) .detail-inventory-stats{font-size:10px}:is(#view,.match-detail-meta) .detail-inventory-stats .detail-inventory-balance{font-size:12px}:is(#view,.match-detail-meta) .detail-inventory-stats b{font-size:23px}}
 /* Series context is a label beside the back action, never a floating heading. */
 #view .detail-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}
 #view .detail-topline .detail-back{display:inline-flex;align-items:center;gap:7px;flex:none;min-width:max-content;min-height:36px;padding:0;white-space:nowrap}
@@ -627,3 +627,6 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
 body.editing,body.editing *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.editing :is(input:not([type=range]),textarea,[contenteditable]:not([contenteditable=false])),
 body.editing [contenteditable=true] *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+:is(#view,dialog) .match-detail-meta .detail-inventory-stats{margin:0 0 10px}
+:is(#view,dialog) .match-detail-meta .detail-inventory-stats span{white-space:normal;overflow-wrap:anywhere;padding:0 3px}
+:is(#view,dialog) .match-detail-meta .detail-inventory-stats b{font-size:20px}

@@ -287,6 +287,28 @@ try{
   assert.equal(await browser.evaluate('document.querySelectorAll(".palette-samples button").length'),2);
   await browser.evaluate(`document.querySelector('.inventory-kind-slice[aria-label^="红，48"]').dispatchEvent(new MouseEvent("click",{bubbles:true}))`);
   assert.equal(await browser.evaluate('document.querySelector(".inventory-insight-results h2").textContent'),'红');
+  for(const target of ['.inventory-insight-results h2','.palette-samples button']){
+    if(target.includes('palette'))await browser.click(target);
+    await browser.wait('.inventory-insight-asset:nth-child(24)');
+    await browser.sleep(500);
+    const pos=await browser.evaluate(`(()=>{
+      const page=document.querySelector('.inventory-data-page');
+      page.dataset.returnTest='same';
+      const list=page.querySelector('.inventory-insight-results .inventory-insight-scroll');
+      list.scrollTop=210;
+      return [list.scrollTop,scrollY];
+    })()`);
+    assert.ok(pos[0]>0);
+    await browser.click('.inventory-insight-asset:nth-child(10)','.detail-columns');
+    await browser.click('[data-act="detail-back"]','.inventory-data-page');
+    await browser.sleep(300);
+    const restored=await browser.evaluate(`(()=>{
+      const page=document.querySelector('.inventory-data-page');
+      return [page.querySelector('.inventory-insight-results .inventory-insight-scroll').scrollTop,scrollY,page.dataset.returnTest];
+    })()`);
+    assert.equal(restored[2],'same');
+    assert.ok(Math.abs(restored[0]-pos[0])<3&&Math.abs(restored[1]-pos[1])<12,JSON.stringify({pos,restored}));
+  }
   assert.deepEqual(browser.errors,[]);
   console.log('Inventory insight cards fit responsive clouds while their lists scroll');
 }catch(error){

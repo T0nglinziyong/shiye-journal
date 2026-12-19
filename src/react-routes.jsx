@@ -1753,6 +1753,12 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   </>;
 }
 
+function InventoryStats({asset,inventoryRecords=[],projects=[]}){
+  return <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset,inventoryRecords)}</b> 件</span>
+          <span>累计入库 {asset.inventoryRecordTracking===true?recordedIntakeCount(asset.id,inventoryRecords):'—'} 件</span>
+          <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>;
+}
+
 function AssetFacts({asset,format,kindName}){
   const tags=tagGroups.flatMap(([key])=>asset[key]||[])
     .filter((tag,index,list)=>tag&&list.indexOf(tag)===index).sort((a,b)=>a.localeCompare(b,'zh-CN'));
@@ -1859,9 +1865,7 @@ export function AssetDetailPage({libraryFolders,onNavigate,asset,series,source,k
         <div className="detail-inventory-head"><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m16 2 13 8-13 8L3 10 16 2Z"/><path d="m3 15 13 8 13-8M3 20l13 8 13-8"/></svg>库存与使用</strong>
           <button type="button" onClick={()=>setInventoryOpen('new')}>＋ 记一笔</button>
           <button type="button" onClick={()=>setInventoryOpen('list')}>查看记录 <span aria-hidden="true">›</span></button></div>
-        <div className="detail-inventory-stats"><span className="detail-inventory-balance">余量 <b>{stockCount(asset,inventoryRecords)}</b> 件</span>
-          <span>累计入库 {asset.inventoryRecordTracking===true?recordedIntakeCount(asset.id,inventoryRecords):'—'} 件</span>
-          <span>累计消耗 {materialUsageCount(asset,projects,inventoryRecords)} 件</span></div>
+        <InventoryStats asset={asset} inventoryRecords={inventoryRecords} projects={projects}/>
       </section>:null}
       {!publicSite?<><p>{asset.isCreativePreset?'预设使用方式':'实物可用操作'}</p><p>✓ 整件使用　 ✓ 旋转摆放{asset.isCreativePreset?'　 ✓ 重复使用':''}</p></>:null}
       {publicSite&&materialProcessingEnabled&&!asset.isCreativePreset?<div className="mp-actions-v4">
@@ -2446,7 +2450,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
         aria-label="相关素材列表" onScroll={loadMoreResults}>
       {focused.length?<div className="inventory-insight-assets">{focused.slice(0,shown).map(asset=><button
         key={asset.id} type="button" className="inventory-insight-asset"
-        onClick={()=>onAction?.('detail',asset.id)}>
+        onClick={()=>{rememberSectionScroll();onAction?.('detail',asset.id);}}>
         <span className="inventory-insight-cover"><RouteImage asset={asset} source={source}/></span>
         <span className="inventory-insight-asset-name">{asset.title}</span>
       </button>)}</div>:<p className="inventory-insight-empty">{paletteResults&&colors.progress?'正在整理素材颜色…':'没有符合条件的素材。'}</p>}
@@ -2831,7 +2835,7 @@ function MatchAssetDetails({asset,state,source,photo,result,locations,onClose,fo
           </div>
         </div>
         <div className="match-detail-meta">
-          <strong>库存余量 {stockCount(asset,state.inventoryRecords||[])} 件</strong>
+          <InventoryStats asset={asset} inventoryRecords={state.inventoryRecords} projects={state.projects}/>
           <span>素材库 / {path||OUTSIDE_TITLE}</span>
           <span>{canLocate&&polygons.length?`照片中标出了 ${polygons.length} 处匹配位置`:'暂无定位信息'}</span>
           <AssetFacts asset={asset} format={format} kindName={materialKindName}/>

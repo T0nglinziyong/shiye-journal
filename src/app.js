@@ -1317,7 +1317,8 @@ function render(){
     state.route==='assetDetail'?state.detailAssetID:'',
     state.route==='projectPreview'?state.previewProjectID:''].join(':');
   renderReactPage(createElement(AssetOrganizationContext.Provider,{value:assetOrganization},reactPage||unavailableRoute()),
-    {preserveKey:routeIdentity,retainWorks:state.route==='works'&&
+    {preserveKey:routeIdentity,inventoryMode:state.route==='data'?'data':
+      state.route==='assetDetail'&&state.detailOrigin==='data'?'detail':null,retainWorks:state.route==='works'&&
       !['trash','templates'].includes(parity.workTab),accountScope:state.accountId||'browser',
       remountOnKeyChange:false});
   view.dataset.renderedRoute=state.route;
