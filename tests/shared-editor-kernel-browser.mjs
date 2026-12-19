@@ -7,6 +7,14 @@ const b=await browserHarness('shiye-shared-editor',url+'/tests/fixtures/fabric-p
  async({command})=>command('Emulation.setDeviceMetricsOverride',{width:1280,height:1000,deviceScaleFactor:1,mobile:false}));
 try{
  await b.wait('.upper-canvas');await b.sleep(500);
+ // Restore the masked fixture before exercising the editable text input.
+ await b.evaluate(`(async()=>{
+   const f=window.__fabricFixture;
+   const {restoreCutText}=await import('/src/scene-cut-ops.js');
+   f.draft.layers=restoreCutText(f.draft,'paper-text').draft.layers;
+   f.refresh();
+ })()`);
+ for(let i=0;i<80;i++){if(await b.evaluate('window.__fabricCanvas.getObjects().some(o=>o.sceneID==="paper-text"&&o.editable)'))break;await b.sleep(25);}
  // Settle the controlled selection before entering editing, as a user does
  // on the first click. Selection and editing must not race a React commit.
  await b.evaluate('window.__fabricFixture.select(["paper-text"])');
