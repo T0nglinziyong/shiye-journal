@@ -71,6 +71,22 @@ try{
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'));
   await click(".match-candidate-choice .import-review-candidate","dialog.match-asset-detail[open]");
   assert.ok(await evaluate('document.querySelector(".match-asset-detail .match-detail-meta").textContent.includes("素材库")'));
+  for(const width of [390,768,1280]){
+    await command('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});
+    for(const view of ['last','first']){
+      await click('.match-detail-switch button:'+view+'-child');
+      await sleep(100);
+      const layout=await evaluate(`(()=>{
+        const dialog=document.querySelector('.match-asset-detail'),meta=dialog.querySelector('.match-detail-meta');
+        const picture=dialog.querySelector('.match-detail-photos > '+('${view}'==='last'?'svg':'img'));
+        const p=picture.getBoundingClientRect(),m=meta.getBoundingClientRect();
+        return [p.width>0&&p.height>0,${width}<700?p.bottom<=m.top:p.right<=m.left,
+          dialog.scrollWidth<=dialog.clientWidth,['余量','累计入库','累计消耗'].every(label=>meta.textContent.includes(label)),meta.textContent.includes('素材类型')&&meta.lastElementChild.matches('.detail-inventory-stats')];
+      })()`);
+      assert.deepEqual(layout,[true,true,true,true,true]);
+    }
+  }
+  await command('Emulation.clearDeviceMetricsOverride');
   await click(".match-asset-detail header button");
   await click('.match-candidate-grid .match-candidate-choice .import-candidate-tile');
   assert.ok(await evaluate('!document.querySelector(".match-candidate-grid .match-candidate-choice .import-candidate-tile").classList.contains("selected")'));

@@ -1,3 +1,5 @@
+import {createJournalCache} from './journal-feature-cache.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
 import mqtt from 'mqtt';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -150,6 +152,8 @@ async function matchFinishedJournal(job,input,output,temp){
   if((job.parameters?.manualOnly!==undefined&&typeof job.parameters.manualOnly!=='boolean')||
     (manualOnly&&!manualBoxes.length))throw Error('Invalid manual-only match mode');
   const matchStarted=performance.now(),timing={};
+  // Check ownership, visibility and image versions during segmentation.
+  const snapshot=journalCache?.prepare(job.user_id).catch(()=>null);
   let segmentArgs=[];
   let segmentManifest=null;
   const fastOutput=path.join(temp,'fastsam-match');
@@ -202,7 +206,16 @@ async function matchFinishedJournal(job,input,output,temp){
     pageWords.segmentRegionCount=selected.length;
   }
   const databaseStarted=performance.now();
-  const [candidates,manualCandidates]=await Promise.all([
+  let local=null;
+  if(snapshot){
+    const index=await Promise.race([snapshot,delay(80,null)]);
+    if(index)try{
+      local=await journalCache.match(index,pageWords,manualOnly);
+    }catch{console.warn('Journal index refresh required; using database shortlist');}
+  }
+  timing.shortlist=local?'local':'rpc';
+  if(local)timing.featuresFetched=local.loaded;
+  const [candidates,manualCandidates]=local?.result||await Promise.all([
     manualOnly?[]:rpc('shiye_material_match_candidates_v2',{
       p_user_id:job.user_id,p_words:pageWords.words,p_regions:pageWords.regions,
       p_texture_limit:32,p_colour_limit:72}),
@@ -488,6 +501,7 @@ const query=async(table,params)=>{
   const response=await fetch(url,{headers:{...auth,accept:'application/json'},signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw Error('CloudBase creative query failed: HTTP '+response.status);return response.json();
 };
+const journalCache=env.SHIYE_JOURNAL_CACHE==='off'?null:createJournalCache(query);
 const creative=env.SHIYE_CREATIVE_API_KEY?createCreativeWorker({key:env.SHIYE_CREATIVE_API_KEY,dns:env.SHIYE_CREATIVE_DNS||'system',samRoot,rpc,
   store:{download,upload},notify:id=>notify(id,'/api/creative-worker-notify'),
   lookupRecords:async(userID,store,ids)=>query('shiye_records',{select:'id,record',user_id:'eq.'+userID,store:'eq.'+store,id:'in.('+ids.join(',')+')',limit:String(ids.length)}),
