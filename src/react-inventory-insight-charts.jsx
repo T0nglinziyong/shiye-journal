@@ -50,7 +50,7 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
       {sectors.map(({item,index,start,end})=><path key={item.id}
           d={sortedItems.length===1?`M 170 ${centerY-65} A 65 65 0 1 1 169.999 ${centerY-65} Z`:
             slicePath(start,end,170,centerY,65)}
-          fill={pieColors[index%pieColors.length]} stroke="#fffefa" strokeWidth="1.5"
+          fill={item.paint||pieColors[index%pieColors.length]} stroke="#fffefa" strokeWidth="1.5"
           className="inventory-kind-slice" data-selected={selected===item.id?'true':undefined}
           onClick={event=>{onSelect(item.id);if(event.detail>0)event.currentTarget.blur();}}
           onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(item.id);}}}
@@ -74,7 +74,7 @@ export function InventoryKindPie({items,selected,onSelect,unit='种素材',label
           <path d={`M ${edgeX} ${edgeY} L ${elbowX} ${labelY} L ${lineEnd} ${labelY}`}
             fill="none" stroke="#a8b6a7" strokeWidth="0.9" strokeLinecap="round"/>
           <path d={`M ${left?lineEnd-4:lineEnd} ${labelY} h 4`}
-            stroke={pieColors[index%pieColors.length]} strokeWidth="2" strokeLinecap="round"/>
+            stroke={item.paint||pieColors[index%pieColors.length]} strokeWidth="2" strokeLinecap="round"/>
           <text x={labelX} y={labelY+3} textAnchor={left?'end':'start'}>
             {shortened}<tspan className="inventory-kind-callout-percent"> {Math.round(item.count/total*100)}%</tspan>
           </text>
