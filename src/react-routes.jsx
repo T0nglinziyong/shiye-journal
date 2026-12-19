@@ -1,5 +1,4 @@
-import {paletteScorer} from './palette-search.js';
-import {insightSwatches,dominantShade,hex,storedColors} from './inventory-colors.js';
+import {insightSwatches,dominantShade,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
 import {readColors} from './inventory-color-cache.js';
 import {InventoryPalette} from './react-inventory-palette.jsx';
 import {showDialog} from './input-focus.js';
@@ -2247,8 +2246,8 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       dimensionItems.find(item=>item.id===focus.value)?.assetIDs||[]):null;
   const paletteResults=useMemo(()=>{
     if(focus?.type!=='palette')return null;
-    const score=paletteScorer(focus.settings.colors);
-    return colors.entries.map(({asset,palette})=>({asset,score:score(palette)})).filter(row=>row.score>0)
+    const target=lab(focus.rgb);
+    return colors.entries.map(({asset,palette})=>({asset,score:colorAffinity(palette,target)}))
       .sort((a,b)=>b.score-a.score).map(row=>row.asset);
   },[colors.entries,focus]);
   const focused=paletteResults||available.filter(asset=>dimensionIDs?dimensionIDs.has(asset.id):
@@ -2257,7 +2256,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       activityIDs?activityIDs.has(asset.id):true)
     .sort((a,b)=>(insights.usageByAsset.get(b.id)||0)-(insights.usageByAsset.get(a.id)||0)||
       (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(a.id).localeCompare(String(b.id)));
-  const focusLabel=paletteResults?<>{focus.settings.colors.map((c,i)=><i key={i} className="palette-target" style={{background:hex(c.rgb)}}/>)}相近素材</>:focus?.type==='dimension'?pieItems.find(item=>item.id===focus.value)?.name||
+  const focusLabel=paletteResults?<><i className="palette-target" style={{background:hex(focus.rgb)}}/>相近素材</>:focus?.type==='dimension'?pieItems.find(item=>item.id===focus.value)?.name||
     dimensionItems.find(item=>item.id===focus.value)?.name||'素材一览':
     focus?.type==='kind'?materialKindName(focus.value):
     focus?.type==='keywords'?focus.values.join(' + '):
@@ -2404,7 +2403,10 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </div>
     </section>
     <InventoryPalette total={available.length} initial={initial?.focus?.settings}
-      onSelect={next=>{setFocus(next);setShown(24);}}/>
+      onSelect={(next,jump)=>{
+        setFocus(next);setShown(24);
+        if(jump)requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
+      }}/>
     <section className={`inventory-insight-section inventory-insight-keywords${keywordView==='cloud'?' cloud-mode':''}`}
       aria-label="素材关键词">
       <div className="inventory-insight-heading"><h2>素材关键词</h2>
