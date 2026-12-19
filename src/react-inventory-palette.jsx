@@ -35,6 +35,7 @@ function generate(base,scheme){
 
 export function InventoryPalette({total,initial,onSelect}){
   const [settings,setSettings]=useState(initial||{colors:[initialColor],choice:0,scheme:-1});
+  const [fine,setFine]=useState(false);
   const [message,setMessage]=useState('');
   const input=useRef(null),drag=useRef(null),request=useRef(0);
   const {colors,choice,scheme}=settings,active=colors[choice];
@@ -80,7 +81,8 @@ export function InventoryPalette({total,initial,onSelect}){
   return <section className="inventory-palette" aria-label="配色灵感">
     <div className="inventory-insight-heading"><h2>配色灵感</h2>
       <input ref={input} hidden type="file" accept="image/*" onChange={upload}/>
-      <button className="palette-upload" onClick={()=>input.current.click()}>图片取色</button>
+      <div className="palette-tools"><button aria-expanded={fine} onClick={()=>setFine(!fine)}>微调</button>
+      <button className="palette-upload" onClick={()=>input.current.click()}>图片取色</button></div>
     </div>
     {message?<p role="status">{message}</p>:null}
     <div className="palette-layout">
@@ -99,18 +101,18 @@ export function InventoryPalette({total,initial,onSelect}){
           })}
           <circle cx="110" cy="110" r="19.5" fill={hex(active.rgb)} stroke="white" strokeWidth="2"/>
         </svg>
-        <div className="palette-tuning">
-          <label>色相<input type="range" min="0" max="359" value={hue} onChange={e=>tune({hue:+e.target.value})}/></label>
-          <label>明度<input type="range" min="0" max="100" value={light} onChange={e=>tune({light:+e.target.value})}/></label>
-          <label>饱和度<input type="range" min="0" max="100" value={saturation} onChange={e=>tune({saturation:+e.target.value})}/></label>
-        </div>
       </div>
       <div className="palette-options">
         <div className="palette-schemes" role="group" aria-label="配色方式">
-          {schemes.map(([name],i)=><button key={name} aria-pressed={scheme===i}
+          {schemes.map(([name,,note],i)=><button title={note} key={name} aria-pressed={scheme===i}
             onClick={()=>update(generate(tuning,i),0,i,false,tuning)}>{name}</button>)}
         </div>
-        <p>{scheme>=0?schemes[scheme][2]+'。':''}点色块调色，拖动分界线调整比重。</p>
+        {fine?<div className="palette-tuning">
+          <label>色相<input type="range" min="0" max="359" value={hue} onChange={e=>tune({hue:+e.target.value})}/></label>
+          <label>明度<input type="range" min="0" max="100" value={light} onChange={e=>tune({light:+e.target.value})}/></label>
+          <label>饱和度<input type="range" min="0" max="100" value={saturation} onChange={e=>tune({saturation:+e.target.value})}/></label>
+        </div>:null}
+        <p>{colors.length>1?'点色块调色，拖动分界线调比重':'点色环选色，或点 ＋ 添加颜色'}</p>
         <div className="palette-samples">
           {colors.map(({rgb,w},i)=><button key={i} aria-pressed={choice===i} aria-label={'颜色 '+(i+1)+' '+hex(rgb)}
             style={{background:hex(rgb),flex:w}} onClick={()=>update(colors,i,scheme)}/>)}
