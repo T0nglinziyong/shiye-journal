@@ -1,20 +1,20 @@
 import {privateCache} from './private-cache.js';
-import {sampleThumbnail,storedColors} from './inventory-colors.js';
+import {sampleThumbnail,unpackDistribution,storedColors} from './inventory-colors.js';
 
 const pending=new Map();
 const owner=account=>(import.meta.env?.VITE_SHIYE_CLOUDBASE_ENV_ID||'cloud')+':'+account;
 const colorKey=a=>JSON.stringify([a.id,a.blobId,a.imageHash,a.staticPath]);
 export function readColors(account,asset,load){
-  const id='cover-colors-v2:'+asset.id,version=colorKey(asset);
+  const id='cover-colors-v3:'+asset.id,version=colorKey(asset);
   const key=JSON.stringify([account,version]);
   if(!pending.has(key))pending.set(key,(async()=>{
     const hit=await privateCache.get(owner(account),id).catch(()=>null);
-    if(hit?.version===version)return hit.colors;
+    if(hit?.version===version)return unpackDistribution(hit.colors);
     const url=await load();
     if(!url||url.includes('#shiye-image='))return null;
     const colors=await sampleThumbnail(url);
     if(colors.bucket!=null)await privateCache.put(owner(account),id,{version,colors}).catch(()=>{});
-    return colors;
+    return unpackDistribution(colors);
   })().finally(()=>pending.delete(key)));
   return pending.get(key);
 }

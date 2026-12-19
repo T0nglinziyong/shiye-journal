@@ -2139,9 +2139,13 @@ function useInventoryColors(available,account,load,state){
       for(let i=0;i<available.length&&live;i+=48){
         const batch=available.slice(i,i+48);
         await Promise.all(batch.map(async a=>{
-          const colors=storedColors(a,profiles.get(a.id))||await readColors(account,a,()=>null).catch(()=>null);
+          const colors=storedColors(a)||await readColors(account,a,()=>null).catch(()=>null);
           if(colors?.bucket!=null)values.set(a.id,colors);
-          else rows.push(a);
+          else{
+            const estimate=storedColors(a,profiles.get(a.id));
+            if(estimate)values.set(a.id,estimate);
+            rows.push(a);
+          }
         }));
         if(live&&values.size)publish(true);
       }
