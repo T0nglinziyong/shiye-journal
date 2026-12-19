@@ -1,22 +1,25 @@
 import {privateCache} from './private-cache.js';
-import {sampleThumbnail} from './inventory-colors.js';
+import {sampleThumbnail,unpackDistribution,storedColors,registerColors} from './inventory-colors.js';
 
 const pending=new Map();
 const owner=account=>(import.meta.env?.VITE_SHIYE_CLOUDBASE_ENV_ID||'cloud')+':'+account;
 const colorKey=a=>JSON.stringify([a.id,a.blobId,a.imageHash,a.staticPath]);
 export function readColors(account,asset,load){
-  const id='cover-colors-v2:'+asset.id,version=colorKey(asset);
+  const id='cover-colors-v3:'+asset.id,version=colorKey(asset);
   const key=JSON.stringify([account,version]);
   if(!pending.has(key))pending.set(key,(async()=>{
     const hit=await privateCache.get(owner(account),id).catch(()=>null);
-    if(hit?.version===version)return hit.colors;
+    if(hit?.version===version)return unpackDistribution(hit.colors);
     const url=await load();
     if(!url||url.includes('#shiye-image='))return null;
     const colors=await sampleThumbnail(url);
     if(colors.bucket!=null)await privateCache.put(owner(account),id,{version,colors}).catch(()=>{});
-    return colors;
+    return unpackDistribution(colors);
   })().finally(()=>pending.delete(key)));
-  return pending.get(key);
+  return pending.get(key).then(colors=>{
+    if(colorKey(asset)===version)registerColors(asset,colors);
+    return colors;
+  });
 }
 
 // Reuse covers already loaded for browsing or generated during import.
@@ -29,7 +32,7 @@ export function scheduleCoverColors(state,id,url){
   queue.set(id,async()=>{
     if(state.accountId!==account)return;
     const asset=state.assets.find(a=>a.blobId===id&&!a.hidden&&!a.isCreativePreset&&!a.isProjectInternal);
-    if(asset)await readColors(account,asset,()=>url);
+    if(asset&&!storedColors(asset))await readColors(account,asset,()=>url);
   });
   if(scheduled)return;
   scheduled=true;

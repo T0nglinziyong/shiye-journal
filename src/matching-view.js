@@ -1,3 +1,4 @@
+import {colorRevision} from './inventory-colors.js';
 import {paperDimensions} from './paper-sizes.js';
 import {scoreRecommendationCandidates,rankRecommendationCandidates,buildMaterialScope,diversifyRecommendations,normalizeRecommendationDirection} from './matching-materials.js';
 import {styleGroups,purposeGroups,selectedDirections} from './matching-directions.js';
@@ -16,11 +17,11 @@ export function matchingVectorsForState(state){
  const cached=matchingVectorCache.get(state);
  return cached&&cached.account===state.accountId?cached.rows:[];
 }
-const recommendationFields=['id','updatedAt','sourceIdentifier','hidden','categoryEvidence','title','kind','kindDetail','role','secondaryRoles','contentCategories','layoutFits','tags','contentTags','themeTags','styleTags','colorTags','materialTags','moodTags','palette','semanticColorNames','physicalWidthMM','physicalHeightMM','seriesID','reviewStatus','autoOrganized','usageStatus','isProjectInternal','isCreativePreset','isBuiltinMaterial'];
+const recommendationFields=['id','updatedAt','imageHash','sourceIdentifier','hidden','categoryEvidence','title','kind','kindDetail','role','secondaryRoles','contentCategories','layoutFits','tags','contentTags','themeTags','styleTags','colorTags','materialTags','moodTags','palette','semanticColorNames','physicalWidthMM','physicalHeightMM','seriesID','reviewStatus','autoOrganized','usageStatus','isProjectInternal','isCreativePreset','isBuiltinMaterial'];
 function rankingForState(state,direction='全部'){
  const styles=selectedDirections(styleGroups,state.matchStyles||[]),purposes=selectedDirections(purposeGroups,state.matchPurposes||[]);
  const vectorCache=matchingVectorCache.get(state);
- const key=JSON.stringify([state.accountId,state.assets.map(asset=>recommendationFields.map(field=>asset[field])),state.excludedAssetIDs,styles,purposes,state.matchIntent,state.matchRatio,state.matchMode,
+ const key=JSON.stringify([state.accountId,state.assets.map(asset=>[colorRevision(asset),...recommendationFields.map(field=>asset[field])]),state.excludedAssetIDs,styles,purposes,state.matchIntent,state.matchRatio,state.matchMode,
   vectorCache?.account===state.accountId?vectorCache?.revision:0,state.basket,state.coreIDs]);
  let cached=recommendationCache.get(state);
  if(cached?.key!==key){

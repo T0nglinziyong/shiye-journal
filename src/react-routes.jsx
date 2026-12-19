@@ -1,4 +1,4 @@
-import {swatches,colorAffinity,lab,hex} from './inventory-colors.js';
+import {swatches,colorAffinity,lab,hex,storedColors} from './inventory-colors.js';
 import {readColors} from './inventory-color-cache.js';
 import {InventoryPalette} from './react-inventory-palette.jsx';
 import {showDialog} from './input-focus.js';
@@ -35,7 +35,7 @@ import {importPaperDimensions} from './import-save.js';
 import {candidateDiscoveryOptions,recognitionOptions,recognitionPixelOptions,
   recognitionMethodDetails,isComputeRecognition} from './recognition-profiles.js';
 import {planRegionSplit,regionMergeWarning} from './region-edit-plan.js';
-import {matchingViewModel} from './matching-view.js';
+import {matchingViewModel,matchingVectorsForState} from './matching-view.js';
 import {normalizeRecommendationDirection,recommendationDirections} from './matching-materials.js';
 import {styleGroups,purposeGroups,matchingContentOptions,matchingIntentPlaceholder} from './matching-directions.js';
 import {visualStyles} from './creative-style-brief.js';
@@ -2125,12 +2125,13 @@ function OfflineStorageStatus({state,cloudEnabled}){
   </SettingsGroup>;
 }
 
-function useInventoryColors(available,account,load){
-  const [snapshot,setSnapshot]=useState(null),[retry,setRetry]=useState(0);
+function useInventoryColors(available,account,load,state){
+  const [snapshot,setSnapshot]=useState(null);
   const loader=useRef(load);loader.current=load;
   useEffect(()=>{
     let live=true;
     const values=new Map(),rows=[];
+    const profiles=new Map(matchingVectorsForState(state).map(row=>[row.assetId,row]));
     const publish=progress=>setSnapshot({account,available,values:new Map(values),progress});
     async function run(){
       publish(true);
@@ -2138,9 +2139,13 @@ function useInventoryColors(available,account,load){
       for(let i=0;i<available.length&&live;i+=48){
         const batch=available.slice(i,i+48);
         await Promise.all(batch.map(async a=>{
-          const colors=await readColors(account,a,()=>null).catch(()=>null);
+          const colors=storedColors(a)||await readColors(account,a,()=>null).catch(()=>null);
           if(colors?.bucket!=null)values.set(a.id,colors);
-          else rows.push(a);
+          else{
+            const estimate=storedColors(a,profiles.get(a.id));
+            if(estimate)values.set(a.id,estimate);
+            rows.push(a);
+          }
         }));
         if(live&&values.size)publish(true);
       }
@@ -2160,7 +2165,7 @@ function useInventoryColors(available,account,load){
     }
     run();
     return ()=>{live=false;};
-  },[account,available,retry]);
+  },[account,available,state]);
   return useMemo(()=>{
     const items=swatches.map(item=>({...item,count:0,assetIDs:[]}));
     const entries=[];
@@ -2169,7 +2174,7 @@ function useInventoryColors(available,account,load){
       const colors=snapshot.values.get(asset.id),group=items[colors?.bucket];
       if(group){group.count++;group.assetIDs.push(asset.id);entries.push({asset,palette:colors.palette});}
     }
-    return {items,entries,progress:!current||snapshot.progress,scan:()=>setRetry(n=>n+1)};
+    return {items,entries,progress:!current||snapshot.progress};
   },[available,account,snapshot]);
 }
 
@@ -2212,7 +2217,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
     !asset.isProjectInternal&&!asset.isCreativePreset),[state.assets]);
   const insightRange=activityView==='calendar'?'all':activityRange;
   const insights=useMemo(()=>inventoryInsights(available,records,new Date(),insightRange),[available,records,insightRange]);
-  const colors=useInventoryColors(available,state.accountId,loadColorCover||loadInventoryPhoto);
+  const colors=useInventoryColors(available,state.accountId,loadColorCover||loadInventoryPhoto,state);
   const dimensionItems=useMemo(()=>dimension==='color'?colors.items.filter(item=>item.count).sort((a,b)=>b.count-a.count):
     inventoryDimensionInsights(available,records,dimension),[available,records,dimension,colors.items]);
   const pieItems=useMemo(()=>pieDimensionItems(dimensionItems),[dimensionItems]);
@@ -2389,7 +2394,7 @@ export function InventoryDataPage({state,onInventoryRecordCommit,loadInventoryPh
       </button>)}</div>:<p className="inventory-insight-empty">{dimension==='color'&&colors.progress?'正在整理封面主色…':'此维度暂无已填写的数据。'}</p>}
       </div>
     </section>
-    <InventoryPalette colors={colors} total={available.length} initial={initial?.focus?.settings}
+    <InventoryPalette total={available.length} initial={initial?.focus?.settings}
       onSelect={(next,jump)=>{
         setFocus(next);setShown(24);
         if(jump)requestAnimationFrame(()=>resultsRef.current?.scrollIntoView?.({behavior:'smooth',block:'nearest'}));
