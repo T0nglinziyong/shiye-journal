@@ -48,7 +48,7 @@ export function FabricCutPanel({tray,state,draft,onAction}){
         <button type="button" disabled={!restore||!!preview} onClick={restore}>恢复</button>
       </div>
       <ol className="cut-guide">
-        <li>画线、圈选或选用样式。</li>
+        <li>圈出区域、画线穿过素材，或选下方样式。</li>
         <li>点分区换色。<b>绿色保留</b>，<em>红色{settings.operation==='mask'?'隐藏':'移入备选'}</em>。</li>
         <li>点「应用本次」继续{settings.operation==='mask'?'遮盖':'裁剪'}，「完成」保存。</li>
       </ol>
