@@ -80,7 +80,12 @@ export function InventoryPalette({total,initial,onSelect}){
   return <section className="inventory-palette" aria-label="配色灵感">
     <div className="inventory-insight-heading"><h2>配色灵感</h2>
       <input ref={input} hidden type="file" accept="image/*" onChange={upload}/>
-      <button className="palette-upload" onClick={()=>input.current.click()}>图片取色</button>
+      <button className="palette-upload" onClick={()=>input.current.click()}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/>
+          <path d="m4 18 5-4 3 2 4-5 5 6"/>
+        </svg>图片取色
+      </button>
     </div>
     {message?<p role="status">{message}</p>:null}
     <div className="palette-layout">

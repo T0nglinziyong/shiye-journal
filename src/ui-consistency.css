@@ -611,7 +611,7 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
 .inventory-palette button{font:inherit;color:inherit;min-width:0;border:0;background:none;padding:0;cursor:pointer}
 .palette-schemes button{font-size:13px;min-height:33px;border-radius:10px;background:#f1f3ed}
 .palette-schemes button[aria-pressed=true]{background:#365e4c;color:#fff}
-.inventory-palette .palette-upload,.palette-search button,.palette-edit button,.palette-code{background:#eef2eb;color:#365e4c;border-radius:10px;padding:8px 12px;font-size:13px}
+.palette-search button,.palette-edit button,.palette-code{background:#eef2eb;color:#365e4c;border-radius:10px;padding:8px 12px;font-size:13px}
 .palette-samples{display:flex;position:relative;height:40px;user-select:none;-webkit-user-select:none}
 .palette-samples button:first-child{border-radius:12px 0 0 12px}
 .palette-samples button:last-of-type{border-radius:0 12px 12px 0}
@@ -633,6 +633,20 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
 .palette-search{margin-top:10px}
 .palette-search button:last-child{color:white;background:#365e4c;padding:10px}
 .inventory-insight-results .palette-target+.palette-target{margin-left:-9px}
+.inventory-palette .palette-upload{display:inline-flex;align-items:center;gap:5px;color:#365e4c;font-size:14px;font-weight:600;min-height:34px;padding:0 2px}
+.inventory-palette .palette-upload:hover{text-decoration:underline;text-underline-offset:4px}
+@media(min-width:700px){
+ .palette-layout{grid-template-columns:minmax(0,1fr) clamp(94px,11vw,114px) minmax(0,1.36fr);gap:clamp(16px,2.6vw,30px);margin:5px auto}
+ .palette-layout .palette-wheel,.palette-saturation{max-width:218px}
+ .palette-options{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:9px;min-width:0;padding:6px 0}
+ .palette-options>*{margin:0}
+ .palette-options p{margin:0;color:#627468;font-size:13px}
+ .palette-options .palette-samples{height:clamp(62px,7vw,78px)}
+ .palette-options .palette-chips{gap:10px;margin:0 3px}
+ .palette-chips button{width:31px;height:31px}
+ .palette-search button{min-height:40px}
+ .palette-schemes{align-self:stretch;grid-template-rows:repeat(6,1fr);padding:4px 0}
+}
 .palette-samples button{min-height:0}
 @media(max-width:699px){
  .inventory-palette{order:1;padding:13px 14px}
@@ -643,7 +657,6 @@ input[type=range]{box-sizing:border-box;min-width:0;padding:0;border:0;border-ra
  .palette-schemes button{font-size:13px;min-height:clamp(29px,8vw,34px);border-radius:9px}
  .palette-options{grid-column:1/-1;display:grid;gap:6px;min-width:0}
  .palette-options>*{margin:0}
- .inventory-palette .palette-upload{padding:7px 11px}
  .palette-options p{margin:0;font-size:11px;letter-spacing:.02em;line-height:1.4}
  .palette-options .palette-chips{gap:7px}
  .palette-chips button{width:25px;height:25px}
