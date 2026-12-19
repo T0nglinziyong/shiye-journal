@@ -122,17 +122,33 @@ let routeRenderKey=null;
 let inventoryPage=null;
 
 // Preserve the live charts, palette results and decoded covers only while
-// drilling into an asset. Detach the host so detail selectors stay isolated.
-function retainInventory(mode,scope,view,content){
+// drilling into an asset. Keep it connected to avoid disposing images and
+// re-running chart layout on return. Exclude hidden controls from focus.
+function retainInventory(mode,scope,view,content,key){
+  if(inventoryPage?.detail&&(mode!=='detail'||inventoryPage.scope!==scope)){
+    const {host,root}=inventoryPage.detail;
+    root.unmount();host.remove();inventoryPage.detail=null;
+  }
   if(inventoryPage&&(!mode||inventoryPage.scope!==scope)){
     inventoryPage.host.remove();
     inventoryPage.root.unmount();
     inventoryPage=null;
   }
-  if(mode==='detail'&&inventoryPage?.host.isConnected){
+  if(mode==='detail'&&inventoryPage&&!inventoryPage.host.inert){
     const {host}=inventoryPage;
     inventoryPage.positions=Array.from(host.querySelectorAll('.inventory-insight-scroll'),el=>el.scrollTop);
-    host.remove();
+    host.inert=true;
+    host.style.cssText='position:fixed;inset:0;overflow:hidden;visibility:hidden;pointer-events:none';
+  }
+  if(mode==='detail'&&inventoryPage){
+    if(!inventoryPage.detail){
+      const host=document.createElement('div');
+      host.style.display='contents';view.append(host);
+      inventoryPage.detail={host,root:createRoot(host)};
+    }
+    flushSync(()=>inventoryPage.detail.root.render(<RegionBoundary key={key} route="assetDetail"
+      onBack={()=>shellActions.navigate?.('data')}>{content}</RegionBoundary>));
+    return true;
   }
   if(mode!=='data')return false;
   if(!inventoryPage){
@@ -141,10 +157,14 @@ function retainInventory(mode,scope,view,content){
     inventoryPage={scope,host,root:createRoot(host)};
   }
   const page=inventoryPage;
-  if(!page.host.isConnected){
-    flushSync(()=>routeRoot.render(null));
-    routeRenderKey=null;
-    view.append(page.host);
+  if(!page.host.isConnected||page.host.inert){
+    if(!page.host.isConnected){
+      flushSync(()=>routeRoot.render(null));
+      routeRenderKey=null;
+      view.append(page.host);
+    }
+    page.host.style.cssText='display:contents';
+    page.host.inert=false;
   }
   flushSync(()=>page.root.render(<RegionBoundary route="data"
     onBack={()=>shellActions.navigate?.('library')}>{content}</RegionBoundary>));
@@ -215,7 +235,7 @@ export function renderReactPage(content,{preserveKey=null,retainWorks=false,acco
     if(retainedWorksContent)flushSync(()=>retainedWorksRoot.render(retainedWorksTree('hidden')));
     retainedWorksParking.append(retainedWorksHost);
   }
-  if(inventoryMode&&retainInventory(inventoryMode,accountScope,view,content))return;
+  if(inventoryMode&&retainInventory(inventoryMode,accountScope,view,content,preserveKey))return;
   // Fabric wraps and manages canvas nodes outside React's ownership. Finish
   // unmounting the previous page before mounting the next active journal page.
   if(remountOnKeyChange&&routeRenderKey!==null&&routeRenderKey!==preserveKey)
