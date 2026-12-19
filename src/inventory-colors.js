@@ -1,6 +1,7 @@
 // Each thumbnail contributes one vote. Transparent margins have no weight.
 export const swatches=['红','橙','黄','黄绿','绿','青绿','青','天蓝','蓝','紫','洋红','粉','黑','灰','白']
-  .map((name,i)=>({name,id:'color-'+i,paint:i<12?'hsl('+i*30+' 66% 65%)':['#373839','#a5a6a4','#fff'][i-12]}));
+  .map((name,i)=>({name,id:'color-'+i,paint:['#ca7065','#db985b','#e0be58','#a3b562','#6aa672','#62aa8e',
+    '#54a5a9','#6b9dca','#7887c1','#a486c5','#bd7eaf','#d78096','#373e38','#a5aaa2','#fff'][i]}));
 export function dominantBucket(data){
   const votes=Array(15).fill(0);
   for(let i=0;i<data.length;i+=4){

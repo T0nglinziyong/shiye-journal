@@ -7,9 +7,9 @@
 @media (hover:hover) and (pointer:fine){.work-card-more:hover{background:#e9eee3}}
 .work-card-more:focus-visible{background:#e9eee3}
 body.editing #filing-footer{display:none}
-/* Two balanced icon groups keep the editable title centered at every width. */
+/* Keep all five buttons and the title in one explicit grid row. */
 body.editing #view .swift-editor-head{position:relative;display:grid;align-items:center;
-  grid-template-columns:42px 42px minmax(0,1fr) 42px 42px;grid-template-rows:52px;
+  grid-template-columns:42px 42px minmax(0,1fr) repeat(3,42px);grid-template-rows:52px;
   height:52px;min-height:52px;gap:2px;padding:0 7px}
 body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;
   min-width:42px;height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
@@ -21,9 +21,11 @@ body.editing #view .swift-editor-head h1{display:flex;align-items:center;justify
 body.editing #view .swift-editor-head .actions{display:contents}
 body.editing #view .swift-editor-head .swift-auto-saved{display:none}
 body.editing #view .swift-editor-head .actions>:is(.editor-page-overview-trigger,.editor-temp-preview){grid-column:2;grid-row:1;width:42px}
-body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:42px;
+body.editing #view .swift-editor-head .actions>[data-act=undo]{grid-column:4}
+body.editing #view .swift-editor-head .actions>[data-act=redo]{grid-column:5}
+body.editing #view .swift-editor-head .actions>:is([data-act=undo],[data-act=redo]){grid-row:1;width:42px;
   min-width:42px;height:42px;padding:0!important}
-body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
+body.editing #view .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:6;grid-row:1;
   place-items:center;width:42px;height:42px;border:0;background:transparent;color:#425548;padding:5px}
 .editing .mobile-editor-more .shiye-icon{width:22px;height:22px}
 .editing .mobile-editor-more-menu{position:absolute;z-index:250;top:49px;right:8px;
@@ -115,7 +117,7 @@ body.editing .editor-stage{touch-action:pan-y}
    The drawing tools form one continuous horizontal strip, so the fit control
    cannot float over the last visible tool. */
 @media(max-width:700px){
-  body.editing #view .swift-editor-head{grid-template-columns:42px 38px minmax(76px,1fr) 38px 38px;
+  body.editing #view .swift-editor-head{grid-template-columns:42px 38px minmax(0,1fr) repeat(3,38px);
     grid-template-rows:52px;height:52px!important;min-height:52px!important;gap:0 2px;padding:0 3px!important}
   body.editing #view .swift-editor-head>[data-act=back-works]{grid-column:1;grid-row:1;width:42px;min-width:42px;
     height:42px;overflow:hidden;font-size:0!important;padding:0!important;gap:0!important}
@@ -124,9 +126,9 @@ body.editing .editor-stage{touch-action:pan-y}
   .editing .swift-editor-head h1{font-size:16px;line-height:1.2;justify-content:center;text-align:center}
   .editing .swift-editor-head .actions{display:contents;overflow:visible}
   .editing .swift-editor-head .actions>:is(.editor-page-overview-trigger,.editor-temp-preview){grid-column:2;grid-row:1;width:38px}
-  .editing .swift-editor-head .actions>[data-act=undo]{grid-column:4;grid-row:1;width:38px;
+  body.editing #view .swift-editor-head .actions>button:is([data-act=undo],[data-act=redo],.mobile-editor-more,.editor-page-overview-trigger,.editor-temp-preview){grid-row:1;width:38px;
     min-width:38px;height:38px;padding:0!important}
-  .editing .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:5;grid-row:1;
+  .editing .swift-editor-head .actions>.mobile-editor-more{display:grid;grid-column:6;grid-row:1;
     place-items:center;width:38px;height:38px;border:0;background:transparent;color:#425548;padding:5px}
   .editing .swift-editor-toolbar{height:52px;min-height:52px;max-height:52px;
     overflow:hidden;justify-content:flex-start}

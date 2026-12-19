@@ -129,3 +129,26 @@ test('cut tape fragments retain one source strip and can be rejoined',()=>{
   assert.equal(validateScenePhysical(joined.draft,[tape]),true);
   assert.equal(joined.draft.items.length,1);
 });
+
+test('an existing resized tape does not block applying and committing a paper mask',async()=>{
+  const {validateUserSceneEdit}=await import('../src/creative.js');
+  const {beginSceneEditSession,acceptSceneEditStep,commitSceneEditSession}=await import('../src/scene-edit-session.js');
+  const {USER_SCENE_POLICY}=await import('../src/scene-edit-policy.js');
+  const tape=processTapeAsset({id:'ribbon',title:'蝴蝶结胶带',kind:'tape',
+    physicalWidthMM:120,physicalHeightMM:16},{axis:'x',repeatable:true,periodMM:20});
+  const d=page(),strip=createTapeStrip(tape,d,[[20,30],[120,35],[210,80]],2);
+  strip.width*=1.5;d.items.push(strip);
+  const assets=[source,tape];
+  assert.throws(()=>validateScenePhysical(d,assets),/真实宽度/);
+  const session=beginSceneEditSession(d,{projectID:'p',saveRevision:1,selectedID:'paper-node'});
+  const {draft}=planSceneCut(session.working,{operation:'mask',scope:'object',
+    selectedID:'paper-node',preset:'window',inset:.2,hideRegion:true},assets);
+  validateUserSceneEdit(session.working,draft,assets);
+  acceptSceneEditStep(session,draft,'paper-node');
+  commitSceneEditSession(d,session,assets,{policy:USER_SCENE_POLICY});
+  assert.ok(d.items[0].vectorMask);
+  assert.equal(d.items[1].width,strip.width);
+  const next=beginSceneEditSession(d,{projectID:'p',saveRevision:2}).working;
+  next.items[1].width+=10;
+  assert.throws(()=>validateUserSceneEdit(d,next,assets),/真实宽度/);
+});

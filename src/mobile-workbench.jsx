@@ -40,10 +40,13 @@ export function useEditorViewport(){
   return size;
 }
 
-export function WorkbenchTray({mobile,onHost,viewportHeight}){
+export function WorkbenchTray({mobile,onHost,viewportHeight,cutting}){
   const cap=Math.max(110,Math.min(viewportHeight-254,Math.round(viewportHeight*.69)));
   const limit=h=>Math.round(Math.max(110,Math.min(cap,h)));
-  const [preferredHeight,setHeight]=useState(()=>limit(viewportHeight*.39));
+  const [normalHeight,setNormal]=useState(()=>limit(viewportHeight*.39));
+  const [cutHeight,setCut]=useState(null);
+  const preferredHeight=cutting?(cutHeight??Math.max(normalHeight,462)):normalHeight;
+  const setHeight=cutting?setCut:setNormal;
   const height=limit(preferredHeight);
   const drag=useRef(null);
   useLayoutEffect(()=>()=>finish(),[mobile,viewportHeight]);

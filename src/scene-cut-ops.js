@@ -43,13 +43,31 @@ export function freeLinePartitions(localPoints){
     geometryArea(region)>=1e-5&&geometryArea(region)<1-1e-5);
 }
 export const freeLinePartition=localPoints=>freeLinePartitions(localPoints)[0]||null;
+// A line passes through the chosen point in the visible frame. Measure the
+// angle in display units so a 45° cut stays diagonal on a rectangular item.
+function lineRegion({lineAngle=0,lineX=.5,lineY=.5},node,bounds){
+  const radians=lineAngle*Math.PI/180;
+  const nx=-Math.sin(radians)*node.width*bounds.width,ny=Math.cos(radians)*node.height*bounds.height;
+  const distance=([x,y])=>{
+    const d=(x-lineX)*nx+(y-lineY)*ny;
+    return Math.abs(d)<1e-9?0:d;
+  };
+  const vertices=[[0,0],[1,0],[1,1],[0,1]],ring=[];
+  for(let i=0;i<4;i++){
+    const a=vertices[i],b=vertices[(i+1)%4],da=distance(a),db=distance(b);
+    if(da<=0)ring.push(a);
+    if(da*db<0){
+      const t=da/(da-db);
+      ring.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+    }
+  }
+  return normalizeGeometry([[ring]]);
+}
 function presetRegion({preset,inset=.18,insetY=inset,offsetX=.5,offsetY=.5}){
   const v=Math.max(.025,Math.min(.45,Number(inset)||.18));
   const h=Math.max(.025,Math.min(.45,Number(insetY)||.18));
   const x=2*v*offsetX,y=2*h*offsetY,w=1-2*v,height=1-2*h;
   if(preset==='window')return rectangleGeometry(x,y,w,height);
-  if(preset==='horizontal')return rectangleGeometry(0,0,1,Math.min(.975,insetY));
-  if(preset==='diagonal')return normalizeGeometry([[[[0,0],[1,0],[0,1]]]]);
   if(preset==='ellipse')return normalizeGeometry([[Array.from({length:65},(_,i)=>{
     const a=i*Math.PI*2/64;return [x+w*(1+Math.cos(a))/2,y+height*(1+Math.sin(a))/2];})]]);
   if(preset==='edge')return rectangleGeometry(0,0,Math.min(.975,inset),1);
@@ -100,9 +118,9 @@ function regionFor(node,spec,asset){
     return clipped.length>=3?[normalizeGeometry([[clipped]])]:[];
   }
   if(spec.preset){
-    const region=presetRegion(spec);
-    if(!node.vectorMask||!spec.independent)return [region];
-    const bounds=geometryBounds(polygon(node.vectorMask));
+    const bounds=node.vectorMask&&spec.independent?geometryBounds(polygon(node.vectorMask)):null;
+    const region=spec.preset==='line'?lineRegion(spec,node,bounds||{width:1,height:1}):presetRegion(spec);
+    if(!bounds)return [region];
     return [transformGeometry(region,([x,y])=>[bounds.x+x*bounds.width,bounds.y+y*bounds.height])];
   }
   const local=(spec.points||[]).map(p=>scenePointToLocal(node,p));

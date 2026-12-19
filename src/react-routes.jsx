@@ -49,7 +49,7 @@ const materialsOnlySite=publicSite&&import.meta.env?.VITE_SHIYE_ENABLE_CREATION_
 const materialProcessingEnabled=!publicSite||import.meta.env?.VITE_SHIYE_ENABLE_MATERIAL_PROCESSING==='1';
 import {cutPreviewPieceAt} from './scene-cut-hit.js';
 import {fabricPointer} from './fabric-pointer.js';
-import {fabricMemberAt,selectableFabricObjectAt,selectableTextFrameAt} from './fabric-hit-test.js';
+import {containsScenePoint,fabricMemberAt,selectableFabricObjectAt} from './fabric-hit-test.js';
 import {SceneCover} from './scene-cover.jsx';
 import {MatchingCanvasScene} from './react-matching-canvas-scene.jsx';
 import {IndependentWorkCover} from './react-work-cover.jsx';
@@ -1588,13 +1588,12 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
     if(active?.sceneMultiIDs?.length&&active.sceneMultiIDs.length===(state.multiSelected||[]).length&&
       active.sceneMultiIDs.every(id=>state.multiSelected.includes(id))){
       if(active.findControl(viewport,event.pointerType==='touch'))return true;
-      return active.containsPoint(point);
+      return containsScenePoint(active,point);
     }
-    if(active?.sceneID===state.selected&&active.findControl(viewport,event.pointerType==='touch'))return true;
-    if(active?.sceneTextGraphic&&active.sceneID===state.selected)
-      return selectableFabricObjectAt(canvas,active,point,viewport);
-    return !!(active?.sceneID===state.selected&&fabricMemberAt(active,point)&&
-      (!active.clipPath||!canvas.isTargetTransparent(active,viewport.x,viewport.y)));
+    // The viewport routes touch gestures before Fabric performs hit testing.
+    // Once selected, the full rotated frame owns the drag, including holes.
+    return !!(active&&active.sceneID===state.selected&&
+      (active.findControl(viewport,event.pointerType==='touch')||containsScenePoint(active,point)));
   };
   const tapCutPreview=event=>{
     const canvas=editorFabricCanvases.get(draft.id);if(!canvas)return;
@@ -1642,12 +1641,12 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
           dangerouslySetInnerHTML={{__html:iconMarkup('grid')}}/>:
           <button type="button" className="editor-temp-preview" aria-label="预览画布"
             onClick={()=>setReading(true)} dangerouslySetInnerHTML={{__html:iconMarkup('book')}}/>}
-        <button className="btn" data-act="undo" aria-label="撤销">↶</button>
-        <button className="btn" data-act="redo" aria-label="重做">↷</button>
+        <button className="btn" data-act="undo" aria-label="撤销" dangerouslySetInnerHTML={{__html:iconMarkup('undo')}}/>
+        <button className="btn" data-act="redo" aria-label="重做" dangerouslySetInnerHTML={{__html:iconMarkup('redo')}}/>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
           pageID={activeLeafID} temporary={temporary}/>
       </div></div>
-    <WorkbenchTray mobile={mobile} viewportHeight={viewportHeight} onHost={setTray}/>
+    <WorkbenchTray cutting={state.tool==='scissors'} mobile={mobile} viewportHeight={viewportHeight} onHost={setTray}/>
     <FabricEditorToolbar selectionActions={selectionActions} mobile={mobile} tray={tray} loadAsset={loadFabricAsset}
       dropPoint={(clientX,clientY)=>{
       const canvas=editorFabricCanvases.get(draft.id);
@@ -1702,8 +1701,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
         // The active frame's transparent interior is a drag target only after
         // selection; it must never turn an empty tap into a new selection.
         const hit=[...canvas.getObjects()].reverse().find(object=>
-          selectableFabricObjectAt(canvas,object,point,viewport))||
-          selectableTextFrameAt(canvas,point);
+          selectableFabricObjectAt(canvas,object,point,viewport));
         if(hit)canvas.setActiveObject(hit);
         else{
           canvas.discardActiveObject();
@@ -2174,17 +2172,43 @@ function useInventoryColors(available,account,load){
 }
 function InventoryColorWheel({colors,total,selected,onSelect}){
   const count=colors.items.reduce((n,g)=>n+g.count,0);
+  const chosen=colors.items.find(item=>item.id===selected);
+  const ranked=colors.items.filter(item=>item.count).sort((a,b)=>b.count-a.count);
+  const percent=n=>count?Math.round(n/count*100)+'%':'';
   return <div className="inventory-colors">
-    <div className="color-disc">
-      {colors.items.map(({id,name,paint,count},i)=><button type="button" key={id}
-        title={name+'色 · '+count+' 种'} aria-label={name+'色 '+count+' 种'} aria-pressed={selected===id}
-        disabled={!count} onClick={()=>onSelect(id)}
-        style={{background:paint,left:(i>=12?50+(i-13)*18:50+41*Math.sin(i*Math.PI/6))+'%',
-          top:(i>=12?50:50-41*Math.cos(i*Math.PI/6))+'%',color:i===12?'white':'#243326'}}>{count||''}</button>)}
+    <div className="color-chart">
+      <div className="color-disc">
+        {colors.items.slice(0,12).map(({id,name,paint,count:n},i)=>{
+          const active=id===selected;
+          return <button type="button" key={id} title={name+'色 · '+n+' 种'} aria-label={name+'色 '+n+' 种'}
+            aria-pressed={active} disabled={!n} onClick={()=>onSelect(id)}
+            style={{'--swatch':paint,transform:`rotate(${i*30}deg)`}}>
+            <svg viewBox="0 0 54 56" aria-hidden="true">
+              <path fill={paint} d="M2 4 Q27 -2 52 4 L40 52 Q27 49 14 52Z"/>
+              <path fill="white" opacity=".25" d="M6 20 Q27 15 48 20 L40 52 Q27 49 14 52Z"/>
+              <path fill="white" opacity=".35" d="M10 36 Q27 32 44 36 L40 52 Q27 49 14 52Z"/>
+              {n?<path stroke={paint} strokeWidth="4" strokeLinecap="round" fill="none"
+                d="M18 55 Q27 53 36 55" pathLength="1" strokeDasharray={n/ranked[0].count+' 1'}/>:null}
+            </svg>
+            {n?<span style={{transform:`rotate(${-i*30}deg)`}}>{n}</span>:null}
+          </button>;
+        })}
+        <div className="color-summary"><small>{chosen?chosen.name+'色':'已取色'}</small>
+          <strong>{chosen?percent(chosen.count):count}</strong><small>{chosen?chosen.count+' 种':'种素材'}</small></div>
+      </div>
+      <div className="color-key">
+        <strong>{count?'常用色系':'素材色盘'}</strong>
+        {count?ranked.slice(0,5).map(item=><button type="button" key={item.id} aria-pressed={item.id===selected}
+          onClick={()=>onSelect(item.id)}><i style={{background:item.paint}}/>{item.name}<span>{percent(item.count)}</span></button>):
+          <p>从封面提取主色，点选色块查看同色系素材。</p>}
+      </div>
     </div>
-    <div>按封面主色归类 · 已统计 {count} / {total} 种</div>
-    {count<total?<button type="button" className="btn mini" onClick={colors.scan}>
-      {colors.progress?'停止 · '+colors.progress:count?'补充统计缩略图':'从缩略图取色'}</button>:null}
+    <div className="color-neutrals">{colors.items.slice(12).map(item=>
+      <button type="button" key={item.id} disabled={!item.count} onClick={()=>onSelect(item.id)}
+        aria-pressed={item.id===selected}><i style={{background:item.paint}}/>{item.name}色 {item.count}</button>)}</div>
+    <div className="color-foot"><span>封面主色 · {count} / {total} 种</span>
+      {count<total?<button type="button" className="btn mini" onClick={colors.scan}>
+        {colors.progress?'停止 · '+colors.progress:count?'继续取色':'从缩略图取色'}</button>:<span>点选色块筛选</span>}</div>
   </div>;
 }
 
