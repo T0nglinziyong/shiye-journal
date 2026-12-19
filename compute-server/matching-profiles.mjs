@@ -1,5 +1,5 @@
 // CPU-only projection of already indexed images. No private assets or geometry on disk.
-import {stat} from 'node:fs/promises';
+import {signals} from './work-signals.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
@@ -91,28 +91,25 @@ async function main(){
     if(!response.ok)throw Error('RPC HTTP '+response.status);
     return response.json();
   };
-  // The compute worker signals successful index writes in the shared user
-  // runtime directory. No database heartbeat while the library is idle.
-  const marker=process.env.XDG_RUNTIME_DIR+'/shiye-vectors-updated';
-  const stamp=()=>stat(marker).then(s=>s.mtimeMs,()=>0);
-  let failures=0,first=true;
+  let failures=0;
   do{
-    const before=await stamp();
+    const done=mode==='--watch'?await signals.pending('profiles'):null;
+    if(mode==='--watch'&&!done){await sleep(15000);continue;}
     try{
       const counts=await reconcile(rpc,scope,{check:mode==='--check'});
-      if(mode!=='--watch'||counts.pending||failures||first)console.log(mode,JSON.stringify(counts));
-      first=false;
-      failures=0;
+      console.log(mode,JSON.stringify(counts));
       if(mode!=='--watch'&&counts.invalid)process.exitCode=2;
+      if(done)await done.finish();
+      failures=0;
     }catch(error){
       console.error(/^RPC HTTP \d+$/.test(error.message)?error.message:'Matching profile sync failed');
-      if(mode!=='--watch'){process.exitCode=1;return;}
-      failures++;
+      if(!done){process.exitCode=1;return;}
+      if(++failures>=3){
+        console.error('Waiting for next vector update before retry');
+        await done.finish();failures=0;
+      }else await sleep(failures*60000);
     }
     if(mode!=='--watch')return;
-    if(failures){await sleep(Math.min(1800000*2**(failures-1),21600000));continue;}
-    const deadline=Date.now()+21600000;
-    while(Date.now()<deadline&&await stamp()===before)await sleep(15000);
   }while(true);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)

@@ -1,8 +1,10 @@
+import {signals} from './work-signals.mjs';
 import {sweepComputeJobs} from './retention.mjs';
 import {sweepCreativeArtifacts} from '../creative-agent/runtime/retention.mjs';
 
 const env=process.env;
 const apply=process.argv.slice(2).includes('--apply');
+const scheduled=apply&&env.SHIYE_CLEANUP_ON_ACTIVITY==='1';
 if(process.argv.slice(2).some(arg=>arg!=='--apply'))throw Error('Unknown cleanup option');
 if(!env.SHIYE_CLOUDBASE_ENV_ID||!env.SHIYE_CLOUDBASE_SERVICE_KEY)
   throw Error('Compute cleanup credentials are missing');
@@ -48,20 +50,31 @@ async function removeJob(id,cutoff){
   const rows=await response.json().catch(()=>[]);
   return Array.isArray(rows)&&rows.length===1;
 }
-const totals={deleted:0,failed:0,scanned:0,more:false,cutoff:null};
-for(let page=0;page<100;page++){
-  const summary=await sweepComputeJobs({list,readManifest,
-    removeObject:apply?removeObject:async()=>{},
-    removeJob:apply?removeJob:async()=>false});
-  totals.deleted+=summary.deleted;totals.failed+=summary.failed;
-  totals.scanned+=summary.scanned;totals.more=summary.more;totals.cutoff=summary.cutoff;
-  if(!apply||!summary.more||!summary.deleted)break;
-}
-const summary=totals;
-console.log('Compute retention',JSON.stringify({...summary,mode:apply?'apply':'dry-run'}));
-if(summary.failed)process.exitCode=1;
+const computeDone=scheduled?await signals.pending('cleanup'):null;
+if(!scheduled||computeDone){
+  const totals={deleted:0,failed:0,scanned:0,more:false,cutoff:null};
+  for(let page=0;page<100;page++){
+    const summary=await sweepComputeJobs({list,readManifest,
+      removeObject:apply?removeObject:async()=>{},
+      removeJob:apply?removeJob:async()=>false});
+    totals.deleted+=summary.deleted;totals.failed+=summary.failed;
+    totals.scanned+=summary.scanned;totals.more=summary.more;totals.cutoff=summary.cutoff;
+    if(!apply||!summary.more||!summary.deleted)break;
+  }
+  const summary=totals;
+  console.log('Compute retention',JSON.stringify({...summary,mode:apply?'apply':'dry-run'}));
+  if(summary.failed)process.exitCode=1;
 
-const creative=await sweepCreativeArtifacts({apply,removeObject,rpc:async(name,args)=>{
-  const response=await request(gateway+'/v1/rdb/rest/rpc/'+name,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(args)});return response.json();
-}});
-console.log('Creative retention',JSON.stringify(creative));
+  // Invalid manifests stay protected. Retry them with the next real batch.
+  if(computeDone&&(!summary.more||!summary.deleted))await computeDone.finish();
+}
+const creativeDone=scheduled?await signals.pending('creative'):null;
+if(!scheduled||creativeDone){
+  const creative=await sweepCreativeArtifacts({apply,removeObject,rpc:async(name,args)=>{
+    const response=await request(gateway+'/v1/rdb/rest/rpc/'+name,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(args)});return response.json();
+  }});
+  console.log('Creative retention',JSON.stringify(creative));
+  // Keep the event through the 24-hour retention window, even if a newer
+  // task arrives each day. PostgreSQL still checks eligibility for every file.
+  if(creativeDone&&Date.now()-creativeDone.at>86400000&&creative.scanned<20000)await creativeDone.finish();
+}

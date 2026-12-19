@@ -188,3 +188,14 @@ test('existing COS store uploads and downloads bytes directly through the new Cl
  assert.equal(await (await cos.download(path)).text(),await original.text());
  assert.equal(files.size,1);assert.equal(functionCalls,2);assert.equal(signed.length,2);
 });
+
+test('upload preparation verifies only the session and never reads or wakes a job',async()=>{
+  let calls=0;
+  const {handle,verified}=setup({verifySession:async()=>{calls++;return {userID:owner};},
+    jobLookup:assert.fail,rpc:assert.fail,realtimePublish:assert.fail});
+  assert.equal((await handle(envelope(null,'/api/job-prepare'))).status,200);
+  assert.equal((await handle(envelope({jobId:reset},'/api/job-prepare'))).status,400);
+  assert.equal((await handle({...envelope(null,'/api/job-prepare'),authorization:''})).status,401);
+  assert.equal(calls,1);
+  assert.deepEqual(verified,[]);
+});

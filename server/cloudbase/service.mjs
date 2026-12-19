@@ -6,7 +6,7 @@ const routes=new Map([['/api/cos','POST'],['/api/platform-health','GET'],
   ['/api/test-access','GET'],
   ['/api/storage-usage','GET'],['/api/admin-statistics','GET'],['/api/search','POST'],['/api/search-index','POST'],
   ['/api/realtime-notify','POST'],['/api/realtime-session','GET'],
-  ['/api/job-submit','POST'],['/api/worker-notify','POST'],
+  ['/api/job-prepare','POST'],['/api/job-submit','POST'],['/api/worker-notify','POST'],
   ['/api/creative-submit','POST'],['/api/creative-cancel','POST'],['/api/creative-worker-notify','POST'],
   ['/api/telemetry','POST'],['/api/account-reset','POST'],['/api/account-gc','POST']]);
 routes.set('/api/classify-asset','POST');
@@ -26,7 +26,7 @@ export function sanitizeTelemetry(input){
       build:safeBuild(value.build)};
   });
 }
-export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searchService,
+export function createCloudBaseService({verifyUser,verifySession,cosReady=false,sign,rpc,searchService,
   inventory,garbageCollect,classifyAsset,realtimePublish,realtimeCredentials,jobLookup,creativeJobLookup,workerToken,
   testAllowedUsers=[],realtimeReady=false,build=null,logger=console.log,clock=Date.now,windows=new Map()}={}){
   if(typeof verifyUser!=='function')throw TypeError('CloudBase 身份验证器未配置');
@@ -60,6 +60,11 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
     return {accepted:true};
   }
   return async function handle(event){
+    const timing={};
+    const timed=async(name,run)=>{
+      const start=clock();
+      try{return await run();}finally{timing[name]=clock()-start;}
+    };
     const requestId=randomUUID(),started=clock();let status=500,code='INTERNAL',route='unknown';
     try{
       if(!object(event)||event.version!==1||!object(event.body??{})||
@@ -78,6 +83,15 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
         }
         throw new ServiceError(401,'AUTH_REQUIRED','请先登录');
       }
+      // Only a real upload prepares a session. No account, task or material
+      // queries here. A later submit always performs the full owner checks.
+      if(route==='/api/job-prepare'){
+        if(event.body!=null)throw new ServiceError(400,'INVALID_JOB','预备请求无需参数');
+        const session=await timed('sessionMs',()=>verifySession(token));
+        if(!session?.userID)throw new ServiceError(401,'AUTH_REQUIRED','请先登录');
+        accept(session,route);
+        status=200;code='OK';return {version:1,status,body:{ready:true},requestId};
+      }
       if(route==='/api/worker-notify'||route==='/api/creative-worker-notify'){
         const creative=route==='/api/creative-worker-notify';
         const actual=Buffer.from(token),expected=Buffer.from(workerToken||'');
@@ -94,7 +108,7 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
           !/^[A-Z][A-Z0-9_]{2,79}$/.test(failure.code||'')||
           !Number.isInteger(failure.attempt)||failure.attempt<1||failure.attempt>3))
           throw new ServiceError(400,'INVALID_FAILURE','任务失败诊断无效');
-        const job=await (creative?creativeJobLookup:jobLookup)(id);
+        const job=await timed('lookupMs',()=>(creative?creativeJobLookup:jobLookup)(id));
         if(!job||!(creative?['queued','running','completed','failed','cancelled']:
           failure?['queued','failed']:['completed','failed']).includes(job.status))
           throw new ServiceError(409,'JOB_NOT_FINISHED','任务尚未完成');
@@ -107,12 +121,12 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
           status=200;code='OK';return {version:1,status,body:{accepted:true},requestId};
         }
         const topic='shiye/users/'+encodeURIComponent(job.user_id)+'/sync';
-        await realtimePublish(topic,{type:creative?'creative_changed':'job_'+job.status,jobId:id,eventId:requestId,
-          emittedAt:new Date(clock()).toISOString()});
+        await timed('publishMs',()=>realtimePublish(topic,{type:creative?'creative_changed':'job_'+job.status,jobId:id,eventId:requestId,
+          emittedAt:new Date(clock()).toISOString()}));
         status=200;code='OK';return {version:1,status,body:{accepted:true},requestId};
       }
       let identity;
-      try{identity=await verifyUser(token);}catch(error){
+      try{identity=route==='/api/job-submit'?await timed('authMs',()=>verifyUser(token)):await verifyUser(token);}catch(error){
         if(route==='/api/job-submit'&&error instanceof ServiceError&&error.status===401){
           const body=await wakeLegacyJob(event.body,requestId);
           status=200;code='OK';return {version:1,status,body,requestId};
@@ -197,10 +211,10 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
         const id=event.body?.jobId;
         if(!/^[a-f0-9-]{36}$/i.test(id||'')||Object.keys(event.body).some(key=>key!=='jobId'))
           throw new ServiceError(400,'INVALID_JOB','任务编号无效');
-        const job=await jobLookup(id,token,identity.userID);
+        const job=await timed('lookupMs',()=>jobLookup(id,token,identity.userID));
         if(!job)throw new ServiceError(404,'JOB_NOT_FOUND','任务不存在');
         if(job.status==='queued'||job.status==='running'){
-          const notice=await realtimePublish('shiye-job',{type:'job_queued',jobId:id,eventId:requestId});
+          const notice=await timed('publishMs',()=>realtimePublish('shiye-job',{type:'job_queued',jobId:id,eventId:requestId}));
           if(notice?.subscribersMatched===false)
             throw new ServiceError(503,'WORKER_UNAVAILABLE','计算服务器暂未接入，任务已保存并将重试');
         }
@@ -269,7 +283,7 @@ export function createCloudBaseService({verifyUser,cosReady=false,sign,rpc,searc
       const jobId=['/api/job-submit','/api/creative-submit','/api/worker-notify',
         '/api/creative-worker-notify'].includes(route)&&/^[a-f0-9-]{36}$/i.test(event?.body?.jobId||'')
         ?event.body.jobId:null;
-      log({type:'shiye_api',requestId,route,status,code,jobId,
+      log({type:'shiye_api',requestId,route,status,code,jobId,...timing,
         durationMs:Math.max(0,Math.min(600000,clock()-started)),build:safeBuild(build)});
     }
   };

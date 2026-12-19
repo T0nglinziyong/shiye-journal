@@ -28,9 +28,9 @@ test('one notification starts one lane, and two jobs use both lanes without dupl
   assert.equal(maxActive,2);
   gates.get('a')();await waitFor(()=>started.length===3);
   gates.get('b')();gates.get('c')();
-  await waitFor(()=>finished.length===3&&claims.includes(null));
+  await waitFor(()=>finished.length===3&&!pool.busy);
   assert.deepEqual(started.map(row=>row[0]),['a','b','c']);
-  assert.equal(claims.filter(id=>id==='b').length,1);
+  assert.deepEqual(claims,['a','b','c']);
   assert.deepEqual(errors,[]);
   const count=claims.length;
   await new Promise(resolve=>setTimeout(resolve,10));
@@ -47,4 +47,34 @@ test('a reconnect hint drains queued jobs and a fair claim consumes its later no
   await waitFor(()=>started.length===2&&!pool.busy);
   assert.deepEqual(started,['old-a','old-b']);
   assert.deepEqual(claims,[null,null,null]);
+});
+
+test('an out-of-order fair claim follows the outstanding hint, never scans after the last job',async()=>{
+  const queue=['older','mine'],claims=[],jobs=[];
+  const pool=createJobLanePool({slots:[0],claim:async id=>{claims.push(id);return queue.length?{id:queue.shift()}:null;},
+    process:async job=>jobs.push(job.id),notifyFailed:async()=>{},onError:assert.fail});
+  assert.equal(pool.busy,false);
+  assert.equal(claims.length,0);
+  pool.hint('mine');
+  await waitFor(()=>!pool.busy);
+  assert.deepEqual(jobs,['older','mine']);
+  assert.deepEqual(claims,['mine','mine']);
+});
+
+test('local signals survive restarts and preserve an update during a batch',async t=>{
+  const {mkdtemp,rm}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {workSignals}=await import('../compute-server/work-signals.mjs');
+  const root=await mkdtemp(tmpdir()+'/shiye-job-signals-');
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const s=workSignals(root);
+  assert.equal(await s.pending('cleanup'),null);
+  await s.mark('profiles',100);
+  const batch=await workSignals(root).pending('profiles');
+  await s.mark('profiles',100);
+  await batch.finish();
+  const second=await s.pending('profiles');
+  assert.equal(second.at,100);
+  await second.finish();
+  assert.equal(await s.pending('profiles'),null);
 });
