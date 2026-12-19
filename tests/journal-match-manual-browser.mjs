@@ -105,13 +105,15 @@ try{
   await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:end.x,y:end.y,button:'left',clickCount:1});
   await click('.import-photo-tools button.primary');
   for(let attempt=0;attempt<300;attempt++){
-    if(await evaluate('!!document.querySelector(".journal-inspection-overlay .match-mask")'))break;
+    if(await evaluate('!!document.querySelector(".journal-inspection-overlay polygon.uncertain")'))break;
     await sleep(100);
   }
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),2);
   assert.deepEqual(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests[1].p_parameters.manualBoxes.length'),1);
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests[1].p_parameters.manualOnly'),true);
-  assert.ok(await evaluate('!!document.querySelector(".journal-inspection-overlay .match-mask")'));
+  assert.ok(await evaluate(`!document.querySelector(".journal-inspection-overlay path") &&
+    [...document.querySelectorAll(".journal-inspection-overlay polygon")].every(p=>getComputedStyle(p).fill==="none")`));
+  assert.ok(await evaluate('!!document.querySelector(".journal-inspection-overlay polygon.uncertain")'));
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("框 1 · 待人工确认")'));
   assert.ok(await evaluate('document.querySelector(".match-candidate-grid").textContent.includes("原先识别的纸片")'));
   assert.ok(await evaluate('!([...document.querySelectorAll(".match-candidate-grid .match-candidate-choice")].find(item=>item.textContent.includes("原先识别的纸片"))?.querySelector(".import-candidate-tile").classList.contains("selected"))'));

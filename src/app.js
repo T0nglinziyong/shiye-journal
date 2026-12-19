@@ -1835,12 +1835,10 @@ function handle(action,id,value){
 async function runAppAction(action,id,value){try{
   if(state.route==='editor'&&state.activeProject?.matchingTemporary&&
     (/^fabric-cut-/.test(action)||
-      ['fabric-selection-toggle-group','fabric-group-selection','fabric-ungroup-selection'].includes(action)||
-      /split|mask|crop/.test(action)||
       action==='fabric-tool'&&value==='scissors'||
       ['work-pages-toggle','work-page-add','work-page-add-before','work-page-delete',
         'work-display-mode'].includes(action))){
-    toast('搭配临时画布暂不支持拆分或修改页结构');return;
+    toast('请进入手帐本使用该功能');return;
   }
   if(state.route==='editor'&&state.cutSession&&
     !/^fabric-cut-/.test(action)&&

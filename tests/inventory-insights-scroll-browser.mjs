@@ -42,7 +42,7 @@ try{
       .map(node=>({label:node.getAttribute('aria-label'),path:node.getAttribute('d')}))`);
     assert.deepEqual(sectorPaths.map(item=>Number(item.label.split('，')[1].split(' ')[0])),
       [30,8,5,3,1,1],JSON.stringify({width,sectorPaths}));
-    assert.match(sectorPaths[0].path,/^M 170 110 L 170 45 A 65 65 0 1 0 /);
+    assert.match(sectorPaths[0].path,/^M 170 110 L 170 31 A 79 79 0 1 0 /);
     const callouts=await browser.evaluate(`[...document.querySelectorAll('.inventory-kind-callout')]
       .map(node=>({line:node.querySelector('path').getAttribute('d'),
         text:node.querySelector('text').textContent,
@@ -273,7 +273,7 @@ try{
       bounds:bounds.toJSON()};})()`);
   assert.equal(densePie.labels.length,48);
   assert.ok(densePie.height>220);
-  assert.ok(densePie.labels.some(item=>item.text.startsWith('测试细分类…')));
+  assert.ok(densePie.labels.some(item=>item.text.startsWith('测试细分…')));
   assert.ok(densePie.labels.every(item=>item.box.left>=densePie.bounds.left-1&&
     item.box.right<=densePie.bounds.right+1),JSON.stringify(densePie));
   await browser.evaluate(`(()=>{const picker=document.querySelector('[aria-label="选择素材与购买分类"]');

@@ -51,3 +51,13 @@ test('all shades survive storage including low coverage and translucent accents'
   assert.ok(palette.some(p=>Math.abs(p.w-1/(15*255+1))<1e-9));
   assert.ok(Math.abs(palette.reduce((s,p)=>s+p.w,0)-1)<1e-9);
 });
+
+import {dominantShade,insightSwatches} from '../src/inventory-colors.js';
+test('inventory groups similar shades by visible area and separates warm paper tones',()=>{
+  const shade=(...pairs)=>insightSwatches[dominantShade(pairs.map(([rgb,w])=>({lab:lab(rgb),w})))]?.name;
+  assert.equal(shade([[246,239,223],1]),'米白');
+  assert.equal(shade([[255,255,255],1]),'白');
+  assert.equal(shade([[246,210,217],1]),'浅粉');
+  assert.equal(shade([[147,94,57],.32],[[150,95,55],.3],[[235,136,47],.38]),'棕');
+  assert.equal(dominantShade([]),null);
+});

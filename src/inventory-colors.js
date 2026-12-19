@@ -39,6 +39,38 @@ export function lab([red,green,blue]){
 }
 export const distance=(p,q)=>(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2;
 export const hex=rgb=>'#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+// Presentation only. Keep the stored v2 bucket and recommendation vectors stable.
+export const insightSwatches=Object.entries({
+  黑:'222326',深灰:'55575b',灰:'919293',浅灰:'c9caca',白:'fcfcfc',
+  米白:'f6efdf',奶黄:'f8e1ab',米色:'ddc8a5',灰棕:'aa9989',驼色:'c49868',
+  棕:'935e39',深棕:'553829',赭石:'b05c37',酒红:'842f42',红:'d93538',
+  珊瑚红:'ed7868',橙:'eb882f',杏色:'f3be91',金黄:'dba833',黄:'f7df4a',
+  黄绿:'a8bf50',橄榄绿:'808449',浅绿:'b9db9d',绿:'46a357',墨绿:'27583d',
+  薄荷绿:'97d9b9',青绿:'35a88b',青:'42b8c5',深青:'256d75',浅蓝:'b0d9ef',
+  蓝灰:'8198ac',天蓝:'59a8e2',蓝:'3964cc',藏蓝:'283862',蓝紫:'6c58c7',
+  紫:'9048b2',浅紫:'ceb9e6',灰紫:'98849c',洋红:'cb439a',玫红:'df4173',
+  豆沙粉:'c7888c',粉:'f197b7',浅粉:'f6d2d9'
+}).map(([name,code])=>({id:'shade-'+code,name,paint:'#'+code,
+  lab:lab(code.match(/../g).map(v=>parseInt(v,16)))}));
+
+const shadeCache=new WeakMap();
+export function dominantShade(palette){
+  if(!palette?.length)return null;
+  if(shadeCache.has(palette))return shadeCache.get(palette);
+  const votes=new Float64Array(insightSwatches.length);
+  for(const {lab:point,w} of palette){
+    let nearest=0,best=Infinity;
+    for(let i=0;i<insightSwatches.length;i++){
+      const d=distance(point,insightSwatches[i].lab);
+      if(d<best){best=d;nearest=i;}
+    }
+    votes[nearest]+=w;
+  }
+  const winner=votes.indexOf(Math.max(...votes));
+  shadeCache.set(palette,winner);
+  return winner;
+}
+
 export function wheelRGB(hue,light,saturation){
   const channel=n=>{
     const k=(n+hue/30)%12;
