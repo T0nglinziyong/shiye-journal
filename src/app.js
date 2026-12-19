@@ -2422,7 +2422,7 @@ async function runAppAction(action,id,value){try{
   }
   case 'fabric-cut-setting':{
     const previous=state.cutPreview;
-    if(!['operation','inset','insetY','offsetX','offsetY','lineDirection','linePosition'].includes(id))break;
+    if(!['operation','inset','insetY','offsetX','offsetY','lineAngle','lineX','lineY'].includes(id))break;
     state.cutSettings={...state.cutSettings,[id]:value};
     if(previous&&(id==='operation'||previous.spec.preset))
       void handle('fabric-cut-preview',previous.spec.preset||previous.spec.points,previous.spec.pathType);
@@ -2447,6 +2447,10 @@ async function runAppAction(action,id,value){try{
         sessionRevision:state.cutSession?.revision||0,draftID:d.id};
       render();
     }catch(error){
+      if(spec.preset){
+        state.cutPreview={spec,pieces:[],keepKeys:[],error:error.message||'请调整位置或大小后重试'};
+        render();break;
+      }
       state.cutPreview=null;
       render();
       toast(spec.points.length&&error.message?.includes('切线没有')?'未能分出区域，请重新画线或圈选':error.message||'无法预览剪切');

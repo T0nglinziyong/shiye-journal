@@ -21,10 +21,11 @@ export function FabricCutPanel({tray,state,draft,onAction}){
     masked?()=>onAction('fabric-cut-reset-mask','all'):
     cut?()=>onAction('fabric-cut-restore'):
     strips.length>1?()=>onAction('fabric-cut-rejoin',strips.map(n=>n.id)):null;
+  const angle=settings.lineAngle??0;
   const slider=(label,key,initial,extent=false)=>{
     const value=settings[key]??initial;
     return <label className="fabric-cut-inset">{label}
-      <input type="range" min={extent ? .1:.025} max={extent ? .95:.975} step=".005"
+      <input type="range" disabled={key==='lineX'&&angle%180===0||key==='lineY'&&angle===90} min={extent ? .1:.025} max={extent ? .95:.975} step=".005"
         value={extent ? 1-2*value:value} onChange={e=>set(key,extent ? (1-Number(e.target.value))/2:Number(e.target.value))}/>
       <output>{Math.round((extent?1-2*value:value)*100)}%</output></label>;
   };
@@ -63,12 +64,15 @@ export function FabricCutPanel({tray,state,draft,onAction}){
           {slider('宽度','inset',.18,true)}{slider('高度','insetY',.18,true)}
           {slider('左右','offsetX',.5)}{slider('上下','offsetY',.5)}
         </>:preset==='line'?<div className="cut-line-settings">
-          <div className="fabric-cut-row" role="group" aria-label="直线方向">
-            {[['vertical','竖切'],['horizontal','横切'],['diagonal','斜切']].map(([key,label])=>
-              <button key={key} type="button" aria-pressed={(settings.lineDirection||'vertical')===key}
-                onClick={()=>set('lineDirection',key)}>{label}</button>)}
+          <div className="fabric-cut-row" role="group" aria-label="快捷角度">
+            {[0,45,90].map(value=><button key={value} type="button" aria-pressed={angle===value}
+              onClick={()=>set('lineAngle',value)}>{value}°</button>)}
           </div>
-          {slider('位置','linePosition',.5)}
+          <label className="fabric-cut-inset">角度
+            <input type="range" min="0" max="180" step="1" value={angle}
+              onChange={event=>set('lineAngle',Number(event.target.value))}/>
+            <output>{angle}°</output></label>
+          {slider('左右','lineX',.5)}{slider('上下','lineY',.5)}
         </div>:<span>{preview?'取消预览后可以重新画线':'开窗和椭圆可调大小与位置，直线可调方向与位置。'}</span>}
       </div>
     </div>

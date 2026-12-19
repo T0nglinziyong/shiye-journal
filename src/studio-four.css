@@ -325,5 +325,6 @@ body.editing .journal-tray .fabric-cut-body{gap:6px;padding-bottom:4px;overflow-
 .cut-confirmation .fabric-cut-actions{position:static}
 .cut-confirmation p{margin:0}
 body.editing .journal-tray .fabric-cut-presets button{padding-inline:2px;font-size:14px}
-.cut-line-settings{display:grid;gap:4px}
+.cut-line-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}
+.cut-line-settings label:has(:disabled){opacity:.45}
 body.editing .journal-tray .cut-line-settings button{min-height:28px;padding:2px;font-size:12px}
