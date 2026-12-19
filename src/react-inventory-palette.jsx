@@ -33,19 +33,6 @@ function generate(base,scheme){
       (i===1?base.light*.62:base.light+(100-base.light)*.48):base.light})}));
 }
 
-// Blend only near the joins. The hit areas still follow the exact weights.
-function sampleBackground(colors){
-  if(colors.length===1)return hex(colors[0].rgb);
-  let edge=0;
-  const stops=colors.map(({rgb,w})=>{
-    const start=edge;
-    edge+=100*w;
-    const inset='min(9px, '+(w*25)+'%)';
-    return hex(rgb)+' calc('+start+'% + '+inset+') calc('+edge+'% - '+inset+')';
-  });
-  return 'linear-gradient(to right,'+stops.join(',')+')';
-}
-
 export function InventoryPalette({total,initial,onSelect}){
   const [settings,setSettings]=useState(initial||{colors:[initialColor],choice:0,scheme:-1});
   const [message,setMessage]=useState('');
@@ -120,9 +107,9 @@ export function InventoryPalette({total,initial,onSelect}){
             onClick={()=>update(generate(tuning,i),0,i,tuning)}>{name}</button>)}
         </div>
       <div className="palette-options">
-        <div className="palette-samples" style={{background:sampleBackground(colors)}}>
+        <div className="palette-samples">
           {colors.map(({rgb,w},i)=><button key={i} aria-pressed={choice===i} aria-label={'颜色 '+(i+1)+' '+hex(rgb)}
-            style={{flex:w}} onClick={()=>update(colors,i,scheme)}/>)}
+            style={{background:hex(rgb),flex:w}} onClick={()=>update(colors,i,scheme)}/>)}
         </div>
         <div className="palette-chips" role="group" aria-label="当前配色">
           {colors.map((c,i)=><button key={i} aria-label={'选择颜色 '+(i+1)} aria-pressed={choice===i}

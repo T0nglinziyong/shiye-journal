@@ -352,7 +352,8 @@ try{
     document.querySelector('.palette-samples').getBoundingClientRect().width`);
   assert.ok(Math.abs(await ratio()-.75)<.01);
   assert.equal(await browser.evaluate('document.querySelectorAll(".palette-grip,.palette-search").length'),0);
-  assert.match(await browser.evaluate('getComputedStyle(document.querySelector(".palette-samples")).backgroundImage'),/linear-gradient/);
+  assert.ok(await browser.evaluate(`[...document.querySelectorAll('.palette-samples button')].every(b=>
+    getComputedStyle(b).backgroundImage==='none'&&getComputedStyle(b).backgroundColor!=='rgba(0, 0, 0, 0)')`));
   await browser.evaluate('document.querySelector(".palette-edit input[type=range]").scrollIntoView({block:"center",behavior:"instant"})');
   await browser.sleep(200);
   const track=await browser.evaluate(`(()=>{
