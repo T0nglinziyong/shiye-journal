@@ -45,7 +45,7 @@ bash compute-server/start-matching-profiles.sh
 journalctl --user -u shiye-matching-profiles.service -n 20 --no-pager
 ```
 
-脚本先用只读模式校验配置和待处理数据，成功后安装并启动用户级 systemd 服务。服务每 90 秒检查一次，失败时逐步退避到 15 分钟。可用 `systemctl --user disable --now shiye-matching-profiles.service` 单独停止。手动诊断可用以下命令，替换为 `--once` 会写入一轮。
+脚本先用只读模式校验配置和待处理数据，成功后安装并启动用户级 systemd 服务。服务启动时检查一次。计算服务写入新向量后通过同一用户的 XDG_RUNTIME_DIR 通知，搭配服务每 15 秒只检查本地文件时间，空闲时每 6 小时查库补漏。查询失败从 30 分钟起退避，最长 6 小时。可用 `systemctl --user disable --now shiye-matching-profiles.service` 单独停止。手动诊断可用以下命令，替换为 `--once` 会写入一轮。
 
 ```sh
 node --env-file="$HOME/.config/shiye-compute/worker.env" compute-server/matching-profiles.mjs --check
