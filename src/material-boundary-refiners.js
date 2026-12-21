@@ -88,6 +88,134 @@ function maskAgreement(cv,a,b){
 function filledContourMask(cv,rows,cols,contour){
   const out=cv.Mat.zeros(rows,cols,cv.CV_8UC1),v=new cv.MatVector();v.push_back(contour);cv.drawContours(out,v,-1,new cv.Scalar(255),cv.FILLED);v.delete();return out;
 }
+// Fit the observed outline, independent of printed lines inside a card.
+function observedQuad(cv,contour){
+  const hull=new cv.Mat(),poly=new cv.Mat();
+  let vertices;
+  try{
+    cv.convexHull(contour,hull,false,true);
+    const perimeter=cv.arcLength(hull,true);
+    for(const epsilon of [.01,.02,.035,.055,.075]){
+      cv.approxPolyDP(hull,poly,perimeter*epsilon,true);
+      if(poly.rows<=4)break;
+    }
+    if(poly.rows!==4)return null;
+    vertices=contourPoints(poly);
+  }finally{hull.delete();poly.delete();}
+  const points=contourPoints(contour),lines=[];
+  for(let i=0;i<4;i++){
+    const [x,y]=vertices[i],[ex,ey]=vertices[(i+1)%4],length=Math.hypot(ex-x,ey-y);
+    if(length<15)return null;
+    const ux=(ex-x)/length,uy=(ey-y)/length,band=Math.max(4,length*.025);
+    const side=points.filter(([px,py])=>{
+      const t=(px-x)*ux+(py-y)*uy;
+      return t>.05*length&&t<.95*length&&Math.abs((px-x)*uy-(py-y)*ux)<band;
+    });
+    if(side.length<.48*length)return null;
+    const input=cv.matFromArray(side.length,1,cv.CV_32FC2,side.flat()),line=new cv.Mat();
+    try{
+      cv.fitLine(input,line,cv.DIST_HUBER,0,.01,.01);
+      const [vx,vy,x,y]=line.data32F;
+      lines.push({vx,vy,x,y});
+    }finally{input.delete();line.delete();}
+  }
+  const corners=[];
+  for(let i=0;i<4;i++){
+    const a=lines[(i+3)%4],b=lines[i];
+    if(Math.abs(a.vx*b.vy-a.vy*b.vx)<.55)return null;
+    const p=lineIntersection(a,b);
+    corners.push({x:Math.round(p.x),y:Math.round(p.y)});
+  }
+  return corners;
+}
+
+// Check gradients across each proposed side. Penalize a displacement only
+// where the source also lacks a supporting edge. No categorical snap.
+function sideEvidence(a,b,rgba,outer){
+  const w=outer.cols,h=outer.rows,mask=outer.data,pixels=rgba.data;
+  const len=Math.hypot(b.x-a.x,b.y-a.y),nx=(b.y-a.y)/len,ny=(a.x-b.x)/len;
+  const count=Math.max(12,Math.floor(len/2)),sample=new Float32Array(45);
+  let supported=0,conflicts=0;
+  for(let j=0;j<count;j++){
+    const t=.06+.88*j/(count-1),x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+    let peak=0,near=0;
+    for(let r=-7;r<=7;r++){
+      const u=clamp(x+nx*r,0,w-1),v=clamp(y+ny*r,0,h-1);
+      const l=Math.floor(u),top=Math.floor(v),fx=u-l,fy=v-top;
+      const p=(top*w+l)*4,right=l+1<w?4:0,down=top+1<h?4*w:0,k=(r+7)*3;
+      let g=0;
+      for(let c=0;c<3;c++){
+        const i=p+c;
+        sample[k+c]=(1-fy)*((1-fx)*pixels[i]+fx*pixels[i+right])+
+          fy*((1-fx)*pixels[i+down]+fx*pixels[i+down+right]);
+        if(k>=6)g+=(sample[k+c]-sample[k+c-6])**2;
+      }
+      peak=Math.max(peak,g);
+      if(Math.abs(r-1)<=2)near=Math.max(near,g);
+    }
+    if(near>=100&&near>=.64*peak)supported++;
+    else{
+      const at=r=>mask[clamp(Math.round(y+ny*r),0,h-1)*w+clamp(Math.round(x+nx*r),0,w-1)];
+      if(at(-3)===at(3))conflicts++;
+    }
+  }
+  return {x:a.x,y:a.y,nx,ny,weight:.45*supported/count*Math.exp(-conflicts/(.025*count))};
+}
+
+function signedDistances(cv,mask){
+  const inv=new cv.Mat(),inside=new cv.Mat(),outside=new cv.Mat();
+  try{
+    cv.bitwise_not(mask,inv);
+    cv.distanceTransform(mask,inside,cv.DIST_L2,5);
+    cv.distanceTransform(inv,outside,cv.DIST_L2,5);
+    const d=new Float32Array(inside.data32F),other=outside.data32F;
+    for(let i=0;i<d.length;i++)d[i]-=other[i];
+    return d;
+  }finally{inv.delete();inside.delete();outside.delete();}
+}
+
+function refineWholeSides(cv,rgba,mask){
+  // Alpha halos must not become part of the silhouette.
+  cv.threshold(mask,mask,127,255,cv.THRESH_BINARY);
+  const {contour}=largestExternal(cv,mask);
+  if(!contour)return;
+  const temp=[contour],keep=m=>{temp.push(m);return m;};
+  try{
+    const corners=observedQuad(cv,contour);
+    if(!corners||corners.some(p=>!Number.isFinite(p.x+p.y)))return;
+    const outer=keep(filledContourMask(cv,mask.rows,mask.cols,contour));
+    // A separate island may be an intentional part of this material.
+    const outside=keep(new cv.Mat());
+    cv.subtract(mask,outer,outside);
+    if(cv.countNonZero(outside))return;
+    const poly=keep(cv.matFromArray(4,1,cv.CV_32SC2,corners.flatMap(p=>[p.x,p.y])));
+    if(!cv.isContourConvex(poly))return;
+    const fit=keep(filledContourMask(cv,mask.rows,mask.cols,poly));
+    const agreement=maskAgreement(cv,outer,fit);
+    if(agreement<=.94||agreement===1)return;
+    const blurred=keep(new cv.Mat());
+    cv.GaussianBlur(rgba,blurred,new cv.Size(5,5),.9,.9);
+    const sides=corners.map((p,i)=>sideEvidence(p,corners[(i+1)%4],blurred,outer));
+    const before=signedDistances(cv,outer),after=signedDistances(cv,fit);
+    const data=mask.data,shell=outer.data,target=fit.data;
+    let changed=false;
+    for(let i=0;i<data.length;i++){
+      // Keep inner holes and secondary components intact.
+      if(shell[i]===target[i]||data[i]!==shell[i])continue;
+      const x=i%mask.cols,y=Math.floor(i/mask.cols);
+      let weight=0,total=0;
+      for(const edge of sides){
+        const dist=(x-edge.x)*edge.nx+(y-edge.y)*edge.ny;
+        const proximity=1/(4+dist*dist);
+        total+=proximity;weight+=edge.weight*proximity;
+      }
+      const next=((total-weight)*before[i]+weight*after[i]>0)?255:0;
+      if(next!==data[i]){data[i]=next;changed=true;}
+    }
+    return changed;
+  }finally{for(const mat of temp)mat.delete();}
+}
+
 function quadrilateralCandidate(cv,rgba,mask,support,useChroma=true){
   const found=largestExternal(cv,mask);if(!found.contour)return null;
   const contour=found.contour,area=Math.abs(cv.contourArea(contour)),rect=cv.minAreaRect(contour),box=cv.boxPoints(rect),rectArea=Math.max(1,rect.size.width*rect.size.height),fill=area/rectArea;
@@ -328,7 +456,19 @@ export function refineMaterialBoundaries(cv,p){
       if(post.edgePolish){
         const polished=grabCutPolishMask(cv,roi,selected);selected.delete();selected=polished;
       }
-      if(post.shapeRegularization){
+      if(post.shapeRegularization&&mode==='postprocess'&&candidate.wholeDetection){
+        const changed=refineWholeSides(cv,roi,selected);
+        if(!changed){
+          // Keep the original antialiasing and all components, but compute
+          // deskew geometry from the actual binary silhouette.
+          const {contour,area}=largestExternal(cv,selected);
+          const orientedBox=contour?orientedContourBox(cv,contour,x0,y0,pageW,pageH,area):candidate.orientedBox;
+          contour?.delete();
+          out.push({...candidate,orientedBox,shapeModel:null,postprocessed:post});
+          selected.delete();holes?.delete();rough.delete();roi.delete();
+          continue;
+        }
+      }else if(post.shapeRegularization){
         const shape=regularizeBasicShape(cv,roi,selected,{quadrilateral:true,ellipse:true,polygon:true,useChroma});
         selected.delete();selected=shape.mask;shapeModel=shape.kind;
       }

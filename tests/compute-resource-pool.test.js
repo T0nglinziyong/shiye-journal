@@ -128,3 +128,43 @@ test('short GPU work overtakes at most two waiting long jobs',async()=>{
   assert.deepEqual(order,['short-1','short-2','long-1','short-3','long-2','long-3']);
   assert.equal(gpu.waiting,0);
 });
+
+test('serial work prefers resident SAM and queued work can beat burst startup',async()=>{
+  let starts=0,finishWarmup,releasePrimary;
+  const gpu=createResourcePool(['resident','burst'],{prepare:slot=>{
+    if(slot==='resident')return null;
+    starts++;
+    return new Promise(resolve=>{finishWarmup=resolve;});
+  }});
+  for(let i=0;i<5;i++)assert.equal(await gpu.run(slot=>slot),'resident');
+  assert.equal(starts,0);
+  const first=gpu.run(()=>new Promise(resolve=>{releasePrimary=resolve;}));
+  let runs=0;
+  const second=gpu.run(slot=>{runs++;return slot;});
+  assert.equal(starts,1);
+  assert.equal(gpu.waiting,1);
+  releasePrimary();
+  await first;
+  assert.equal(await second,'resident');
+  finishWarmup();
+  await tick();
+  assert.equal(runs,1);
+  assert.equal(gpu.waiting,0);
+  assert.equal(await gpu.run(slot=>slot),'resident');
+});
+
+test('burst can take the queue first, exclusive reservation never boots a model',async()=>{
+  let releasePrimary,starts=0;
+  const gpu=createResourcePool(['resident','burst'],{prepare:slot=>{
+    if(slot==='resident')return null;
+    starts++;
+    return Promise.resolve();
+  }});
+  await gpu.run(()=>gpu.run(slot=>assert.equal(slot,'burst'),{reserveOnly:true}),{reserveOnly:true});
+  assert.equal(starts,0);
+  const task=gpu.run(()=>new Promise(resolve=>{releasePrimary=resolve;}));
+  assert.equal(await gpu.run(slot=>slot),'burst');
+  assert.equal(starts,1);
+  releasePrimary();
+  await task;
+});

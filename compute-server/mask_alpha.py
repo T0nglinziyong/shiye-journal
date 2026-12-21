@@ -62,3 +62,17 @@ def decode_mask_binary(item, height, width):
     if packed.size != (height * width + 7) // 8:
         raise ValueError("Invalid mask bits size")
     return np.unpackbits(packed, bitorder="little")[:height * width].reshape(height, width).astype(bool)
+
+
+def pack_whole_mask(mask):
+    """A whole detector group contains one binary mask. Work inside its bounds."""
+    binary = np.asarray(mask, dtype=bool)
+    x, y, w, h = cv2.boundingRect(binary.view(np.uint8))
+    if not w or not h:
+        return None
+    # Noise can define the original bounding box. Recompute after cleaning.
+    clean = remove_isolated_noise(binary[y:y+h, x:x+w]).view(np.uint8)
+    dx, dy, w, h = cv2.boundingRect(clean)
+    cut = clean[dy:dy+h, dx:dx+w]
+    return {"bbox_xyxy": [x+dx, y+dy, x+dx+w, y+dy+h],
+            "area": cv2.countNonZero(cut), "maskAlphaZlib": encode_mask_alpha(cut)}
