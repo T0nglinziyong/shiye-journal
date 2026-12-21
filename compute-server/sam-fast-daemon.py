@@ -395,6 +395,11 @@ def main():
                     "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
                     "objects": objects}
         if job.get("scope") is None and job.get("box") is None:
+            # Exact, cleaned bounds are ready before contour fitting and JSON
+            # encoding. Send coordinates only, never masks, over the local pipe.
+            if job.get("earlyOrientation") and 0 < len(objects) <= 250:
+                print(json.dumps({"id": job["id"], "orientationBoxes": [
+                    item["bbox_xyxy"] for item in objects]}), flush=True)
             contour_start = time.perf_counter()
             finish_page(image, objects, contour_pool, digital=digital_items is not None)
             hybrid_timings["contourMs"] = round((time.perf_counter()-contour_start)*1000)

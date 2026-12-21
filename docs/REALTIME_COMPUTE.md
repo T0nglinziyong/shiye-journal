@@ -73,3 +73,13 @@ EMQX Serverless 使用内置账号。当前控制台采用黑名单模式，`全
 7. 部署 `shiye-compute-cleanup.service` 与 `.timer` 为用户级 systemd 单元；先运行 `node compute-server/cleanup.mjs` 只读核对，再启用定时器。清理程序使用相同的受保护 worker 环境变量，只做小时级维护查询，不改变 MQTT 唤醒执行任务的流程。
 
 `compute-server/run-rectified.mjs` 只接收已矫正 A4 图，按输入宽高验证横竖方向，不再识别纸角或运行传统 CV 候选发现。可选的亮度均衡、去噪和局部对比增强在 SAM 前作用于整页模型输入；透明素材仍从未处理的矫正图提取。SAM 提供候选和透明 Mask，`postprocess_results.py` 合并碎片；用户改框时转为 SAM 框提示分割。
+
+## 可选的小结果返回与完成通知
+
+两项改动可分别试用，沿用现有 CloudBase 与计算进程的 MQTT 连接。未配置的网页继续使用私有结果文件，GPU 默认通过云函数通知。两项都不增加空闲查库。
+
+1. 先备份并核对任务表，确认 017、018 已应用。运行 `deploy/cloudbase/025-inline-compute-results.sql`，验证 `authenticated` 只能读取本人任务，只有 `service_role` 可以执行新函数。用 `node scripts/test-material-features-db.mjs` 在独立数据库复查租约、并发与账号隔离。
+2. 更新计算进程后，以 `VITE_SHIYE_INLINE_RESULTS=true` 构建试用网页。只有带 `inlineResult: true` 的整页识别 v2 或匹配 v1 任务，且最终 JSON 不超过 65,536 字节时，才用 `shiye_finish_inline_v1` 一次写入完成状态和结果。浏览器用同一条状态查询取回结果，校验任务、当前账号、提交账号和格式。超限或旧客户端走私有存储。缺少新 RPC 时可回退，提交超时不会盲目重传。清理任务仍按原定时器运行，删除记录一并删除结果。测量 CU 时需计入增加的行大小和写入量。
+3. 方向预判与轮廓处理并行。CPU 复用同一张矫正整页上的 OCR 和逐框预测。最终框坐标有变化时重算该框。导入预览前确定方向，保证手工旋转与裁剪坐标保持一致。
+4. 直接通知需要先在 EMQX 验收权限隔离。GPU 保留任务订阅，只额外允许向 `shiye/users/+/sync` 发布。逐一确认浏览器仅可订阅自己账号的精确主题，禁止发布与跨账号订阅。使用共享订阅身份或黑名单未收紧的环境保持关闭。验收后才设置计算进程 `SHIYE_MQTT_COMPLETION=1`。用已提交记录的账号生成主题，发出 QoS 1、不保留、15 秒过期的任务提示。拒绝、断线或 350 毫秒内没有确认时回退云函数。通知无权修改任务或提供结果路径。
+5. 观察 `resultBytes`、`inlineResult`、`uploadMs`、`commitMs`、`notifyRoute`、`notifyMs` 及浏览器首屏预览耗时。要回退时先设置计算进程 `SHIYE_MQTT_COMPLETION=0` 和 `SHIYE_INLINE_RESULTS=0`，等在途任务和已有结果读完，再关闭网页构建开关。保留新增列与函数，避免中断尚未结束的旧会话。

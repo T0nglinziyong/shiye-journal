@@ -9,8 +9,9 @@ const userID='2111845279800434690';
 const sourceID='11111111-1111-4111-8111-111111111111';
 const jobID='22222222-2222-4222-8222-222222222222';
 
-async function moduleUnderTest(){
+async function moduleUnderTest(inline=false){
   const result=await build({entryPoints:['src/cloud-compute-jobs.js'],bundle:true,write:false,
+    define:{'import.meta.env':JSON.stringify({VITE_SHIYE_INLINE_RESULTS:String(inline)})},
     platform:'browser',format:'esm',plugins:[{name:'cloud-compute-mocks',setup(builder){
       builder.onResolve({filter:/\/(cloud-session|cloud-api-origin)\.js$/},args=>({path:args.path,namespace:'compute-mock'}));
       builder.onLoad({filter:/.*/,namespace:'compute-mock'},args=>({contents:args.path.includes('cloud-session')
@@ -312,4 +313,56 @@ test('legacy and manual segmentation uploads retain the PNG input',async()=>{
       box:[0,0,10,10],encodePage});
     assert.equal(uploads,2);
   }finally{delete globalThis.__computeMock;}
+});
+
+test('inline results are authorized by the job row and active session, never by MQTT',async()=>{
+  const before={window:globalThis.window,document:globalThis.document};
+  globalThis.window=new EventTarget();globalThis.document=new EventTarget();
+  const page={version:2,width:2,height:2,objects:[{bbox_xyxy:[0,0,2,2],area:4,maskBits:'Dw=='}]};
+  let current=userID,reads=0,downloads=0,parameters,missing=false;
+  const row={user_id:userID,status:'completed',result_inline:JSON.stringify(page),result_path:null};
+  globalThis.__computeMock={
+    storage:{from:()=>({upload:async path=>({data:{path}}),download:async()=>{
+      downloads++;return {data:new Blob([JSON.stringify(page)])};
+    }})},
+    client:{
+      auth:{getSession:async()=>({data:{session:{user:{id:current}}}})},
+      rpc:async(name,args)=>{parameters=args.p_parameters;return {data:{status:'queued'}};},
+      from:()=>({select:columns=>({eq:(_,id)=>({single:async()=>{
+        reads++;
+        if(missing&&columns.includes('result_inline'))return {error:{code:'42703'}};
+        return {data:{id,...row}};
+      }})})})
+    }};
+  try{
+    const api=await moduleUnderTest(true);
+    const id=await api.submitSegmentationJob(new Blob(['png'],{type:'image/png'}),{model:'fastsam-sam2-small'});
+    assert.equal(parameters.inlineResult,true);
+    const task=api.waitForSegmentationJob(id);
+    const notify=jobId=>window.dispatchEvent(new CustomEvent('shiye-compute-job-notice',
+      {detail:{jobId,completed:true,result_inline:'bad',path:'untrusted'}}));
+    notify(sourceID);notify(id);notify(id);
+    assert.deepEqual([...(await task)[0].mask.alpha],[255,255,255,255]);
+    assert.equal(reads,1);
+    const match={version:1,width:2,height:2,matches:[]};
+    row.result_inline=JSON.stringify(match);
+    assert.deepEqual(await api.waitForJournalMaterialMatch(jobID),match);
+    current='10000000002';
+    await assert.rejects(api.waitForSegmentationJob(jobID),/当前账号/);
+    current=userID;
+    row.id=sourceID;
+    await assert.rejects(api.waitForSegmentationJob(jobID),/任务编号/);
+    delete row.id;
+    row.result_inline='蓝'.repeat(22000);
+    await assert.rejects(api.waitForSegmentationJob(jobID),/格式无效/);
+    row.result_path=userID+'/compute/'+jobID+'/result.json';
+    row.result_inline=JSON.stringify(page);
+    await assert.rejects(api.waitForSegmentationJob(jobID),/格式无效/);
+    assert.equal(downloads,0);
+    delete row.result_inline;
+    assert.equal((await api.waitForSegmentationJob(jobID)).length,1);
+    missing=true;
+    assert.equal((await api.waitForSegmentationJob(jobID)).length,1);
+    assert.equal(downloads,2);
+  }finally{delete globalThis.__computeMock;Object.assign(globalThis,before);}
 });

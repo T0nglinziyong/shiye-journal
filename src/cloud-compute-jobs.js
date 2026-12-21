@@ -3,6 +3,8 @@ import {cloudApiRequest} from './cloud-api-origin.js';
 import {boundedMap} from './bounded-map.js';
 import {decodeSamMaskAlpha,decodeSamMaskBits} from './sam-mask-bits.js';
 
+// Enable in a build only after the owner-scoped result column is installed.
+const inlineResults=import.meta.env?.VITE_SHIYE_INLINE_RESULTS==='true';
 const bucket=()=>cloudStorage().from('shiye-private');
 const uuid=/^[a-f0-9-]{36}$/i;
 const unwrap=(result,label)=>{
@@ -22,9 +24,9 @@ export function prepareCompute(){
 // A resumed job must be checked immediately. Only defer the first read
 // when this tab has just submitted it and can receive an early MQTT notice.
 const freshJobs=new Map(),pendingWakes=new Set();
-function trackNewJob(id,ms,userID){
+function trackNewJob(id,ms,userID,inline=false){
   if(freshJobs.size>=128)freshJobs.delete(freshJobs.keys().next().value);
-  freshJobs.set(id,{until:performance.now()+ms,resultPath:userID+'/compute/'+id+'/result.json'});
+  freshJobs.set(id,{userID,inline,until:performance.now()+ms,resultPath:userID+'/compute/'+id+'/result.json'});
 }
 function wakeComputeJob(jobId,label){
   pendingWakes.add(jobId);
@@ -73,7 +75,8 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   }else unwrap(await bucket().upload(inputPath,uploadBlob,{contentType:uploadBlob.type||'image/png',upsert:false}),'识别输入上传');
   if(refineMaskBlob)unwrap(await bucket().upload(`${user.id}/compute/${id}/mask.png`,refineMaskBlob,
     {contentType:'image/png',upsert:false}),'细化蒙版上传');
-  const parameters={...(copiedFrom?{copiedFrom}:{}),pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
+  const inline=inlineResults&&kind==='material-recognition';
+  const parameters={...(inline?{inlineResult:true}:{}),...(copiedFrom?{copiedFrom}:{}),pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
     ...(model==='fastsam-sam2-small'?{algorithm:'fastsam-sam2',
       ...(kind==='material-recognition'&&import.meta.env?.VITE_SHIYE_CLOUDBASE_FUNCTION_NAME==='shiye-api-preview'
         ?{electronicCutout:true}:{})}:{}),
@@ -86,7 +89,7 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   });
   unwrap(result,'识别任务提交');
   // The active client re-sends a lost MQTT hint while waiting for this job.
-  trackNewJob(id,kind==='material-segmentation'?750:1700,user.id);
+  trackNewJob(id,kind==='material-segmentation'?750:1700,user.id,inline);
   wakeComputeJob(id,'识别任务');
   return id;
 }
@@ -111,9 +114,11 @@ export async function submitMaskRefinementJob(imageBlob,roughMask,width,height){
   return submitSegmentationJob(imageBlob,{model:'sam2-small',kind:'material-segmentation',box,refineMaskBlob:maskBlob});
 }
 
-async function readJob(jobId){
-  const result=await cloudClient().from('shiye_compute_jobs').select('id,status,result_path,error_code')
+async function readJob(jobId,inline){
+  const columns='id,status,result_path,error_code'+(inline?',user_id,result_inline':'');
+  const result=await cloudClient().from('shiye_compute_jobs').select(columns)
     .eq('id',jobId).single();
+  if(inline&&result.error?.code==='42703')return readJob(jobId,false);
   return unwrap(result,'识别任务状态查询');
 }
 
@@ -134,13 +139,15 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
   // Don't sleep for another poll interval after receiving that notice.
   const fresh=freshJobs.get(jobId);
   freshJobs.delete(jobId);
+  const inline=inlineResults&&(fresh?.inline??true)&&
+    (decode===loadSegmentationResult||decode===loadJournalMaterialResult);
   let notice=0,closed=false,prefetch;
   const changed=event=>{
     if(event.detail?.jobId!==jobId)return;
     notice++;
     // A hint can start the private download, but only the authenticated
     // completed row may authorize consuming it. Never take a path from MQTT.
-    if(event.detail.completed===true&&fresh&&!prefetch&&!signal?.aborted&&
+    if(!inline&&event.detail.completed===true&&fresh&&!prefetch&&!signal?.aborted&&
       (decode===loadSegmentationResult||decode===loadJournalMaterialResult)){
       const path=fresh.resultPath;
       prefetch=Promise.resolve().then(()=>bucket().download(path))
@@ -181,13 +188,30 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       if(signal?.aborted)throw signal.reason||Error('识别已取消');
       const beforeRead=notice;
       let job;
-      try{job=await readJob(jobId);}
+      try{job=await readJob(jobId,inline);}
       catch(error){
         // A lost connection must not discard the durable CloudBase job.
         if(navigator.onLine===false||[0,408,429,500,502,503,504].includes(Number(error?.status))){
           onStatus('waiting-for-network');await pause(30000);continue;
         }
         throw error;
+      }
+      signal?.throwIfAborted();
+      if(job.id!==jobId)throw Error('计算结果任务编号不匹配');
+      if(job.status==='completed'&&job.result_inline!=null){
+        // This row was selected through owner-only RLS. Check the active local
+        // identity as well, including account changes while waiting for MQTT.
+        const current=(await cloudClient().auth?.getSession?.())?.data?.session?.user?.id||
+          (await requireCloudUser()).id;
+        if(!inline||!current||job.user_id!==current||(fresh&&fresh.userID!==current)||job.result_path!=null||
+          typeof job.result_inline!=='string'||new TextEncoder().encode(job.result_inline).length>65536)
+          throw Error('任务结果与当前账号不匹配或格式无效');
+        onStatus(job.status);
+        const result=JSON.parse(job.result_inline);
+        signal?.throwIfAborted();
+        if(decode===loadJournalMaterialResult)return validateJournalMaterialResult(result);
+        if(result?.version!==2)throw Error('识别结果格式无效');
+        return decodeSegmentationManifest(result);
       }
       onStatus(job.status==='queued'&&hintAuthRequired?'wake-auth-required':
         job.status==='queued'&&hintUnavailable?'wake-failed':job.status);
@@ -252,9 +276,9 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
-    p_parameters:{...(copiedFrom?{copiedFrom}:{}),...(manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{})},
+    p_parameters:{...(inlineResults?{inlineResult:true}:{}),...(copiedFrom?{copiedFrom}:{}),...(manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{})},
     p_input_path:inputPath}),'匹配任务提交');
-  trackNewJob(id,manualOnly?700:1750,user.id);
+  trackNewJob(id,manualOnly?700:1750,user.id,inlineResults);
   wakeComputeJob(id,'匹配任务');
   return id;
 }
@@ -411,7 +435,10 @@ async function loadSegmentationResult(job,prefetch){
   if(!job.result_path?.startsWith(prefix)||job.result_path!==prefix+'result.json')
     throw Error('识别结果路径与当前账号不匹配');
   const blob=await resultBlob(job.result_path,'识别结果下载',prefetch);
-  const manifest=JSON.parse(await blob.text());
+  return decodeSegmentationManifest(JSON.parse(await blob.text()),prefix);
+}
+
+async function decodeSegmentationManifest(manifest,prefix){
   if(![1,2].includes(manifest.version)||!Array.isArray(manifest.objects)||manifest.objects.length>250||
     !Number.isInteger(manifest.width)||!Number.isInteger(manifest.height))
     throw Error('识别结果格式无效');

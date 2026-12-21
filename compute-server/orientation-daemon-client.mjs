@@ -45,6 +45,7 @@ export class OrientationDaemonClient{
     });
   }
   prepare(input){return this.request({stage:'prepare',input});}
+  classify(input,boxes){return this.request({stage:'classify',input,boxes});}
   discard(input){return this.request({stage:'discard',input});}
   async analyze(input){return (await this.request({stage:'analyze',input})).textBoxes;}
   run(input,manifest){return this.request({stage:'complete',input,manifest});}
