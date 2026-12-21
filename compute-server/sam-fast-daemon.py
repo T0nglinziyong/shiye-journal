@@ -98,6 +98,7 @@ def main():
         with torch.inference_mode():
             if whole is not None:
                 whole.proposals(sample)
+                whole.proposals(sample.transpose(1, 0, 2).copy())
             fast_hybrid.fast.predict(cv2.cvtColor(sample, cv2.COLOR_RGB2BGR),
                 device=0, imgsz=1024, conf=.25, iou=.9, max_det=500,
                 retina_masks=True, verbose=False)

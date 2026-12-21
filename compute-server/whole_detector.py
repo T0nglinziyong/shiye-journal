@@ -99,7 +99,7 @@ class WholeDetector:
             return np.vstack([
                 self.model.predict(bgr, imgsz=size, device=self.device, conf=threshold,
                                    iou=.65, max_det=250, verbose=False,
-                                   half=self.device == 'cuda')[0].boxes.data[:, :5].cpu().float().numpy()
+                                   quantize=16 if self.device == 'cuda' else None)[0].boxes.data[:, :5].cpu().float().numpy()
                 for size, threshold in [(512, .07), (1152, .025)]])
 
     def segment(self, image, predictor, timing):
@@ -114,7 +114,9 @@ class WholeDetector:
         timing.update(wholeDetectionMs=round((mid-start)*1000), wholeCandidates=len(prompts),
                       wholeSamMs=round((time.perf_counter()-mid)*1000))
         # Scale only accepted masks back to the original page. Keep one at a time.
-        for mask in masks:
-            if scale < 1:
-                mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST_EXACT)
-            yield [{"segmentation": mask.astype(bool)}]
+        def groups():
+            for mask in masks:
+                if scale < 1:
+                    mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST_EXACT)
+                yield [{"segmentation": mask.astype(bool)}]
+        return groups()
