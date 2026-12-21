@@ -303,7 +303,14 @@ def finish_region(image, item, *, digital=False):
             item["contourArea"] = int(cv2.countNonZero(refined))
             if holes:
                 item["apertureCount"] = holes
-    item["contourBox"] = oriented_box((final >= 128).astype(np.uint8), x, y, width, height)
+    box = oriented_box((final >= 128).astype(np.uint8), x, y, width, height)
+    item["contourBox"] = box
+    # Mirror the old alignment worker for the original mask when optimization is off.
+    original = box if final is raw else oriented_box((raw >= 128).astype(np.uint8), x, y, width, height)
+    rw, rh = original[2]*width, original[3]*height
+    if (original[5] >= .78 and rw*rh*original[5] >= 16 and
+            max(rw, rh) >= 1.18*min(rw, rh) and abs(original[4]) >= 1.5):
+        item["rawDeskew"] = -original[4]
     for child in item.get("subregions", ()):
         finish_region(image, child, digital=digital)
 

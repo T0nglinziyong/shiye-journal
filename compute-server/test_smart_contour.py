@@ -49,6 +49,17 @@ class SmartContourTest(unittest.TestCase):
             self.assertEqual(count, expected)
             self.assertEqual(out[65, x], int(not expected))
 
+    def test_raw_deskew_for_oblong_card_only(self):
+        mask = np.zeros((230, 300), np.uint8)
+        cv2.fillConvexPoly(mask, cv2.boxPoints(((150, 115), (180, 80), 12)).astype(np.int32), 1)
+        card = pack_whole_mask(mask > 0)
+        cv2.circle(mask, (150, 115), 106, 1, -1)
+        circle = pack_whole_mask(mask > 0)
+        with ThreadPoolExecutor(1) as pool:
+            finish_page(np.zeros((230, 300, 3), np.uint8), [card, circle], pool, digital=True)
+        self.assertAlmostEqual(card['rawDeskew'], -12, delta=1)
+        self.assertNotIn('rawDeskew', circle)
+
     def test_variants_are_reversible_and_keep_order(self):
         image = np.full((320, 480, 3), 240, np.uint8)
         mask = np.zeros(image.shape[:2], bool)

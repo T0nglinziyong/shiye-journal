@@ -419,7 +419,10 @@ async function loadSegmentationResult(job){
       const [centerX,centerY,width,height,rotation,rectangularity]=box;
       const orientedBox={centerX,centerY,width,height,rotation,rectangularity,
         autoDeskew:rectangularity>=.77,source:'final-mask'};
+      if(object.rawDeskew!==undefined&&(!Number.isFinite(object.rawDeskew)||Math.abs(object.rawDeskew)>45))
+        throw Error('素材原始轮廓方向无效');
       region.serverContour=true;
+      region.rawDeskew=object.rawDeskew??0;
       region.smartContour={orientedBox,apertureCount:object.apertureCount||0};
       if(object.contourDelta!==undefined){
         const raw=region.mask,alpha=decodeSamMaskAlpha(object.contourDelta,raw.width,raw.height);

@@ -71,6 +71,6 @@ pending 只包含已完成图像索引且推荐记录缺失或过期的素材。
 
 ### 智能轮廓优化
 
-整页自动导入由 `smart_contour.py` 在两个 CPU 工作线程中处理。每个候选保留原始 `maskAlphaZlib`，另附 `contourBox`（归一化中心、宽高、角度、矩形度）。若有像素变化，`contourDelta` 是相同尺寸的原始与优化 alpha 逐字节异或后 zlib 压缩并以 Base64 编码的结果，`contourArea` 是还原后 alpha ≥ 128 的像素数。可选 `apertureCount` 记录恢复的装订孔数。耗时记在 `contourMs`。
+整页自动导入由 `smart_contour.py` 在两个 CPU 工作线程中处理。每个候选保留原始 `maskAlphaZlib`，另附 `contourBox`（归一化中心、宽高、角度、矩形度）。若有像素变化，`contourDelta` 是相同尺寸的原始与优化 alpha 逐字节异或后 zlib 压缩并以 Base64 编码的结果，`contourArea` 是还原后 alpha ≥ 128 的像素数。原始蒙版需要扶正时，`rawDeskew` 给出旋转角度，其余情况按零度处理。可选 `apertureCount` 记录恢复的装订孔数。耗时记在 `contourMs`。
 
 网页预览和高清保存使用同一份选中的蒙版，切换开关无需请求服务器。电子素材保留原有透明区域。手动提示和匹配任务不运行此整页处理。可在本目录执行 `python -m unittest test_smart_contour` 检查不规则边缘、装订孔和两版蒙版的一致性。

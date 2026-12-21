@@ -157,3 +157,11 @@ test('edited model mask uses the same antialiased high-resolution projection',as
    }
  }
 });
+
+test('server contours do not ask the browser to estimate the angle again',()=>{
+ const original={serverContour:true,rawDeskew:-12};
+ const smart={...original,orientedBox:{autoDeskew:false,rotation:26}};
+ assert.equal(initialMaterialRotation(original),-12);
+ assert.equal(initialMaterialRotation(smart),0);
+ assert.equal(initialMaterialRotation({...smart,orientationProposal:{source:'ocr',degrees:90,confidence:1}}),90);
+});
