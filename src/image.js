@@ -182,7 +182,9 @@ export async function cropBitmap(bitmap,paper,region,{raw=false,lighting=null}={
     mc.putImageData(frame,0,0);
     ctx.globalCompositeOperation='destination-in';
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    if(modelMask){
+    if(region.serverContour){
+      ctx.drawImage(mask,0,0,w,h);
+    }else if(modelMask){
       const projected=document.createElement('canvas');projected.width=w;projected.height=h;
       const pc=projected.getContext('2d',{willReadFrequently:true});
       pc.imageSmoothingEnabled=true;pc.imageSmoothingQuality='high';

@@ -170,27 +170,3 @@ test('modular postprocess defaults equal explicit all-on and can be disabled',as
   assert.equal(raw.edgeMethod,'browser-morphgac');
   assert.ok(raw.mask?.alpha?.length&&implicit.mask?.alpha?.length);
 });
-
-test('whole detection keeps a torn edge and aperture, and only nudges supported sides',async()=>{
-  const cv=await cvModule,width=240,height=180,w=200,h=140;
-  const pixels=new Uint8ClampedArray(width*height*4).fill(255);
-  const alpha=new Uint8Array(w*h);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const left=Math.round(4+4*Math.sin(y/7)),inside=x>=left;
-    if(inside)pixels.fill(64,4*((20+y)*width+20+x),4*((20+y)*width+20+x)+3);
-    if(inside&&!(x>70&&x<102&&y>50&&y<85)&&!(x>193&&y>54&&y<65))alpha[y*w+x]=255;
-  }
-  const candidate={wholeDetection:true,x:20/width,y:20/height,w:w/width,h:h/height,mask:{alpha,width:w,height:h}};
-  const [result]=await processVision(cv,'material-boundary-refine',{mode:'postprocess',pixels,width,height,
-    candidates:[candidate],postprocess:{shapeRegularization:true,apertures:false,curveSmooth:false,edgePolish:false}});
-  const at=(x,y)=>result.mask.alpha[(20+y-Math.round(result.y*height))*result.mask.width+20+x-Math.round(result.x*width)];
-  assert.equal(at(85,62),0);
-  assert.ok(at(194,60)>=128);
-  assert.equal(at(199,60),0);
-  // The first and last rows also belong to the supported horizontal edges.
-  for(let y=1;y<h-1;y++)for(let x=0;x<12;x++)assert.equal(at(x,y),alpha[y*w+x]);
-  for(const y of [0,h-1]){
-    const edge=Array.from({length:12},(_,x)=>at(x,y)).findIndex(v=>v>=128);
-    assert.ok(Math.abs(edge-alpha.slice(y*w,y*w+12).findIndex(v=>v>=128))<=1);
-  }
-});

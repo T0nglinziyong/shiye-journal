@@ -1,0 +1,73 @@
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import unittest
+import zlib
+
+import cv2
+import numpy as np
+
+from mask_alpha import pack_whole_mask
+from smart_contour import adjust_sides, fill_enclosed, finish_page, restore_apertures
+
+
+class SmartContourTest(unittest.TestCase):
+    def test_fill_enclosed_preserves_open_and_diagonal_cuts(self):
+        alpha = np.full((20, 20), 255, np.uint8)
+        np.fill_diagonal(alpha, 0)
+        alpha[3:8, 12:16] = 0
+        out = fill_enclosed(alpha)
+        self.assertEqual(out[4, 13], 255)
+        self.assertEqual(alpha[4, 13], 0)
+        self.assertTrue((np.diag(out) == 0).all())
+
+    def test_torn_side_is_preserved_and_opposite_side_can_move(self):
+        image = np.full((180, 240, 3), 255, np.uint8)
+        mask = np.zeros(image.shape[:2], np.uint8)
+        for y in range(140):
+            left = round(4+4*np.sin(y/7))
+            image[y+20, 20+left:220] = 64
+            mask[y+20, 20+left:220] = 1
+        mask[71:105, 91:122] = 0
+        mask[75:85, 214:220] = 0
+        out = adjust_sides(image, mask)
+        self.assertEqual(out[82, 105], 0)
+        self.assertEqual(out[80, 214], 1)
+        self.assertEqual(out[80, 219], 0)
+        np.testing.assert_array_equal(out[21:159, :32], mask[21:159, :32])
+        self.assertLessEqual(np.count_nonzero(mask[:, :32] != out[:, :32]), 2)
+
+    def test_binder_holes_need_a_supported_pattern_near_an_edge(self):
+        mask = np.zeros((320, 260), np.uint8)
+        mask[30:290, 30:230] = 1
+        for x, expected in [(42, 5), (130, 0)]:
+            image = np.full((*mask.shape, 3), 242, np.uint8)
+            image[mask > 0] = [220, 150, 184]
+            for y in range(65, 266, 50):
+                cv2.circle(image, (x, y), 7, (60, 60, 60), -1)
+                cv2.circle(image, (x, y), 6, (242, 242, 242), -1)
+            out, count = restore_apertures(image, mask, 2.)
+            self.assertEqual(count, expected)
+            self.assertEqual(out[65, x], int(not expected))
+
+    def test_variants_are_reversible_and_keep_order(self):
+        image = np.full((320, 480, 3), 240, np.uint8)
+        mask = np.zeros(image.shape[:2], bool)
+        mask[20:180, 40:210] = True
+        mask[52:120, 114:149] = False
+        items = [pack_whole_mask(mask), pack_whole_mask(np.roll(mask, 200, axis=1))]
+        originals = [dict(item) for item in items]
+        with ThreadPoolExecutor(2) as pool:
+            finish_page(image, items, pool)
+        for item, raw in zip(items, originals):
+            self.assertEqual({k:item[k] for k in raw}, raw)
+            self.assertEqual(len(item['contourBox']), 6)
+            def decode(key):
+                return np.frombuffer(zlib.decompress(base64.b64decode(item[key])), np.uint8)
+            original = decode('maskAlphaZlib')
+            optimized = original ^ decode('contourDelta')
+            self.assertEqual((optimized >= 128).sum(), item['contourArea'])
+            self.assertTrue((optimized >= 128).all())
+            self.assertTrue((original < 128).any())
+        with ThreadPoolExecutor(1) as pool:
+            finish_page(image, originals, pool, digital=True)
+        self.assertTrue(all('contourDelta' not in v for v in originals))
