@@ -58,7 +58,7 @@ export async function renderHighResolutionCutout(candidateRGB,editorMask,process
    pc.drawImage(low,0,0,width,height);
    const region={mask,segmentationMethod:processing.segmentationMethod||'',
      maskAntialias:processing.maskAntialias===true};
-   pc.putImageData(polishProjectedMask(pc.getImageData(0,0,width,height),width,height,
+   if(!processing.serverContour)pc.putImageData(polishProjectedMask(pc.getImageData(0,0,width,height),width,height,
      outputMaskBlurPx(region,width,height),mask),0,0);
    ctx.save();ctx.globalCompositeOperation='destination-in';
    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';

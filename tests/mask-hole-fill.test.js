@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fillEnclosedAlphaHoles,fillCandidateMaskHoles} from '../src/mask-hole-fill.js';
-import {postprocessSamCandidates} from '../src/sam-postprocess.js';
+import {postprocessSamCandidates,selectSmartContour} from '../src/sam-postprocess.js';
 
 test('fills an enclosed transparent hole without changing the outer edge',()=>{
   const width=9,height=9,alpha=new Uint8Array(width*height);
@@ -32,16 +32,22 @@ test('does not add unsupported foreground when a region has no mask',()=>{
   assert.equal(fillCandidateMaskHoles(region),region);
 });
 
-test('SAM result can toggle hole filling from the saved mask without another model pass',async()=>{
+test('SAM toggles server contours without reading source pixels or changing the raw mask',async()=>{
   const width=5,height=5,alpha=new Uint8Array(width*height).fill(255);
   alpha[2*width+2]=0;
   const raw=[{x:0,y:0,w:1,h:1,mask:{width,height,alpha}}];
-  const source={width,height};
-  const filled=await postprocessSamCandidates(raw,source,{mergeSharedCarrier:true,fillMaskHoles:true});
-  const original=await postprocessSamCandidates(raw,source,{mergeSharedCarrier:true,fillMaskHoles:false});
+  const optimized=alpha.slice();optimized[12]=255;
+  raw[0].smartContour={mask:{width,height,alpha:optimized},pixels:25};
+  const filled=await postprocessSamCandidates(raw,{mergeSharedCarrier:true,smart:true});
+  const original=await postprocessSamCandidates(raw,{mergeSharedCarrier:true,smart:false});
   assert.equal(filled[0].mask.alpha[2*width+2],255);
   assert.equal(original[0].mask.alpha[2*width+2],0);
   assert.equal(raw[0].mask.alpha[2*width+2],0);
+  const restored=selectSmartContour(filled[0],false);
+  assert.equal(restored.mask,raw[0].mask);
+  assert.equal(selectSmartContour(restored,true).mask.alpha,optimized);
+  const edited={...raw[0],manualGeometry:true};
+  assert.equal(selectSmartContour(edited,true),edited);
 });
 
 test('shared-carrier merge keeps gaps absent from every model mask transparent',async()=>{
@@ -54,7 +60,7 @@ test('shared-carrier merge keeps gaps absent from every model mask transparent',
   const carrier={...frame,x:.1,y:.1,w:.7,h:.7,pixels:4899,carrierModel:'sam2-auto',
     mask:{width:70,height:70,alpha}};
   const regions=await postprocessSamCandidates([child(20),child(45)],
-    {width:100,height:100},{mergeSharedCarrier:true,fillMaskHoles:true,
+    {mergeSharedCarrier:true,smart:true,
       backgrounds:[carrier]});
   assert.equal(regions.length,1);
   assert.equal(regions[0].mergeBasis,'sam-background');

@@ -1,10 +1,5 @@
-import {visionTask} from './vision-runtime.js';
-import {sourcePixels} from './recognition-raster.js';
 import {mergeSamRegions,maskCoverage} from './sam-region-merge.js';
 import {splitSources,splitBySource} from './sam-region-split.js';
-import {detectRemovedPhysicalInterior} from './material-physical-mask-guard.js';
-import {fillCandidateMaskHoles} from './mask-hole-fill.js';
-
 export function expandSavedRegions(region,depth=0){
   if(depth>8)return [region];
   if(region.deferSplitSources)return [region];
@@ -17,66 +12,22 @@ export function expandSavedRegions(region,depth=0){
   return [region];
 }
 
-// These operations consume saved SAM masks and the already corrected page.
-// The caller retains `raw` so toggling an option off restores the original.
-export async function postprocessSamCandidates(raw,source,{
-  mergeSharedCarrier=false,fillMaskHoles=false,shapeRegularization=false,apertures=false,
-  backgrounds=[],paperWidthMM=210,paperHeightMM=297
-}={}){
-  if(!raw?.length||!source)return raw||[];
-  // Manual re-correction may use a 1536px preview while SAM still returns a
-  // 1024px mask. Keep all postprocessed masks in the model's coordinate frame.
-  const width=raw[0].segmentationFrameWidth||source.width;
-  const height=raw[0].segmentationFrameHeight||source.height;
-  let frame=source;
-  if(source.width!==width||source.height!==height){
-    frame=document.createElement('canvas');frame.width=width;frame.height=height;
-    const context=frame.getContext('2d',{willReadFrequently:true});
-    context.imageSmoothingQuality='high';context.drawImage(source,0,0,width,height);
-  }
-  const pixels=shapeRegularization||apertures?sourcePixels(frame):null;
-  let regions=mergeSharedCarrier?mergeSharedCarriers(raw,backgrounds):
+// Both variants were prepared from the same detection. Keep the original
+// untouched so changing the switch never sends a job or initializes OpenCV.
+const contourSources=new WeakMap();
+export function selectSmartContour(region,smart){
+  const source=contourSources.get(region)||region;
+  if(!source.smartContour||region.manualGeometry||region.manuallyMerged)return region;
+  const {smartContour,...original}=source;
+  const variant=smart?{...original,...smartContour}:original;
+  contourSources.set(variant,source);
+  return variant;
+}
+
+export function postprocessSamCandidates(raw,{mergeSharedCarrier=false,smart=true,backgrounds=[]}={}){
+  const regions=mergeSharedCarrier?mergeSharedCarriers(raw,backgrounds):
     raw.flatMap(region=>expandSavedRegions(region));
-  // A merged carrier is already the union of observed model masks. Running
-  // geometry postprocessing on that union can paint areas that no model
-  // proposed, especially the gaps between separate printed pieces.
-  if(fillMaskHoles)regions=regions.map(region=>
-    region.manuallyMerged?region:fillCandidateMaskHoles(region));
-  if(shapeRegularization){
-    const targets=regions.filter(region=>!region.manuallyMerged);
-    const shaped=targets.length?await visionTask('material-boundary-refine',{
-      pixels,width,height,candidates:targets,mode:'postprocess',
-      postprocess:{edgePolish:false,shapeRegularization:true,curveSmooth:false,apertures:false}
-    }):[];
-    let targetIndex=0;
-    regions=regions.map((before,index)=>{
-      if(before.manuallyMerged)return before;
-      const after=shaped?.[targetIndex++];
-      if(!after?.mask?.alpha?.length)return before;
-      const loss=after.pixels&&before.pixels?after.pixels/before.pixels:1;
-      const interior=detectRemovedPhysicalInterior(before,after);
-      return loss<.9||interior.sampled&&interior.removed>Math.max(5,interior.sampled*.01)
-        ?before:{...before,...after,segmentationMethod:before.segmentationMethod,
-          splitSources:before.splitSources};
-    });
-  }
-  if(apertures){
-    const before=regions;
-    const targets=regions.filter(region=>!region.manuallyMerged);
-    const restored=targets.length?await visionTask('restore-repeated-apertures',{
-      pixels,width,height,candidates:targets,paperWidthMM,paperHeightMM
-    }):[];
-    let targetIndex=0;
-    regions=before.map(region=>{
-      if(region.manuallyMerged)return region;
-      const updated=restored[targetIndex++];
-      return updated?{...region,...updated,
-        segmentationMethod:region.segmentationMethod,
-        splitSources:updated.splitSources||region.splitSources}:region;
-    });
-  }
-  return regions.map(region=>({...region,
-    maskAntialias:!!shapeRegularization&&!region.manuallyMerged}));
+  return regions.map(region=>selectSmartContour(region,smart));
 }
 
 function maskPixels(region){

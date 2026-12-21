@@ -2072,9 +2072,9 @@ export function SettingsRecognitionPage({preferences,onAction}){
       <SettingsToggle id="setting-preprocess-contrast" label="局部对比增强" checked={p.recognitionLocalContrast===true}
         help="浅色边界不明显时尝试开启。"/>
     </SettingsGroup>
-    <SettingsGroup title="4 · 轮廓后处理" description="在识别后处理 Mask 和最终素材边缘；更改此处无需再次运行分割模型。">
-      <SettingsToggle id="setting-postprocess-fill-holes" label="填充分割内部空间" checked={p.recognitionFillMaskHoles!==false}
-        help="填满 Mask 内完全封闭的透明区域；外轮廓和与外部相通的缺口保持不变。"/>
+    <SettingsGroup title="4 · 轮廓后处理" description="切换轮廓无需重新识别。">
+      <SettingsToggle id="setting-postprocess-fill-holes" label="智能轮廓优化" checked={p.recognitionFillMaskHoles!==false}
+        help="自动修整纸边、填补误抠除的图案，并保留成排的装订孔。关闭后使用原始轮廓。"/>
     </SettingsGroup>
     <SettingsGroup title="5 · 高清输出与颜色" description="由识别 Mask 提取高清素材；颜色还原不改变数量、边界或实际尺寸。">
       <SettingsSelect id="setting-material-color" label="素材颜色" value={p.materialColorMode==='original'?'original':'auto'}
@@ -2993,7 +2993,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             disabled={busy} onChange={onSettingChange}/>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
-              <label className="toggle-row">填充分割内部空间<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
+              <label className="toggle-row">智能轮廓优化<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>

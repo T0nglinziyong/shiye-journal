@@ -149,7 +149,7 @@ import {createAIRecorder,publicAIDiagnosticReport} from './ai-diagnostics.js';
 import {saveImportBatch,importPaperDimensions,importHasMeasuredPaper,reviewedImportCandidates,primeImportCandidateStorage} from './import-save.js';
 import {refineManualBoxes,hasManualForegroundEvidence,manualSegmentationMethod} from './manual-import-recognition.js';
 import {manualPhysicalRegion} from './manual-import-geometry.js';
-import {postprocessSamCandidates} from './sam-postprocess.js';
+import {postprocessSamCandidates,selectSmartContour} from './sam-postprocess.js';
 import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 import {seriesCovers,markProjectAssetsUsed,usedAssetIDs} from './library-model.js';
 import {libraryPageData} from './library-page-data.js';
@@ -420,11 +420,10 @@ const recognitionPreprocessOptions=()=>({
   localContrast:state.preferences.recognitionLocalContrast===true,
   chromaEdges:state.preferences.recognitionChromaEdges!==false
 });
-const recognitionPostprocessOptions=()=>({
-  fillMaskHoles:state.importFillMaskHoles??(state.preferences.recognitionFillMaskHoles!==false),
-  shapeRegularization:true,
-  apertures:state.importApertures??(state.preferences.recognitionApertures!==false)
-});
+const recognitionPostprocessOptions=()=>{
+  const enabled=state.importFillMaskHoles??(state.preferences.recognitionFillMaskHoles!==false);
+  return {fillMaskHoles:enabled,shapeRegularization:enabled,apertures:enabled};
+};
 const asset=id=>state.assets.find(x=>x.id===id)||state.trash.find(t=>t.kind==='asset'&&t.item.id===id)?.item;
 const image=id=>staticSources.get(id)||
   state.trash.find(t=>t.kind==='asset'&&t.item.blobId===id)?.item.staticPath||
@@ -4115,6 +4114,7 @@ async function extractImportCandidate(source,box,region,{mode,widthMM,heightMM,c
         frameHeight:aligned.candidateFramePlacement?.frameHeight||crop.h,
         rotation:aligned.degrees||0},
       segmentationMethod:region.segmentationMethod||null,
+      ...(region.serverContour?{serverContour:true}:{}),
       recognitionPixels:[900,1200,1600].includes(Number(state.preferences.recognitionPixels))
         ?Number(state.preferences.recognitionPixels):900,
       candidateFramePlacement:aligned.candidateFramePlacement||null},region,selected:true};
@@ -4200,8 +4200,8 @@ function importPrefetchSettings(rec){
     recognition:isUseMaterialsMode(state.importMode)?'auto':rec.recognition||state.preferences.recognition,
     candidateDiscovery:isUseMaterialsMode(state.importMode)?'legacy':rec.candidateDiscovery||state.preferences.candidateDiscovery||'unified',pixels:state.preferences.recognitionPixels||900,
     denoise:state.preferences.recognitionDenoise===true,localContrast:state.preferences.recognitionLocalContrast===true,
-    chromaEdges:state.preferences.recognitionChromaEdges!==false,fillMaskHoles:rec.importFillMaskHoles??(state.preferences.recognitionFillMaskHoles!==false),shapeRegularization:true,
-    apertures:rec.importApertures??(state.preferences.recognitionApertures!==false),mergeSharedCarrier:rec.importMergeSharedCarrier??(state.preferences.mergeSharedCarrier!==false),materialColorMode:rec.importMaterialColorMode||state.preferences.materialColorMode||'auto',mode:state.importMode,
+    chromaEdges:state.preferences.recognitionChromaEdges!==false,fillMaskHoles:rec.importFillMaskHoles??(state.preferences.recognitionFillMaskHoles!==false),
+    mergeSharedCarrier:rec.importMergeSharedCarrier??(state.preferences.mergeSharedCarrier!==false),materialColorMode:rec.importMaterialColorMode||state.preferences.materialColorMode||'auto',mode:state.importMode,
     samPointsPerSide:state.preferences.samPointsPerSide,samCropNLayers:state.preferences.samCropNLayers,
     samGranularity:state.preferences.samGranularity};
 }
@@ -4296,10 +4296,9 @@ async function prefetchImportRecord(rec,settings,revision,signal){
       if(!valid())return;
       setImportPrefetchPhase(rec,'正在整理分割区域…','整理中');
       rec.computeRawCandidates=[...candidates];rec.computeHiddenCandidates=[...candidates];
-      candidates=await postprocessSamCandidates(rec.computeRawCandidates,correctedBitmap,{
-        mergeSharedCarrier:settings.mergeSharedCarrier,fillMaskHoles:settings.fillMaskHoles,shapeRegularization:settings.shapeRegularization,
-        apertures:settings.apertures,backgrounds:rec.computeBackgrounds,
-        paperWidthMM:pw,paperHeightMM:ph});
+      candidates=postprocessSamCandidates(rec.computeRawCandidates,{
+        mergeSharedCarrier:settings.mergeSharedCarrier,smart:settings.fillMaskHoles,
+        backgrounds:rec.computeBackgrounds});
       if(!valid())return;
       mark('postprocessMs');
       rec.computeJobId=null;
@@ -4309,7 +4308,7 @@ async function prefetchImportRecord(rec,settings,revision,signal){
         recognition:settings.recognition,candidateDiscovery:settings.candidateDiscovery,recognitionPixels:settings.pixels,
         recognitionSource:correctedBitmap&&corners?{bitmap,corners}:null,
         recognitionPreprocess:{illumination:settings.balanceLight,denoise:settings.denoise,localContrast:settings.localContrast,chromaEdges:settings.chromaEdges},
-        recognitionPostprocess:{fillMaskHoles:settings.fillMaskHoles,shapeRegularization:settings.shapeRegularization,apertures:settings.apertures},mergeSharedCarrier:settings.mergeSharedCarrier,
+        recognitionPostprocess:{fillMaskHoles:settings.fillMaskHoles,shapeRegularization:settings.fillMaskHoles,apertures:settings.fillMaskHoles},mergeSharedCarrier:settings.mergeSharedCarrier,
         onDiagnostic:trace=>{if(valid())rec.recognitionDiagnostic=trace;},
         onAnalysis:analysis=>{if(valid())rec.recognitionAnalysis=analysis;}});if(!valid())return;
       mark('recognitionMs');
@@ -4797,10 +4796,9 @@ async function previewCrop(){
     // The corrected page is already on the compute host. Let index lookup
     // and matching overlap with local material-preview preparation.
     if(isUseMaterialsMode(state.importMode))void startImportJournalMatch(record);
-    regions=await postprocessSamCandidates(record.computeRawCandidates,source,{
+    regions=postprocessSamCandidates(record.computeRawCandidates,{
       mergeSharedCarrier:state.importMergeSharedCarrier!==false,
-      ...recognitionPostprocessOptions(),backgrounds:record.computeBackgrounds,
-      paperWidthMM:pw,paperHeightMM:ph});
+      smart:recognitionPostprocessOptions().fillMaskHoles,backgrounds:record.computeBackgrounds});
   }else regions=await detectPaperCandidates(source,b,6,{balanceLight:state.balanceLight,paperRectified:!!state.correctedBitmap,paperWidthMM:pw,paperHeightMM:ph,recognition:selectedRecognition,candidateDiscovery:state.preferences.candidateDiscovery||'unified',recognitionPixels:state.preferences.recognitionPixels,
     recognitionSource:state.correctedBitmap&&state.paperCorners?{bitmap:state.importBitmap,corners:state.paperCorners}:null,
     recognitionPreprocess:recognitionPreprocessOptions(),recognitionPostprocess:recognitionPostprocessOptions(),mergeSharedCarrier:state.importMergeSharedCarrier!==false,onDiagnostic:trace=>{record.recognitionDiagnostic=trace;},
@@ -4922,17 +4920,19 @@ async function changeImportRecognitionSetting(key,value){
   }
   state[key]=!!value;
   if(record)record[key]=state[key];
-  state.importProcessing=shape?'正在按新参数细化轮廓…':key==='importMergeSharedCarrier'?'正在重新检查共同载体…':
+  state.importProcessing=shape?'正在切换轮廓…':key==='importMergeSharedCarrier'?'正在重新检查共同载体…':
     state.importMode==='snapshot'?'正在调整页面颜色…':'正在均衡光照并重新识别…';
   saveActiveImportRecord();render();
   try{
     if(state.importMode!=='snapshot'){
-      if(reuse&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&record?.computeRawCandidates?.length){
-        const [pw,ph]=paperDimensions();
-        const regions=await postprocessSamCandidates(record.computeRawCandidates,state.correctedBitmap,{
+      if(shape&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&state.importCandidateData?.length){
+        // Switch only the active candidates, preserving manual edits and removals.
+        const smart=recognitionPostprocessOptions().fillMaskHoles;
+        await refreshImportCandidates(state.importCandidateData.map(item=>selectSmartContour(item.region,smart)));
+      }else if(reuse&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&record?.computeRawCandidates?.length){
+        const regions=postprocessSamCandidates(record.computeRawCandidates,{
           mergeSharedCarrier:state.importMergeSharedCarrier!==false,
-          ...recognitionPostprocessOptions(),backgrounds:record.computeBackgrounds,
-          paperWidthMM:pw,paperHeightMM:ph});
+          smart:recognitionPostprocessOptions().fillMaskHoles,backgrounds:record.computeBackgrounds});
         await refreshImportCandidates(regions);
       }else if(reuse&&record?.recognitionAnalysis){
         const regions=await reprocessPaperCandidates(record.recognitionAnalysis,{
