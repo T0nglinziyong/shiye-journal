@@ -24,6 +24,11 @@ export class SamDaemonClient{
       if(message.ready){this.isReady=true;this.restartDelay=1000;resolveReady();return;}
       const pending=this.pending.get(message.id);
       if(!pending)return;
+      if(Array.isArray(message.orientationBoxes)){
+        try{pending.onBoxes?.(message.orientationBoxes);}
+        catch{/* Optional prepass. The final manifest remains authoritative. */}
+        return;
+      }
       this.pending.delete(message.id);clearTimeout(pending.timer);
       message.ok?pending.resolve(message):pending.reject(Error(message.error||'SAM 服务处理失败'));
     });
@@ -46,13 +51,13 @@ export class SamDaemonClient{
     child.on('close',code=>fail(Error('SAM 服务退出：'+code)));
     return this.ready;
   }
-  async run(job){
+  async run({onBoxes,...job}){
     await this.start();
     const id=randomUUID();
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{this.child?.kill('SIGKILL');reject(Error('SAM 服务超时'));},12*60_000);
-      this.pending.set(id,{resolve,reject,timer});
-      this.child.stdin.write(JSON.stringify({...job,id})+'\n',error=>{
+      this.pending.set(id,{resolve,reject,timer,onBoxes});
+      this.child.stdin.write(JSON.stringify({...job,id,earlyOrientation:!!onBoxes})+'\n',error=>{
         if(!error)return;
         clearTimeout(timer);this.pending.delete(id);reject(error);
       });

@@ -22,7 +22,23 @@ if(!source||!args.includes('--output')||!['tiny','small','large'].includes(model
 const samRoot=path.resolve(value('--sam-root',path.resolve('../sam2.1-local')));
 const python=path.join(samRoot,'.venv/bin/python');
 await mkdir(output,{recursive:true});
-const bytes=await readFile(source),image=await loadImage(bytes);
+let bytes=await readFile(source);
+// A manual box can reuse the automatic job's WebP page. This fallback
+// uses node-canvas, which may have no WebP decoder, unlike the resident SAM.
+if(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'){
+  const decoded=spawnSync(python,['-c',`
+from io import BytesIO
+from PIL import Image
+import sys
+with Image.open(BytesIO(sys.stdin.buffer.read()), formats=["WEBP"]) as page:
+    if max(page.size) > 1024 or page.n_frames != 1:
+        raise ValueError("Invalid WebP page")
+    page.save(sys.stdout.buffer, format="PNG", compress_level=1)
+`],{input:bytes,maxBuffer:6*1024*1024,timeout:15000});
+  if(decoded.status!==0)throw Error('无法读取矫正后的 WebP 图像');
+  bytes=decoded.stdout;
+}
+const image=await loadImage(bytes);
 if(image.width<600||image.height<600||image.width*image.height>20_000_000)
   throw Error('Rectified A4 page dimensions are out of bounds');
 const ratio=image.width/image.height;

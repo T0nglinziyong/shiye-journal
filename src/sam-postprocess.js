@@ -1,5 +1,5 @@
 import {mergeSamRegions,maskCoverage} from './sam-region-merge.js';
-import {splitSources,splitBySource} from './sam-region-split.js';
+import {splitSources,splitBySource,intersectRegion} from './sam-region-split.js';
 export function expandSavedRegions(region,depth=0){
   if(depth>8)return [region];
   if(region.deferSplitSources)return [region];
@@ -24,10 +24,47 @@ export function selectSmartContour(region,smart){
   return variant;
 }
 
-export function postprocessSamCandidates(raw,{mergeSharedCarrier=false,smart=true,backgrounds=[]}={}){
-  const regions=mergeSharedCarrier?mergeSharedCarriers(raw,backgrounds):
-    raw.flatMap(region=>expandSavedRegions(region));
-  return regions.map(region=>selectSmartContour(region,smart));
+// Crop both variants against their matching parent. Keep the pair together
+// even when trimming changes the child bounds or a later toggle restores raw.
+const fineParents=new WeakMap();
+export function fineRegions(parent,smart=true){
+  const raw=contourSources.get(parent)||parent;
+  const optimized=selectSmartContour(raw,true);
+  const parts=[];
+  for(const source of splitSources(raw)){
+    try{
+      const original=intersectRegion(raw,source);
+      // Changing only the parent's contour must not raise the child size threshold.
+      const adjusted=intersectRegion(optimized,selectSmartContour(source,true),raw.pixels);
+      if(raw.smartContour||source.smartContour)original.smartContour=adjusted;
+      parts.push(original);
+    }catch(error){
+      if(error.message!=='局部分割没有从当前对象中分出有效区域')throw error;
+    }
+  }
+  if(parts.length<2)return [];
+  const group={parent:raw,count:parts.length};
+  for(const part of parts)fineParents.set(part,group);
+  return parts.map(part=>selectSmartContour(part,smart));
+}
+
+export function restoreFineParent(chosen,smart){
+  const groupOf=part=>fineParents.get(contourSources.get(part)||part);
+  const group=groupOf(chosen[0]);
+  if(group&&chosen.length===group.count&&chosen.every(part=>groupOf(part)===group))
+    return selectSmartContour(group.parent,smart);
+}
+
+export function postprocessSamCandidates(raw,{mergeSharedCarrier=true,smart=true,backgrounds=[]}={}){
+  if(mergeSharedCarrier)
+    return mergeSharedCarriers(raw,backgrounds).map(region=>selectSmartContour(region,smart));
+  return raw.flatMap(region=>{
+    if(region.deferSplitSources&&splitSources(region).length>=2){
+      const parts=fineRegions(region,smart);
+      if(parts.length)return parts;
+    }
+    return expandSavedRegions(region).map(part=>selectSmartContour(part,smart));
+  });
 }
 
 function maskPixels(region){

@@ -98,6 +98,8 @@ def discard(key):
     entry = pending.pop(key, None)
     if entry:
         entry[1].cancel()
+        for task in entry[2].values():
+            task.cancel()
 
 
 def prepare(job):
@@ -110,14 +112,26 @@ def prepare(job):
         if source.width * source.height > 20_000_000:
             raise ValueError("Orientation page too large")
         image = np.asarray(source.convert("RGB"))
-    pending[key] = (image, ocr_pool.submit(text_locations, image))
+    pending[key] = (image, ocr_pool.submit(text_locations, image), {})
+
+
+def classify(job):
+    entry = pending.get(job["input"])
+    if not entry or len(job["boxes"]) > 250:
+        return
+    image, _, results = entry
+    for box in job["boxes"]:
+        x0, y0, x1, y1 = box
+        if (0 <= x0 < x1 <= image.shape[1] and 0 <= y0 < y1 <= image.shape[0]
+                and tuple(box) not in results and len(results) < 250):
+            results[tuple(box)] = image_pool.submit(image_direction.predict, image[y0:y1, x0:x1])
 
 
 def run(job):
     key = job["input"]
     if key not in pending:
         prepare(job)
-    image, locations = pending.pop(key)
+    image, locations, results = pending.pop(key)
     manifest_path = Path(job["manifest"])
     manifest = json.loads(manifest_path.read_text())
     if manifest["width"] != image.shape[1] or manifest["height"] != image.shape[0]:
@@ -132,13 +146,16 @@ def run(job):
             raise ValueError("Invalid orientation object bounds")
         crops.append(image[y0:y1, x0:x1])
     # Start CPU image classification immediately, even if page OCR is still running.
-    images = image_pool.map(image_direction.predict, crops)
+    # Match by exact final bounds so reordering or a late contour change
+    # cannot assign an orientation to a different crop.
+    images = [results.get(tuple(item["bbox_xyxy"])) or image_pool.submit(image_direction.predict, crop)
+              for item, crop in zip(objects, crops)]
     try:
         locations = locations.result()
     except Exception:
         # A transient preprocessing failure used to be retried on completion.
         locations = ocr_pool.submit(text_locations, image).result()
-    for item, crop in zip(objects, crops):
+    for item, crop, prediction in zip(objects, crops, images):
         x0, y0, x1, y1 = item["bbox_xyxy"]
         mask = decode_mask_binary(item, y1-y0, x1-x0)
         text_count = sum(x0 <= x < x1 and y0 <= y < y1 and
@@ -148,7 +165,7 @@ def run(job):
             result = next(iter(text_direction.predict(crop, batch_size=1)))
             ocr_angle = int(result["label_names"][0])
             ocr_confidence = float(result["scores"][0])
-        right = next(images)
+        right = prediction.result()
         chosen = choose_orientation(text_count, ocr_angle, ocr_confidence,
                                     right.angle_cw, right.confidence, right.abstain)
         if chosen:
@@ -166,6 +183,9 @@ for line in sys.stdin:
             response = {"id": request["id"], "ok": True, "textBoxes": ocr_pool.submit(text_boxes, image).result()}
         elif request.get("stage") == "prepare":
             prepare(request)
+            response = {"id": request["id"], "ok": True}
+        elif request.get("stage") == "classify":
+            classify(request)
             response = {"id": request["id"], "ok": True}
         elif request.get("stage") == "discard":
             discard(request["input"])

@@ -1,3 +1,4 @@
+import {finishPage,notifyCompletion} from './compute-delivery.mjs';
 import {signals} from './work-signals.mjs';
 import {openJournalDisk} from './journal-disk-cache.mjs';
 import {createJournalCache,journalInputs,textureLimit,colourLimit} from './journal-feature-cache.mjs';
@@ -9,6 +10,7 @@ import {mkdtemp,readFile,rm,writeFile,rename,mkdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {correctedPageSize} from '../src/sam-input.js';
 import {boundedMap} from '../src/bounded-map.js';
 import {ElasticSamDaemonClient,SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
@@ -138,6 +140,9 @@ async function runFastOrLegacy(input,output,job,refineMaskPath=null){
     try{
       const result=await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
         pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
+        ...(orientationDaemon&&job.kind==='material-recognition'?{
+          onBoxes:boxes=>void orientationDaemon.classify(input,boxes).catch(()=>{})
+        }:{}),
         preprocessing:p.preprocessing,electronicCutout:hybrid&&p.electronicCutout===true,
         ...(job.kind==='material-segmentation'?{box:p.box}:{}),
         ...(refineMaskPath?{scope:'material-refine',mask:refineMaskPath}:{})});
@@ -182,8 +187,7 @@ async function matchFinishedJournal(job,input,output,temp,snapshot,photoKey){
   }catch(error){console.warn('FastSAM search regions unavailable:',job.id,error.message);}
   if(manualBoxes.length){
     const source=await readFile(input);
-    if(source.toString('ascii',1,4)!=='PNG'||source.length<24)throw Error('Manual matching requires PNG input');
-    const width=source.readUInt32BE(16),height=source.readUInt32BE(20);
+    const {width,height}=correctedPageSize(new Uint8Array(source.subarray(0,4096)).buffer);
     if(!width||!height||manualBoxes.some(box=>box[2]>width||box[3]>height))
       throw Error('Manual match box is outside the corrected page');
     segmentManifest||={version:2,width,height,objects:[]};
@@ -398,6 +402,14 @@ async function processJob(job){
   const temp=await mkdtemp(path.join(os.tmpdir(),'shiye-compute-'));
   const started=performance.now(),stages=job.matchTimings||{};let stage='download';
   if(Number.isFinite(Number(job.queued_ms)))stages.queueMs=Number(job.queued_ms);
+  const deliver=async manifest=>{
+    const done=await finishPage({job,workerID,manifest,rpc,upload,stages,
+      inline:env.SHIYE_INLINE_RESULTS!=='0',stage:value=>{stage=value;}});
+    const notifying=performance.now();
+    rememberCompletion(job.id);
+    stages.notifyRoute=await notifyCompletion({done,client,enabled:env.SHIYE_MQTT_COMPLETION==='1',fallback:notify});
+    stages.notifyMs=Math.round(performance.now()-notifying);
+  };
   try{
     if(job.kind==='material-feature-index'){
       stage='index';
@@ -437,20 +449,7 @@ async function processJob(job){
       const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
       if(manifest.version!==1||!Array.isArray(manifest.matches)||manifest.matches.length>1000)
         throw Error('Journal matcher output invalid');
-      const verifiedAt=performance.now();
-      stage='upload';
-      await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
-      stages.uploadMs=Math.round(performance.now()-verifiedAt);
-      const commitAt=performance.now();
-      stage='commit';
-      const finished=await rpc('shiye_finish_compute_job_v1',{
-        p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
-      if(finished?.status!=='completed')throw Error('Job completion not committed');
-      stages.commitMs=Math.round(performance.now()-commitAt);
-      const notifying=performance.now();
-      rememberCompletion(job.id);
-      await notify(job.id);
-      stages.notifyMs=Math.round(performance.now()-notifying);
+      await deliver(manifest);
       console.log('Completed journal match',job.id,'candidates',manifest.matches.length,
         'timing',JSON.stringify({...stages,
           totalMs:Math.round(performance.now()-started)}));
@@ -492,18 +491,7 @@ async function processJob(job){
       if(!/^material-\d{3}\.png$/.test(item.file))throw Error('Output file invalid');
       await upload(prefix+item.file,await readFile(path.join(materials,item.file)),'image/png');
     });
-    await upload(prefix+'result.json',Buffer.from(JSON.stringify(manifest)),'application/json');
-    stages.uploadMs=Math.round(performance.now()-started-stages.downloadMs-stages.modelMs-(stages.orientationMs||0));
-    stage='commit';
-    const commitAt=performance.now();
-    const finished=await rpc('shiye_finish_compute_job_v1',{
-      p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts,p_result_path:prefix+'result.json'});
-    if(finished?.status!=='completed')throw Error('Job completion not committed');
-    stages.commitMs=Math.round(performance.now()-commitAt);
-    const notifying=performance.now();
-    rememberCompletion(job.id);
-    await notify(job.id);
-    stages.notifyMs=Math.round(performance.now()-notifying);
+    await deliver(manifest);
     console.log('Completed job',job.id,'objects',manifest.objects.length,'timing',JSON.stringify({
       ...stages,...(modelResponse?.timing?{modelDetail:modelResponse.timing}:{}),
       totalMs:Math.round(performance.now()-started)}));

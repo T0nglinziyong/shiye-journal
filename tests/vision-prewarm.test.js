@@ -11,6 +11,8 @@ test('vision only prewarms on import intent; normal startup avoids heavy WASM',(
   assert.match(app,/function preparePhotoImport\(\)\{[\s\S]*?void prewarmVision\(\)/);
   assert.match(app,/if\(name==='import'&&state\.importMode!=='snapshot'\)preparePhotoImport\(\)/);
   assert.match(shell,/if\(!addOpen\)\{shellActions\.clearNavigation\?\.\(\);shellActions\.preparePhotoImport\?\.\(\);\}/);
+  assert.equal(shell.match(/onPointerDown=\{warmImport\}/g)?.length,2);
+  assert.match(app,/function receiveImportPhotos[\s\S]*?prepareCompute\(\);[\s\S]*?saveActiveImportRecord\(\)/);
   assert.doesNotMatch(app,/scheduleVisionPrewarm\(/);
   assert.doesNotMatch(html,/rel="preload" href="\/vendor\/opencv/);
 });

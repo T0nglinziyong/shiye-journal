@@ -98,7 +98,7 @@ import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
 import {cloudClient,cloudEnabled,cloudRealtime,cloudRealtimeEnabled,requireCloudUser} from './cloud-session.js';
 import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
-import {submitSegmentationJob,submitMaskRefinementJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
+import {prepareCompute,submitSegmentationJob,submitMaskRefinementJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {loadMatchingProfiles,refineMatchingProfiles} from './matching-profile-sync.js';
@@ -175,7 +175,7 @@ import {filterAutomaticMaterialBoxes} from './automatic-material-size-filter.js'
 import {estimatePageLighting} from './material-color-restoration.js';
 import {extractEditableCandidateRGB} from './import-candidate-color.js';
 import {boundedMap} from './bounded-map.js';
-import {samInputBlob,samInputBox,samInputSize} from './sam-input.js';
+import {losslessPageBlob,samInputBlob,samInputBox,samInputSize} from './sam-input.js';
 import {materialMatchPaperCorners} from './material-match-paper.js';
 import {visionTask,prewarmVision} from './vision-runtime.js';
 import {recognitionPixelOptions,recognitionMethodDetails,recognitionProfile,isComputeRecognition} from './recognition-profiles.js';
@@ -556,7 +556,9 @@ view.addEventListener('change',event=>{
 function captureSettings(){
   if(state.route!=='settings')return;
   if(view.querySelector('#setting-ai-provider'))state.aiSettings=readAIForm();
-  if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:true,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:view.querySelector('#setting-merge-carrier')?.checked??state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:true,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
+  // Keep the persisted flag compatible. The new positive switch has inverse polarity.
+  const fineSegments=view.querySelector('#setting-merge-carrier');
+  if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:true,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:fineSegments?!fineSegments.checked:state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:true,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
   if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:0,seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
 }
 const routeScroll=new Map();
@@ -4270,7 +4272,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
         cropNLayers:settings.samCropNLayers,granularity:settings.samGranularity,
         preprocessing:{illumination:settings.balanceLight,denoise:settings.denoise,localContrast:settings.localContrast}};
       setImportPrefetchPhase(rec,'正在上传矫正图…','上传中');
-      const jobId=await submitSegmentationJob(correctedBlob,options);
+      const jobId=await submitSegmentationJob(correctedBlob,{...options,
+        encodePage:correctedBlob===correctedTransportBlob?()=>losslessPageBlob(source,correctedBlob):null});
       mark('submitMs');
       rec.computeJobId=jobId;rec.computeJobSignature=JSON.stringify(options);
       rec.computeJobBitmap=source;rec.computeSourceJobId=jobId;rec.computeSourceBitmap=source;
@@ -4606,15 +4609,15 @@ async function mergeSelectedImportRegions(){
   try{
     const record=state.importRecords[state.importIndex];
     state.importRegionDraft=planRegionMerge(state.importCandidates,selected,record.computeBackgrounds||[],
-      state.correctedBitmap||state.importBitmap);
+      state.correctedBitmap||state.importBitmap,state.importFillMaskHoles!==false);
     state.importSamDisplayMode='regions';render();
   }catch(error){toast('区域合并失败：'+error.message);}
 }
 function beginSplitImportRegion(){
   const selected=[...(state.importSamMergeSelection||[])];
   if(selected.length!==1){toast('请先选中一件素材');return;}
-  state.importRegionDraft=planRegionSplit(state.importCandidates,selected[0])||{
-    kind:'minimum',message:'原始 Mask 已是最小对象，无法继续拆分。'};
+  state.importRegionDraft=planRegionSplit(state.importCandidates,selected[0],state.importFillMaskHoles!==false)||{
+    kind:'minimum',message:'没有找到可单独拆出的素材，可用「调整框选」手动补框。'};
   state.importSamDisplayMode='regions';render();
 }
 function cancelImportRegionAction(){
@@ -4628,7 +4631,7 @@ async function confirmImportRegionAction(){
   state.importProcessing=`正在确认${draft.kind==='merge'?'合并':'拆分'}结果…`;render();
   try{
     const highlighted=new Set(draft.highlight);
-    const regions=draft.regions.map((region,index)=>highlighted.has(index)
+    const regions=draft.regions.map((region,index)=>highlighted.has(index)&&region.manuallyMerged
       ?{...region,maskAntialias:state.importShapeRegularization!==false}:region);
     if(await refreshImportCandidates(regions)===false)return;
     // refreshImportCandidates preserves the import choice for untouched regions.
@@ -4718,7 +4721,11 @@ async function refreshImportCandidates(regions,{manual=false}={}){
   let completed=0;
   const created=[];
   try{
-    next.push(...await boundedMap(plans,2,async({region,original},index)=>{
+    // Only small, automatic page previews use the wider pool. Full-resolution
+    // export and manually edited frames keep their existing memory budget.
+    const parallel=!manual&&Math.max(source.width,source.height)<=1024&&
+      isComputeRecognition(state.importRecognition||state.preferences.recognition)?4:2;
+    next.push(...await boundedMap(plans,parallel,async({region,original},index)=>{
       if(original){matchedPrevious.add(original);return original;}
       const old=sameCandidate(region);
       // A merge changes one carrier while every untouched region keeps its
@@ -4763,12 +4770,14 @@ async function previewCrop(){
     const correctedBlob=record.computeInputBitmap===source&&record.computeInputBlob&&
       source.width===inputSize.width&&source.height===inputSize.height
       ?record.computeInputBlob:(await samInputBlob(source)).blob;
+    if(record!==state.importRecords[state.importIndex]||state.route!=='import')return;
     const options={model:selectedRecognition,pointsPerSide:state.preferences.samPointsPerSide,
       cropNLayers:state.preferences.samCropNLayers,granularity:state.preferences.samGranularity,
       preprocessing:recognitionPreprocessOptions()};
     const signature=JSON.stringify(options);
     const jobId=record.computeJobId&&record.computeJobSignature===signature&&record.computeJobBitmap===source
-      ?record.computeJobId:await submitSegmentationJob(correctedBlob,options);
+      ?record.computeJobId:await submitSegmentationJob(correctedBlob,{...options,
+        encodePage:correctedBlob===record.computeInputBlob?()=>losslessPageBlob(source,correctedBlob):null});
     Object.assign(record,{computeJobId:jobId,computeJobSignature:signature,computeJobBitmap:source});
     record.computeSourceJobId=jobId;record.computeSourceBitmap=source;record.computeInputSize=inputSize;
     record.computeSourceSignature=JSON.stringify(state.paperCorners)+'|'+source.width+'x'+source.height;
@@ -4920,7 +4929,7 @@ async function changeImportRecognitionSetting(key,value){
   }
   state[key]=!!value;
   if(record)record[key]=state[key];
-  state.importProcessing=shape?'正在切换轮廓…':key==='importMergeSharedCarrier'?'正在重新检查共同载体…':
+  state.importProcessing=shape?'正在切换轮廓…':key==='importMergeSharedCarrier'?'正在切换分割颗粒度…':
     state.importMode==='snapshot'?'正在调整页面颜色…':'正在均衡光照并重新识别…';
   saveActiveImportRecord();render();
   try{
@@ -4930,6 +4939,7 @@ async function changeImportRecognitionSetting(key,value){
         const smart=recognitionPostprocessOptions().fillMaskHoles;
         await refreshImportCandidates(state.importCandidateData.map(item=>selectSmartContour(item.region,smart)));
       }else if(reuse&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&record?.computeRawCandidates?.length){
+        state.importSamMergeSelection=new Set();
         const regions=postprocessSamCandidates(record.computeRawCandidates,{
           mergeSharedCarrier:state.importMergeSharedCarrier!==false,
           smart:recognitionPostprocessOptions().fillMaskHoles,backgrounds:record.computeBackgrounds});
@@ -5066,11 +5076,21 @@ async function startImportJournalMatch(record,{retry=false}={}){
       record.matchStatus='indexing';refreshImportJournalMatch();
       // A single index check serves the whole batch. On the active photo it
       // was started before segmentation, so this wait is often already done.
-      await prepareImportMatchIndex(record);
+      const inputURL=record.correctedURL,canvas=record.correctedBitmap;
+      const prior=record.lastMatchInput;
+      const sourceJobId=record.computeSourceJobId||
+        (prior?.account===account&&prior?.url===inputURL?prior.jobId:null);
+      const original=canvas&&canvas===record.computeInputBitmap&&record.computeInputBlob;
+      const png=original?Promise.resolve(original):fetch(inputURL).then(response=>response.blob());
+      // Keep the local PNG for manual coordinates. Skip encoding on a cache hit.
+      let transport;
+      const encodePage=()=>transport??=png.then(blob=>losslessPageBlob(canvas,blob,{matching:true}));
+      if(!sourceJobId)void encodePage().catch(()=>{});
+      const [page]=await Promise.all([png,prepareImportMatchIndex(record)]);
       mark('indexWaitMs');
-      if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
+      if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
+        record.correctedURL!==inputURL)return;
       record.matchStatus='matching';refreshImportJournalMatch();
-      const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
       const manualBoxes=[];
       if(record.manualMatchBoxes?.length){
@@ -5087,11 +5107,8 @@ async function startImportJournalMatch(record,{retry=false}={}){
       const manualOnly=Boolean(manualBoxes.length&&record.matchResult);
       // A manual adjustment of the same rectification reuses its upload.
       // Never copy the input of an older crop or a different account.
-      const prior=record.lastMatchInput;
-      const sourceJobId=record.computeSourceJobId||
-        (prior?.account===account&&prior?.url===record.correctedURL?prior.jobId:null);
-      const inputURL=record.correctedURL;
-      const jobId=await submitJournalMaterialMatch(page,{sourceJobId,manualBoxes,manualOnly});
+      const jobId=await submitJournalMaterialMatch(page,{sourceJobId,manualBoxes,manualOnly,encodePage,
+        expectedUserID:account});
       record.lastMatchInput={account,url:inputURL,jobId};
       mark('submitMs');
       record.matchJobId=jobId;
@@ -5423,6 +5440,9 @@ async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[..
     state.importIndex=start;state.importStep='review';state.route='import';render();window.scrollTo(0,0);
     return true;
   }
+  // Overlap a single prepare request with local decode and perspective correction.
+  if(cloudEnabled&&state.importMode!=='snapshot'&&(publicSite||isUseMaterialsMode(state.importMode)||
+      isComputeRecognition(state.importRecognition||state.preferences.recognition)))prepareCompute();
   saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
   cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
   // Existing-material use only needs a corrected photo and the indexed library.

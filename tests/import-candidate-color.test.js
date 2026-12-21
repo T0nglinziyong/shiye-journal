@@ -67,3 +67,13 @@ test('imported work and library candidates align the color-corrected source, nev
   const editor=await readFile(new URL('../src/cutout-editor.js',import.meta.url),'utf8');
   assert.match(editor,/imageFrame=new ImageData\(new Uint8ClampedArray\(sourcePixels\.data\),w,h\)/);
 });
+
+test('small masked server previews overlap both crops and preserve output order',async()=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const order=[];
+  const pending=extractEditableCandidateRGB({width:1024,height:720},null,{...region,serverContour:true},
+    {crop:async(_source,_paper,item)=>{order.push(!!item.mask);if(item.mask)await gate;return item.mask?'masked':'full';}});
+  assert.deepEqual(order,[true,false]);
+  release();assert.deepEqual(await pending,{cutout:'masked',fullColor:'full'});
+});

@@ -253,7 +253,7 @@ def restore_apertures(image, mask, unit):
     return out, len(group)
 
 
-def finish_region(image, item, *, digital=False):
+def finish_region(image, item, *, digital=False, allowed=None):
     """Send geometry plus only changed alpha bytes. Never mutate the source alpha."""
     height, width = image.shape[:2]
     x, y, right, bottom = item["bbox_xyxy"]
@@ -295,6 +295,9 @@ def finish_region(image, item, *, digital=False):
             after = cv2.resize(after, (diff.shape[1], diff.shape[0]), interpolation=cv2.INTER_NEAREST_EXACT)
         changed = diff[bounds].astype(bool)
         refined = np.where(changed, after[bounds], raw >= 128).astype(np.uint8)
+        if allowed is not None:
+            refined[~allowed] = 0
+            changed = refined != (raw >= 128)
         if changed.any() and refined.any():
             final = soft_mask_alpha(refined)
             delta = cv2.bitwise_xor(raw, final)
