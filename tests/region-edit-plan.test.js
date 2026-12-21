@@ -38,3 +38,17 @@ test('a disproportionately large detected material carrier still needs review',(
   const first=region(3,3,2,2),second=region(14,3,2,2);
   assert.equal(regionMergeWarning([first,second],[0,1],[region(2,2,16,16)]),true);
 });
+
+test('suggested FastSAM splits stay inside one parent until confirmed',()=>{
+  const parent=region(0,0,12,12),other=region(14,4,4,4);
+  parent.deferSplitSources=true;
+  parent.splitSources=[region(0,0,6,12),region(6,0,7,12)];
+  const original=[parent,other],before=structuredClone(original);
+  const draft=planRegionSplit(original,0);
+  assert.deepEqual(original,before);
+  assert.equal(draft.regions[0],other);
+  assert.deepEqual(draft.highlight,[1,2]);
+  assert.equal(draft.regions[2].mask.width,6);
+  assert.equal(planRegionSplit(draft.regions,1),null);
+  assert.match(draft.message,/预览 2 件/);
+});

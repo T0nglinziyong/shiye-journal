@@ -34,5 +34,6 @@ export function planRegionSplit(regions,index){
   const next=regions.filter((_,at)=>at!==index),first=next.length;
   next.push(...parts);
   return {kind:'split',regions:next,highlight:parts.map((_,at)=>first+at),
-    message:`将恢复 ${parts.length} 个原始区域。请检查彩色预览。`};
+    message:parent.deferSplitSources?`预览 ${parts.length} 件子素材，确认后替换所选底纸。取消可保留整件。`:
+      `将恢复 ${parts.length} 个原始区域。请检查彩色预览。`};
 }

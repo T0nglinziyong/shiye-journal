@@ -2909,7 +2909,10 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const shownCandidates=manual&&manualBoxes?manualBoxes:candidates;
   const draft=state.importRegionDraft;
   const selected=[...(state.importSamMergeSelection||[])];
-  const canSplit=selected.length===1&&!!planRegionSplit(candidates,selected[0]);
+  const splitIndex=state.importSamMerging&&selected.length===1?selected[0]:-1;
+  const splitCount=useMemo(()=>splitIndex<0?0:
+    (planRegionSplit(candidates,splitIndex)?.highlight.length||0),[candidates,splitIndex]);
+  const canSplit=splitCount>1;
   const largeMerge=selected.length>=2&&regionMergeWarning(candidates,selected,
     state.importRecords[state.importIndex]?.computeBackgrounds||[]);
   const busy=!!state.importProcessing;
@@ -2978,7 +2981,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
                 {matching?<button type="button" className="btn match-region-disabled" disabled title="匹配素材时暂不支持区域编辑">区域编辑</button>:
                   !snapshot?<button type="button" className="btn" disabled={busy||!canEditRegions} onClick={onSamMergeToggle}>区域编辑</button>:null}</>}
           </div>
-          {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?draft?.message||'点选区域后选择合并或拆分。':
+          {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?draft?.message||(canSplit&&candidates[splitIndex]?.deferSplitSources?
+            `可拆分为 ${splitCount} 件，点「拆分」预览。`:'点选区域后选择合并或拆分。'):
             <>对结果不满意？用 <strong>区域编辑</strong> 调整分割颗粒度；有遗漏或边界不准时，用 <strong>调整框选</strong> 重新识别。</>}</small>:null}
         </>}
       </div></section>

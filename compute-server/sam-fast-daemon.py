@@ -71,6 +71,7 @@ def main():
     from mask_alpha import encode_mask_alpha, remove_isolated_noise, pack_whole_mask
     from electronic_materials import segment_electronic
     from smart_contour import finish_page
+    from fast_split import page_splits
     contour_pool = ThreadPoolExecutor(max_workers=2)
 
     models = {
@@ -96,6 +97,10 @@ def main():
     if weights:
         from whole_detector import WholeDetector
         whole = WholeDetector(weights, device)
+    # Only the whole-page route needs separate FastSAM sources. Manual prompts,
+    # matching and the legacy hybrid already have their own processing paths.
+    split_pool = (ThreadPoolExecutor(max_workers=1) if whole is not None and
+                  os.getenv("SHIYE_FAST_SPLIT", "1") != "0" else None)
     if device == "cuda":
         sample = np.full((724, 1024, 3), 245, dtype=np.uint8)
         with torch.inference_mode():
@@ -400,9 +405,28 @@ def main():
             if job.get("earlyOrientation") and 0 < len(objects) <= 250:
                 print(json.dumps({"id": job["id"], "orientationBoxes": [
                     item["bbox_xyxy"] for item in objects]}), flush=True)
+            # Overlap FastSAM with CPU contour fitting and direction proposals.
+            # It reads only the raw masks and boxes, never the changing contour data.
+            split = None
+            if use_whole and split_pool and objects and job.get("fastSplit", True):
+                split = split_pool.submit(page_splits, image, objects, fast_hybrid.fast, device)
             contour_start = time.perf_counter()
             finish_page(image, objects, contour_pool, digital=digital_items is not None)
             hybrid_timings["contourMs"] = round((time.perf_counter()-contour_start)*1000)
+            if split is not None:
+                wait_start = time.perf_counter()
+                try:
+                    sources = split.result()
+                except Exception:
+                    # Optional suggestions must never invalidate an otherwise usable page.
+                    hybrid_timings["fastSplitFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
+                else:
+                    for i, children in sources.items():
+                        objects[i].update(subregions=children, deferSplitSources=True)
+                    hybrid_timings["fastSplitGroups"] = len(sources)
+                    hybrid_timings["fastSplitChildren"] = sum(map(len, sources.values()))
+                hybrid_timings["fastSplitWaitMs"] = round((time.perf_counter()-wait_start)*1000)
         if use_whole:
             manifest["detector"] = whole.version
         if backgrounds:

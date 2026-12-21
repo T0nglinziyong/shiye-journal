@@ -4615,7 +4615,7 @@ function beginSplitImportRegion(){
   const selected=[...(state.importSamMergeSelection||[])];
   if(selected.length!==1){toast('请先选中一件素材');return;}
   state.importRegionDraft=planRegionSplit(state.importCandidates,selected[0])||{
-    kind:'minimum',message:'原始 Mask 已是最小对象，无法继续拆分。'};
+    kind:'minimum',message:'没有找到可单独拆出的素材，可用「调整框选」手动补框。'};
   state.importSamDisplayMode='regions';render();
 }
 function cancelImportRegionAction(){
