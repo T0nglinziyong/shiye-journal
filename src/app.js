@@ -98,7 +98,7 @@ import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
 import {cloudClient,cloudEnabled,cloudRealtime,cloudRealtimeEnabled,requireCloudUser} from './cloud-session.js';
 import {startEmqxRevisionRealtime} from './emqx-revision-realtime.js';
-import {submitSegmentationJob,submitMaskRefinementJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
+import {prepareCompute,submitSegmentationJob,submitMaskRefinementJob,waitForSegmentationJob,enqueueMaterialFeatureIndex,
   prepareMaterialFeatureIndex,prepareMaterialImageEmbeddings,
   submitJournalMaterialMatch,waitForJournalMaterialMatch} from './cloud-compute-jobs.js';
 import {loadMatchingProfiles,refineMatchingProfiles} from './matching-profile-sync.js';
@@ -175,7 +175,7 @@ import {filterAutomaticMaterialBoxes} from './automatic-material-size-filter.js'
 import {estimatePageLighting} from './material-color-restoration.js';
 import {extractEditableCandidateRGB} from './import-candidate-color.js';
 import {boundedMap} from './bounded-map.js';
-import {samInputBlob,samInputBox,samInputSize} from './sam-input.js';
+import {losslessPageBlob,samInputBlob,samInputBox,samInputSize} from './sam-input.js';
 import {materialMatchPaperCorners} from './material-match-paper.js';
 import {visionTask,prewarmVision} from './vision-runtime.js';
 import {recognitionPixelOptions,recognitionMethodDetails,recognitionProfile,isComputeRecognition} from './recognition-profiles.js';
@@ -4270,7 +4270,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
         cropNLayers:settings.samCropNLayers,granularity:settings.samGranularity,
         preprocessing:{illumination:settings.balanceLight,denoise:settings.denoise,localContrast:settings.localContrast}};
       setImportPrefetchPhase(rec,'正在上传矫正图…','上传中');
-      const jobId=await submitSegmentationJob(correctedBlob,options);
+      const jobId=await submitSegmentationJob(correctedBlob,{...options,
+        encodePage:correctedBlob===correctedTransportBlob?()=>losslessPageBlob(source,correctedBlob):null});
       mark('submitMs');
       rec.computeJobId=jobId;rec.computeJobSignature=JSON.stringify(options);
       rec.computeJobBitmap=source;rec.computeSourceJobId=jobId;rec.computeSourceBitmap=source;
@@ -4718,7 +4719,11 @@ async function refreshImportCandidates(regions,{manual=false}={}){
   let completed=0;
   const created=[];
   try{
-    next.push(...await boundedMap(plans,2,async({region,original},index)=>{
+    // Only small, automatic page previews use the wider pool. Full-resolution
+    // export and manually edited frames keep their existing memory budget.
+    const parallel=!manual&&Math.max(source.width,source.height)<=1024&&
+      isComputeRecognition(state.importRecognition||state.preferences.recognition)?4:2;
+    next.push(...await boundedMap(plans,parallel,async({region,original},index)=>{
       if(original){matchedPrevious.add(original);return original;}
       const old=sameCandidate(region);
       // A merge changes one carrier while every untouched region keeps its
@@ -4763,12 +4768,14 @@ async function previewCrop(){
     const correctedBlob=record.computeInputBitmap===source&&record.computeInputBlob&&
       source.width===inputSize.width&&source.height===inputSize.height
       ?record.computeInputBlob:(await samInputBlob(source)).blob;
+    if(record!==state.importRecords[state.importIndex]||state.route!=='import')return;
     const options={model:selectedRecognition,pointsPerSide:state.preferences.samPointsPerSide,
       cropNLayers:state.preferences.samCropNLayers,granularity:state.preferences.samGranularity,
       preprocessing:recognitionPreprocessOptions()};
     const signature=JSON.stringify(options);
     const jobId=record.computeJobId&&record.computeJobSignature===signature&&record.computeJobBitmap===source
-      ?record.computeJobId:await submitSegmentationJob(correctedBlob,options);
+      ?record.computeJobId:await submitSegmentationJob(correctedBlob,{...options,
+        encodePage:correctedBlob===record.computeInputBlob?()=>losslessPageBlob(source,correctedBlob):null});
     Object.assign(record,{computeJobId:jobId,computeJobSignature:signature,computeJobBitmap:source});
     record.computeSourceJobId=jobId;record.computeSourceBitmap=source;record.computeInputSize=inputSize;
     record.computeSourceSignature=JSON.stringify(state.paperCorners)+'|'+source.width+'x'+source.height;
@@ -5423,6 +5430,9 @@ async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[..
     state.importIndex=start;state.importStep='review';state.route='import';render();window.scrollTo(0,0);
     return true;
   }
+  // Overlap a single prepare request with local decode and perspective correction.
+  if(cloudEnabled&&state.importMode!=='snapshot'&&(publicSite||isUseMaterialsMode(state.importMode)||
+      isComputeRecognition(state.importRecognition||state.preferences.recognition)))prepareCompute();
   saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
   cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
   // Existing-material use only needs a corrected photo and the indexed library.

@@ -30,3 +30,45 @@ export async function samInputBlob(source){
   const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('SAM 输入导出失败')),SAM_INPUT_MIME));
   return {blob,size};
 }
+
+// Chromium can wrap VP8L in an extended WebP container with an ICC profile.
+// Walk chunk boundaries instead of looking for a byte pattern in metadata.
+export function hasLosslessFrame(buffer){
+  const bytes=new Uint8Array(buffer),view=new DataView(buffer);
+  const tag=i=>String.fromCharCode(...bytes.subarray(i,i+4));
+  if(tag(0)!=='RIFF'||tag(8)!=='WEBP')return false;
+  for(let i=12;i+8<=bytes.length;){
+    const type=tag(i),size=view.getUint32(i+4,true);
+    if(type==='VP8L')return size>=5&&bytes[i+8]===0x2f;
+    if(type!=='VP8X'&&type!=='ICCP')return false;
+    i+=8+size+(size%2);
+  }
+  return false;
+}
+
+// The database reserves a fixed input.png *object key*. The content type and
+// file signature describe the bytes. Keep PNG for matching, masks and exports.
+export async function losslessPageBlob(canvas,png){
+  if(!canvas||png?.type!=='image/png'||png.size<128*1024||
+    Math.max(canvas.width,canvas.height)!==SAM_INPUT_LONG_EDGE)return png;
+  try{
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',1));
+    if(blob?.type!=='image/webp'||blob.size>=png.size)return png;
+    // Some engines encode lossy VP8 even at quality 1. Only VP8L is
+    // accepted, and decoded pixels must also exactly match the source canvas.
+    if(!hasLosslessFrame(await blob.slice(0,4096).arrayBuffer()))return png;
+    const bitmap=await createImageBitmap(blob);
+    try{
+      const {width,height}=canvas;
+      if(bitmap.width!==width||bitmap.height!==height)return png;
+      const check=document.createElement('canvas');
+      check.width=width;check.height=height;
+      const ctx=check.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(bitmap,0,0);
+      const expected=new Uint32Array(canvas.getContext('2d').getImageData(0,0,width,height).data.buffer);
+      const actual=new Uint32Array(ctx.getImageData(0,0,width,height).data.buffer);
+      for(let i=0;i<expected.length;i++)if(expected[i]!==actual[i])return png;
+      return blob;
+    }finally{bitmap.close();}
+  }catch{return png;}
+}

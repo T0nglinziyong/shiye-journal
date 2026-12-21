@@ -13,7 +13,7 @@ const unwrap=(result,label)=>{
 const file=(blob)=>blob instanceof Blob&&blob.size>0;
 // One best-effort prepare per upload burst. No timer, task or database read.
 let preparedAt=-Infinity;
-function prepareCompute(){
+export function prepareCompute(){
   const now=performance.now();
   if(now-preparedAt<120000)return;
   preparedAt=now;
@@ -22,9 +22,9 @@ function prepareCompute(){
 // A resumed job must be checked immediately. Only defer the first read
 // when this tab has just submitted it and can receive an early MQTT notice.
 const freshJobs=new Map(),pendingWakes=new Set();
-function trackNewJob(id,ms){
+function trackNewJob(id,ms,userID){
   if(freshJobs.size>=128)freshJobs.delete(freshJobs.keys().next().value);
-  freshJobs.set(id,performance.now()+ms);
+  freshJobs.set(id,{until:performance.now()+ms,resultPath:userID+'/compute/'+id+'/result.json'});
 }
 function wakeComputeJob(jobId,label){
   pendingWakes.add(jobId);
@@ -39,7 +39,7 @@ function wakeComputeJob(jobId,label){
 
 export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=24,cropNLayers=1,
   granularity='balanced',kind='material-recognition',box=null,sourceJobId=null,recreateInput=null,
-  refineMaskBlob=null,
+  refineMaskBlob=null,encodePage=null,
   preprocessing={illumination:false,denoise:false,localContrast:false}}={}){
   if((!sourceJobId&&!file(correctedBlob))||
     (sourceJobId&&(!uuid.test(sourceJobId)||kind!=='material-segmentation'))||
@@ -52,7 +52,9 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
       !box.every(Number.isInteger)||box[0]<0||box[1]<0||box[2]<=box[0]||box[3]<=box[1]))||
     (refineMaskBlob!==null&&(kind!=='material-segmentation'||!file(refineMaskBlob)||sourceJobId)))
     throw Error('分割模型或参数无效');
-  const user=await requireCloudUser(),id=crypto.randomUUID(),inputPath=`${user.id}/compute/${id}/input.png`;
+  const [user,uploadBlob]=await Promise.all([requireCloudUser(),
+    kind==='material-recognition'&&model==='fastsam-sam2-small'&&encodePage?encodePage():correctedBlob]);
+  const id=crypto.randomUUID(),inputPath=`${user.id}/compute/${id}/input.png`;
   prepareCompute();
   let copiedFrom;
   if(sourceJobId){
@@ -68,7 +70,7 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
       if(!file(recreated))throw Error('本地矫正图已不可用，请重新打开照片');
       unwrap(await bucket().upload(inputPath,recreated,{contentType:recreated.type||'image/png',upsert:false}),'识别输入重传');
     }
-  }else unwrap(await bucket().upload(inputPath,correctedBlob,{contentType:correctedBlob.type||'image/png',upsert:false}),'识别输入上传');
+  }else unwrap(await bucket().upload(inputPath,uploadBlob,{contentType:uploadBlob.type||'image/png',upsert:false}),'识别输入上传');
   if(refineMaskBlob)unwrap(await bucket().upload(`${user.id}/compute/${id}/mask.png`,refineMaskBlob,
     {contentType:'image/png',upsert:false}),'细化蒙版上传');
   const parameters={...(copiedFrom?{copiedFrom}:{}),pointsPerSide:Number(pointsPerSide),cropNLayers:Number(cropNLayers),granularity,
@@ -84,7 +86,7 @@ export async function submitSegmentationJob(correctedBlob,{model,pointsPerSide=2
   });
   unwrap(result,'识别任务提交');
   // The active client re-sends a lost MQTT hint while waiting for this job.
-  trackNewJob(id,kind==='material-segmentation'?750:1700);
+  trackNewJob(id,kind==='material-segmentation'?750:1700,user.id);
   wakeComputeJob(id,'识别任务');
   return id;
 }
@@ -130,8 +132,22 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
   });
   // A completion notice can arrive while the status read is in flight.
   // Don't sleep for another poll interval after receiving that notice.
-  let notice=0,closed=false;
-  const changed=event=>{if(event.detail?.jobId===jobId){notice++;wake();}};
+  const fresh=freshJobs.get(jobId);
+  freshJobs.delete(jobId);
+  let notice=0,closed=false,prefetch;
+  const changed=event=>{
+    if(event.detail?.jobId!==jobId)return;
+    notice++;
+    // A hint can start the private download, but only the authenticated
+    // completed row may authorize consuming it. Never take a path from MQTT.
+    if(event.detail.completed===true&&fresh&&!prefetch&&!signal?.aborted&&
+      (decode===loadSegmentationResult||decode===loadJournalMaterialResult)){
+      const path=fresh.resultPath;
+      prefetch=Promise.resolve().then(()=>bucket().download(path))
+        .then(result=>result?.error?null:{path,blob:result?.data}).catch(()=>null);
+    }
+    wake();
+  };
   const focused=()=>wake();
   const visible=()=>{if(document.visibilityState==='visible')wake();};
   window.addEventListener('shiye-compute-job-notice',changed);
@@ -142,8 +158,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
     const deadline=Date.now()+30*60_000;
     // A just-enqueued job is already known to be queued. A completion event
     // interrupts this grace period, including while an HTTP hint is in flight.
-    const firstReadMs=(freshJobs.get(jobId)||0)-performance.now();
-    freshJobs.delete(jobId);
+    const firstReadMs=(fresh?.until||0)-performance.now();
     if(firstReadMs>0)await pause(firstReadMs);
     let retryPending=false;
     const retry=async()=>{
@@ -176,7 +191,7 @@ async function waitForComputeResult(jobId,{signal,onStatus=()=>{},decode,initial
       }
       onStatus(job.status==='queued'&&hintAuthRequired?'wake-auth-required':
         job.status==='queued'&&hintUnavailable?'wake-failed':job.status);
-      if(job.status==='completed')return decode(job);
+      if(job.status==='completed')return decode(job,prefetch);
       if(job.status==='failed')throw Error('模型识别失败：'+(job.error_code||'请稍后重试'));
       // Re-send a queued job's hint promptly. For an interrupted worker, start
       // re-sending near the 15-minute lease expiry so the client can recover
@@ -239,7 +254,7 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',
     p_parameters:{...(copiedFrom?{copiedFrom}:{}),...(manualBoxes.length?{manualBoxes,...(manualOnly?{manualOnly:true}:{})}:{})},
     p_input_path:inputPath}),'匹配任务提交');
-  trackNewJob(id,manualOnly?700:1750);
+  trackNewJob(id,manualOnly?700:1750,user.id);
   wakeComputeJob(id,'匹配任务');
   return id;
 }
@@ -331,10 +346,15 @@ export async function waitForJournalMaterialMatch(jobId,{signal,onStatus=()=>{},
     initialPollMs:manualOnly?1100:1650});
 }
 
-async function loadJournalMaterialResult(job){
+async function resultBlob(path,label,prefetch){
+  const cached=await prefetch;
+  if(cached?.path===path&&file(cached.blob))return cached.blob;
+  return unwrap(await bucket().download(path),label);
+}
+async function loadJournalMaterialResult(job,prefetch){
   const user=await requireCloudUser(),prefix=`${user.id}/compute/${job.id}/`;
   if(job.result_path!==prefix+'result.json')throw Error('匹配结果路径与当前账号不匹配');
-  const blob=unwrap(await bucket().download(job.result_path),'匹配结果下载');
+  const blob=await resultBlob(job.result_path,'匹配结果下载',prefetch);
   const result=JSON.parse(await blob.text());
   validateJournalMaterialResult(result);
   return result;
@@ -385,12 +405,12 @@ export function validateJournalMaterialResult(result){
   return result;
 }
 
-async function loadSegmentationResult(job){
+async function loadSegmentationResult(job,prefetch){
   const user=await requireCloudUser();
   const prefix=`${user.id}/compute/${job.id}/`;
   if(!job.result_path?.startsWith(prefix)||job.result_path!==prefix+'result.json')
     throw Error('识别结果路径与当前账号不匹配');
-  const blob=unwrap(await bucket().download(job.result_path),'识别结果下载');
+  const blob=await resultBlob(job.result_path,'识别结果下载',prefetch);
   const manifest=JSON.parse(await blob.text());
   if(![1,2].includes(manifest.version)||!Array.isArray(manifest.objects)||manifest.objects.length>250||
     !Number.isInteger(manifest.width)||!Number.isInteger(manifest.height))

@@ -236,3 +236,80 @@ test('burst upload and match share one prepare, MQTT preempts waiting without an
     assert.equal(reads,1);
   }finally{release({ok:true});delete globalThis.__computeMock;Object.assign(globalThis,before);}
 });
+
+test('verified upload and repeated prepare share one wake, completed hint overlaps a single status read',async()=>{
+  const before={window:globalThis.window,document:globalThis.document};
+  globalThis.window=new EventTarget();globalThis.document=new EventTarget();
+  const events=[],downloads=[];
+  let reads=0,release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const webp=new Blob(['lossless'],{type:'image/webp'});
+  globalThis.__computeMock={jobHint:path=>{events.push(path);return {ok:true};},
+    storage:{from:()=>({upload:async(path,blob,options)=>{
+      assert.equal(blob,webp);assert.equal(options.contentType,'image/webp');return {data:{path}};
+    },download:async path=>{
+      downloads.push(path);
+      return {data:new Blob([JSON.stringify({version:2,width:2,height:2,objects:[
+        {bbox_xyxy:[0,0,2,2],area:4,maskBits:'Dw=='}]})])};
+    }})},client:{rpc:async()=>({data:{status:'queued'}}),from:()=>({select:()=>({eq:(_,id)=>({single:async()=>{
+      reads++;await pending;return {data:{id,status:'completed',result_path:userID+'/compute/'+id+'/result.json'}};
+    }})})})}};
+  try{
+    const api=await moduleUnderTest();
+    api.prepareCompute();api.prepareCompute();assert.equal(reads,0);
+    const id=await api.submitSegmentationJob(new Blob(['png'],{type:'image/png'}),
+      {model:'fastsam-sam2-small',encodePage:async()=>webp});
+    assert.deepEqual(events,['/api/job-prepare','/api/job-submit']);
+    let done=false;
+    const task=api.waitForSegmentationJob(id).then(result=>{done=true;return result;});
+    const notify=jobId=>window.dispatchEvent(new CustomEvent('shiye-compute-job-notice',
+      {detail:{jobId,completed:true,path:'untrusted'}}));
+    notify(jobID);notify(id);notify(id);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(done,false);assert.equal(reads,1);
+    assert.deepEqual(downloads,[userID+'/compute/'+id+'/result.json']);
+    release();assert.equal((await task).length,1);
+    assert.equal(downloads.length,1);
+  }finally{release();delete globalThis.__computeMock;Object.assign(globalThis,before);}
+});
+
+test('completion hint never overrides the authenticated path and a failed prefetch can retry',async()=>{
+  const before={window:globalThis.window,document:globalThis.document};
+  globalThis.window=new EventTarget();globalThis.document=new EventTarget();
+  let owner='foreign',downloads=0;
+  globalThis.__computeMock={storage:{from:()=>({upload:async()=>({data:{}}),download:async path=>{
+    assert.ok(path.startsWith(userID+'/compute/'));
+    if(++downloads<=2)return {error:{status:404}};
+    return {data:new Blob([JSON.stringify({version:1,width:20,height:20,matches:[]})])};
+  }})},client:{rpc:async()=>({data:{status:'queued'}}),from:()=>({select:()=>({eq:(_,id)=>({single:async()=>
+    ({data:{id,status:'completed',result_path:owner+'/compute/'+id+'/result.json'}})})})})}};
+  try{
+    const api=await moduleUnderTest();
+    async function run(){
+      const jobId=await api.submitJournalMaterialMatch(new Blob(['photo'],{type:'image/png'}));
+      const result=api.waitForJournalMaterialMatch(jobId);
+      window.dispatchEvent(new CustomEvent('shiye-compute-job-notice',{detail:{jobId,completed:true}}));
+      return result;
+    }
+    await assert.rejects(run(),/路径与当前账号不匹配/);
+    assert.equal(downloads,1);
+    owner=userID;
+    assert.deepEqual((await run()).matches,[]);assert.equal(downloads,3);
+  }finally{delete globalThis.__computeMock;Object.assign(globalThis,before);}
+});
+
+test('legacy and manual segmentation uploads retain the PNG input',async()=>{
+  const page=new Blob(['page'],{type:'image/png'});
+  let uploads=0;
+  globalThis.__computeMock={storage:{from:()=>({upload:async(path,blob,{contentType})=>{
+    uploads++;assert.equal(blob,page);assert.equal(contentType,'image/png');return {data:{path}};
+  }})},client:{rpc:async()=>({data:{status:'queued'}})}};
+  try{
+    const api=await moduleUnderTest();
+    const encodePage=()=>assert.fail('encoder should be skipped');
+    await api.submitSegmentationJob(page,{model:'sam2-small',encodePage});
+    await api.submitSegmentationJob(page,{model:'fastsam-sam2-small',kind:'material-segmentation',
+      box:[0,0,10,10],encodePage});
+    assert.equal(uploads,2);
+  }finally{delete globalThis.__computeMock;}
+});
