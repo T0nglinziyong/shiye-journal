@@ -55,7 +55,7 @@ const strategiesByID=new Map(recognitionStrategies.map(strategy=>[strategy.id,st
 const pixelValues=new Set(recognitionPixelOptions.map(([value])=>value));
 export const recognitionOptions=recognitionStrategies.map(({id,label})=>[id,label]);
 export const computeRecognitionOptions=Object.freeze([
-  ['fastsam-sam2-small','FastSAM + SAM2 Small · 推荐'],
+  ['fastsam-sam2-small','整件识别 + SAM2 Small · 推荐'],
   ['sam2-tiny','分割模型 · 速度优先'],
   ['sam2-small','分割模型 · 均衡'],
   ['sam2-large','分割模型 · 精度优先']
@@ -66,7 +66,7 @@ export const candidateDiscoveryOptions=Object.freeze([['legacy','原版 · 前�
 export const candidateDiscoveryAllowed=value=>candidateDiscoveryOptions.some(([id])=>id===value);
 export const recognitionMethodDetails=[...recognitionStrategies.map(({id,label,description})=>({id,label,description})),
   ...computeRecognitionOptions.map(([id,label])=>({id,label,description:id==='fastsam-sam2-small'
-    ?'FastSAM 找候选，SAM2 Small 补充候选并在边界可信时精修 FastSAM 蒙版；候选位置与结果均可检查。'
+    ?'先找出完整素材，再由 SAM2 Small 提取轮廓。识别后可检查位置并调整框选。'
     :'整页交由分割模型识别素材并生成透明边缘。'}))];
 export const recognitionModeAllowed=value=>strategiesByID.has(value)||isComputeRecognition(value);
 export const recognitionPixelsAllowed=value=>pixelValues.has(Number(value));
