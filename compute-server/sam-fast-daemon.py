@@ -70,6 +70,8 @@ def main():
     from fastsam_hybrid import FastSamHybrid, physical_split_sources
     from mask_alpha import encode_mask_alpha, remove_isolated_noise, pack_whole_mask
     from electronic_materials import segment_electronic
+    from smart_contour import finish_page
+    contour_pool = ThreadPoolExecutor(max_workers=2)
 
     models = {
         "tiny": ("sam2.1_hiera_tiny.pt", "configs/sam2.1/sam2.1_hiera_t.yaml"),
@@ -392,6 +394,10 @@ def main():
         manifest = {"version": 2, "width": width, "height": height,
                     "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
                     "objects": objects}
+        if job.get("scope") is None and job.get("box") is None:
+            contour_start = time.perf_counter()
+            finish_page(image, objects, contour_pool, digital=digital_items is not None)
+            hybrid_timings["contourMs"] = round((time.perf_counter()-contour_start)*1000)
         if use_whole:
             manifest["detector"] = whole.version
         if backgrounds:

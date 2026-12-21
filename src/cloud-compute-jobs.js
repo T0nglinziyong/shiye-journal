@@ -411,6 +411,28 @@ async function loadSegmentationResult(job){
   let subregionCount=0;
   const decodePackedTree=(object,depth=0)=>{
     const region=decodePacked(object);
+    if(object.contourBox!==undefined){
+      const box=object.contourBox;
+      if(!Array.isArray(box)||box.length!==6||!box.every(Number.isFinite)||
+        box.slice(0,4).some(n=>n<-.5||n>1.5)||box[2]<0||box[3]<0||
+        Math.abs(box[4])>45||box[5]<0||box[5]>1)throw Error('素材轮廓方向无效');
+      const [centerX,centerY,width,height,rotation,rectangularity]=box;
+      const orientedBox={centerX,centerY,width,height,rotation,rectangularity,
+        autoDeskew:rectangularity>=.77,source:'final-mask'};
+      region.serverContour=true;
+      region.smartContour={orientedBox,apertureCount:object.apertureCount||0};
+      if(object.contourDelta!==undefined){
+        const raw=region.mask,alpha=decodeSamMaskAlpha(object.contourDelta,raw.width,raw.height);
+        let pixels=0;
+        for(let i=0;i<alpha.length;i++){
+          alpha[i]^=raw.alpha[i];
+          if(alpha[i]>=128)pixels++;
+        }
+        if(!pixels||pixels!==object.contourArea)throw Error('素材优化轮廓无效');
+        region.smartContour.mask={...raw,alpha};
+        region.smartContour.pixels=pixels;
+      }
+    }
     if(object.deferSplitSources===true)region.deferSplitSources=true;
     if(object.subregions!==undefined){
       if(depth>=8||!Array.isArray(object.subregions)||
@@ -426,7 +448,6 @@ async function loadSegmentationResult(job){
       throw Error('识别结果区域无效');
     if(manifest.version===2){
       const region=decodePackedTree(object);
-      if(typeof manifest.detector==='string'&&manifest.detector.startsWith('shiye-whole-'))region.wholeDetection=true;
       if(object.orientation!==undefined){
         const proposal=object.orientation;
         if(!proposal||!['ocr','rightwayup'].includes(proposal.source)||

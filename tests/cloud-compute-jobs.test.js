@@ -169,7 +169,8 @@ test('packed SAM result restores transparent holes without per-object downloads'
   const extraSplitSources=Array.from({length:21},()=>({bbox_xyxy:[0,0,1,1],area:1,
     maskBits:Buffer.from([0x01]).toString('base64')}));
   const manifest=new Blob([JSON.stringify({version:2,width:4,height:2,model:'fastsam-sam2-small',detector:'shiye-whole-b-test',
-    objects:[{bbox_xyxy:[0,0,4,2],area:7,deferSplitSources:true,maskBits:Buffer.from([0xef]).toString('base64'),
+    objects:[{bbox_xyxy:[0,0,4,2],area:7,deferSplitSources:true,contourBox:[.5,.5,1,1,2,.93],contourArea:8,
+      contourDelta:Buffer.from(zlibSync(Uint8Array.from([0,0,0,0,255,0,0,0]))).toString('base64'),maskBits:Buffer.from([0xef]).toString('base64'),
       subregions:[{bbox_xyxy:[0,0,2,2],area:4,maskBits:Buffer.from([0x0f]).toString('base64'),
         subregions:[{bbox_xyxy:[0,0,1,1],area:1,maskBits:Buffer.from([0x01]).toString('base64')}]},
         ...extraSplitSources],
@@ -188,7 +189,9 @@ test('packed SAM result restores transparent holes without per-object downloads'
     const regions=await waitForSegmentationJob(jobID);
     assert.equal(downloads,1);
     assert.deepEqual([...regions[0].mask.alpha],[255,255,255,255,0,255,255,255]);
-    assert.equal(regions[0].wholeDetection,true);
+    assert.equal(regions[0].serverContour,true);
+    assert.equal(regions[0].smartContour.mask.alpha[4],255);
+    assert.equal(regions[0].smartContour.orientedBox.rotation,2);
     assert.deepEqual(regions[0].orientationProposal,{source:'ocr',degrees:-90,confidence:.94});
     assert.equal(regions[0].splitSources[0].splitSources[0].pixels,1);
     assert.equal(regions[0].splitSources.length,22);
