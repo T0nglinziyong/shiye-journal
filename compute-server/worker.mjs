@@ -31,7 +31,9 @@ const root=path.dirname(fileURLToPath(import.meta.url));
 const samRoot=env.SHIYE_SAM_ROOT||path.resolve(root,'../../sam2.1-local');
 const samDaemons=[new SamDaemonClient(samRoot),
   new ElasticSamDaemonClient(()=>new SamDaemonClient(samRoot))];
-const gpuPool=createResourcePool(samDaemons);
+const gpuPool=createResourcePool(samDaemons,{
+  prepare:slot=>slot===samDaemons[1]&&!slot.isReady?slot.warm():null
+});
 const embeddingPool=createResourcePool([null]);
 // Keep four claimed jobs in flight so uploads, downloads and CPU matching
 // continue while at most two jobs use the GPU. No additional model copies.
@@ -129,13 +131,19 @@ async function runFastOrLegacy(input,output,job,refineMaskPath=null){
     (job.kind==='material-segmentation'&&(!Array.isArray(p.box)||p.box.length!==4||
       !p.box.every(Number.isInteger)||p.box[0]<0||p.box[1]<0||p.box[2]<=p.box[0]||p.box[3]<=p.box[1])))
     throw Error('Invalid SAM task kind or box');
+  const queuedAt=performance.now();
   return gpuPool.run(async samDaemon=>{
+    const gpuWaitMs=Math.round(performance.now()-queuedAt);
+    const coldStart=!samDaemon.isReady;
     try{
-      return await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
+      const result=await samDaemon.run({input,output,model:hybrid?'fastsam-sam2-small':job.model.replace(/^sam2-/,''),
         pointsPerSide:p.pointsPerSide,cropNLayers:p.cropNLayers,granularity:p.granularity,
         preprocessing:p.preprocessing,electronicCutout:hybrid&&p.electronicCutout===true,
         ...(job.kind==='material-segmentation'?{box:p.box}:{}),
         ...(refineMaskPath?{scope:'material-refine',mask:refineMaskPath}:{})});
+      result.timing={...result.timing,gpuWaitMs,coldStart,
+        lane:samDaemon===samDaemons[0]?'resident':'burst',daemonMs:result.milliseconds};
+      return result;
     }catch(error){
       if(hybrid||refineMaskPath)throw error;
       console.warn('Resident SAM unavailable; retrying standalone pipeline:',error.message);
@@ -360,7 +368,7 @@ async function indexMissingMaterialFeatures(userId,temp,assetIds=null,includeEmb
       // Reserve both GPU lanes: a simultaneous SAM inference would otherwise
       // erase the measured SigLIP 2 memory margin on the 24 GiB host.
       const vectorsPromise=imageEntries.length&&siglip2Daemon
-        ?embeddingPool.run(()=>gpuPool.run(()=>gpuPool.run(()=>siglip2Daemon.encode(imageEntries))))
+        ?embeddingPool.run(()=>gpuPool.run(()=>gpuPool.run(()=>siglip2Daemon.encode(imageEntries),{reserveOnly:true}),{reserveOnly:true}))
         :Promise.resolve([]);
       const [features,vectors]=await Promise.all([featuresPromise,vectorsPromise]);
       for(let offset=0;offset<features.length;offset+=8){
@@ -458,14 +466,20 @@ async function processJob(job){
           console.warn('Direction prepass unavailable:',error.message);return null;
         }):null;
     stage='model';
-    const modelResponse=await runFastOrLegacy(input,output,job,refineMaskPath);
+    let modelResponse;
+    try{modelResponse=await runFastOrLegacy(input,output,job,refineMaskPath);}
+    catch(error){
+      if(orientationPreparation&&await orientationPreparation)
+        await orientationDaemon.discard(input).catch(()=>{});
+      throw error;
+    }
     stages.modelMs=Math.round(performance.now()-started-stages.downloadMs);
     const materials=path.join(output,'materials');
     const manifestPath=path.join(materials,'result.json');
     if(orientationDaemon&&job.kind==='material-recognition'){
       const orientationStarted=performance.now();
-      const locations=await orientationPreparation;
-      try{await orientationDaemon.run(input,manifestPath,locations);}
+      await orientationPreparation;
+      try{await orientationDaemon.run(input,manifestPath);}
       catch(error){console.warn('Direction inference unavailable; using geometric alignment:',error.message);}
       stages.orientationMs=Math.round(performance.now()-orientationStarted);
     }

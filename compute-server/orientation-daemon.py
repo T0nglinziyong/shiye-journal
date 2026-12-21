@@ -4,7 +4,8 @@ import json
 import os
 import sys
 import traceback
-import math
+from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
 from pathlib import Path
 
 os.environ.setdefault("PADDLE_PDX_MODEL_SOURCE", "BOS")
@@ -21,7 +22,16 @@ from orientation_policy import choose_orientation
 from mask_alpha import decode_mask_binary
 
 
+# Avoid exhaustive CUDA kernel searches for each new text line width.
+cv2.setNumThreads(2)
+image_pool = ThreadPoolExecutor(max_workers=4)
+# One caller owns RapidOCR at a time. The four job slots have distinct temp paths.
+ocr_pool = ThreadPoolExecutor(max_workers=1)
+pending = OrderedDict()
 ocr = RapidOCR(params={"EngineConfig.onnxruntime.use_cuda": True,
+                       "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "HEURISTIC",
+                       "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+                       "EngineConfig.onnxruntime.inter_op_num_threads": 1,
                        "Global.log_level": "error"})
 text_direction = DocImgOrientationClassification(
     model_name="PP-LCNet_x1_0_doc_ori", device="gpu:0", engine="onnxruntime")
@@ -84,8 +94,30 @@ def text_boxes(image):
     return boxes[:300]
 
 
+def discard(key):
+    entry = pending.pop(key, None)
+    if entry:
+        entry[1].cancel()
+
+
+def prepare(job):
+    key = job["input"]
+    if key in pending:
+        discard(key)
+    if len(pending) >= 4:
+        discard(next(iter(pending)))
+    with Image.open(key) as source:
+        if source.width * source.height > 20_000_000:
+            raise ValueError("Orientation page too large")
+        image = np.asarray(source.convert("RGB"))
+    pending[key] = (image, ocr_pool.submit(text_locations, image))
+
+
 def run(job):
-    image = np.asarray(Image.open(job["input"]).convert("RGB"))
+    key = job["input"]
+    if key not in pending:
+        prepare(job)
+    image, locations = pending.pop(key)
     manifest_path = Path(job["manifest"])
     manifest = json.loads(manifest_path.read_text())
     if manifest["width"] != image.shape[1] or manifest["height"] != image.shape[0]:
@@ -93,19 +125,21 @@ def run(job):
     objects = manifest["objects"]
     if not isinstance(objects, list) or len(objects) > 250:
         raise ValueError("Invalid orientation object count")
-    locations = job.get("locations")
-    if locations is None:
-        locations = text_locations(image)
-    elif (not isinstance(locations, list) or len(locations) > 2000 or
-          any(not isinstance(point, list) or len(point) != 2 or
-              any(not isinstance(value, (int, float)) or not math.isfinite(value)
-                  for value in point) for point in locations)):
-        raise ValueError("Invalid prepared OCR locations")
+    crops = []
     for item in objects:
         x0, y0, x1, y1 = item["bbox_xyxy"]
         if not (0 <= x0 < x1 <= image.shape[1] and 0 <= y0 < y1 <= image.shape[0]):
             raise ValueError("Invalid orientation object bounds")
-        crop = image[y0:y1, x0:x1]
+        crops.append(image[y0:y1, x0:x1])
+    # Start CPU image classification immediately, even if page OCR is still running.
+    images = image_pool.map(image_direction.predict, crops)
+    try:
+        locations = locations.result()
+    except Exception:
+        # A transient preprocessing failure used to be retried on completion.
+        locations = ocr_pool.submit(text_locations, image).result()
+    for item, crop in zip(objects, crops):
+        x0, y0, x1, y1 = item["bbox_xyxy"]
         mask = decode_mask_binary(item, y1-y0, x1-x0)
         text_count = sum(x0 <= x < x1 and y0 <= y < y1 and
                          bool(mask[int(y)-y0, int(x)-x0]) for x, y in locations)
@@ -114,7 +148,7 @@ def run(job):
             result = next(iter(text_direction.predict(crop, batch_size=1)))
             ocr_angle = int(result["label_names"][0])
             ocr_confidence = float(result["scores"][0])
-        right = image_direction.predict(crop)
+        right = next(images)
         chosen = choose_orientation(text_count, ocr_angle, ocr_confidence,
                                     right.angle_cw, right.confidence, right.abstain)
         if chosen:
@@ -129,11 +163,13 @@ for line in sys.stdin:
         request = json.loads(line)
         if request.get("stage") == "analyze":
             image = np.asarray(Image.open(request["input"]).convert("RGB"))
-            response = {"id": request["id"], "ok": True, "textBoxes": text_boxes(image)}
+            response = {"id": request["id"], "ok": True, "textBoxes": ocr_pool.submit(text_boxes, image).result()}
         elif request.get("stage") == "prepare":
-            image = np.asarray(Image.open(request["input"]).convert("RGB"))
-            locations = text_locations(image)
-            response = {"id": request["id"], "ok": True, "locations": locations}
+            prepare(request)
+            response = {"id": request["id"], "ok": True}
+        elif request.get("stage") == "discard":
+            discard(request["input"])
+            response = {"id": request["id"], "ok": True}
         else:
             response = {"id": request["id"], "ok": True, **run(request)}
     except Exception as error:

@@ -44,8 +44,9 @@ export class OrientationDaemonClient{
       });
     });
   }
-  async prepare(input){return (await this.request({stage:'prepare',input})).locations;}
+  prepare(input){return this.request({stage:'prepare',input});}
+  discard(input){return this.request({stage:'discard',input});}
   async analyze(input){return (await this.request({stage:'analyze',input})).textBoxes;}
-  run(input,manifest,locations=null){return this.request({stage:'complete',input,manifest,locations});}
+  run(input,manifest){return this.request({stage:'complete',input,manifest});}
   stop(){this.child?.kill('SIGTERM');}
 }
