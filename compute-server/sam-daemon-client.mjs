@@ -78,13 +78,17 @@ export class ElasticSamDaemonClient{
     this.daemon=null;this.idleTimer=null;this.stopping=null;this.closed=false;
   }
   get isReady(){return this.daemon?.isReady===true;}
-  async run(job){
+  async warm(){
+    await this.withDaemon(daemon=>daemon.start());
+  }
+  run(job){return this.withDaemon(daemon=>daemon.run(job));}
+  async withDaemon(callback){
     if(this.closed)throw Error('SAM burst lane is closed');
     if(this.idleTimer){clearTimeout(this.idleTimer);this.idleTimer=null;}
     if(this.stopping)await this.stopping;
     if(this.closed)throw Error('SAM burst lane is closed');
     if(!this.daemon)this.daemon=this.createDaemon();
-    try{return await this.daemon.run(job);}
+    try{return await callback(this.daemon);}
     finally{if(!this.closed){
       this.idleTimer=setTimeout(()=>{this.idleTimer=null;void this.retire();},this.idleMs);
       this.idleTimer.unref();

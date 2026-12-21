@@ -68,7 +68,7 @@ def main():
     from carrier_policy import (find_composite_carriers, inside,
                                 page_edge_artifact, merge_groups)
     from fastsam_hybrid import FastSamHybrid, physical_split_sources
-    from mask_alpha import encode_mask_alpha, remove_isolated_noise
+    from mask_alpha import encode_mask_alpha, remove_isolated_noise, pack_whole_mask
     from electronic_materials import segment_electronic
 
     models = {
@@ -76,6 +76,7 @@ def main():
         "small": ("sam2.1_hiera_small.pt", "configs/sam2.1/sam2.1_hiera_s.yaml"),
         "large": ("sam2.1_hiera_large.pt", "configs/sam2.1/sam2.1_hiera_l.yaml"),
     }
+    cv2.setNumThreads(2)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     cache = {}
     fast_hybrid = None
@@ -136,7 +137,7 @@ def main():
         checkpoint, config = models[model_size]
         source = Path(job["input"])
         output = Path(job["output"])
-        source_bytes = source.read_bytes()
+        source_bytes = source.read_bytes() if job.get("box") is not None else None
         source_image = Image.open(source)
         material_scope = job.get("scope") in ("material", "material-foreground", "material-detect-all", "material-refine")
         material_prompt = job.get("scope") == "material" and job.get("box") is not None
@@ -346,6 +347,11 @@ def main():
             packing_started = time.perf_counter()
             objects = []
             for group_index, group in enumerate(groups):
+                if use_whole:
+                    item = pack_whole_mask(group[0]["segmentation"])
+                    if item:
+                        objects.append(item)
+                    continue
                 mask = np.zeros((height, width), dtype=bool)
                 for member in group:
                     mask |= member["segmentation"]
