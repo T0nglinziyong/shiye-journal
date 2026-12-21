@@ -556,7 +556,9 @@ view.addEventListener('change',event=>{
 function captureSettings(){
   if(state.route!=='settings')return;
   if(view.querySelector('#setting-ai-provider'))state.aiSettings=readAIForm();
-  if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:true,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:view.querySelector('#setting-merge-carrier')?.checked??state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:true,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
+  // Keep the persisted flag compatible. The new positive switch has inverse polarity.
+  const fineSegments=view.querySelector('#setting-merge-carrier');
+  if(view.querySelector('#setting-paper-size'))state.preferences={...state.preferences,recognition:view.querySelector('#setting-recognition')?.value||state.preferences.recognition,candidateDiscovery:view.querySelector('#setting-candidate-discovery')?.value||state.preferences.candidateDiscovery||'unified',recognitionPixels:Number(view.querySelector('#setting-recognition-pixels')?.value??state.preferences.recognitionPixels),materialColorMode:view.querySelector('#setting-material-color')?.value||'auto',balanceLight:view.querySelector('#setting-preprocess-light').checked,recognitionDenoise:view.querySelector('#setting-preprocess-denoise').checked,recognitionLocalContrast:view.querySelector('#setting-preprocess-contrast').checked,recognitionChromaEdges:view.querySelector('#setting-preprocess-chroma')?.checked??state.preferences.recognitionChromaEdges,recognitionFillMaskHoles:view.querySelector('#setting-postprocess-fill-holes')?.checked??state.preferences.recognitionFillMaskHoles,recognitionShapeRegularization:true,recognitionApertures:view.querySelector('#setting-postprocess-apertures')?.checked??state.preferences.recognitionApertures,mergeSharedCarrier:fineSegments?!fineSegments.checked:state.preferences.mergeSharedCarrier,paperSize:view.querySelector('#setting-paper-size').value,orientation:view.querySelector('#setting-orientation').value,wholePaper:true,autoOrganize:view.querySelector('#setting-auto-organize').checked,autoOrganizeWorks:view.querySelector('#setting-auto-organize-works')?.checked??state.preferences.autoOrganizeWorks,samPointsPerSide:Number(view.querySelector('#setting-sam-points')?.value||state.preferences.samPointsPerSide||24),samCropNLayers:Number(view.querySelector('#setting-sam-crops')?.value??state.preferences.samCropNLayers??1),samGranularity:view.querySelector('#setting-sam-granularity')?.value||state.preferences.samGranularity||'balanced'};
   if(view.querySelector('#setting-backdrop'))state.preferences={...state.preferences,display:'grid',backdrop:view.querySelector('#setting-backdrop').value,maxPageItems:0,seriesCoverLayout:view.querySelector('#setting-series-cover-layout').value};
 }
 const routeScroll=new Map();
@@ -4607,14 +4609,14 @@ async function mergeSelectedImportRegions(){
   try{
     const record=state.importRecords[state.importIndex];
     state.importRegionDraft=planRegionMerge(state.importCandidates,selected,record.computeBackgrounds||[],
-      state.correctedBitmap||state.importBitmap);
+      state.correctedBitmap||state.importBitmap,state.importFillMaskHoles!==false);
     state.importSamDisplayMode='regions';render();
   }catch(error){toast('区域合并失败：'+error.message);}
 }
 function beginSplitImportRegion(){
   const selected=[...(state.importSamMergeSelection||[])];
   if(selected.length!==1){toast('请先选中一件素材');return;}
-  state.importRegionDraft=planRegionSplit(state.importCandidates,selected[0])||{
+  state.importRegionDraft=planRegionSplit(state.importCandidates,selected[0],state.importFillMaskHoles!==false)||{
     kind:'minimum',message:'没有找到可单独拆出的素材，可用「调整框选」手动补框。'};
   state.importSamDisplayMode='regions';render();
 }
@@ -4629,7 +4631,7 @@ async function confirmImportRegionAction(){
   state.importProcessing=`正在确认${draft.kind==='merge'?'合并':'拆分'}结果…`;render();
   try{
     const highlighted=new Set(draft.highlight);
-    const regions=draft.regions.map((region,index)=>highlighted.has(index)
+    const regions=draft.regions.map((region,index)=>highlighted.has(index)&&region.manuallyMerged
       ?{...region,maskAntialias:state.importShapeRegularization!==false}:region);
     if(await refreshImportCandidates(regions)===false)return;
     // refreshImportCandidates preserves the import choice for untouched regions.
@@ -4927,7 +4929,7 @@ async function changeImportRecognitionSetting(key,value){
   }
   state[key]=!!value;
   if(record)record[key]=state[key];
-  state.importProcessing=shape?'正在切换轮廓…':key==='importMergeSharedCarrier'?'正在重新检查共同载体…':
+  state.importProcessing=shape?'正在切换轮廓…':key==='importMergeSharedCarrier'?'正在切换分割颗粒度…':
     state.importMode==='snapshot'?'正在调整页面颜色…':'正在均衡光照并重新识别…';
   saveActiveImportRecord();render();
   try{
@@ -4937,6 +4939,7 @@ async function changeImportRecognitionSetting(key,value){
         const smart=recognitionPostprocessOptions().fillMaskHoles;
         await refreshImportCandidates(state.importCandidateData.map(item=>selectSmartContour(item.region,smart)));
       }else if(reuse&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&record?.computeRawCandidates?.length){
+        state.importSamMergeSelection=new Set();
         const regions=postprocessSamCandidates(record.computeRawCandidates,{
           mergeSharedCarrier:state.importMergeSharedCarrier!==false,
           smart:recognitionPostprocessOptions().fillMaskHoles,backgrounds:record.computeBackgrounds});

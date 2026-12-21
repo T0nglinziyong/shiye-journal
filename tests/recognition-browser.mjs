@@ -15,6 +15,8 @@ try{
   await click('[data-val="导入与识别"]','#setting-recognition');
   assert.ok(await evaluate('!!document.querySelector("#setting-recognition-pixels")'));
   assert.ok(await evaluate('!!document.querySelector("#setting-candidate-discovery")'));
+  assert.equal(await evaluate('document.querySelector("#setting-merge-carrier").checked'),false);
+  assert.ok(await evaluate('document.querySelector("#setting-merge-carrier").closest("label").textContent.includes("启用更细颗粒度分割")'));
   const defaults=await evaluate('({method:document.querySelector("#setting-recognition").value,pixels:Number(document.querySelector("#setting-recognition-pixels").value),light:document.querySelector("#setting-preprocess-light").checked,denoise:document.querySelector("#setting-preprocess-denoise").checked,contrast:document.querySelector("#setting-preprocess-contrast").checked,chroma:!!document.querySelector("#setting-preprocess-chroma"),oldEdge:!!document.querySelector("#setting-postprocess-edge"),oldCurve:!!document.querySelector("#setting-postprocess-curves"),methods:[...document.querySelector("#setting-recognition").options].map(x=>x.value),discoveries:[...document.querySelector("#setting-candidate-discovery").options].map(x=>x.value),discovery:document.querySelector("#setting-candidate-discovery").value})');
   assert.deepEqual(defaults.methods,['auto','morphgac','physical','grabcut','hybrid']);
   assert.equal(await evaluate('document.querySelector("#setting-method-category").value'),'local');
@@ -38,6 +40,7 @@ try{
   for(const id of switches)assert.equal(await evaluate(`document.querySelector("#${id}").checked`),true,id+' defaults on');
 
   await evaluate(`(()=>{
+    document.querySelector('#setting-merge-carrier').checked=true;
     document.querySelector('#setting-recognition').value='hybrid';
     document.querySelector('#setting-candidate-discovery').value='physical';
     document.querySelector('#setting-recognition-pixels').value='1600';
@@ -48,6 +51,7 @@ try{
   await click('[data-act="settings-save"]');
   await wait('.series-grid');
   const prefs=await evaluate('JSON.parse(localStorage.getItem("shiye-ui-preferences-v1"))');
+  assert.equal(prefs.mergeSharedCarrier,false);
   assert.equal(prefs.recognition,'hybrid');
   assert.equal(prefs.candidateDiscovery,'physical');
   assert.equal(prefs.recognitionPixels,1600);

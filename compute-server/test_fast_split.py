@@ -1,6 +1,6 @@
 import copy
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 import numpy as np
 
 from fast_split import grouped_children, page_splits
@@ -33,7 +33,7 @@ class FastSplitTests(unittest.TestCase):
                      proposal(100, 20, 125, 50), proposal(128, 20, 152, 50),
                      proposal(2, 1, 14, 9)]
         with patch('fast_split._prompts', return_value=proposals) as infer:
-            result = page_splits(np.zeros((100, 180, 3)), self.parents, None, 'cpu')
+            result = page_splits(np.zeros((100, 180, 3), np.uint8), self.parents, None, 'cpu')
             infer.assert_called_once()
         self.assertEqual(frozen, self.parents)
         self.assertEqual(sorted(result), [0, 1])
@@ -48,6 +48,44 @@ class FastSplitTests(unittest.TestCase):
                 self.assertFalse((m & seen[y:b, x:r]).any())
                 seen[y:b, x:r] |= m
                 self.assertNotIn('subregions', item)
+
+    def test_refinement_reuses_predictor_and_reverts_to_fast_when_decoder_fails(self):
+        predictor = Mock()
+        timing = {}
+        proposals = [proposal(16, 20, 42, 50), proposal(45, 20, 75, 50)]
+        expected = grouped_children(self.parents, proposals)
+        with patch('fast_split._prompts', return_value=proposals), \
+                patch('fast_split._decode_children', side_effect=RuntimeError()), \
+                patch('fast_split.traceback.print_exc'):
+            result = page_splits(np.zeros((100, 180, 3), np.uint8), self.parents,
+                                 None, 'cpu', predictor, timing)
+        predictor.set_image.assert_not_called()
+        predictor.reset_predictor.assert_called_once()
+        self.assertTrue(timing['splitRefineFailed'])
+        for new, old in zip(result[0], expected[0], strict=True):
+            self.assertIn('contourBox', new)
+            self.assertEqual(new['maskAlphaZlib'], old['maskAlphaZlib'])
+
+    def test_smart_fill_does_not_cross_parent_holes_or_cover_a_neighbor(self):
+        import base64
+        import zlib
+        outer = proposal(15, 15, 73, 75)
+        outer[2][25:39, 25:39] = 0
+        with patch('fast_split._prompts', return_value=[outer, proposal(41, 41, 53, 53)]):
+            result = page_splits(np.zeros((100, 180, 3), np.uint8), self.parents, None, 'cpu')
+        seen = np.zeros_like(self.mask)
+        for item in result[0]:
+            x, y, r, b = item['bbox_xyxy']
+            def alpha(key):
+                return np.frombuffer(zlib.decompress(base64.b64decode(item[key])), np.uint8)
+            mask = alpha('maskAlphaZlib')
+            if 'contourDelta' in item:
+                mask = mask ^ alpha('contourDelta')
+            binary = mask.reshape(b-y, r-x) >= 128
+            self.assertFalse((binary & ~self.mask[y:b, x:r]).any())
+            self.assertFalse((binary & seen[y:b, x:r]).any())
+            seen[y:b, x:r] |= binary
+        self.assertTrue(seen[40, 40])
 
     def test_empty_or_oversized_pages_skip_model(self):
         with patch('fast_split._prompts') as infer:

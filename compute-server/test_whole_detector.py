@@ -36,6 +36,14 @@ class WholeTest(unittest.TestCase):
         self.assertTrue(predictor.reset)
         np.testing.assert_allclose(predictor.prompts[1], [[18, 18, 72, 72]])
 
+    def test_optional_child_decode_keeps_page_embedding_until_split_worker_finishes(self):
+        predictor = Predictor()
+        page = np.zeros((100, 100, 3), np.uint8)
+        masks = segment_prompts(predictor, page, np.array([[20, 20, 70, 70, .8]]), retain=True)
+        self.assertEqual(len(masks), 1)
+        self.assertEqual(predictor.images, 1)
+        self.assertFalse(predictor.reset)
+
     def test_independent_and_duplicate_masks(self):
         a = np.zeros((100, 100), np.uint8)
         a[5:45, 5:45] = 1

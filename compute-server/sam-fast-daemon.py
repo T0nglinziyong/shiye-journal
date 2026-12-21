@@ -239,7 +239,11 @@ def main():
                 hybrid_timings["electronicCPU"] = True
                 hybrid_timings["electronicCandidates"] = len(digital_items)
             elif use_whole:
-                groups = whole.segment(image, SAM2ImagePredictor(model), hybrid_timings)
+                refine = (split_pool is not None and job.get("fastSplit", True)
+                          and max(image.shape[:2]) <= 1024 and device == "cuda"
+                          and job.get("refineSplit", os.getenv("SHIYE_REFINE_SPLIT", "1") != "0"))
+                page_predictor = SAM2ImagePredictor(model)
+                groups = whole.segment(image, page_predictor, hybrid_timings, retain=refine)
             elif hybrid:
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
@@ -409,7 +413,8 @@ def main():
             # It reads only the raw masks and boxes, never the changing contour data.
             split = None
             if use_whole and split_pool and objects and job.get("fastSplit", True):
-                split = split_pool.submit(page_splits, image, objects, fast_hybrid.fast, device)
+                split = split_pool.submit(page_splits, image, objects, fast_hybrid.fast, device,
+                                          page_predictor if refine else None, hybrid_timings, contour_pool)
             contour_start = time.perf_counter()
             finish_page(image, objects, contour_pool, digital=digital_items is not None)
             hybrid_timings["contourMs"] = round((time.perf_counter()-contour_start)*1000)

@@ -51,7 +51,7 @@ export function subtractRegion(parent,child){
   return {...parent,mask:{...pm,alpha},pixels:remaining,manuallyMerged:false};
 }
 
-export function intersectRegion(parent,child){
+export function intersectRegion(parent,child,referencePixels=parent?.pixels){
   const width=parent?.segmentationFrameWidth,height=parent?.segmentationFrameHeight;
   if(!width||!height||width!==child?.segmentationFrameWidth||height!==child?.segmentationFrameHeight)
     throw Error('两个 Mask 不在同一张分割图上');
@@ -69,7 +69,7 @@ export function intersectRegion(parent,child){
     alpha[y*cm.width+x]=value;pixels++;
     left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);
   }
-  if(pixels<Math.max(3,parent.pixels*.005))throw Error('局部分割没有从当前对象中分出有效区域');
+  if(pixels<Math.max(3,referencePixels*.005))throw Error('局部分割没有从当前对象中分出有效区域');
   const outWidth=right-left,outHeight=bottom-top,trimmed=new Uint8Array(outWidth*outHeight);
   for(let y=0;y<outHeight;y++)trimmed.set(alpha.subarray((y+top)*cm.width+left,
     (y+top)*cm.width+left+outWidth),y*outWidth);

@@ -59,7 +59,7 @@ def decode(predictor, prompts, shape):
     return masks, np.sqrt(prompts[:, 4] * overlap / np.maximum(1, union)) * np.asarray(strength)
 
 
-def segment_prompts(predictor, image, prompts):
+def segment_prompts(predictor, image, prompts, *, retain=False):
     if not len(prompts):
         return []
     h, w = image.shape[:2]
@@ -77,7 +77,8 @@ def segment_prompts(predictor, image, prompts):
                     masks[j], scores[j] = alternatives[k], quality[k]
         return [masks[j] for j in select(masks, scores, (h, w))]
     finally:
-        predictor.reset_predictor()
+        if not retain:
+            predictor.reset_predictor()
 
 
 class WholeDetector:
@@ -102,7 +103,7 @@ class WholeDetector:
                                    quantize=16 if self.device == 'cuda' else None)[0].boxes.data[:, :5].cpu().float().numpy()
                 for size, threshold in [(512, .07), (1152, .025)]])
 
-    def segment(self, image, predictor, timing):
+    def segment(self, image, predictor, timing, *, retain=False):
         h, w = image.shape[:2]
         scale = min(1., 1024 / max(h, w))
         page = (cv2.resize(image, (max(1, round(w*scale)), max(1, round(h*scale))),
@@ -110,7 +111,7 @@ class WholeDetector:
         start = time.perf_counter()
         prompts = self.proposals(page)
         mid = time.perf_counter()
-        masks = segment_prompts(predictor, page, prompts)
+        masks = segment_prompts(predictor, page, prompts, retain=retain)
         timing.update(wholeDetectionMs=round((mid-start)*1000), wholeCandidates=len(prompts),
                       wholeSamMs=round((time.perf_counter()-mid)*1000))
         # Scale only accepted masks back to the original page. Keep one at a time.

@@ -25,7 +25,7 @@ try{
     samPointsPerSide:24,samCropNLayers:1,samGranularity:'balanced'}))`);
   await command('Page.reload');await wait('.series-grid');
   await evaluate('window.__SHIYE_UI_CLOUD__.state.samExtraCandidate=true;window.__SHIYE_UI_CLOUD__.state.samSubregions=true');
-  await click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await click('[data-view=flat]','.asset-grid');
   await click('[data-act="import"]','.import-nav');
   const recognitionStart=performance.now();
   await evaluate(`(async()=>{
@@ -63,9 +63,9 @@ try{
     'initial candidates must paint without toggling the view');
   await click('#import-merge-carrier');await waitImportIdle();
   assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile').length`),4,
-    'disabling carrier grouping restores the two saved FastSAM subregions');
+    'enabling fine segmentation restores the two saved FastSAM subregions');
   assert.equal(await evaluate('window.__SHIYE_UI_CLOUD__.state.jobRequests.length'),2,
-    'changing carrier grouping must not rerun SAM');
+    'changing granularity must not rerun SAM');
   await click('#import-merge-carrier');await waitImportIdle();
   assert.equal(await evaluate(`document.querySelectorAll('.import-candidate-tile').length`),3);
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});

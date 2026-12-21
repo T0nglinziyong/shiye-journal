@@ -2060,9 +2060,9 @@ export function SettingsRecognitionPage({preferences,onAction}){
       <SettingsSelect id="setting-orientation" label="校正方向" value={p.orientation||'auto'}
         choices={[["auto","自动"],["portrait","竖向"],["landscape","横向"]]}/>
     </SettingsGroup>
-    <SettingsGroup title="2 · 素材数量与候选框" description="识别整页中的独立素材；可调整同一载体上的图案是否合并。">
-      <SettingsToggle id="setting-merge-carrier" label="多个子分割视为完整素材" checked={p.mergeSharedCarrier!==false}
-        help="同一载体上的零散印刷图案可合为一件；独立素材保持分开。关闭后恢复已保存的细分区域。"/>
+    <SettingsGroup title="2 · 素材数量与候选框" description="默认按整件识别。也可以在「区域编辑」中单独拆分。">
+      <SettingsToggle id="setting-merge-carrier" label="启用更细颗粒度分割" checked={p.mergeSharedCarrier===false}
+        help="开启后，优先显示整件中的独立图案。无法细分的素材保持原样。"/>
     </SettingsGroup>
     <SettingsGroup title="3 · 图像预处理" description="只用于帮助分割模型识别边界；导出的素材仍保留原图颜色。">
       <SettingsToggle id="setting-preprocess-light" label="亮度均衡" checked={p.balanceLight===true}
@@ -2911,7 +2911,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
   const selected=[...(state.importSamMergeSelection||[])];
   const splitIndex=state.importSamMerging&&selected.length===1?selected[0]:-1;
   const splitCount=useMemo(()=>splitIndex<0?0:
-    (planRegionSplit(candidates,splitIndex)?.highlight.length||0),[candidates,splitIndex]);
+    (planRegionSplit(candidates,splitIndex,state.importFillMaskHoles!==false)?.highlight.length||0),[candidates,splitIndex,state.importFillMaskHoles]);
   const canSplit=splitCount>1;
   const largeMerge=selected.length>=2&&regionMergeWarning(candidates,selected,
     state.importRecords[state.importIndex]?.computeBackgrounds||[]);
@@ -2996,7 +2996,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
             height={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportHeight)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[1]}
             disabled={busy} onChange={onSettingChange}/>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
-          {!snapshot?<><label className="toggle-row">多个子分割视为完整素材<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier!==false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',event.target.checked)}/></label>
+          {!snapshot?<><label className="toggle-row">启用更细颗粒度分割<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier===false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',!event.target.checked)}/></label>
               <label className="toggle-row">智能轮廓优化<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>

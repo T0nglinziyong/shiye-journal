@@ -24,7 +24,7 @@ test('disconnected materials cannot be merged without a model-proposed common ba
     {...frame,x:0,y:0,w:3/8,h:3/4,mask:{width:3,height:3,alpha:Uint8Array.from([255,255,255,255,0,255,255,255,255])}},
     {...frame,x:5/8,y:0,w:3/8,h:3/4,mask:{width:3,height:3,alpha:Uint8Array.from([255,255,255,255,255,255,255,255,255])}}
   ];
-  assert.throws(()=>mergeSamRegions(regions,[0,1]),/没有检测到.*共同底纸/);
+  assert.throws(()=>mergeSamRegions(regions,[0,1]),/没有检测到.*整件素材/);
 });
 
 test('calibration-board masks reaching the page edge cannot fill a manual merge',()=>{
@@ -34,7 +34,7 @@ test('calibration-board masks reaching the page edge cannot fill a manual merge'
   const regions=[child(1),child(6)];
   const board={...frame,x:0,y:0,w:1,h:1,
     mask:{width:10,height:6,alpha:new Uint8Array(60).fill(255)}};
-  assert.throws(()=>mergeSamRegions(regions,[0,1],[board]),/没有检测到.*共同底纸/);
+  assert.throws(()=>mergeSamRegions(regions,[0,1],[board]),/没有检测到.*整件素材/);
 });
 
 test('touching model masks may be joined without inventing pixels',()=>{

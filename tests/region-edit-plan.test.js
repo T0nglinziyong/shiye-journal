@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {postprocessSamCandidates,selectSmartContour} from '../src/sam-postprocess.js';
 import {planRegionMerge,planRegionSplit,regionMergeWarning} from '../src/region-edit-plan.js';
 
 const frame={segmentationFrameWidth:20,segmentationFrameHeight:20,segmentationMethod:'sam2-small'};
@@ -51,4 +52,43 @@ test('suggested FastSAM splits stay inside one parent until confirmed',()=>{
   assert.equal(draft.regions[2].mask.width,6);
   assert.equal(planRegionSplit(draft.regions,1),null);
   assert.match(draft.message,/预览 2 件/);
+});
+
+test('fine mode and a single split share reversible contours and restore the complete source',()=>{
+  const parent=region(0,0,12,12),other=region(14,4,4,4);
+  const a=region(0,0,6,12),b=region(6,0,6,12);
+  a.mask.alpha[9]=0;a.pixels--;
+  a.smartContour={mask:region(0,0,6,12).mask,pixels:72};
+  const adjusted=region(0,0,12,12).mask;
+  adjusted.alpha[0]=0;
+  Object.assign(parent,{deferSplitSources:true,splitSources:[a,b],smartContour:{mask:adjusted,pixels:143}});
+  const input=[parent,other],copy=structuredClone(input);
+  const coarse=postprocessSamCandidates(input);
+  assert.equal(coarse.length,2);
+  const fine=postprocessSamCandidates(input,{mergeSharedCarrier:false});
+  const preview=planRegionSplit(coarse,0);
+  assert.deepEqual(preview.regions,[other,fine[0],fine[1]]);
+  assert.equal(fine[0].mask.alpha[0],0);
+  assert.equal(fine[0].mask.alpha[9],255);
+  const raw=fine.map(c=>selectSmartContour(c,false));
+  assert.deepEqual(raw,postprocessSamCandidates(input,{mergeSharedCarrier:false,smart:false}));
+  assert.equal(raw[0].mask.alpha[0],255);
+  assert.equal(raw[0].mask.alpha[9],0);
+  assert.deepEqual(planRegionMerge(raw,[0,1],[],null,false).regions,[other,selectSmartContour(parent,false)]);
+  assert.deepEqual(input,copy);
+});
+
+test('a larger optimized parent cannot suppress a small valid fine region',()=>{
+  const box=(x,y,w,h)=>({...region(x,y,w,h),x:x/40,y:y/40,w:w/40,h:h/40,
+    segmentationFrameWidth:40,segmentationFrameHeight:40});
+  const parent=box(0,0,25,28);
+  parent.mask.alpha.fill(0,600);
+  parent.pixels=600;
+  parent.smartContour={mask:box(0,0,25,28).mask,pixels:700};
+  parent.deferSplitSources=true;
+  parent.splitSources=[box(0,0,1,3),box(5,5,8,8)];
+  const parts=postprocessSamCandidates([parent],{mergeSharedCarrier:false});
+  assert.deepEqual(parts.map(p=>p.pixels),[3,64]);
+  parent.splitSources[0]=box(0,0,1,2);
+  assert.equal(postprocessSamCandidates([parent],{mergeSharedCarrier:false}).length,1);
 });

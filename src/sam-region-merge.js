@@ -58,7 +58,7 @@ function solidPixels(region){
   return count;
 }
 
-const noCarrierMessage='没有检测到能覆盖这些区域的共同底纸；分离的素材不能凭外接框合成一件。请分别选择，或框选整张素材纸重新分割。';
+const noCarrierMessage='没有检测到包含这些区域的整件素材。请选中同一件的全部细分区域，或用「调整框选」重新识别。';
 
 export function mergeSamRegions(regions,indices,backgrounds=[],frame=null){
   const selected=[...new Set(indices)].sort((a,b)=>a-b),chosen=selected.map(index=>regions[index]);
