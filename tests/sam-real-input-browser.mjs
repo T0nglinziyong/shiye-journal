@@ -1,4 +1,4 @@
-// Supply a private JPEG through SHIYE_REAL_PHOTO; no sample bytes enter Git.
+// Supply a private JPEG or PNG through SHIYE_REAL_PHOTO; no sample bytes enter Git.
 import {readFile,writeFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {browserHarness} from './browser-harness.mjs';
@@ -18,11 +18,11 @@ try{
     balanceLight:false,recognitionDenoise:false,recognitionLocalContrast:false,
     samPointsPerSide:24,samCropNLayers:1,samGranularity:'balanced'}))`);
   await b.command('Page.reload');await b.wait('.series-grid');
-  await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
+  await b.click('[data-view=flat]','.asset-grid');
   await b.click('[data-act="import"]','.import-nav');
   const photo=(await readFile(path)).toString('base64');
   await b.evaluate(`(()=>{const bytes=Uint8Array.from(atob(${JSON.stringify(photo)}),c=>c.charCodeAt(0));
-    const file=new File([bytes],'sample.jpg',{type:'image/jpeg'});const dt=new DataTransfer();dt.items.add(file);
+    const file=bytes[0]===137?new File([bytes],'sample.png',{type:'image/png'}):new File([bytes],'sample.jpg',{type:'image/jpeg'});const dt=new DataTransfer();dt.items.add(file);
     const input=document.querySelector('#file-input');input.files=dt.files;input.dispatchEvent(new Event('change'));})()`);
   await b.wait('.import-view-switch button:not(:disabled)',60000);
   for(let attempt=0;attempt<300;attempt++){

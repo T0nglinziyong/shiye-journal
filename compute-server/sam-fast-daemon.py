@@ -9,6 +9,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 import sys
 import time
 import traceback
@@ -87,9 +88,17 @@ def main():
         str(root / "checkpoints" / small_checkpoint),
         device=device, apply_postprocessing=False)
     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
+    whole = None
+    weights = os.getenv("SHIYE_WHOLE_WEIGHTS")
+    if weights:
+        from whole_detector import WholeDetector
+        whole = WholeDetector(weights, device)
     if device == "cuda":
         sample = np.full((724, 1024, 3), 245, dtype=np.uint8)
         with torch.inference_mode():
+            if whole is not None:
+                whole.proposals(sample)
+                whole.proposals(sample.transpose(1, 0, 2).copy())
             fast_hybrid.fast.predict(cv2.cvtColor(sample, cv2.COLOR_RGB2BGR),
                 device=0, imgsz=1024, conf=.25, iou=.9, max_det=500,
                 retina_masks=True, verbose=False)
@@ -98,7 +107,7 @@ def main():
                 warm_predictor.set_image(sample)
                 warm_predictor.reset_predictor()
         torch.cuda.synchronize()
-    print(json.dumps({"ready": True}), flush=True)
+    print(json.dumps({"ready": True, "whole": whole.version if whole else None}), flush=True)
 
     def execute(job):
         nonlocal fast_hybrid
@@ -155,7 +164,9 @@ def main():
         model = cache.get(model_size)
         preprocessing = job.get("preprocessing", {"illumination": False,
             "denoise": False, "localContrast": False})
-        model_image = image if digital_items is not None else preprocess_image(image, preprocessing)
+        use_whole = (whole is not None and hybrid and digital_items is None
+                     and job.get("scope") is None and job.get("box") is None)
+        model_image = image if digital_items is not None or use_whole else preprocess_image(image, preprocessing)
         context = torch.autocast(device_type="cuda", dtype=torch.bfloat16) if device == "cuda" else torch.no_grad()
         materials = output / "materials"
         materials.mkdir(parents=True, exist_ok=True)
@@ -219,6 +230,8 @@ def main():
                 groups = [[item] for item in digital_items]
                 hybrid_timings["electronicCPU"] = True
                 hybrid_timings["electronicCandidates"] = len(digital_items)
+            elif use_whole:
+                groups = whole.segment(image, SAM2ImagePredictor(model), hybrid_timings)
             elif hybrid:
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
@@ -373,6 +386,8 @@ def main():
         manifest = {"version": 2, "width": width, "height": height,
                     "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
                     "objects": objects}
+        if use_whole:
+            manifest["detector"] = whole.version
         if backgrounds:
             manifest["backgrounds"] = backgrounds
         (materials / "result.json").write_text(json.dumps(manifest))
