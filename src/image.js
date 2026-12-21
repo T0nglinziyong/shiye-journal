@@ -207,15 +207,37 @@ export function initialMaterialRotation(region){
     Number.isFinite(proposal.confidence)&&proposal.confidence>=
       (proposal.source==='ocr'?.9:.5))return proposal.degrees;
   if(region?.orientedBox?.autoDeskew)return -region.orientedBox.rotation;
+  // Non-rectangular server contours have already been assessed. A zero here
+  // prevents another minAreaRect pass on a decoded browser thumbnail.
+  if(region?.serverContour)return region.orientedBox?0:region.rawDeskew??0;
   return null;
 }
 export async function alignMaterialPreview(blob,originalBlob=blob,rotation=null){
   const bitmap=await createImageBitmap(blob),original=await createImageBitmap(originalBlob);
-  try{const probe=document.createElement('canvas');const analysisScale=Math.min(1,800/Math.max(bitmap.width,bitmap.height));probe.width=Math.max(1,Math.round(bitmap.width*analysisScale));probe.height=Math.max(1,Math.round(bitmap.height*analysisScale));const pc=probe.getContext('2d',{willReadFrequently:true});pc.drawImage(bitmap,0,0,probe.width,probe.height);const pixels=pc.getImageData(0,0,probe.width,probe.height),alpha=new Uint8Array(probe.width*probe.height);for(let i=0;i<alpha.length;i++)alpha[i]=pixels.data[i*4+3];const degrees=rotation??(await visionTask('alignment',{alpha,width:probe.width,height:probe.height})).degrees,rad=degrees*Math.PI/180;
+  try{
+    let degrees=rotation;
+    if(degrees==null){
+      const probe=document.createElement('canvas'),scale=Math.min(1,800/Math.max(bitmap.width,bitmap.height));
+      probe.width=Math.max(1,Math.round(bitmap.width*scale));
+      probe.height=Math.max(1,Math.round(bitmap.height*scale));
+      const pc=probe.getContext('2d',{willReadFrequently:true});
+      pc.drawImage(bitmap,0,0,probe.width,probe.height);
+      const pixels=pc.getImageData(0,0,probe.width,probe.height),alpha=new Uint8Array(probe.width*probe.height);
+      for(let i=0;i<alpha.length;i++)alpha[i]=pixels.data[i*4+3];
+      degrees=(await visionTask('alignment',{alpha,width:probe.width,height:probe.height})).degrees;
+    }
+    const rad=degrees*Math.PI/180;
     const w=Math.ceil(Math.abs(bitmap.width*Math.cos(rad))+Math.abs(bitmap.height*Math.sin(rad))),h=Math.ceil(Math.abs(bitmap.height*Math.cos(rad))+Math.abs(bitmap.width*Math.sin(rad)));
     const render=source=>{const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.translate(w/2,h/2);ctx.rotate(rad);ctx.drawImage(source,-bitmap.width/2,-bitmap.height/2,bitmap.width,bitmap.height);ctx.resetTransform();return c;},saved=render(bitmap),source=render(original),ctx=saved.getContext('2d',{willReadFrequently:true}),data=ctx.getImageData(0,0,w,h).data;let l=w,r=0,t=h,b=0;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>8){l=Math.min(l,x);r=Math.max(r,x+1);t=Math.min(t,y);b=Math.max(b,y+1);}if(r<=l||b<=t){l=0;r=w;t=0;b=h;}
     l=Math.max(0,l-2);t=Math.max(0,t-2);r=Math.min(w,r+2);b=Math.min(h,b+2);
+    // Both inputs are already PNGs in the final frame. Do not encode them again.
+    if(degrees===0&&l===0&&t===0&&r===w&&b===h&&original.width===w&&original.height===h&&
+       blob.type==='image/png'&&originalBlob.type==='image/png'){
+      return {blob,originalBlob,candidateFrameBlob:originalBlob,
+        candidateFramePlacement:{x:0,y:0,width:w,height:h,frameWidth:w,frameHeight:h},
+        degrees,widthRatio:1,heightRatio:1};
+    }
     const extract=canvas=>{const c=document.createElement('canvas');c.width=r-l;c.height=b-t;c.getContext('2d').drawImage(canvas,l,t,c.width,c.height,0,0,c.width,c.height);return new Promise((resolve,reject)=>c.toBlob(v=>v?resolve(v):reject(Error('扶正图像失败')),'image/png'));};
     const canvasBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error('候选框原图保存失败')),'image/png'));
     return {
