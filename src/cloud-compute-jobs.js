@@ -250,7 +250,8 @@ export function waitForSegmentationJob(jobId,options={}){
   return waitForComputeResult(jobId,{...options,decode:loadSegmentationResult});
 }
 
-export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manualBoxes=[],manualOnly=false}={}){
+export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manualBoxes=[],manualOnly=false,
+  encodePage,expectedUserID}={}){
   if((!sourceJobId&&(!file(pageBlob)||pageBlob.type!=='image/png'||pageBlob.size>20_000_000))||
     (sourceJobId&&!uuid.test(sourceJobId)))
     throw Error('请上传有效的手账照片');
@@ -260,19 +261,26 @@ export async function submitJournalMaterialMatch(pageBlob,{sourceJobId=null,manu
     throw Error('手动匹配框无效');
   if(typeof manualOnly!=='boolean'||manualOnly&&!manualBoxes.length)
     throw Error('手动匹配模式无效');
-  const user=await requireCloudUser(),id=crypto.randomUUID();
-  const inputPath=`${user.id}/compute/${id}/input.png`;
   prepareCompute();
+  const transport=async()=>{
+    if(!encodePage||!file(pageBlob))return pageBlob;
+    const encoded=await encodePage();
+    return file(encoded)&&encoded.type==='image/webp'&&encoded.size<pageBlob.size?encoded:pageBlob;
+  };
+  const [user,upload]=await Promise.all([requireCloudUser(),sourceJobId?null:transport()]);
+  if(expectedUserID&&user.id!==expectedUserID)throw Error('匹配账号已切换，请重新选择照片');
+  const id=crypto.randomUUID(),inputPath=`${user.id}/compute/${id}/input.png`;
   let copiedFrom;
   if(sourceJobId){
     try{unwrap(await bucket().copy(`${user.id}/compute/${sourceJobId}/input.png`,inputPath,{upsert:false}),
       '校正图复用');copiedFrom=sourceJobId;}
     catch(error){
       if(![400,404].includes(Number(error?.status))||!file(pageBlob))throw error;
-      unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),
+      const recovered=await transport();
+      unwrap(await bucket().upload(inputPath,recovered,{contentType:recovered.type,upsert:false}),
         '校正图恢复上传');
     }
-  }else unwrap(await bucket().upload(inputPath,pageBlob,{contentType:'image/png',upsert:false}),
+  }else unwrap(await bucket().upload(inputPath,upload,{contentType:upload.type,upsert:false}),
     '手账照片上传');
   unwrap(await cloudClient().rpc('shiye_enqueue_compute_job_v1',{
     p_id:id,p_request_id:id,p_kind:'journal-material-match',p_model:'sift-v2',

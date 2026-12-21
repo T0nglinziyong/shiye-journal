@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {hasLosslessFrame,losslessPageBlob} from '../src/sam-input.js';
+import {hasLosslessFrame,losslessPageBlob,correctedPageSize} from '../src/sam-input.js';
 
 const chunk=(name,bytes)=>{
   const size=Buffer.alloc(4);size.writeUInt32LE(bytes.length);
@@ -32,5 +32,29 @@ test('automatic page transport requires a smaller verified pixel-identical image
     for(encoded of [null,webp(chunk('VP8 ','VP8L')),webp(lossless,Buffer.alloc(200000))])
       assert.equal(await losslessPageBlob(canvas(0),png),png);
     assert.equal(closed,2);
+  }finally{Object.assign(globalThis,before);}
+});
+
+test('manual matching reads corrected dimensions from PNG, VP8L or extended lossless WebP',async()=>{
+  const png=Buffer.from('89504e470d0a1a0a0000000d4948445200000708000004f9','hex');
+  const data=Buffer.alloc(5);data[0]=47;data.writeUInt32LE((1800-1)|((1273-1)<<14),1);
+  const frame=chunk('VP8L',data);
+  for(const input of [new Blob([png]),webp(frame),webp(chunk('VP8X',Buffer.alloc(10)),chunk('ICCP','abc'),frame)])
+    assert.deepEqual(correctedPageSize(await input.arrayBuffer()),{width:1800,height:1273});
+  for(const input of [webp(chunk('VP8 ',data)),webp(frame).slice(0,23),new Blob([png.subarray(0,16)])]){
+    const bytes=await input.arrayBuffer();assert.throws(()=>correctedPageSize(bytes),/尺寸/);
+  }
+});
+test('matching preserves smaller corrections and the full 1800 px long edge',async()=>{
+  const before={document:globalThis.document,createImageBitmap:globalThis.createImageBitmap};
+  const png=new Blob([Buffer.alloc(150000)],{type:'image/png'});
+  try{
+    for(const width of [1024,1178,1800,1801]){
+      const canvas={width,height:1,toBlob:fn=>fn(extended),getContext:()=>({
+        drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(width*4)})})};
+      globalThis.document={createElement:()=>canvas};
+      globalThis.createImageBitmap=async()=>({width,height:1,close(){}});
+      assert.equal(await losslessPageBlob(canvas,png,{matching:true}),width<=1800?extended:png);
+    }
   }finally{Object.assign(globalThis,before);}
 });

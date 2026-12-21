@@ -10,6 +10,7 @@ import {mkdtemp,readFile,rm,writeFile,rename,mkdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {correctedPageSize} from '../src/sam-input.js';
 import {boundedMap} from '../src/bounded-map.js';
 import {ElasticSamDaemonClient,SamDaemonClient} from './sam-daemon-client.mjs';
 import {OrientationDaemonClient} from './orientation-daemon-client.mjs';
@@ -186,8 +187,7 @@ async function matchFinishedJournal(job,input,output,temp,snapshot,photoKey){
   }catch(error){console.warn('FastSAM search regions unavailable:',job.id,error.message);}
   if(manualBoxes.length){
     const source=await readFile(input);
-    if(source.toString('ascii',1,4)!=='PNG'||source.length<24)throw Error('Manual matching requires PNG input');
-    const width=source.readUInt32BE(16),height=source.readUInt32BE(20);
+    const {width,height}=correctedPageSize(new Uint8Array(source.subarray(0,4096)).buffer);
     if(!width||!height||manualBoxes.some(box=>box[2]>width||box[3]>height))
       throw Error('Manual match box is outside the corrected page');
     segmentManifest||={version:2,width,height,objects:[]};

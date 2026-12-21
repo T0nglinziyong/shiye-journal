@@ -366,3 +366,30 @@ test('inline results are authorized by the job row and active session, never by 
     assert.equal(downloads,2);
   }finally{delete globalThis.__computeMock;Object.assign(globalThis,before);}
 });
+
+test('matching preserves manual coordinates, reuses the original input and only encodes on upload',async()=>{
+  const png=new Blob(['corrected-png'],{type:'image/png'}),webp=new Blob(['webp'],{type:'image/webp'});
+  const uploads=[],jobs=[];let copies=0,encodes=0,expired=false;
+  globalThis.__computeMock={storage:{from:()=>({
+    copy:async()=>{copies++;return expired?{error:{status:404,message:'expired'}}:{data:{}};},
+    upload:async(...args)=>{uploads.push(args);return {data:{}};}
+  })},client:{rpc:async(name,args)=>{jobs.push(args);return {data:{status:'queued'}};}}};
+  try{
+    const api=await moduleUnderTest(true);
+    const opts={expectedUserID:userID,encodePage:async()=>{encodes++;return webp;}};
+    await api.submitJournalMaterialMatch(png,opts);
+    assert.equal(uploads[0][1],webp);assert.equal(uploads[0][2].contentType,'image/webp');
+    assert.equal(jobs[0].p_parameters.inlineResult,true);
+    const manual={...opts,sourceJobId:sourceID,manualOnly:true,manualBoxes:[[456,356,1533,1101]]};
+    await api.submitJournalMaterialMatch(png,manual);
+    assert.equal(encodes,1);assert.equal(uploads.length,1);
+    assert.equal(jobs[1].p_parameters.copiedFrom,sourceID);
+    expired=true;
+    await api.submitJournalMaterialMatch(png,manual);
+    assert.equal(copies,2);assert.equal(encodes,2);
+    assert.equal(uploads[1][1],webp);assert.equal(jobs[2].p_parameters.copiedFrom,undefined);
+    assert.deepEqual(jobs[2].p_parameters.manualBoxes,manual.manualBoxes);
+    await assert.rejects(api.submitJournalMaterialMatch(png,{...opts,expectedUserID:'changed'}),/账号已切换/);
+    assert.equal(uploads.length,2);assert.equal(jobs.length,3);
+  }finally{delete globalThis.__computeMock;}
+});

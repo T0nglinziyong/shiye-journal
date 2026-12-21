@@ -5073,11 +5073,21 @@ async function startImportJournalMatch(record,{retry=false}={}){
       record.matchStatus='indexing';refreshImportJournalMatch();
       // A single index check serves the whole batch. On the active photo it
       // was started before segmentation, so this wait is often already done.
-      await prepareImportMatchIndex(record);
+      const inputURL=record.correctedURL,canvas=record.correctedBitmap;
+      const prior=record.lastMatchInput;
+      const sourceJobId=record.computeSourceJobId||
+        (prior?.account===account&&prior?.url===inputURL?prior.jobId:null);
+      const original=canvas&&canvas===record.computeInputBitmap&&record.computeInputBlob;
+      const png=original?Promise.resolve(original):fetch(inputURL).then(response=>response.blob());
+      // Keep the local PNG for manual coordinates. Skip encoding on a cache hit.
+      let transport;
+      const encodePage=()=>transport??=png.then(blob=>losslessPageBlob(canvas,blob,{matching:true}));
+      if(!sourceJobId)void encodePage().catch(()=>{});
+      const [page]=await Promise.all([png,prepareImportMatchIndex(record)]);
       mark('indexWaitMs');
-      if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped')return;
+      if(state.accountId!==account||!state.importRecords.includes(record)||record.matchStatus==='skipped'||
+        record.correctedURL!==inputURL)return;
       record.matchStatus='matching';refreshImportJournalMatch();
-      const page=record.correctedURL?await fetch(record.correctedURL).then(response=>response.blob()):null;
       if(!page&&!record.computeSourceJobId)throw Error('校正图已不可用，请返回检查照片');
       const manualBoxes=[];
       if(record.manualMatchBoxes?.length){
@@ -5094,11 +5104,8 @@ async function startImportJournalMatch(record,{retry=false}={}){
       const manualOnly=Boolean(manualBoxes.length&&record.matchResult);
       // A manual adjustment of the same rectification reuses its upload.
       // Never copy the input of an older crop or a different account.
-      const prior=record.lastMatchInput;
-      const sourceJobId=record.computeSourceJobId||
-        (prior?.account===account&&prior?.url===record.correctedURL?prior.jobId:null);
-      const inputURL=record.correctedURL;
-      const jobId=await submitJournalMaterialMatch(page,{sourceJobId,manualBoxes,manualOnly});
+      const jobId=await submitJournalMaterialMatch(page,{sourceJobId,manualBoxes,manualOnly,encodePage,
+        expectedUserID:account});
       record.lastMatchInput={account,url:inputURL,jobId};
       mark('submitMs');
       record.matchJobId=jobId;
