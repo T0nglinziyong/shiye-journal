@@ -426,6 +426,7 @@ async function loadSegmentationResult(job){
       throw Error('识别结果区域无效');
     if(manifest.version===2){
       const region=decodePackedTree(object);
+      if(typeof manifest.detector==='string'&&manifest.detector.startsWith('shiye-whole-'))region.wholeDetection=true;
       if(object.orientation!==undefined){
         const proposal=object.orientation;
         if(!proposal||!['ocr','rightwayup'].includes(proposal.source)||
