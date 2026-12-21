@@ -71,6 +71,7 @@ def main():
     from mask_alpha import encode_mask_alpha, remove_isolated_noise, pack_whole_mask
     from electronic_materials import segment_electronic
     from smart_contour import finish_page
+    from fast_split import page_splits
     contour_pool = ThreadPoolExecutor(max_workers=2)
 
     models = {
@@ -96,6 +97,10 @@ def main():
     if weights:
         from whole_detector import WholeDetector
         whole = WholeDetector(weights, device)
+    # Only the whole-page route needs separate FastSAM sources. Manual prompts,
+    # matching and the legacy hybrid already have their own processing paths.
+    split_pool = (ThreadPoolExecutor(max_workers=1) if whole is not None and
+                  os.getenv("SHIYE_FAST_SPLIT", "1") != "0" else None)
     if device == "cuda":
         sample = np.full((724, 1024, 3), 245, dtype=np.uint8)
         with torch.inference_mode():
@@ -234,7 +239,11 @@ def main():
                 hybrid_timings["electronicCPU"] = True
                 hybrid_timings["electronicCandidates"] = len(digital_items)
             elif use_whole:
-                groups = whole.segment(image, SAM2ImagePredictor(model), hybrid_timings)
+                refine = (split_pool is not None and job.get("fastSplit", True)
+                          and max(image.shape[:2]) <= 1024 and device == "cuda"
+                          and job.get("refineSplit", os.getenv("SHIYE_REFINE_SPLIT", "1") != "0"))
+                page_predictor = SAM2ImagePredictor(model)
+                groups = whole.segment(image, page_predictor, hybrid_timings, retain=refine)
             elif hybrid:
                 if fast_hybrid is None:
                     fast_hybrid = FastSamHybrid(root / "checkpoints" / "FastSAM-s.pt")
@@ -395,9 +404,34 @@ def main():
                     "model": "fastsam-sam2-small" if hybrid and job.get("box") is None else "sam2-" + model_size,
                     "objects": objects}
         if job.get("scope") is None and job.get("box") is None:
+            # Exact, cleaned bounds are ready before contour fitting and JSON
+            # encoding. Send coordinates only, never masks, over the local pipe.
+            if job.get("earlyOrientation") and 0 < len(objects) <= 250:
+                print(json.dumps({"id": job["id"], "orientationBoxes": [
+                    item["bbox_xyxy"] for item in objects]}), flush=True)
+            # Overlap FastSAM with CPU contour fitting and direction proposals.
+            # It reads only the raw masks and boxes, never the changing contour data.
+            split = None
+            if use_whole and split_pool and objects and job.get("fastSplit", True):
+                split = split_pool.submit(page_splits, image, objects, fast_hybrid.fast, device,
+                                          page_predictor if refine else None, hybrid_timings, contour_pool)
             contour_start = time.perf_counter()
             finish_page(image, objects, contour_pool, digital=digital_items is not None)
             hybrid_timings["contourMs"] = round((time.perf_counter()-contour_start)*1000)
+            if split is not None:
+                wait_start = time.perf_counter()
+                try:
+                    sources = split.result()
+                except Exception:
+                    # Optional suggestions must never invalidate an otherwise usable page.
+                    hybrid_timings["fastSplitFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
+                else:
+                    for i, children in sources.items():
+                        objects[i].update(subregions=children, deferSplitSources=True)
+                    hybrid_timings["fastSplitGroups"] = len(sources)
+                    hybrid_timings["fastSplitChildren"] = sum(map(len, sources.values()))
+                hybrid_timings["fastSplitWaitMs"] = round((time.perf_counter()-wait_start)*1000)
         if use_whole:
             manifest["detector"] = whole.version
         if backgrounds:

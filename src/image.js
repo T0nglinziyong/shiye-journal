@@ -228,7 +228,7 @@ export async function alignMaterialPreview(blob,originalBlob=blob,rotation=null)
     }
     const rad=degrees*Math.PI/180;
     const w=Math.ceil(Math.abs(bitmap.width*Math.cos(rad))+Math.abs(bitmap.height*Math.sin(rad))),h=Math.ceil(Math.abs(bitmap.height*Math.cos(rad))+Math.abs(bitmap.width*Math.sin(rad)));
-    const render=source=>{const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.translate(w/2,h/2);ctx.rotate(rad);ctx.drawImage(source,-bitmap.width/2,-bitmap.height/2,bitmap.width,bitmap.height);ctx.resetTransform();return c;},saved=render(bitmap),source=render(original),ctx=saved.getContext('2d',{willReadFrequently:true}),data=ctx.getImageData(0,0,w,h).data;let l=w,r=0,t=h,b=0;
+    const render=source=>{const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.translate(w/2,h/2);ctx.rotate(rad);ctx.drawImage(source,-bitmap.width/2,-bitmap.height/2,bitmap.width,bitmap.height);ctx.resetTransform();return c;},saved=render(bitmap),ctx=saved.getContext('2d',{willReadFrequently:true}),data=ctx.getImageData(0,0,w,h).data;let l=w,r=0,t=h,b=0;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>8){l=Math.min(l,x);r=Math.max(r,x+1);t=Math.min(t,y);b=Math.max(b,y+1);}if(r<=l||b<=t){l=0;r=w;t=0;b=h;}
     l=Math.max(0,l-2);t=Math.max(0,t-2);r=Math.min(w,r+2);b=Math.min(h,b+2);
     // Both inputs are already PNGs in the final frame. Do not encode them again.
@@ -238,12 +238,15 @@ export async function alignMaterialPreview(blob,originalBlob=blob,rotation=null)
         candidateFramePlacement:{x:0,y:0,width:w,height:h,frameWidth:w,frameHeight:h},
         degrees,widthRatio:1,heightRatio:1};
     }
+    const source=render(original);
     const extract=canvas=>{const c=document.createElement('canvas');c.width=r-l;c.height=b-t;c.getContext('2d').drawImage(canvas,l,t,c.width,c.height,0,0,c.width,c.height);return new Promise((resolve,reject)=>c.toBlob(v=>v?resolve(v):reject(Error('扶正图像失败')),'image/png'));};
     const canvasBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error('候选框原图保存失败')),'image/png'));
+    // Keep full-resolution exports sequential to bound transient canvas memory.
+    const [cutout,unmasked,frame]=Math.max(w,h)<=1024
+      ?await Promise.all([extract(saved),extract(source),canvasBlob(source)])
+      :[await extract(saved),await extract(source),await canvasBlob(source)];
     return {
-      blob:await extract(saved),
-      originalBlob:await extract(source),
-      candidateFrameBlob:await canvasBlob(source),
+      blob:cutout,originalBlob:unmasked,candidateFrameBlob:frame,
       candidateFramePlacement:{x:l,y:t,width:r-l,height:b-t,frameWidth:w,frameHeight:h},
       degrees,widthRatio:(r-l)/bitmap.width,heightRatio:(b-t)/bitmap.height
     };

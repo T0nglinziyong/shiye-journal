@@ -47,7 +47,12 @@ export function startEmqxRevisionRealtime({userID,onChange,onReady=()=>{},onErro
         seen.add(hint.eventId);
         if(seen.size>256)seen.delete(seen.values().next().value);
         if(hint.type==='sync_changed')wake();
-        else window.dispatchEvent(new CustomEvent(hint.type==='creative_changed'?'shiye-creative-job-notice':'shiye-compute-job-notice',{detail:{jobId:hint.jobId}}));
+        else{
+          const type=hint.type==='creative_changed'?'shiye-creative-job-notice':'shiye-compute-job-notice';
+          const detail={jobId:hint.jobId};
+          if(hint.type==='job_completed')detail.completed=true;
+          window.dispatchEvent(new CustomEvent(type,{detail}));
+        }
       }catch{/* Ignore malformed broker data; periodic reconciliation remains. */}
     });
     client.on('error',error=>{if(!closed)onError(error);});

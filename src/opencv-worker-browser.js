@@ -25,8 +25,7 @@ async function loadRuntime(url){
 async function initialize(opencvScriptURL){
   if(readyPromise)return readyPromise;
   readyPromise=(async()=>{
-    const cv=await loadRuntime(opencvScriptURL);
-    const {processVision}=await import('./opencv-worker.js');
+    const [{processVision},cv]=await Promise.all([import('./opencv-worker.js'),loadRuntime(opencvScriptURL)]);
     self.postMessage({type:'ready'});
     return {cv,processVision};
   })();

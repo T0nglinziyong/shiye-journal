@@ -44,6 +44,7 @@ async function readManifest(name){
 async function removeObject(name){await request(objectURL(name),{method:'DELETE'});}
 async function removeJob(id,cutoff){
   const url=table();url.searchParams.set('id','eq.'+id);
+  url.searchParams.set('select','id');
   url.searchParams.set('status','in.(completed,failed)');
   url.searchParams.set('updated_at','lt.'+cutoff);
   const response=await request(url,{method:'DELETE',headers:{...headers,Prefer:'return=representation'}});
