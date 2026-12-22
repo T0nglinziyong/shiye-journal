@@ -7,7 +7,8 @@ const {wait,evaluate,click,command,sleep}=browser;
 try{
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await wait('#coach.tour-welcome');
-  assert.equal(await evaluate("document.querySelector('#tour-skip').hidden"),true);
+  await click('#tour-skip','#tour-exit[open]');
+  await click('[data-do=resume]','#tour-exit:not([open])');
   assert.match(await evaluate("document.querySelector('#coach').textContent"),/2 分钟/);
   await click('[data-do=manual]');
   const tip='#coach.tour-tip:not([hidden])';
@@ -31,7 +32,19 @@ try{
     if(title==='核对位置')assert.equal(await evaluate("document.querySelectorAll('.match-detail-photos polygon').length"),2);
     if(title==='胶带余量')assert.match(await evaluate("document.querySelector('#coach').textContent"),/剩余 3 件/);
     if(title==='库存总览')assert.match(await evaluate("document.querySelector('#coach').textContent"),/剩余 9 件/);
-    await evaluate("(document.querySelector('#coach [data-do=next]')||document.querySelector('[data-lit]')).click()");
+    assert.equal(await evaluate("document.querySelector('#coach [data-do=next]')?.textContent.trim()"),
+      title==='入库明细'?'完成':'下一步',title);
+    if(['查看入库单','入库明细'].includes(title)){
+      const fits=await evaluate(`(()=>{
+        const button=document.querySelector('#tour-skip'),rect=button.getBoundingClientRect();
+        const el=document.querySelector('[data-lit]'),r=el.getBoundingClientRect();
+        const clip=el.closest('.asset-inventory-scroll').getBoundingClientRect();
+        return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===button &&
+          r.left-6>=clip.left&&r.right+6<=clip.right;
+      })()`);
+      assert.ok(fits,title+'：退出按钮和左右高亮边框应完整可见');
+    }
+    await click(['选择照片','胶带余量','查看入库单'].includes(title)?'[data-lit]':'#coach [data-do=next]');
     await sleep(95);
   }
   await wait('#coach.tour-done',1000);
