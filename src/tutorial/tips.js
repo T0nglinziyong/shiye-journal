@@ -14,15 +14,15 @@ const btn=(key,text,css='')=>'<button type="button" class="'+css+'" data-do="'+k
 let app,mode='welcome',section='full',page='',step=0,anchor=null,serial=0,pending=false,scan,infoTimer
 let scene,opened=false,photoUse=false,observer
 const skip=document.createElement('button')
-skip.id='tour-skip';skip.type='button';skip.textContent='跳过教程'
+skip.id='tour-skip';skip.type='button';skip.textContent='退出教程'
 const ask=document.createElement('dialog')
 ask.id='tour-exit'
 ask.setAttribute('aria-labelledby','tour-exit-title')
-ask.innerHTML='<h2 id="tour-exit-title">确定跳过教程吗？</h2><p>退出后，练习素材和记录会清空。你可以随时从<b>设置 → 新手教程</b>重新开始。</p><div>'+btn('resume','继续教程','resume')+btn('exit','确认跳过','exit')+'</div>'
+ask.innerHTML='<h2 id="tour-exit-title">确定退出教程吗？</h2><p>练习素材和记录会清空。'+(required?'本次未完成，下次打开拾页时会再次提示。':'可从<b>设置 → 新手教程</b>重新开始。')+'</p><div>'+btn('resume','继续教程','resume')+btn('exit','确认退出','exit')+'</div>'
 document.body.append(skip,ask)
 function guideActive(active){
  document.body.toggleAttribute('data-guiding',active)
- skip.hidden=required||!active
+ skip.hidden=!active
 }
 function moveSkip(parent=document.body){
  if(skip.parentNode!==parent)parent.append(skip)
@@ -39,7 +39,7 @@ function emphasize(text){
  return text.replace(/「[^」]+」|【([^】]+)】/g,(word,value)=>'<b>'+(value||word)+'</b>')
 }
 const all=a=>a?.lines.reduce((sum,l)=>sum+l.quantity,0)||0
-const tap=(sel,title,text)=>({sel,title,text,click:true})
+const tap=(sel,title,text)=>({sel,title,text,click:true,next:'下一步'})
 const tell=(sel,title,text,next='下一步',edit='')=>({sel,title,text,next,edit})
 const add='.main-nav-add',gallery='[data-val="gallery"]',back='.import-done-actions [data-act="import-exit"]',tape='.card[data-id="new2"]'
 const detailButton='.match-candidate-choice:nth-child(3) .import-review-candidate'
@@ -186,8 +186,8 @@ function settingsHint(){
  return '<div class="setting-hint">'+icon('settings')+'<span>在<b>设置 → 新手教程</b>可重播或选择其他教程。</span></div>'
 }
 function finish(skip=false){
- if(required&&skip)return
- if(!skip&&section==='full')notifyParent('complete')
+ if(skip)notifyParent('exited')
+ else if(section==='full')notifyParent('complete')
  clearTimeout(scan);clearTimeout(alignTimer);trail=[];scanReady=false;resetAnchor()
  mode='idle';guideActive(false)
  if(ask.open)ask.close()
@@ -338,7 +338,7 @@ async function show(){
  }else el.setAttribute('data-lit','')
  host.className='tour-tip'
  host.innerHTML='<div class="tip-inner"><strong>'+s.title+'</strong><p>'+emphasize(s.text)+'</p>'+
- '<div class="step-actions">'+btn('prev','上一步','prev')+(s.next?btn('next',s.next+icon(s.next==='完成'?'check':'arrowRight'),'go next'):'')+'</div></div>'
+ '<div class="step-actions">'+btn('prev','上一步','prev')+btn('next',s.next+icon(s.next==='完成'?'check':'arrowRight'),'go next')+'</div></div>'
  host.hidden=false
  place()
  pending=false
@@ -346,6 +346,8 @@ async function show(){
 }
 function next(){
  if(!scene||pending)return
+ // The same click handler owns history, modal actions and step transitions.
+ if(scene.click)return anchor?.click()
  if(scene.next==='完成')return finish()
  document.activeElement?.blur()
  remember()
@@ -390,7 +392,7 @@ function allowed(t){
 function gate(e){
  if(mode==='idle'||(replaying&&!e.isTrusted))return
  const t=e.target
- if(e.type==='pointerdown'&&host.contains(t)){e.stopPropagation();return}
+ if((e.type==='pointerdown'||e.type==='mousedown')&&(host.contains(t)||skip.contains(t))){e.stopPropagation();return}
  if(ask.open){
    if(!ask.contains(t))return stop(e)
    if(e.type==='click'){
@@ -412,6 +414,12 @@ function gate(e){
   }
  }
  if(e.type==='wheel'){if(!e.ctrlKey&&!host.contains(t))stop(e);return}
+ // A read-only highlight advances without opening the underlying card.
+ // Keep form controls interactive and require an explicit final confirmation.
+ if(mode==='steps'&&!pending&&anchor?.contains(t)&&!scene.click&&!scene.edit&&scene.next!=='完成'){
+   if(e.type==='click'){stop(e);next();return}
+   if(['pointerdown','mousedown','touchstart'].includes(e.type)){e.stopPropagation();return}
+ }
  if(!allowed(t)){
    stop(e)
    if(e.type==='click'&&!pending&&mode==='steps'&&anchor){

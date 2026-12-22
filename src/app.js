@@ -5885,9 +5885,16 @@ function recordTutorial(account){
     toast('教程已完成，联网后下次打开时重试同步。');
   });
 }
+// Returning via Settings after an early exit can still complete the first run.
+let tutorialDueFor=null;
 function showTutorial(required){
   const account=state.accountId;
-  openTutorial({required,onComplete:()=>recordTutorial(account),onExit:action=>{
+  if(required)tutorialDueFor=account;
+  openTutorial({required,onComplete:()=>{
+    if(tutorialDueFor!==account||account!==state.accountId)return;
+    tutorialDueFor=null;
+    recordTutorial(account);
+  },onExit:action=>{
     if(account!==state.accountId)return;
     if(action==='settings'){if(state.route!=='settings')route('settings');}
     else route('series');

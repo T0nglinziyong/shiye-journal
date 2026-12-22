@@ -57,7 +57,7 @@
 #coach button.next svg{width:14px;height:14px}
 [data-lit]{outline:2px solid #ac793e!important;outline-offset:3px!important;box-shadow:0 0 0 6px #e7ba7238!important;animation:shine 1.4s ease-out 2}
 @keyframes shine{0%,100%{outline-color:#ac793e}45%{outline-color:#e2ad60}}
-[data-lit]:is(.detail-facts,.toggle-row,.inventory-record-lines,.inventory-record-detail-assets){border-radius:9px}
+[data-lit]:is(.detail-facts,.toggle-row,.inventory-record-row,.inventory-record-lines,.inventory-record-detail-assets){border-radius:9px}
 @media(min-width:700px){.main-nav .main-nav-add[data-lit]{outline:2px solid #f1d49b!important;outline-offset:-4px!important;box-shadow:none!important}}
 #view.cards-arrive .card{animation:glide-in .42s ease-out backwards}
 #view.cards-arrive .card:nth-child(2){animation-delay:.07s}
@@ -153,4 +153,12 @@ body[data-guiding] :is(.top-actions,.import-cancel){visibility:hidden}
  #view .import-inspect #crop-preview.tour-align.tour-book::after{top:11.42%;left:12.98%;width:74.04%;height:74.86%;--zoom-y:1.336!important}
  @keyframes book-aspect{0%,52%{aspect-ratio:1726/911}100%{aspect-ratio:1278/682}}
  @keyframes paper-aspect{0%,52%{aspect-ratio:1672/941}100%{aspect-ratio:1188/840}}
+}
+
+/* Leave the outline room inside the horizontal clip of the scrolling panel. */
+@media(max-width:899px){
+ body[data-guiding] .inventory-record-dialog .asset-inventory-scroll{
+   align-self:center;width:calc(100% + 16px);max-width:776px;padding-inline:8px;margin-inline:0;
+ }
+ body[data-guiding] .inventory-record-dialog .asset-inventory-head button:last-child{visibility:hidden}
 }

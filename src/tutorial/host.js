@@ -29,7 +29,7 @@ export function openTutorial({required=false,onComplete,onExit}){
   reload.className='btn';reload.textContent='重新加载';
   reload.onclick=()=>location.reload();
   modal.append(status,frame);
-  let completed=false;
+  let finished=false;
   const timeout=setTimeout(()=>{status.textContent='教程加载超时，请检查网络。';status.append(reload);},15000);
   function close(){
     clearTimeout(timeout);
@@ -40,12 +40,12 @@ export function openTutorial({required=false,onComplete,onExit}){
     if(e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.type!=='shiye-tutorial')return;
     const action=e.data.action;
     if(action==='ready'){clearTimeout(timeout);status.remove();return;}
-    if(action==='complete'&&!completed){
-      completed=true;
-      if(required)onComplete();
+    if((action==='complete'||action==='exited')&&!finished){
+      finished=true;
+      if(action==='complete')onComplete();
       return;
     }
-    if(required&&!completed)return;
+    if(required&&!finished)return;
     if(action==='settings'||action==='leave'){close();onExit(action);}
   }
   active={close};
