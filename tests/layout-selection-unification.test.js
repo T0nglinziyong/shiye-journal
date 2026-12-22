@@ -32,7 +32,8 @@ test('Delete and Backspace guarded by editor mode and active focused inputs',asy
  assert.match(editor,/handle\('delete-object'\)/);
 });
 test('layout CSS is loaded last; status remains visible and selectors are responsive',async()=>{
- const [app,css]=await Promise.all(['app.js','layout-refinements.css'].map(src));
+ const [entry,app,css]=await Promise.all(['app.js','app-styles.js','layout-refinements.css'].map(src));
+ assert.ok(entry.includes("import './app-styles.js'"));
  assert.match(app,/import '\.\/layout-refinements\.css'/);
  assert.match(css,/\.import-nav\{/);
  assert.match(css,/max-width:none!important/);

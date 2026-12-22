@@ -1,0 +1,7 @@
+html:has(#interactive-tutorial[open]){overflow:hidden}
+#interactive-tutorial[open]{
+  display:block;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  margin:0;padding:0;overflow:hidden;border:none;border-radius:0;background:#fafaf4;box-shadow:none;transform:none;
+}
+#interactive-tutorial iframe{display:block;width:100%;height:100%;border:none}
+#interactive-tutorial>div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:16px;background:#fafaf4;color:#365946}
