@@ -1,0 +1,164 @@
+#coach[hidden],#coach:empty{display:none!important}
+#coach,#guide-notice{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif;color:#304839;box-sizing:border-box;position:fixed;z-index:2147483600;line-height:1.55;margin:0;border:0;padding:0;font-size:14px;letter-spacing:.01em}
+#coach *{box-sizing:border-box}
+#coach :is(h1,h2,p){margin:0;letter-spacing:inherit}
+#coach button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;white-space:nowrap;color:#435b48;cursor:pointer;font-size:14px;line-height:1.4;background:transparent;border:none;box-shadow:none;border-radius:12px;padding:0;min-height:34px;min-width:0;touch-action:manipulation;transition:background .18s,transform .2s}
+#coach button:active{transform:scale(.965)}
+#coach button svg,#coach .setting-hint svg{width:18px;height:18px;flex:none}
+#coach button.go,#coach button.alt{min-height:45px;font-size:15px;font-weight:600;padding:9px 18px}
+#coach button.go{color:white;background:#3c604b}
+#coach button.alt{color:#385442;background:#e8eee3}
+#coach button.go:hover{background:#2f4e3c}
+#coach button.alt:hover{background:#dce8d8}
+#coach.tour-welcome{inset:var(--welcome-top,191px) 0 0;display:grid;overflow:auto;place-items:center;text-align:center;padding:12px 20px 5vh;pointer-events:auto}
+.welcome-content{width:min(100%,420px);margin:auto}
+#coach .welcome-content h1{font:700 clamp(27px,3vw,35px)/1.5 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.07em;margin:16px 0 8px}
+#coach .welcome-content p{font-size:16px;color:#69786b;line-height:1.75;letter-spacing:.025em}
+.start-buttons{display:flex;align-items:center;justify-content:center;gap:12px;margin:26px auto 8px;max-width:310px}
+.start-buttons>button{flex:1}
+#coach button.skip-welcome{padding:3px 14px;color:#69766a;font-size:13px;margin-top:4px}
+#coach button.skip-welcome:hover{text-decoration:underline}
+.post-art{width:min(100%,334px,43vh);aspect-ratio:340/202;position:relative;margin:auto}
+.post-art svg{position:absolute;left:0;top:0;width:100%;overflow:visible}
+.post-art .piece{filter:drop-shadow(0 5px 5px #644d3030);animation:arrange .68s cubic-bezier(.2,.8,.3,1.22) backwards}
+.post-art .p0{width:61%;left:14%;top:13%;transform:rotate(-5deg)}
+.post-art .p3{width:36%;left:40%;top:66%;transform:rotate(7deg);animation-delay:.13s}
+.post-art .p1{width:31%;left:58%;top:30%;transform:rotate(-7deg);animation-delay:.27s}
+.post-art .p2{width:29%;left:25%;top:7%;transform:rotate(-11deg);animation-delay:.42s}
+.post-art .trail{animation:appear .8s .45s backwards}
+@keyframes arrange{from{opacity:0;translate:0 -20px;rotate:6deg}to{opacity:1;translate:0;rotate:0deg}}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@keyframes glide-in{from{opacity:0;translate:0 8px}to{opacity:1;translate:0}}
+#coach:is(.tour-done,.tour-photo,.tour-lessons,.tour-recovery){inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:#20322466;backdrop-filter:blur(3px);animation:appear .22s}
+#coach .tour-box{width:min(100%,408px);max-height:94dvh;overflow:auto;overscroll-behavior:contain;border-radius:24px;background:#fffefa;padding:25px;box-shadow:0 20px 72px #21372528;text-align:center;animation:glide-in .34s ease}
+#coach .tour-box h2{font-size:21px;font-weight:650;line-height:1.5}
+#coach .tour-box p{font-size:14px;line-height:1.75;color:#69786b;margin:9px 0 16px}
+#coach .photo-box{width:min(100%,462px);padding-bottom:10px;text-align:left}
+#coach .sample{position:relative;overflow:hidden;border-radius:14px;margin-top:17px}
+#coach .sample img{display:block;width:100%;max-height:46dvh;object-fit:contain;background:#f5f0e4}
+#coach .choose{width:100%;margin:3px 0 7px}
+#coach .done-mark{display:grid;place-items:center;border-radius:50%;color:#fff;background:#45694f;border:3px solid #fffefa}
+#coach .setting-hint{display:flex;align-items:flex-start;gap:9px;color:#5f705f;background:#f0f3eb;border-radius:14px;padding:14px;line-height:1.8;text-align:left;margin-top:16px}
+#coach .setting-hint svg{margin-top:3px}
+#coach .setting-hint b{color:#385843;margin:0 3px}
+#coach .tour-box .start-buttons{max-width:none;margin:16px 0 0}
+#coach button.lesson{width:100%;text-align:left;gap:12px;padding:12px;margin:3px 0;background:#f3f5ee}
+#coach .lesson span{display:grid;flex:1;gap:3px}
+#coach .lesson small{font-size:12px;color:#67786b}
+#coach .lesson:hover{background:#e9eee3}
+#coach.tour-tip{width:min(278px,calc(100vw - 24px));height:auto;inset:auto;background:#fffdf7;border:1px solid #e3d6bc;box-shadow:0 8px 28px #3b46242b,0 2px 8px #42351a0a;border-radius:16px;overflow:visible;text-align:left;animation:glide-in .25s ease both;max-height:none}
+#coach.tour-tip::before{content:'';position:absolute;left:var(--arrow);top:-7px;transform:translateX(-50%) rotate(45deg);width:13px;height:13px;background:inherit;border-left:inherit;border-top:inherit}
+#coach.tour-tip[data-side=above]::before{top:auto;bottom:-7px;transform:translateX(-50%) rotate(225deg)}
+#coach.tour-tip[data-side=float]::before{display:none}
+#coach .tip-inner{position:relative;padding:14px 16px 5px;overflow:hidden;border-radius:inherit}
+#coach .tip-inner strong{font-size:15px;font-weight:650;color:#314d3c}
+#coach .tip-inner p{font-size:13.5px;color:#58665a;line-height:1.65;margin:5px 0 9px;white-space:normal;text-wrap:wrap}
+#coach button.next{display:flex;font-size:13px;min-height:31px;padding:6px 11px;margin:3px 0 10px auto;border-radius:9px}
+#coach button.next svg{width:14px;height:14px}
+[data-lit]{outline:2px solid #ac793e!important;outline-offset:3px!important;box-shadow:0 0 0 6px #e7ba7238!important;animation:shine 1.4s ease-out 2}
+@keyframes shine{0%,100%{outline-color:#ac793e}45%{outline-color:#e2ad60}}
+[data-lit]:is(.detail-facts,.toggle-row,.inventory-record-row,.inventory-record-lines,.inventory-record-detail-assets){border-radius:9px}
+@media(min-width:700px){.main-nav .main-nav-add[data-lit]{outline:2px solid #f1d49b!important;outline-offset:-4px!important;box-shadow:none!important}}
+#view.cards-arrive .card{animation:glide-in .42s ease-out backwards}
+#view.cards-arrive .card:nth-child(2){animation-delay:.07s}
+#view.cards-arrive .card:nth-child(3){animation-delay:.14s}
+#view.cards-arrive .card:nth-child(4){animation-delay:.21s}
+#guide-notice{bottom:calc(86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#2f4638;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;width:max-content;pointer-events:none}
+@media(max-width:699px){
+ #coach.tour-welcome{inset:165px 0 calc(70px + env(safe-area-inset-bottom));padding:20px}
+ #coach .tour-box{padding:20px}
+ #coach .photo-box{padding-bottom:10px}
+ #coach .post-art{width:min(98%,285px,38vh)}
+ #coach .welcome-content h1{margin-top:16px}
+ #coach button.go,#coach button.alt{padding-inline:13px}
+}
+@media(max-height:685px){
+ #coach .post-art{width:min(85%,235px,28vh)}
+ #coach.tour-welcome{padding-block:8px}
+ #coach .start-buttons{margin-top:14px}
+ #coach .welcome-content h1{font-size:24px;margin-top:10px}
+ #coach .welcome-content p{font-size:14px}
+}
+@media(max-height:520px){#coach .post-art{display:none}#coach.tour-welcome{inset:0;background:#fafaf4ed;z-index:2147483601}}
+@media(prefers-reduced-motion:reduce){#coach *,#coach,[data-lit],#view.cards-arrive .card{transition:none!important;animation:none!important}}
+#coach .welcome-content .start-buttons{max-width:218px}
+#coach .welcome-content .go{min-height:48px;gap:12px}
+#coach .tip-inner p b,#coach .tour-box p b,#coach .welcome-content p b,#tour-exit b{color:#375941;font-weight:700}
+#coach .tip-inner{padding-bottom:7px}
+#coach .tip-inner p{font-size:14px;line-height:1.7}
+#coach button.next{margin-bottom:6px}
+#coach .done-mark{margin:0 auto 16px;width:46px;height:46px}
+#coach .photo-box{padding-bottom:15px}
+body[data-guiding] :is(.top-actions,.import-cancel){visibility:hidden}
+#tour-skip[hidden]{display:none!important}
+#tour-skip{appearance:none;position:fixed;z-index:2147483646;top:calc(11px + env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:auto;height:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0 13px;border-radius:18px;background:#f4f6f0;color:#47604a;font-family:inherit;font-size:13px;font-weight:550;line-height:1.4;letter-spacing:.02em;box-shadow:none;border:1px solid #dce4d6;cursor:pointer;white-space:nowrap;touch-action:manipulation}
+#tour-skip:hover{background:#e9eee3}
+#tour-exit{width:min(350px,calc(100vw - 40px));height:fit-content;margin:auto;max-height:92dvh;overflow:auto;background:#fffefa;border:none;padding:24px;border-radius:22px;color:#2d4234;box-shadow:0 20px 60px #19271d38}
+#tour-exit::backdrop{background:#22342873;backdrop-filter:blur(3px)}
+#tour-exit h2{font-size:19px;margin:0;line-height:1.5}
+#tour-exit p{font-size:14px;color:#627066;line-height:1.8;margin:10px 0 20px;text-wrap:wrap}
+#tour-exit>div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#tour-exit button{border:none;min-height:44px;background:#ecf0e8;color:#455e4c;font-weight:600;font-size:14px;border-radius:12px;cursor:pointer}
+#tour-exit .resume{color:#fff;background:#3c604b}
+#tour-exit button:focus-visible,#tour-skip:focus-visible{outline:2px solid #ad824c;outline-offset:3px}
+@media(min-width:700px){#tour-skip{top:15px;right:22px}}
+@media(max-height:520px){#coach .photo-box{max-height:calc(100dvh - 66px);margin-top:50px}}
+@media(max-width:699px){
+ body:has(.import-nav) #tour-skip{right:max(7px,env(safe-area-inset-right));padding-inline:7px;font-size:12px}
+}
+#coach .tip-inner p,#coach .tour-box p,#coach .tip-inner b,#coach .tour-box p b{
+  text-wrap:wrap;white-space:normal;word-break:normal;overflow-wrap:normal;line-break:auto;letter-spacing:normal
+}
+#coach .tip-inner p b,#coach .tour-box p b{display:inline}
+#coach .step-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#coach .step-actions .prev{font-size:13px;color:#627667;min-height:35px;padding:1px 5px;margin-left:-4px}
+#coach .step-actions .prev::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 0 1.5px 1.5px;transform:rotate(45deg)}
+#coach .step-actions .prev:hover{color:#2a4736;background:#eff2ea}
+#coach .step-actions .next{margin:0 0 0 auto}
+#coach .step-actions .choose{width:auto;flex:0 1 67%;margin:0}
+#coach .tip-inner{padding:13px 16px 9px}
+#coach .tip-inner p{margin:4px 0 6px}
+.tour-facts-frame{position:fixed;z-index:2147483500;pointer-events:none;border:2px solid #ac793e;box-shadow:0 0 0 4px #e7ba722b;border-radius:13px}
+#view>.practice-receipt{padding:24px 16px clamp(115px,16vh,155px);min-height:calc(100dvh - 70px);display:grid;place-items:center}
+#view .practice-receipt .import-done-card{max-width:440px;min-height:0;padding:clamp(22px,4vw,32px);border-radius:22px;box-shadow:0 12px 40px #384f3110}
+.receipt-check{width:50px;height:50px;border-radius:50%;background:#e8f0e3;display:grid;place-items:center;color:#3e654c}
+#view .practice-receipt h1{font-size:23px;margin:12px auto 5px;line-height:1.45;color:#2f4438}
+#view .practice-receipt p{color:#637365;font-size:14px;line-height:1.6;margin:0}
+#view .practice-receipt p span{padding-inline:4px}
+#view .practice-receipt p b{color:#344c38}
+.receipt-samples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:21px 0 0;width:100%}
+.receipt-samples figure{margin:0;min-width:0}
+.receipt-samples figure>div{border-radius:10px;display:grid;place-items:center;background:#f6f5ee;border:1px solid #edece2;aspect-ratio:1;padding:7px}
+.receipt-samples img{width:100%;height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 2px 2px #674e3420)}
+.receipt-samples figcaption{font-size:14px;font-weight:600;color:#47674d;margin-top:6px}
+#view .practice-receipt .import-done-actions{display:flex;margin:20px 0 0;width:100%}
+#view .practice-receipt .import-done-actions button{width:100%;min-height:44px;border-radius:12px;font-size:15px}
+#view .import-inspect #crop-preview.tour-align{overflow:hidden}
+#view .import-inspect #crop-preview.tour-align::after{
+  box-sizing:border-box;position:absolute;inset:var(--sheet-top) auto auto var(--sheet-left);width:var(--sheet-width);height:var(--sheet-height);
+  border:2px solid #507457;box-shadow:0 0 0 90vmax #30442c40;background:transparent;animation:align-sheet 1.36s ease both
+}
+#view .tour-align img{animation:zoom-sheet 1.36s ease both}
+@keyframes align-sheet{0%{opacity:0}25%,52%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(var(--zoom-x),var(--zoom-y))}}
+@keyframes zoom-sheet{0%,52%{transform:scale(1)}100%{transform:scale(var(--zoom-x),var(--zoom-y))}}
+@media(prefers-reduced-motion:reduce){#view .tour-align img,#view .import-inspect #crop-preview.tour-align::after{animation:none}}
+@media(max-width:699px){
+ body[data-guiding] #view .import-nav:has(+.practice-receipt) .import-cancel{min-width:64px!important}
+}
+
+@media(max-width:699px) and (prefers-reduced-motion:no-preference){
+ #view .import-inspect #crop-preview.tour-align{animation:paper-aspect 1.36s ease both;--zoom-x:1.515!important;--zoom-y:1.553!important}
+ #view .import-inspect #crop-preview.tour-align::after{top:9.46%;left:16.93%;width:66.03%;height:80.98%;--zoom-y:1.235!important}
+ #view .import-inspect #crop-preview.tour-align.tour-book{animation-name:book-aspect;--zoom-x:1.351!important;--zoom-y:1.351!important}
+ #view .import-inspect #crop-preview.tour-align.tour-book::after{top:11.42%;left:12.98%;width:74.04%;height:74.86%;--zoom-y:1.336!important}
+ @keyframes book-aspect{0%,52%{aspect-ratio:1726/911}100%{aspect-ratio:1278/682}}
+ @keyframes paper-aspect{0%,52%{aspect-ratio:1672/941}100%{aspect-ratio:1188/840}}
+}
+
+/* Leave the outline room inside the horizontal clip of the scrolling panel. */
+@media(max-width:899px){
+ body[data-guiding] .inventory-record-dialog .asset-inventory-scroll{
+   align-self:center;width:calc(100% + 16px);max-width:776px;padding-inline:8px;margin-inline:0;
+ }
+ body[data-guiding] .inventory-record-dialog .asset-inventory-head button:last-child{visibility:hidden}
+}
