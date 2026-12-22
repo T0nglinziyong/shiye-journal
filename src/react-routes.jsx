@@ -2651,7 +2651,7 @@ export function ImportSimplePage({state,onAction}){
   </section>}</>;
 }
 
-function ImportNavigation({state,onAction}){
+export function ImportNavigation({state,onAction}){
   const matching=state.importMode==='match';
   const steps=state.importDirect?
     [['inspect','选择照片'],['review','确认归类'],['done','完成']]:matching?

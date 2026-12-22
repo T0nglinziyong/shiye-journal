@@ -18,7 +18,8 @@ export default defineConfig(({mode})=>({
   // Pre-bundle it before Vite serves the page; otherwise first use triggers a
   // full dev-page reload in fresh CI, detaching the browser's CDP target.
   optimizeDeps:mode==='browser-test'?{include:['@zip.js/zip.js']}:undefined,
-  build:{sourcemap:'hidden'},
+  // The Happy DOM suite evaluates a single classic entry without ES imports.
+  build:{sourcemap:'hidden',rollupOptions:{input:mode==='ui-test'?'index.html':['index.html','tutorial.html']}},
   worker:{
     // The vision worker is intentionally a classic worker so official
     // OpenCV.js can be loaded with importScripts(), while our own recognition

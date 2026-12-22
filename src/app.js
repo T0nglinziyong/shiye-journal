@@ -56,43 +56,12 @@ import {createTapeStrip,reshapeTapeStrip,tapeDimensions} from './tape-strip.js';
 import {beginSceneEditSession,acceptSceneEditStep,stepSceneEditSession,sceneEditSessionChanged} from './scene-edit-session.js';
 import {pinProjectMaterialImages} from './scene-material-references.js';
 import {arrangeSceneSelection} from './scene-arrangement.js';
-import './styles.css';
-import './overrides.css';
-import './parity.css';
-import './mobile-ai.css';
-import './responsive.css';
-import './sam-review.css';
-import './swift-controls.css';
-import './icons.css';
-import './asset-organization.css';
-import './sync-indicator.css';
-import './offline-handoff.css';
-import './matching-view.css';
-import './page-heading.css';
-import './layout-refinements.css';
-import './canvas-editor-fixes.css';
-import './tape-ui.css';
-import './mobile-material-ui.css';
-import './ui-consistency.css';
+import './app-styles.js';
 import {installInputFocus,showDialog} from './input-focus.js';
-import './material-polish.css';
-import './material-catalog.css';
-import './cutout-v2.css';
 import {createAssetOrganization} from './asset-organization.js';
 import {pendingReclassifications,runAssetReclassification} from './asset-reclassification.js';
 import {pendingAutoOrganizations,runAutoOrganization} from './asset-auto-organization.js';
 import {AssetOrganizationContext} from './react-organization.jsx';
-import './material-match.css';
-import './work-pages.css';
-import './work-cover-design.css';
-import './catalog-navigation.css';
-import './wide-workflows.css';
-import './browser-scanner.css';
-import './editor-collage.css';
-import './editor-studio.css';
-import './journal-workbench.css';
-import './studio-four.css';
-import './journal-shelf.css';
 import {classificationQueue} from './classification-queue.js';
 import {mountIcons,iconMarkup} from './icons.js';
 import {startCloudSession} from './entry.js';
@@ -154,7 +123,8 @@ import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 import {seriesCovers,markProjectAssetsUsed,usedAssetIDs} from './library-model.js';
 import {libraryPageData} from './library-page-data.js';
 import {SeriesEditorDialog} from './react-series-editor.jsx';
-import {OnboardingDialog} from './react-onboarding.jsx';
+import {openTutorial,closeTutorial,tutorialStatus,saveCompletion} from './tutorial/host.js';
+import './tutorial/host.css';
 import {parseTags} from './library-model.js';
 import {mountWorkflowControls,refreshWorkPreviews,exportMaterials,runSeriesBatchAction,runWorkBatchAction} from './workflow-ui.js';
 import {runAssetBatchAction} from './library-selection-ui.js';
@@ -3213,7 +3183,7 @@ async function runAppAction(action,id,value){try{
     toast(result.deleted?`本轮已回收 ${result.deleted} 个云端文件；后台会继续核查`:
       '云端图片已核查；无达到保留期的可回收文件');break;
   }
-  case 'tutorial':openOverlay(createElement(OnboardingDialog,{onClose:closeOverlay}));break;
+  case 'tutorial':showTutorial(false);break;
   case 'help':{openOverlay(createElement(HelpDialog,{onClose:closeOverlay,onExport:async()=>{const {runtimeIssueReport}=await import('./runtime-diagnostics.js');download(new Blob([runtimeIssueReport()],{type:'application/json'}),'拾页运行诊断.json');}}));break;}case 'settings-open':if(publicSite&&value==='AI 与创作')break;captureSettings();await actionStore.dispatch({type:'settings/section',payload:{section:value}});break;case 'settings-back':if(state.settingsSection){captureSettings();await actionStore.dispatch({type:'settings/section',payload:{section:null}});}else navigateBack(settingsSession?.returnRoute||'series');break;case 'settings-save':{captureSettings();const cfg=state.aiSettings;if(!cfg.model.trim())throw Error('请输入模型 ID');const endpoint=new URL(cfg.endpoint);if(endpoint.protocol!=='https:')throw Error('API 地址必须使用 HTTPS');if(cfg.provider!=='custom'&&endpoint.host!==new URL(AI_PROVIDERS[cfg.provider].endpoint).host)throw Error('服务商与 API 地址不一致；自定义地址请选“自定义兼容接口”');const returnRoute=settingsSession?.returnRoute||'series';if(cloudEnabled){await db.transaction(['meta'],tx=>{tx.objectStore('meta').put(cloudPreferencesRecord(state.preferences));tx.objectStore('meta').put(cloudAISettingsRecord(cfg));});}state.aiSettings=saveAISettings(cfg);state.preferences=savePreferences(state.preferences);deferredSyncedPreferences=null;deferredSyncedAISettings=null;settingsSession=null;state.settingsSection=null;navigateBack(returnRoute);toast('设置已保存');break;}
 }}catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'action'});toast(e.message||'操作失败');}}
 function visualCopyContext(draft,ids){
@@ -3601,6 +3571,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   if(background){if(shouldRepaintForCollections(state.route,stores,sync?.changedKeys)){
     backgroundViewPending=true;scheduleBackgroundReconcile();}}
   else actionStore.publish('collections/updated',{scope:'collections',keys:stores});
+  return meta;
 }
 let trashSweepActive=false;
 async function purgeExpiredTrash(){if(trashSweepActive)return;const entries=expiredTrash(state.trash);if(!entries.length)return;trashSweepActive=true;try{await changeTrash({db,state,ids:entries.map(entry=>entry.id)});if(parity.libraryTab==='trash'||parity.workTab==='trash')render();}catch(error){console.warn('最近删除到期清理待重试',error?.name||error?.message);}finally{trashSweepActive=false;}}
@@ -5799,11 +5770,12 @@ function checkForSafeUpdate(){
 async function init(user,{resetPending=false,afterAccountReset=false,onFirstView=()=>{}}={}){
   previewPrewarmEpoch++;
   stopRevisionRealtime();stopRevisionRealtime=()=>{};
-  let cachedShown=false;
+  let cachedShown=false,tutorialMeta;
   cloudSessionReady=!resetPending;
   if(resetPending)cloudResumer.suspend();
   const accountId=user?.id||'browser';
   if(state.accountId&&state.accountId!==accountId){
+    closeTutorial();
     backgroundCreation.dispose();state.aiBusy=false;state.aiProgress='';state.aiPreviewURL=null;state.aiResultDraftID=null;
     navigationScope=null;
     mainNavigation.reset();
@@ -5849,11 +5821,19 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
     }
     await restorePendingProjects();
     for(const a of state.assets)if(a.staticPath)staticSources.set(a.blobId,a.staticPath);
-    render();activateNavigation();cachedShown=true;onFirstView();saveStatus('本机缓存 · 正在核对云端');
+    render();activateNavigation();cachedShown=true;
+    // A stale cache may predate completion on another device.
+    tutorialMeta=cachedMeta;
+    if(tutorialStatus(accountId,cachedMeta)!=='required')onFirstView();
+    saveStatus('本机缓存 · 正在核对云端');
   }
-  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);await refresh({background:cachedShown,skipCloudRefresh:true});activateNavigation();onFirstView();if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(!resetPending&&!afterAccountReset)void retireLegacyDrafts();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));resumePendingAutoOrganization({force:true});}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
+  const initialSync=await db.refreshCloud();if(initialSync?.changed)privateImages.invalidate(initialSync.allBlobs?undefined:initialSync.blobIDs);
+  tutorialMeta=await refresh({background:cachedShown,skipCloudRefresh:true});
+  activateNavigation();onFirstView();
+  if(!resetPending&&accountId===state.accountId)checkTutorial(accountId,tutorialMeta);
+  if(!resetPending&&!afterAccountReset)void purgeExpiredTrash();await matchingSession.restore();if(!resetPending&&!afterAccountReset)void retireLegacyDrafts();if(cloudMatchingDefaults)applyMatchingDefaults(state,cloudMatchingDefaults);if(state.route==='matching')updateMatchingRegions([],{persist:false});editableImportReady=true;void consumeEditableHandles();saveStatus(cloudEnabled?'已连接 CloudBase':'已保存到本机');if(cloudEnabled){syncDisplay.checking=false;updateSyncIndicator();if(!resetPending){subscribeAccountRevision(accountId);void cloudResumer.wake();void recoverBackgroundCreation();const pending=pendingReclassifications(state.assets);if(pending.length)void runAssetReclassification(pending,{db,state,assetOrganization,render,background:true}).catch(error=>recordRuntimeIssue('handled',error,state.route,{phase:'ai'}));resumePendingAutoOrganization({force:true});}else saveStatus('云端已清空 · 正在后台清理旧图片（暂只读）');}
   }catch(e){console.error(e);recordRuntimeIssue('handled',e,state.route,{phase:'auth'});const auth=e.status===401;if(auth)cloudSessionReady=false;
-  if(cachedShown&&!auth){saveStatus('云端核对失败 · 缓存仅供查看');toast('云端连接失败，未改为本机保存：'+e.message);if(cloudEnabled)void cloudResumer.wake();return;}
+  if(cachedShown&&!auth){onFirstView();if(!resetPending&&accountId===state.accountId&&tutorialStatus(accountId,tutorialMeta)==='required')showTutorial(true);saveStatus('云端核对失败 · 缓存仅供查看');toast('云端连接失败，未改为本机保存：'+e.message);if(cloudEnabled)void cloudResumer.wake();return;}
   if(auth){renderReactPage(createElement('div',{className:'empty'},
     createElement('strong',null,'登录状态失效'),
     createElement('p',null,'请重新登录 CloudBase；本机待同步资料仍然保留。'),
@@ -5897,15 +5877,27 @@ const matchingSession=createMatchingSession({state,db,uid,asset,modelImage,raste
   createProject:()=>createMatchingProject(),saveSnapshotFromDraft:saveProjectSnapshot,
   saveGeneratedImageSnapshot,generatePageImage,runCreativeAgent,createAIRecorder,
   supportsVision,flushSave,route,toast});
-window.addEventListener('shiye-first-registration',()=>{
-  const key=`shiye-onboarding-v1:${state.accountId}`;
-  if(state.accountId==='browser')return;
-  try{if(localStorage.getItem(key)==='1')return;}catch{}
-  openOverlay(createElement(OnboardingDialog,{onClose:()=>{
-    try{localStorage.setItem(key,'1');}catch{}
-    closeOverlay();
-  }}));
-});
+function recordTutorial(account){
+  if(account!==state.accountId)return;
+  void saveCompletion(account,db.put).then(()=>{
+    if(account===state.accountId)return cloudResumer.wake({force:true});
+  }).catch(()=>{
+    toast('教程已完成，联网后下次打开时重试同步。');
+  });
+}
+function showTutorial(required){
+  const account=state.accountId;
+  openTutorial({required,onComplete:()=>recordTutorial(account),onExit:action=>{
+    if(account!==state.accountId)return;
+    if(action==='settings'){if(state.route!=='settings')route('settings');}
+    else route('series');
+  }});
+}
+function checkTutorial(account,meta){
+  const status=tutorialStatus(account,meta);
+  if(status==='required')showTutorial(true);
+  if(status==='pending'&&meta)recordTutorial(account);
+}
 startCloudSession(init).catch(error=>{recordRuntimeIssue('handled',error,state.route,{phase:'auth'});document.querySelector('#app').hidden=true;renderLoginGate({visible:false,status:'暂时无法打开，请重试',retryReady:true,onRetry:()=>location.reload(),onLogin:async()=>{}});console.warn(error.name);});
 import {createMatchingSession} from './matching-session.js';
 import {createBackgroundCreationSession} from './background-creation-session.js';

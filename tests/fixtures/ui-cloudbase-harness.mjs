@@ -1,8 +1,10 @@
 export function installUiCloudBase(window,{assets=[],series=[],projects=[],meta=[],trash=[],blobs=[],
-  username='ui-test',isAdmin=false}={}){
+  username='ui-test',isAdmin=false,tutorialComplete=true}={}){
   const user={id:'ui-test-user'},account={user_id:user.id,username,is_admin:isAdmin};
   const state={revision:0,epoch:'00000000-0000-4000-8000-000000000001',
     records:new Map(),changes:[],receipts:new Map(),objects:new Map(),jobs:new Map(),creativeJobs:new Map(),jobRequests:[]};
+  // Existing route tests exercise a returning account.
+  if(tutorialComplete)meta=[{id:'interactive-onboarding-v1',completed:true},...meta];
   for(const [store,rows] of Object.entries({assets,series,projects,meta,trash,blobs}))
     for(const record of rows)state.records.set(store+':'+record.id,structuredClone(record));
   const selectRows=(table,filters,columns)=>{

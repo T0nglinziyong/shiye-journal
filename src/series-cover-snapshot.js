@@ -51,7 +51,7 @@ async function drawCover(images,series,assets){
   return new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.85));
 }
 export async function readSeriesCoverSnapshot({series,assets,account='browser',cache=privateCache}){
-  if(!series)return null;
+  if(!series||account==='tutorial')return null;
   accountScope(account);
   const key=coverKey(series,assets,account);
   if(broken.has(key))return null;
@@ -65,7 +65,7 @@ export async function readSeriesCoverSnapshot({series,assets,account='browser',c
   return null;
 }
 export async function loadSeriesCoverSnapshot({cover,series,assets,account='browser',cache=privateCache,skipCache=false}){
-  if(!cover||!series)return null;
+  if(!cover||!series||account==='tutorial')return null;
   const cached=skipCache?peekSeriesCoverSnapshot({series,assets,account}):
     await readSeriesCoverSnapshot({series,assets,account,cache});
   if(cached)return cached;
