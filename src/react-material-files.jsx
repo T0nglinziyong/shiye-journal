@@ -2,11 +2,11 @@ import React,{useEffect,useRef,useState} from 'react';
 import {materialSources,readSelection} from './material-files.js';
 import './material-files.css';
 
-export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuation}){
+export function MaterialFiles({limit,direct,onClose,onFinish,selection}){
   const [source,setSource]=useState(null),[selected,select]=useState([]);
-  const [manual,setManual]=useState(false);
+  const manual=selection.manual;
   const [busy,status]=useState(''),[error,report]=useState('');
-  const input=useRef(),lifetime=useRef(new AbortController()),active=useRef(null),working=useRef(false);
+  const lifetime=useRef(new AbortController()),active=useRef(null),working=useRef(false);
   useEffect(()=>()=>{lifetime.current.abort();void active.current?.close();},[]);
   async function run(action){
     if(working.current)return;
@@ -15,7 +15,7 @@ export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuatio
     catch(e){report(e.message||'读取失败，请检查文件。');}
     finally{working.current=false;status('');}
   }
-  useEffect(()=>{if(continuation)open(continuation.files,continuation.offset);},[]);
+  useEffect(()=>{open(selection.files,selection.offset);},[]);
   async function submit(items,signal,rest=null,ignored=0){
     const rows=await readSelection(items,signal,i=>status('正在准备 '+i+' / '+items.length));
     if(!signal.aborted)await onFinish(rows,rest,ignored);
@@ -36,18 +36,13 @@ export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuatio
       catch(e){if(!signal.aborted)showPicker();throw e;}
     });
   }
-  function reset(){
-    void active.current?.close();active.current=null;setSource(null);select([]);report('');
-  }
   function confirm(){
     return run(signal=>submit(source.items.filter(item=>selected.includes(item)),signal));
   }
   return <div className="cloud-admin-backdrop collection-overlay">
     <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
-      onKeyDown={e=>{if(e.key==='Escape')onClose();}}
-      onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!source&&e.dataTransfer.files.length)open([...e.dataTransfer.files]);}}
-      onPaste={e=>{if(!source&&e.clipboardData.files.length){e.preventDefault();open([...e.clipboardData.files]);}}}>
-      <div className="dialog-head"><h2>{source?'选择素材':'添加素材'}</h2>
+      onKeyDown={e=>{if(e.key==='Escape')onClose();}}>
+      <div className="dialog-head"><h2>{source?'选择素材':'准备素材'}</h2>
         <button className="btn" autoFocus onClick={onClose}>取消</button></div>
       {source?<><div className="dialog-head"><strong>已选 {selected.length} / {limit}</strong>
         <button className="btn" disabled={!!busy} onClick={()=>select(selected.length?[]:source.items.slice(0,limit))}>
@@ -58,19 +53,9 @@ export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuatio
             disabled={!!busy||(!selected.includes(row)&&selected.length>=limit)}
             onChange={e=>select(e.target.checked?[...selected,row]:selected.filter(x=>x!==row))}/>{row.name}</label>)}</div>
         <small>{direct?'每张图片或每页 PDF 保存为一件素材。':'每张图片或每页 PDF 单独识别，可在下一步检查抠图。'}</small>
-        <div className="dialog-head"><button className="btn" disabled={!!busy} onClick={reset}>重新选择</button>
+        <div className="dialog-head"><button className="btn" disabled={!!busy} onClick={onClose}>返回</button>
           <button className="btn primary" disabled={!!busy||!selected.length} onClick={confirm}>继续导入</button></div>
-      </>:<>
-        <input hidden ref={input} type="file" multiple accept=".pdf,.zip,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,application/pdf,application/zip"
-          onChange={e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);}}/>
-        <div className="material-source-actions">
-          <button className="btn primary" disabled={!!busy} onClick={onAlbum}>从相册选择</button>
-          <button className="btn" disabled={!!busy} onClick={()=>input.current.click()}>选择文件</button>
-        </div>
-        <small>支持图片、PDF 和图片 ZIP 包，也可拖入或粘贴图片。超过 {limit} 项自动分批。</small>
-        <label className="material-manual"><input type="checkbox" disabled={!!busy} checked={manual} onChange={e=>setManual(e.target.checked)}/>手动选择文件中的页面或图片</label>
-        <small>文件导入限 64 MB，动图保留静态画面。</small>
-      </>}
+      </>:null}
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
     </section>
   </div>;

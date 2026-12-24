@@ -25,12 +25,17 @@ try{
  await evaluate(`[...document.querySelectorAll('.shell-add-option')].find(x=>x.querySelector('strong').textContent==='${normal?'导入素材':'直接导入'}').click()`);
  await wait('[data-val="material-files"]');
  assert.ok(await evaluate(`document.querySelector('[data-val="material-files"]').getBoundingClientRect().right<=innerWidth`));
- await click('[data-val="material-files"]','.material-files');
- assert.equal(await evaluate('document.querySelector(".material-files input[type=url]")===null && !document.querySelector(".material-files").textContent.includes("链接")'),true);
+ if(normal)await click('.material-manual input');
+ await command('Page.setInterceptFileChooserDialog',{enabled:true});
+ const point=await evaluate(`(()=>{const rect=document.querySelector('[data-val="material-files"]').getBoundingClientRect();return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};})()`);
+ for(const type of ['mousePressed','mouseReleased'])await command('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+ for(let i=0;i<40&&!b.fileChoosers.length;i++)await b.sleep(50);
+ assert.equal(b.fileChoosers.length,1);
+ assert.equal(b.fileChoosers[0].mode,'selectMultiple');
+ assert.equal(await evaluate('document.querySelector(".material-files")===null'),true);
+ const accept=await evaluate('document.querySelector("#file-input").accept');
+ for(const type of ['image/*','application/pdf','application/zip'])assert.ok(accept.includes(type));
  if(album){
-   await evaluate('window.albumClicked=false;document.querySelector("#file-input").click=()=>window.albumClicked=true');
-   await click('.material-source-actions .primary');
-   assert.equal(await evaluate('window.albumClicked'),true);
    await evaluate(`(async()=>{
      const canvas=document.createElement('canvas');canvas.width=100;canvas.height=90;
      const ctx=canvas.getContext('2d'),dt=new DataTransfer();
@@ -41,13 +46,12 @@ try{
      const input=document.querySelector('#file-input');input.files=dt.files;input.dispatchEvent(new Event('change'));
    })()`);
  }else{
- if(normal)await click('.material-manual input');
  await evaluate(`(()=>{
  const dt=new DataTransfer();
  const file=(data,name)=>new File([Uint8Array.from(atob(data),x=>x.charCodeAt(0))],name);
  dt.items.add(file('${Buffer.from(bytes).toString('base64')}','sample.pdf'));
  dt.items.add(file('${Buffer.from(archive).toString('base64')}','sample.zip'));
- const input=document.querySelector('.material-files input[type=file]');
+ const input=document.querySelector('#file-input');
  input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
  })()`);
  }
