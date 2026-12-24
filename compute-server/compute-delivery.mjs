@@ -7,7 +7,9 @@ export const maxInlineBytes=65536;
 export async function finishPage({job,workerID,manifest,rpc,upload,stages,stage,inline=true}){
   const bytes=Buffer.from(JSON.stringify(manifest));
   const small=inline&&job.parameters?.inlineResult===true&&bytes.length<=maxInlineBytes&&
-    ((job.kind==='material-recognition'&&manifest.version===2)||
+    // The inline RPC requires 1..250 objects. Empty pages use the normal
+    // private result path so existing clients can also read the empty list.
+    ((job.kind==='material-recognition'&&manifest.version===2&&manifest.objects.length>0)||
      (job.kind==='journal-material-match'&&manifest.version===1));
   const args={p_id:job.id,p_worker_id:workerID,p_attempt:job.attempts};
   const path=job.user_id+'/compute/'+job.id+'/result.json';
