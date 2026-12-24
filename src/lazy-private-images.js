@@ -167,8 +167,8 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       if(rect.width<=0||rect.height<=0)continue;
       const distance=Math.max(0,rect.top-innerHeight,-rect.bottom)+
         Math.max(0,rect.left-innerWidth,-rect.right),id=img.dataset.privateImageId;
-      if(card&&!distance){
-        const rank=Number(img.closest('[data-asset-rank]')?.dataset.assetRank);
+      if(!distance){
+        const rank=Number(img.closest?.('[data-asset-rank]')?.dataset.assetRank);
         if(Number.isFinite(rank))positions.set(id,Math.min(rank,positions.get(id)??Infinity));
       }
       distances.set(id,Math.min(distance,distances.get(id)??Infinity));
@@ -188,7 +188,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
         job.resolve('');
       }
     }
-    // Visible folder tiles and series share the flat catalog's material order.
+    // Use the current catalog rank in flat, tree and grouped views.
     // Offscreen prefetch still follows viewport distance.
     const distance=id=>id===focusedID?-1:distances.get(id)??1e9;
     const compare=(a,b)=>distance(a.id)-distance(b.id)||
@@ -248,7 +248,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       // Enqueue the small source first for detail. Its bytes can paint while
       // the larger display derivative is still loading.
       const baseTask=target>COVER_EDGE&&!cached&&!full?load(id,false,{ephemeral:true}):null;
-      const finalTask=load(id,full?true:target,{ephemeral:true,cover:!!img.closest?.('.entry-card[data-group-id]')});
+      const finalTask=load(id,full?true:target,{ephemeral:true,cover:!!img.closest?.('[data-asset-rank],.entry-card[data-group-id]')});
       if(baseTask)void baseTask.then(preview=>{
         if(!current()||finalShown||!preview||!img.isConnected||img.getAttribute('src')!==shown)return;
         if(shown!==preview)img.src=preview;

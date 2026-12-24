@@ -247,3 +247,24 @@ test('visible folders and series share flat asset order and reprioritize on scro
    assert.equal(started[4],'far0');
  }finally{images.dispose();finish.forEach(done=>done());await tick();env.close();}
 });
+
+test('a sort change reprioritizes waiting flat and tree thumbnails without restarting active requests',async()=>{
+ const env=environment(),root=document.body,started=[],finish=[];
+ const cards=Array.from({length:7},(_,i)=>{
+   const card=document.createElement(i%2?'button':'span');
+   card.dataset.assetRank=String(6-i);
+   const img=document.createElement('img');img.src=imagePlaceholder('item'+i);
+   img.getBoundingClientRect=()=>({top:10,bottom:110,left:0,right:100,width:100,height:100});
+   card.append(img);root.append(card);return card;
+ });
+ const images=mountPrivateImages({root,urls:new Map(),db:{previewBlob:id=>{
+   started.push(id);return new Promise(resolve=>finish.push(()=>resolve(new Blob(['image']))));
+ }}});
+ try{
+   await until(()=>started.length>=4);
+   assert.deepEqual(started,['item6','item5','item4','item3']);
+   cards.forEach((card,i)=>card.dataset.assetRank=String(i));
+   finish.shift()();await until(()=>started.length>4);
+   assert.equal(started[4],'item0');
+ }finally{images.dispose();finish.forEach(done=>done());await tick();env.close();}
+});

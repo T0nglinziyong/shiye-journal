@@ -702,11 +702,11 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
       </button>:null}
       {!items.length&&(browser.filtered||state.query?.trim())&&<p className="library-empty">当前范围没有符合筛选条件的素材</p>}
       {!items.length&&!browser.filtered&&!state.query?.trim()&&inSeries&&<p className="library-empty">{id===OUTSIDE?'所有素材都已归入系列':'点右上角「···」添加素材'}</p>}
-      {items.map(asset=>{
+      {items.map((asset,assetRank)=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);
         return <PressCard key={asset.id} className={`card ${selecting&&selection.selected.has(asset.id)?'batch-selected':''}`}
-          data-card-revision={revision} data-act="detail"
+          data-card-revision={revision} data-asset-rank={assetRank} data-act="detail"
           data-id={asset.id} data-react-action="true" aria-pressed={selecting?selection.selected.has(asset.id):undefined}
           holdDisabled={selecting||asset.isCreativePreset} onHold={()=>onEditAsset?.(asset.id)}
           onActivate={()=>{if(selecting){browser.pick(asset.id);}
@@ -1021,7 +1021,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         {child.length?<button className="twist" aria-expanded={opened.has(x.id)}
           aria-label={(opened.has(x.id)?'折叠':'展开')+x.title} onClick={()=>toggle(x.id)}><Icon name="right"/></button>:<i/>}
         <button type="button" className="tree-label" onClick={()=>open(x)}>
-          {image?<span className="tiny-print"><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
+          {image?<span className="tiny-print" data-asset-rank={rank.get(image.id)}><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
           <span>{x.title}</span><small>{asset?inherited?'随上级':kindName(x.kind):child.length+(k==='series'?' 件':' 项')}</small>
         </button>
         {active&&<button className="node-pick" aria-pressed={checked} disabled={inherited} aria-label={'选择'+x.title} onClick={()=>pick(x.id)}>
