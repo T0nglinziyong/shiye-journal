@@ -102,6 +102,7 @@ import {createWorkCoverBackfill} from './work-cover-backfill.js';
 import {renderWorkCoverSnapshot} from './work-cover-snapshot.js';
 import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
+import {createCoverWarmer} from './series-cover-prewarm.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
 import {scheduleCoverColors} from './inventory-color-cache.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
@@ -404,7 +405,8 @@ const image=id=>staticSources.get(id)||
 const privateImages=mountPrivateImages({root:document.body,db,urls,fullView:img=>
   (state.route==='editor'&&!!img.closest('#canvas-page .canvas-object.material'))||
   !!img.closest('.match-detail-photos')||
-  (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading,onCover:(id,url)=>scheduleCoverColors(state,id,url)});
+  (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading,onCover:(id,url)=>{scheduleCoverColors(state,id,url);warmCovers(id);}});
+const warmCovers=createCoverWarmer(state,privateImages,db);
 const retainFabricAssets=ids=>privateImages.retain(ids.map(id=>asset(id)?.blobId||id)
   .filter(id=>typeof id==='string'&&id&&!id.startsWith('/')));
 async function loadMatchingAsset(id,node){
@@ -912,6 +914,7 @@ function navigateCatalog(view,id=null,returning=false){
   resetCatalogPage('library');route(flat||nested?'library':'series',{catalogOrigin,replaceHistory:returning});
 }
 function render(){
+  warmCovers();
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
   try{
@@ -3566,6 +3569,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   }
   if(stores.includes('assets')){staticSources.clear();for(const a of state.assets)
     if(a.staticPath)staticSources.set(a.blobId,a.staticPath);}
+  if(stores.some(k=>['assets','series','meta'].includes(k)))warmCovers(null,true);
   if(reconcileSelectedRecords(parity,state))
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   if(background){if(shouldRepaintForCollections(state.route,stores,sync?.changedKeys)){
@@ -4011,7 +4015,7 @@ function openSeriesEditor(id,folderID=null){
         coverAssetIDs:values.coverAssetIDs,coverAssetID:values.coverAssetID,coverLayout:values.coverLayout,
         updatedAt:new Date().toISOString()};
       await db.put('series',next);
-      if(existing)state.series[state.series.indexOf(existing)]=next;else state.series.push(next);
+      state.series=existing?state.series.map(item=>item===existing?next:item):[...state.series,next];
       render();toast('系列已保存');
     }}));
 }

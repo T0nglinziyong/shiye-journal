@@ -1035,8 +1035,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
           <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
             aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
-            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
-              <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
+            {folder?<FolderCover assetRank={rank} layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
+              <SeriesCover assetRank={rank} series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
             {active&&<span className="batch-check" aria-hidden="true"
             dangerouslySetInnerHTML={{__html:iconMarkup(checked?'checkSquare':'square')}}/>}
