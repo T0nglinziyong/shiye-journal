@@ -67,3 +67,21 @@ test('shared-carrier merge keeps gaps absent from every model mask transparent',
   assert.equal(regions[0].mask.alpha[40*70+40],0);
   assert.equal(regions[0].pixels,4899);
 });
+
+test('soft closed rims fill without a server delta or a box prompt contour',()=>{
+  const alpha=new Uint8Array(49);
+  for(let i=1;i<=5;i++)alpha[7+i]=alpha[35+i]=alpha[i*7+1]=alpha[i*7+5]=160;
+  for(const extra of [{serverContour:true,smartContour:{apertureCount:0}},{segmentationMethod:'sam2-small'}]){
+    const raw={...extra,mask:{width:7,height:7,alpha}};
+    const [result]=postprocessSamCandidates([raw]);
+    assert.equal(result.mask.alpha[24],255);
+    assert.equal(result.mask.alpha[8],160);
+    assert.equal(result.mask.alpha[0],0);
+    assert.equal(result.pixels,25);
+    assert.equal(selectSmartContour(result,false).mask,raw.mask);
+    for(const flag of [{manualGeometry:true},{apertureCount:3},{manuallyMerged:true}])
+      assert.equal(selectSmartContour({...raw,...flag},true).mask,raw.mask);
+    const open=alpha.slice();open[8]=0;
+    assert.equal(selectSmartContour({...raw,mask:{...raw.mask,alpha:open}},true).mask.alpha[24],0);
+  }
+});

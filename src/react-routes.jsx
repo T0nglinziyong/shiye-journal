@@ -621,7 +621,7 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
     {includeCustom&&!includeNone?<option value="custom">自定义背景尺寸</option>:null}</>;
 }
 
-function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
+function ImportPaperSizeAdjuster({width,height,disabled,onChange,children}){
   const [draft,setDraft]=useState({width:String(width),height:String(height)});
   const [locked,setLocked]=useState(true);
   const ratio=useRef(width>0&&height>0?width/height:1);
@@ -638,6 +638,11 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
     onChange('customImportSize',next);
   };
   return <div className="import-custom-size">
+    <div className="import-paper-size-row">
+      {children}
+      <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
+      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
+    </div>
     {['width','height'].map(axis=><div className="import-paper-size-field" key={axis}>
       <label htmlFor={`import-paper-${axis}`}>{axis==='width'?'宽':'高'}</label>
       <span className="import-paper-number"><input id={`import-paper-${axis}`} type="number" min="0" max="10000" step="0.1" value={draft[axis]}
@@ -652,8 +657,7 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
         value={Number(draft[axis])||0} disabled={disabled}
         onChange={event=>commit(axis,event.target.value)}/>
     </div>)}
-    <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
-      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
+
   </div>;
 }
 
@@ -702,11 +706,11 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
       </button>:null}
       {!items.length&&(browser.filtered||state.query?.trim())&&<p className="library-empty">当前范围没有符合筛选条件的素材</p>}
       {!items.length&&!browser.filtered&&!state.query?.trim()&&inSeries&&<p className="library-empty">{id===OUTSIDE?'所有素材都已归入系列':'点右上角「···」添加素材'}</p>}
-      {items.map(asset=>{
+      {items.map((asset,assetRank)=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);
         return <PressCard key={asset.id} className={`card ${selecting&&selection.selected.has(asset.id)?'batch-selected':''}`}
-          data-card-revision={revision} data-act="detail"
+          data-card-revision={revision} data-asset-rank={assetRank} data-act="detail"
           data-id={asset.id} data-react-action="true" aria-pressed={selecting?selection.selected.has(asset.id):undefined}
           holdDisabled={selecting||asset.isCreativePreset} onHold={()=>onEditAsset?.(asset.id)}
           onActivate={()=>{if(selecting){browser.pick(asset.id);}
@@ -956,7 +960,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   const drag=useGroupDrag(browser);
   const query=review?'':state.query,sort=state.sort||'newest';
   const filtering=!review&&(browser.filtered||assetSearchTerms(query).length>0);
-  const projection=review?{...index,rank:new Map(),totals:new Map()}:catalogBranches(state,index,id,filtering);
+  const projection=review?catalogBranches({...state,query:'',kind:'all',status:'all',libraryRecent:false,
+    catalogKindFilter:'all',catalogStatusFilter:'all'},index,null,false):catalogBranches(state,index,id,filtering);
   const {members,children,rank,totals}=projection;
   const folderCovers=tree?null:folderSamples({...index,members});
   const kind=x=>isFolder(x)?'folder':groups.has(x.id)?'series':'asset';
@@ -965,7 +970,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   function order(a,b){
     const type=priority[kind(a)]-priority[kind(b)];
     if(type)return type;
-    if(!review&&kind(a)==='asset')return rank.get(a.id)-rank.get(b.id);
+    if(kind(a)==='asset')return rank.get(a.id)-rank.get(b.id);
     if(sort.startsWith('relevance')&&query?.trim())return (rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity);
     const date=x=>sort.startsWith('updated')?x.updatedAt||x.createdAt||'':x.createdAt||'';
     const timestamp=x=>x.virtual?date(members.get(x.id)?.[0]||{}):date(x);
@@ -1021,7 +1026,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         {child.length?<button className="twist" aria-expanded={opened.has(x.id)}
           aria-label={(opened.has(x.id)?'折叠':'展开')+x.title} onClick={()=>toggle(x.id)}><Icon name="right"/></button>:<i/>}
         <button type="button" className="tree-label" onClick={()=>open(x)}>
-          {image?<span className="tiny-print"><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
+          {image?<span className="tiny-print" data-asset-rank={rank.get(image.id)}><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
           <span>{x.title}</span><small>{asset?inherited?'随上级':kindName(x.kind):child.length+(k==='series'?' 件':' 项')}</small>
         </button>
         {active&&<button className="node-pick" aria-pressed={checked} disabled={inherited} aria-label={'选择'+x.title} onClick={()=>pick(x.id)}>
@@ -1035,8 +1040,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
           <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
             aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
-            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
-              <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
+            {folder?<FolderCover assetRank={rank} layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
+              <SeriesCover assetRank={rank} series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
             {active&&<span className="batch-check" aria-hidden="true"
             dangerouslySetInnerHTML={{__html:iconMarkup(checked?'checkSquare':'square')}}/>}
@@ -2618,7 +2623,7 @@ export function ImportSimplePage({state,onAction}){
       `已记录 ${state.importMatchedStockCount||0} 次素材使用。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
-      {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
+      {button('import-continue',state.fileContinuation?'继续导入（剩余 '+state.fileContinuation.count+' 项）':'继续导入',null,matching?'btn':'btn primary')}</div>
   </div></section>:state.importDirect?<section className="import-intro import-direct-intro" data-react-page="importDirect">
     <div className="import-direct-intro-card"><h1>直接导入素材</h1>
       <p>每张照片保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
@@ -2941,12 +2946,13 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong></div>
         <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>拾页相机</button>
-          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>添加图片</button></div></div>
+          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true"
+              onClick={()=>onAction('select-file',null,'gallery')} disabled={state.importRecords.length>=12}>添加图片</button></div></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
-      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
+      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':activeMatch?.computeRawCandidates?.length===0?'已完成分割 · 未找到素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
         <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'检查照片'}</h3>
           <div className="import-view-actions">
             {!snapshot&&!matching?<div className="import-view-switch" aria-label="切换分割视图">
@@ -2983,6 +2989,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div>
           {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?draft?.message||(canSplit&&candidates[splitIndex]?.deferSplitSources?
             `可拆分为 ${splitCount} 件，点「拆分」预览。`:'点选区域后选择合并或拆分。'):
+            !busy&&!candidates.length&&activeMatch?.computeRawCandidates?.length===0?
+            <>未找到素材。可点 <strong>调整框选</strong> 手动画框，或重新拍摄。</>:
             <>对结果不满意？用 <strong>区域编辑</strong> 调整分割颗粒度；有遗漏或边界不准时，用 <strong>调整框选</strong> 重新识别。</>}</small>:null}
         </>}
       </div></section>
@@ -2990,14 +2998,14 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <div className="import-paper-size-heading"><label htmlFor="paper-size">{snapshot?'页面规格':'纸张尺寸'}</label>
             {!snapshot&&!matching?<button type="button" className="import-paper-rerun" disabled={busy} onClick={()=>onAction('import-recalibrate-recognize')}>重新校正识别</button>:null}</div>
-          <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
           <ImportPaperSizeAdjuster key={state.importIndex}
             width={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportWidth)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[0]}
             height={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportHeight)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[1]}
-            disabled={busy} onChange={onSettingChange}/>
+            disabled={busy} onChange={onSettingChange}>
+            <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
+          </ImportPaperSizeAdjuster>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">启用更细颗粒度分割<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier===false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',!event.target.checked)}/></label>
-              <label className="toggle-row">智能轮廓优化<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>

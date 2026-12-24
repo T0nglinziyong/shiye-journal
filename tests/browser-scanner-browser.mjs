@@ -8,7 +8,6 @@ const b=await browserHarness('shiye-browser-scanner',process.env.SHIYE_TEST_URL|
     {source:`(${installUiCloudBase.toString()})(window);`}));
 try{
   await b.wait('.series-grid');
-  await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
   await b.evaluate(`(()=>{window.__scannerWorkerStarts=[];
     window.Worker=new Proxy(window.Worker,{construct(target,args){
       window.__scannerWorkerStarts.push(String(args[0]));return Reflect.construct(target,args);
@@ -22,6 +21,7 @@ try{
   await b.evaluate(`(()=>{const canvas=document.createElement('canvas');canvas.width=480;canvas.height=640;
     const context=canvas.getContext('2d');let frame=0;
     const paint=()=>{context.fillStyle='#454c47';context.fillRect(0,0,480,640);
+      if(!window.__showPage)return;
       context.fillStyle='#f9f7e9';context.fillRect(72+(frame%2),80,340,480);
       context.strokeStyle='#252c24';context.lineWidth=5;context.strokeRect(72+(frame%2),80,340,480);frame++;};
     paint();window.__scannerFakeTimer=setInterval(paint,80);
@@ -39,7 +39,18 @@ try{
   }
   assert.equal(await b.evaluate('document.querySelector(".browser-scanner").matches(":modal")'),true);
   assert.equal(await b.evaluate('getComputedStyle(document.body).position'),'fixed');
-  await b.sleep(3000);
+  await b.wait('.browser-scanner-full');
+  await b.click('.browser-scanner-header-actions button:first-child');
+  await b.sleep(1800);
+  assert.ok(await b.evaluate(`(()=>{
+    const mask=document.querySelector('.browser-scanner-full'),stage=mask?.parentElement;
+    return mask&&mask.clientWidth===stage.clientWidth&&mask.clientHeight===stage.clientHeight&&
+      getComputedStyle(mask).pointerEvents==='none'&&!document.querySelector('.browser-scanner-queue-peek');
+  })()`));
+  await b.click('.browser-scanner-header-actions button:first-child');
+  await b.evaluate('window.__showPage=true');
+  await b.wait('.browser-scanner-outline');
+  assert.equal(await b.evaluate('document.querySelector(".browser-scanner-full")'),null);
   assert.equal(await b.evaluate('!!document.querySelector(".browser-scanner-outline")'),true);
   const shot=await b.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile('/tmp/shiye-browser-scanner-mobile.png',Buffer.from(shot.data,'base64'));

@@ -28,13 +28,19 @@ export function seriesCoverLayout(count,mode='auto'){
  const columns=n<=4?2:3,rows=Math.ceil(n/columns),w=.9/columns,h=.9/rows;
  return {kind,slots:Array.from({length:n},(_,i)=>{const row=Math.floor(i/columns),inRow=Math.min(columns,n-row*columns),col=i%columns;return {x:.5+(col-(inRow-1)/2)*(.94/columns),y:(row+.5)/rows,w,h,rotation:0,z:1};})};
 }
-export function paintSeriesCover(ctx,images,layout,{width=360,height=300}={}){
+export function startCoverPainting(ctx,layout,{width=360,height=300}={}){
  ctx.clearRect(0,0,width,height);ctx.fillStyle='#FFFEFA';ctx.fillRect(0,0,width,height);
- layout.slots.map((slot,index)=>({slot,index})).sort((a,b)=>a.slot.z-b.slot.z).forEach(({slot,index})=>{
-  const image=images[index];if(!image)return;const iw=image.naturalWidth||image.width,ih=image.naturalHeight||image.height;if(!(iw>0&&ih>0))return;
+ const order=layout.slots.map((slot,index)=>({slot,index})).sort((a,b)=>a.slot.z-b.slot.z);
+ function paint({slot},image){
+  if(!image)return;const iw=image.naturalWidth||image.width,ih=image.naturalHeight||image.height;if(!(iw>0&&ih>0))return;
   const scale=Math.min(slot.w*width/iw,slot.h*height/ih),w=iw*scale,h=ih*scale;
   ctx.save();ctx.translate(slot.x*width,slot.y*height);ctx.rotate(slot.rotation*Math.PI/180);
   if(layout.kind==='fan'||layout.kind==='pile'){ctx.shadowColor='#263D3426';ctx.shadowBlur=5;ctx.shadowOffsetY=2;}
   ctx.drawImage(image,-w/2,-h/2,w,h);ctx.restore();
- });
+ }
+ return {order,paint};
+}
+export function paintSeriesCover(ctx,images,layout,size){
+ const {order,paint}=startCoverPainting(ctx,layout,size);
+ for(const row of order)paint(row,images[row.index]);
 }

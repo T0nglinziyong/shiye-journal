@@ -28,7 +28,7 @@ test('64 KiB limit is measured in UTF-8, legacy and disabled calls use private s
   const exact={...manifest,text:''};exact.text='a'.repeat(maxInlineBytes-Buffer.byteLength(JSON.stringify(exact)));
   const full=fixture({manifest:exact});await full.run();assert.equal(full.stages.inlineResult,true);
   for(const options of [{manifest:{...exact,text:exact.text.slice(1)+'蓝'}},{inline:false},
-    {manifest:{version:1,objects:[]}},{job:{...job,parameters:{}}},{job:{...job,kind:'material-segmentation'}}]){
+    {manifest:{version:2,objects:[],width:1024,height:724}},{manifest:{version:1,objects:[]}},{job:{...job,parameters:{}}},{job:{...job,kind:'material-segmentation'}}]){
     const {run,events,stages}=fixture(options);await run();
     assert.deepEqual(events.map(x=>x[0]),['put','shiye_finish_compute_job_v1']);
     assert.equal(events[0][1],user_id+'/compute/'+id+'/result.json');

@@ -1,3 +1,4 @@
+import {fillCandidateMaskHoles} from './mask-hole-fill.js';
 import {mergeSamRegions,maskCoverage} from './sam-region-merge.js';
 import {splitSources,splitBySource,intersectRegion} from './sam-region-split.js';
 export function expandSavedRegions(region,depth=0){
@@ -15,10 +16,28 @@ export function expandSavedRegions(region,depth=0){
 // Both variants were prepared from the same detection. Keep the original
 // untouched so changing the switch never sends a job or initializes OpenCV.
 const contourSources=new WeakMap();
+const fallbackContours=new WeakMap();
+// Box prompts and older workers can return only the raw alpha. Use the
+// model's foreground cutoff so even a soft one-pixel rim seals a hole.
+function fallbackContour(source){
+  if(!source.mask?.alpha || source.mergeBasis || fineParents.has(source) ||
+    source.apertureCount || source.smartContour?.apertureCount || source.mask.apertureRegions?.length ||
+    !(source.serverContour || /^(fastsam|sam2)/.test(source.segmentationMethod)))return source;
+  if(!fallbackContours.has(source)){
+    const filled=source.mask.alpha.some(a=>a<128)?fillCandidateMaskHoles(source,128):source;
+    fallbackContours.set(source,filled);
+  }
+  return fallbackContours.get(source);
+}
 export function selectSmartContour(region,smart){
   const source=contourSources.get(region)||region;
-  if(!source.smartContour||region.manualGeometry||region.manuallyMerged)return region;
-  const {smartContour,...original}=source;
+  if(region.manualGeometry||region.manuallyMerged)return region;
+  const base=smart&&!source.smartContour?.mask?fallbackContour(source):source;
+  if(!source.smartContour){
+    if(base!==source)contourSources.set(base,source);
+    return base;
+  }
+  const {smartContour,...original}=base;
   const variant=smart?{...original,...smartContour}:original;
   contourSources.set(variant,source);
   return variant;
@@ -35,8 +54,9 @@ export function fineRegions(parent,smart=true){
     try{
       const original=intersectRegion(raw,source);
       // Changing only the parent's contour must not raise the child size threshold.
-      const adjusted=intersectRegion(optimized,selectSmartContour(source,true),raw.pixels);
-      if(raw.smartContour||source.smartContour)original.smartContour=adjusted;
+      const child=selectSmartContour(source,true);
+      const adjusted=intersectRegion(optimized,child,raw.pixels);
+      if(optimized!==raw||child!==source)original.smartContour=adjusted;
       parts.push(original);
     }catch(error){
       if(error.message!=='局部分割没有从当前对象中分出有效区域')throw error;

@@ -1,4 +1,4 @@
-import {SERIES_COVER_VERSION,SERIES_COVER_SIZE,seriesCoverLayout,paintSeriesCover} from './series-cover-layout.js';
+import {SERIES_COVER_VERSION,SERIES_COVER_SIZE,seriesCoverLayout,startCoverPainting} from './series-cover-layout.js';
 import {tapeFlatCanvas} from './tape-flat-crop.js';
 import {privateCache} from './private-cache.js';
 import {seriesCovers} from './library-model.js';
@@ -41,14 +41,41 @@ export function waitForCoverImage(img){
     img.addEventListener('load',check);img.addEventListener('error',fail);check();
   });
 }
-async function drawCover(images,series,assets){
+async function drawCover(series,assets,read){
   const {width,height}=SERIES_COVER_SIZE,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext('2d');if(!ctx)return null;
   const members=seriesCovers(series,assets);
-  const views=images.map((img,i)=>{const asset=members[i];if(!img)return null;if(asset?.kind!=='tape')return img;
-    const axis=asset.tapeAxis||(asset.physicalWidthMM>=asset.physicalHeightMM?'x':'y');return tapeFlatCanvas(img,axis,asset.tapeFlatCrop,{maxSize:360})?.canvas||img;});
-  paintSeriesCover(ctx,views,seriesCoverLayout(views.length,series.coverLayout),{width,height});
+  const {order,paint}=startCoverPainting(ctx,seriesCoverLayout(members.length,series.coverLayout),{width,height});
+  // Decode and paint in layer order so an idle pile only needs one source at a time.
+  for(const row of order){
+    const asset=members[row.index],img=await read(asset,row.index);
+    if(!img)continue;
+    const axis=asset.tapeAxis||(asset.physicalWidthMM>=asset.physicalHeightMM?'x':'y');
+    paint(row,asset.kind==='tape'?tapeFlatCanvas(img,axis,asset.tapeFlatCrop,{maxSize:360})?.canvas||img:img);
+  }
   return new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.85));
+}
+export async function warmSeriesCover({series,assets,account,source,current,cache=privateCache}){
+  if(!account||account==='tutorial'||!current())return false;
+  const key=coverKey(series,assets,account),bucket='series-cover:'+account;
+  if(scope===account&&live.has(key))return true;
+  const saved=await cache.get(bucket,key);
+  if(saved instanceof Blob&&saved.size&&!broken.has(key))return true;
+  const blob=await drawCover(series,assets,async asset=>{
+    if(!current())throw Error('Cover changed');
+    const local=await source(asset);
+    const temporary=local instanceof Blob;
+    const url=temporary?URL.createObjectURL(local):local;
+    if(!url||! /^(blob:|data:image)/.test(url))throw Error('Cover not cached locally');
+    try{
+      const img=new Image();img.src=url;await img.decode();
+      if(img.naturalWidth<=1)throw Error('Invalid thumbnail');
+      return img;
+    }finally{if(temporary)URL.revokeObjectURL(url);}
+  });
+  if(!blob?.size||!current()||key!==coverKey(series,assets,account))return false;
+  if(!live.has(key))await cache.put(bucket,key,blob);
+  return true;
 }
 export async function readSeriesCoverSnapshot({series,assets,account='browser',cache=privateCache}){
   if(!series||account==='tutorial')return null;
@@ -75,7 +102,7 @@ export async function loadSeriesCoverSnapshot({cover,series,assets,account='brow
   if(!images.some(Boolean))return null;
   const ready=await Promise.all(images.map(img=>img?waitForCoverImage(img):null));
   if(!cover.isConnected||ready.some((img,i)=>images[i]&&!img)||scope!==account)return null;
-  const blob=await drawCover(ready,series,assets);
+  const blob=await drawCover(series,assets,(_,i)=>ready[i]);
   if(!(blob instanceof Blob)||!blob.size)return null;
   await cache.put('series-cover:'+account,key,blob).catch(()=>{});
   if(scope!==account)return null;

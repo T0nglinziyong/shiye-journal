@@ -59,6 +59,7 @@
     "opentype.js": "2.0.0",
     "paper": "0.12.18",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.7.284",
     "perfect-freehand": "1.2.3",
     "pngjs": "7.0.0",
     "polygon-clipping": "0.15.7",

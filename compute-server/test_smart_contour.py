@@ -20,6 +20,15 @@ class SmartContourTest(unittest.TestCase):
         self.assertEqual(alpha[4, 13], 0)
         self.assertTrue((np.diag(out) == 0).all())
 
+    def test_soft_single_pixel_rim_seals_hole(self):
+        mask = np.zeros((180, 180), bool)
+        mask[15:165, 15:165] = True
+        mask[16:164, 16:164] = False
+        item = pack_whole_mask(mask)
+        with ThreadPoolExecutor(1) as pool:
+            finish_page(np.full((180, 180, 3), 240, np.uint8), [item], pool)
+        self.assertEqual(item['contourArea'], 150 * 150)
+
     def test_torn_side_is_preserved_and_opposite_side_can_move(self):
         image = np.full((180, 240, 3), 255, np.uint8)
         mask = np.zeros(image.shape[:2], np.uint8)
@@ -48,6 +57,24 @@ class SmartContourTest(unittest.TestCase):
             out, count = restore_apertures(image, mask, 2.)
             self.assertEqual(count, expected)
             self.assertEqual(out[65, x], int(not expected))
+
+    def test_aperture_sampling_is_clipped_to_bottom_and_right(self):
+        from unittest.mock import patch
+        for r, y in [(12, 201), (13, 200)]:
+            mask = np.zeros((220, 320), np.uint8)
+            mask[22:218, 28:292] = 1
+            image = np.full((220, 320, 3), 242, np.uint8)
+            image[mask > 0] = [220, 150, 184]
+            for x in [70, 130, 190, 250]:
+                cv2.circle(image, (x, y), r, (40, 40, 40), -1)
+                cv2.circle(image, (x, y), r-1, (242, 242, 242), -1)
+            for transposed in [False, True]:
+                point = [y, 70, r] if transposed else [70, y, r]
+                with patch.object(cv2, "HoughCircles", return_value=np.array([[point]])):
+                    out, count = restore_apertures(image.transpose(1, 0, 2) if transposed else image,
+                                                   mask.T if transposed else mask, 3.5)
+                self.assertEqual(count, 0)
+                np.testing.assert_array_equal(out, mask.T if transposed else mask)
 
     def test_raw_deskew_for_oblong_card_only(self):
         mask = np.zeros((230, 300), np.uint8)

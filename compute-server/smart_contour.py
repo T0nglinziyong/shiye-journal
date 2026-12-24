@@ -11,7 +11,7 @@ from mask_alpha import soft_mask_alpha
 
 def fill_enclosed(alpha):
     """Only fill pixels with no 8-connected route to the outside."""
-    open_space = cv2.copyMakeBorder((alpha < 250).astype(np.uint8), 1, 1, 1, 1,
+    open_space = cv2.copyMakeBorder((alpha < 128).astype(np.uint8), 1, 1, 1, 1,
                                    cv2.BORDER_CONSTANT, value=1)
     cv2.floodFill(open_space, None, (0, 0), 0, flags=8)
     return np.where(open_space[1:-1, 1:-1], 255, alpha).astype(np.uint8)
@@ -220,7 +220,9 @@ def restore_apertures(image, mask, unit):
         if inferred and np.count_nonzero(mask[yy[valid], xx[valid]]) < .8*56:
             return
         pad = ceil(r*1.7)
-        sl = np.s_[max(0,y-pad):y+pad+1:2, max(0,x-pad):x+pad+1:2]
+        # Unlike array slices, mgrid does not clip stops to the ROI.
+        sl = np.s_[max(0,y-pad):min(rows,y+pad+1):2,
+                   max(0,x-pad):min(cols,x+pad+1):2]
         j, i = np.mgrid[sl]
         rr = np.hypot(i-x, j-y)
         center = distance[sl][rr <= r*.55]

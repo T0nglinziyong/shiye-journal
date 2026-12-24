@@ -221,3 +221,50 @@ test('page switch drops queued covers for detached cards before starting the new
  }finally{for(const release of releases.values())release();loader.dispose();env.close();
   }
 });
+
+test('visible folders and series share flat asset order and reprioritize on scroll',async()=>{
+ const env=environment(),root=document.body,started=[],finish=[];
+ const card=(id,n,top)=>{
+   const node=document.createElement('div');node.className='entry-card';node.dataset.groupId=id;
+   node.getBoundingClientRect=()=>({top,bottom:top+100,left:0,right:100,width:100,height:100});
+   for(let i=0;i<n;i++){
+     const img=document.createElement('img');img.src=imagePlaceholder(id+i);
+     img.dataset.assetRank=String(({large:[3,4,5],pair:[1,2],single:[6],far:[0]})[id][i]??i+4);
+     img.getBoundingClientRect=()=>node.getBoundingClientRect();node.append(img);
+   }
+   root.append(node);return node;
+ };
+ const large=card('large',30,0);
+ card('pair',2,100);card('single',1,200);const far=card('far',1,1000);
+ const images=mountPrivateImages({root,urls:new Map(),db:{previewBlob:id=>{
+   started.push(id);return new Promise(resolve=>finish.push(()=>resolve(new Blob(['image']))));
+ }}});
+ try{
+   await until(()=>started.length>=4);
+   assert.deepEqual(started,['pair0','pair1','large0','large1']);
+   far.getBoundingClientRect=large.getBoundingClientRect;
+   finish.shift()();await until(()=>started.length>4);
+   assert.equal(started[4],'far0');
+ }finally{images.dispose();finish.forEach(done=>done());await tick();env.close();}
+});
+
+test('a sort change reprioritizes waiting flat and tree thumbnails without restarting active requests',async()=>{
+ const env=environment(),root=document.body,started=[],finish=[];
+ const cards=Array.from({length:7},(_,i)=>{
+   const card=document.createElement(i%2?'button':'span');
+   card.dataset.assetRank=String(6-i);
+   const img=document.createElement('img');img.src=imagePlaceholder('item'+i);
+   img.getBoundingClientRect=()=>({top:10,bottom:110,left:0,right:100,width:100,height:100});
+   card.append(img);root.append(card);return card;
+ });
+ const images=mountPrivateImages({root,urls:new Map(),db:{previewBlob:id=>{
+   started.push(id);return new Promise(resolve=>finish.push(()=>resolve(new Blob(['image']))));
+ }}});
+ try{
+   await until(()=>started.length>=4);
+   assert.deepEqual(started,['item6','item5','item4','item3']);
+   cards.forEach((card,i)=>card.dataset.assetRank=String(i));
+   finish.shift()();await until(()=>started.length>4);
+   assert.equal(started[4],'item0');
+ }finally{images.dispose();finish.forEach(done=>done());await tick();env.close();}
+});

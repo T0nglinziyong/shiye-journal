@@ -484,8 +484,10 @@ async function processJob(job){
     }
     stage='result';
     const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
-    if(![1,2].includes(manifest.version)||!manifest.objects.length||manifest.objects.length>250)
-      throw Error('Model produced no usable masks or too many objects');
+    // A valid empty page is final. Retrying the same input yields no new regions.
+    if(![1,2].includes(manifest.version)||!Array.isArray(manifest.objects)||manifest.objects.length>250||
+       !Number.isInteger(manifest.width)||!Number.isInteger(manifest.height)||manifest.width<1||manifest.height<1)
+      throw Error('Invalid segmentation manifest');
     stage='upload';
     if(manifest.version===1)await boundedMap(manifest.objects,4,async item=>{
       if(!/^material-\d{3}\.png$/.test(item.file))throw Error('Output file invalid');
@@ -501,7 +503,6 @@ async function processJob(job){
     const http=/CloudBase (?:request|download|upload) failed: HTTP (\d{3})/.exec(message);
     const exit=/Pipeline exit (\d+)/.exec(message);
     const reason=http?`CLOUDBASE_${stage.toUpperCase()}_HTTP_${http[1]}`:
-      /no usable masks/.test(message)?'MODEL_NO_USABLE_MASKS':
       exit?`MODEL_PIPELINE_EXIT_${exit[1]}`:
       /Unsupported|Invalid /.test(message)?'INVALID_JOB_INPUT':
       /completion not committed/i.test(message)?'JOB_COMMIT_REJECTED':

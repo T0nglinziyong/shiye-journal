@@ -1534,3 +1534,18 @@ test('CloudBase cache purge has no stale parallel thumbnail worker references',a
  assert.equal(count,1);
  assert.equal(purged,true);
 });
+
+test('idle series covers read only account-local thumbnails, even on a cache miss',async()=>{
+  const {state,db}=fixture(memoryCache()),options={localOnly:true,accountId:'owner-uuid'};
+  assert.equal(await db.cloudPreview('b',480,options),undefined);
+  assert.equal(state.versionReads,undefined);
+  state.rows=[{id:'b',storagePath:'owner-uuid/hash',storageProvider:'cloudbase'}];
+  await db.cloudPreview('b');
+  await new Promise(resolve=>setTimeout(resolve,30));
+  const counts=()=>[state.downloads,state.batchReads,state.versionReads,state.calls.length];
+  const before=counts();
+  assert.ok(await db.cloudPreview('b',480,options) instanceof Blob);
+  assert.equal(await db.cloudPreview('missing',480,options),undefined);
+  assert.equal(await db.cloudPreview('b',480,{...options,accountId:'other'}),undefined);
+  assert.deepEqual(counts(),before);
+});
