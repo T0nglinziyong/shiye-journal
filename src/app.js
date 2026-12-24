@@ -102,6 +102,7 @@ import {createWorkCoverBackfill} from './work-cover-backfill.js';
 import {renderWorkCoverSnapshot} from './work-cover-snapshot.js';
 import {createLocalWorkCovers} from './work-cover-local-cache.js';
 import {foregroundIsIdle,foregroundRecentlyActive,scheduleForegroundIdle,yieldToForeground} from './foreground-idle.js';
+import {createCoverWarmer} from './series-cover-prewarm.js';
 import {imagePlaceholder,mountPrivateImages} from './lazy-private-images.js';
 import {scheduleCoverColors} from './inventory-color-cache.js';
 import {recordImageLoading,imageLoadingSnapshot} from './image-loading-diagnostics.js';
@@ -404,7 +405,8 @@ const image=id=>staticSources.get(id)||
 const privateImages=mountPrivateImages({root:document.body,db,urls,fullView:img=>
   (state.route==='editor'&&!!img.closest('#canvas-page .canvas-object.material'))||
   !!img.closest('.match-detail-photos')||
-  (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading,onCover:(id,url)=>scheduleCoverColors(state,id,url)});
+  (state.route==='assetDetail'&&!!img.closest('.detail-picture')),onEvent:recordImageLoading,onCover:(id,url)=>{scheduleCoverColors(state,id,url);warmCovers(id);}});
+const warmCovers=createCoverWarmer(state,privateImages,db);
 const retainFabricAssets=ids=>privateImages.retain(ids.map(id=>asset(id)?.blobId||id)
   .filter(id=>typeof id==='string'&&id&&!id.startsWith('/')));
 async function loadMatchingAsset(id,node){
@@ -912,6 +914,7 @@ function navigateCatalog(view,id=null,returning=false){
   resetCatalogPage('library');route(flat||nested?'library':'series',{catalogOrigin,replaceHistory:returning});
 }
 function render(){
+  warmCovers();
   if(renderInProgress){renderQueued=true;return;}
   renderInProgress=true;
   try{
@@ -1898,6 +1901,23 @@ async function runAppAction(action,id,value){try{
     break;
   }
   case 'select-file':{
+    if((value==='material-files'||value==='next-files')&&state.importMode==='material'){
+      const batch=state.importRecords,account=state.accountId;
+      const valid=()=>state.route==='import'&&state.importRecords===batch&&state.accountId===account;
+      const {MaterialFiles}=await import('./react-material-files.jsx');
+      if(valid())openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
+        continuation:value==='next-files'?state.fileContinuation:null,
+        onFinish:async (rows,rest,ignored)=>{
+          if(rest&&state.fileContinuation&&value!=='next-files')throw Error('请先完成上一份文件的剩余批次。');
+          if(!valid()||rows.length+batch.length>12)throw Error('导入批次已变化，请重新选择。');
+          if(value==='next-files'||rest)state.fileContinuation=rest;
+          closeOverlay();
+          const notice=[ignored&&('已跳过 '+ignored+' 个非图片文件'),rest&&('还有 '+rest.count+' 项将在后续批次导入')].filter(Boolean);
+          if(notice.length)toast(notice.join('，'));
+          await receiveImportPhotos(rows.map(row=>row.file),{pages:rows});
+        }}));
+      break;
+    }
     if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}
     if(value==='camera'){
       const {BrowserScanner}=await import('./react-browser-scanner.jsx');
@@ -1990,9 +2010,9 @@ async function runAppAction(action,id,value){try{
     {const destination=state.importMode==='match'?'library':state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
   case 'import-exit-cancel':state.importExitPending=false;render();break;
   case 'import-exit-confirm':{const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});break;}
-  case 'import-continue':if(state.importStep==='done'){const direct=state.importDirect;resetImportBatch();state.importDirect=direct;
+  case 'import-continue':if(state.importStep==='done'){const direct=state.importDirect,rest=state.fileContinuation;resetImportBatch();state.importDirect=direct;state.fileContinuation=rest;
     if(direct)state.importIntake={batch:{mode:'new',lastBatchMode:'new'},photos:{}};
-    render();}break;
+    render();if(rest)await handle('select-file',null,'next-files');}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
   case 'import-recalibrate-recognize':await recalibrateAndRecognizeImport();break;
   case 'rotate-photo':await rotateImportPhoto();break;
@@ -3566,6 +3586,7 @@ async function refresh({background=false,onlyChanged=false,skipCloudRefresh=fals
   }
   if(stores.includes('assets')){staticSources.clear();for(const a of state.assets)
     if(a.staticPath)staticSources.set(a.blobId,a.staticPath);}
+  if(stores.some(k=>['assets','series','meta'].includes(k)))warmCovers(null,true);
   if(reconcileSelectedRecords(parity,state))
     window.dispatchEvent(new Event('shiye-selection-refresh'));
   if(background){if(shouldRepaintForCollections(state.route,stores,sync?.changedKeys)){
@@ -4011,7 +4032,7 @@ function openSeriesEditor(id,folderID=null){
         coverAssetIDs:values.coverAssetIDs,coverAssetID:values.coverAssetID,coverLayout:values.coverLayout,
         updatedAt:new Date().toISOString()};
       await db.put('series',next);
-      if(existing)state.series[state.series.indexOf(existing)]=next;else state.series.push(next);
+      state.series=existing?state.series.map(item=>item===existing?next:item):[...state.series,next];
       render();toast('系列已保存');
     }}));
 }
@@ -4371,6 +4392,7 @@ function scheduleImportBackgroundMatch(){
   queueMicrotask(scheduleImportBackgroundMatch);
 }
 function resetImportBatch(){
+  state.fileContinuation=null;
   // Dispose only photo-owned resources, not the shared model/Worker. Saved
   // library images have independent object URLs maintained by the store.
   state.importLoadGeneration=(state.importLoadGeneration||0)+1;
@@ -5396,7 +5418,7 @@ async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
  try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
-async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
+async function receiveImportPhotos(files,{cameraCorners=[],pages=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
   if(state.importDirect){
     const start=state.importRecords.length;
     for(const [offset,file] of images.entries()){
@@ -5415,6 +5437,8 @@ async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[..
   if(cloudEnabled&&state.importMode!=='snapshot'&&(publicSite||isUseMaterialsMode(state.importMode)||
       isComputeRecognition(state.importRecognition||state.preferences.recognition)))prepareCompute();
   saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
+  ...(pages[offset]?.width?{corners:wholePhotoCorners(),paperSize:'custom',paperOrientation:'auto',
+    customImportWidth:pages[offset].width,customImportHeight:pages[offset].height,balanceLight:false}:{}),
   cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
   // Existing-material use only needs a corrected photo and the indexed library.
   ...(isUseMaterialsMode(state.importMode)?{recognition:'auto',candidateDiscovery:'legacy'}:
@@ -5775,6 +5799,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
   if(resetPending)cloudResumer.suspend();
   const accountId=user?.id||'browser';
   if(state.accountId&&state.accountId!==accountId){
+    state.fileContinuation=null;
     closeTutorial();
     backgroundCreation.dispose();state.aiBusy=false;state.aiProgress='';state.aiPreviewURL=null;state.aiResultDraftID=null;
     navigationScope=null;

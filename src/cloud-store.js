@@ -977,7 +977,18 @@ async function cachedSufficientVariant(path,required){
   }
   return null;
 }
-async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true}={}){
+async function cloudPreview(id,pixels=480,{allowRemoteOriginal=true,localOnly=false,accountId}={}){
+  // Background composition must never start identity, revision or COS calls.
+  if(localOnly){
+    if(!owner||owner!==accountId||revision===undefined||cacheDisabled||!cache)return;
+    const scope=namespace+':'+owner;
+    const saved=blobRecords.get(id)||await cache.get(scope,'blob-record:'+id);
+    const path=saved?.record?.storagePath;
+    if(!path?.startsWith(accountId+'/')||owner!==accountId||
+      (saved.revision!==revision&&!blobRevisionProof.valid(id,saved.revision,revision)))return;
+    return await cache.get(scope,variantBlobKey(path,COVER_EDGE))||
+      await cache.get(scope,variantBlobKey(path,960))||await cache.get(scope,'image:'+path);
+  }
   const variant=imageVariant(pixels),edge=Number(variant.slice(7));
   const pending=await pendingOverride('blobs',id);if(pending&&(!pending.record||usableBlob(pending.record.data)))return pending.record?await makeThumbnail(pending.record.data,edge)||pending.record.data:undefined;
   if(id.startsWith('project-cover:')){const match=/^project-cover:(cloudbase):(.+)$/.exec(id);if(!match)throw Error('作品封面标识不是当前格式');const [,provider,path]=match;if(!path.startsWith((await identity())+'/'))throw Error('作品封面不属于当前账号');const key='thumbnail:'+path,saved=await cached(key);if(usableBlob(saved))return saved;const blob=await downloadObject(path,provider);if(!usableBlob(blob))throw Error('作品封面为空');queueImageCacheWrite(()=>remember(key,blob));return blob;}

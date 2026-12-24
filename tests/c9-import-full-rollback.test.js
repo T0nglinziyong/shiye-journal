@@ -86,7 +86,7 @@ test('import page uses stable automatic paper and manual cutout controls',async(
   assert.match(app,/boxes:\[manualRegion\]/);
   assert.match(app,/if\(!candidate\?\.mask\?\.alpha\?\.length\|\|candidate\.segmentationFailed\)/);
   assert.match(app,/await detectPaperCandidates\(source,b,6/);
-  assert.match(app,/async function receiveImportPhotos\(files,\{cameraCorners=\[\]\}=\{\}\)\{const images=\[\.\.\.files\]\.filter\(f=>f\.type\.startsWith\('image\/'\)\)/);
+  assert.match(app,/async function receiveImportPhotos\(files,\{cameraCorners=\[\],pages=\[\]\}=\{\}\)\{const images=\[\.\.\.files\]\.filter\(f=>f\.type\.startsWith\('image\/'\)\)/);
   assert.match(page,/export function ImportInspectionPage/);
   assert.match(page,/manual-import-box/);
   assert.match(page,/import-confirm-photo/);

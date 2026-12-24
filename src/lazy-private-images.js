@@ -6,6 +6,7 @@ const placeholder=id=>id?EMPTY+'#shiye-image='+encodeURIComponent(id):'';
 export const imagePlaceholder=id=>id?(cachedImageSource(id)||placeholder(id)):'';
 export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=console.warn,onEvent=()=>{},onCover=()=>{}}){
   const pending=new Map(),jobs=new Map(),previews=new Map(),variants=new Map(),sizes=new Map(),previewSizes=new Map(),variantSizes=new Map(),retained=new Map(),queue=[],versions=new Map(),retryTimers=new Map(),retryCounts=new Map(),resizeTimers=new Map(),brokenPreviews=new Set(),observed=new WeakSet(),decodeStarts=new WeakMap(),activeIDs=new Map();
+  let coverTimer=null;
   let active=0,focusedActive=0,scrollActive=0,generation=0,disposed=false,trimTimer=null,focusedID=null,scrollFrame=null;
   const emit=event=>{try{onEvent(event);}catch{/* Diagnostics never block image loading. */}};
   // All devices start alike; completed reads and decode failures tune the
@@ -88,7 +89,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
     }
   }
   const queueTrim=()=>{if(trimTimer===null&&!disposed)trimTimer=setTimeout(trim,0);};
-  async function load(id,requested=false,{background=false,ephemeral=false,allowRemoteOriginal=true}={}){
+  async function load(id,requested=false,{background=false,cover=false,ephemeral=false,allowRemoteOriginal=true}={}){
     if(disposed)return '';
     // Requested display pixels have already been calculated using DPR and screen
     // size by displayTier(). Running imagePixelSize() a second time would
@@ -134,25 +135,49 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       queueTrim();return url;
     },resolve,reject};jobs.set(key,job);queue.push(job);});
     pending.set(key,task);task.finally(()=>{if(pending.get(key)===task)pending.delete(key);if(jobs.get(key)===job)jobs.delete(key);}).catch(()=>{});
-    pump();return task;
+    // Snapshot misses arrive in separate IndexedDB callbacks. Collect one
+    // frame of them before assigning the first download slots.
+    if(cover&&id!==focusedID){
+      coverTimer??=setTimeout(()=>dispatchCovers(4),16);
+    }else pump();
+    return task;
+  }
+  function dispatchCovers(retries){
+    // Let visible siblings finish their independent snapshot checks. Bound
+    // the wait so a slow IndexedDB read cannot stall the whole gallery.
+    if(retries&&[...root.querySelectorAll('[data-cover-pending="true"]')].some(node=>{
+      const rect=node.closest('.entry-card')?.getBoundingClientRect();
+      return rect&&rect.bottom>0&&rect.top<innerHeight&&rect.right>0&&rect.left<innerWidth;
+    })){
+      coverTimer=setTimeout(()=>dispatchCovers(retries-1),16);
+      return;
+    }
+    coverTimer=null;pump();
   }
   // Scrolling users care about the items at their *new* stopping position.
   // Re-rank waiting jobs at dispatch time, rather than letting previously
   // approached rows monopolize every available COS download slot.
   function viewportDistances(){
-    const distances=new Map();
+    const distances=new Map(),positions=new Map(),boxes=new Map();
     for(const img of root.querySelectorAll('img[data-private-image-id]')){
       if(!img.isConnected)continue;
-      const rect=img.getBoundingClientRect();if(rect.width<=0||rect.height<=0)continue;
+      const card=img.closest?.('.entry-card[data-group-id]');
+      if(card&&!boxes.has(card))boxes.set(card,card.getBoundingClientRect());
+      const rect=boxes.get(card)||img.getBoundingClientRect();
+      if(rect.width<=0||rect.height<=0)continue;
       const distance=Math.max(0,rect.top-innerHeight,-rect.bottom)+
         Math.max(0,rect.left-innerWidth,-rect.right),id=img.dataset.privateImageId;
+      if(!distance){
+        const rank=Number(img.closest?.('[data-asset-rank]')?.dataset.assetRank);
+        if(Number.isFinite(rank))positions.set(id,Math.min(rank,positions.get(id)??Infinity));
+      }
       distances.set(id,Math.min(distance,distances.get(id)??Infinity));
     }
-    return distances;
+    return {distances,positions};
   }
   function pump(){
     if(disposed||!queue.length)return;
-    const distances=viewportDistances();
+    const {distances,positions}=viewportDistances();
     // A page switch detaches its cards. Drop their queued, element-only work
     // before it can consume a COS slot needed by the newly visible route.
     for(let i=queue.length-1;i>=0;i--){
@@ -163,17 +188,19 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
         job.resolve('');
       }
     }
+    // Use the current catalog rank in flat, tree and grouped views.
+    // Offscreen prefetch still follows viewport distance.
+    const distance=id=>id===focusedID?-1:distances.get(id)??1e9;
+    const compare=(a,b)=>distance(a.id)-distance(b.id)||
+      (positions.get(a.id)??Number.MAX_SAFE_INTEGER)-(positions.get(b.id)??Number.MAX_SAFE_INTEGER);
     while(!disposed&&queue.length){
       if(queue.length>1){
-        const priority=job=>job.id===focusedID?-1:distances.get(job.id)??1e9;
-        let best=0,rank=priority(queue[0]);
-        for(let i=1;i<queue.length;i++){
-          const next=priority(queue[i]);
-          if(next<rank){rank=next;best=i;if(rank===-1)break;}
-        }
+        let best=0;
+        for(let i=1;i<queue.length;i++)if(compare(queue[i],queue[best])<0)best=i;
         if(best)queue.unshift(queue.splice(best,1)[0]);
       }
       const job=queue[0],focused=job.id===focusedID;
+      if(!focused&&coverTimer!==null&&positions.has(job.id))break;
       // A newly opened detail may use one temporary slot while old gallery
       // downloads finish. A fast scroll can also leave every normal slot
       // occupied by offscreen covers; give the new visible row one slot.
@@ -221,7 +248,7 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       // Enqueue the small source first for detail. Its bytes can paint while
       // the larger display derivative is still loading.
       const baseTask=target>COVER_EDGE&&!cached&&!full?load(id,false,{ephemeral:true}):null;
-      const finalTask=load(id,full?true:target,{ephemeral:true});
+      const finalTask=load(id,full?true:target,{ephemeral:true,cover:!!img.closest?.('[data-asset-rank],.entry-card[data-group-id]')});
       if(baseTask)void baseTask.then(preview=>{
         if(!current()||finalShown||!preview||!img.isConnected||img.getAttribute('src')!==shown)return;
         if(shown!==preview)img.src=preview;
@@ -350,6 +377,6 @@ export function mountPrivateImages({root,db,urls,fullView=()=>false,onError=cons
       for(const [key,row] of variants){if(affected&&!affected.has(row.id))continue;variants.delete(key);variantSizes.delete(row.id+':'+row.tier);URL.revokeObjectURL(row.url);}
       for(const img of root.querySelectorAll('img[data-private-image-id]')){const id=img.dataset.privateImageId;if(affected&&!affected.has(id))continue;delete img.dataset.privateImageLoading;delete img.dataset.imageError;img.src=placeholder(id);if(onScreen(img)||!observer)resolve(img,id);else observer.observe(img);}scan(root);
     },
-    dispose(){disposed=true;generation++;unbind();changes.disconnect();observer?.disconnect();sizingObserver?.disconnect();globalThis.removeEventListener?.('resize',onViewportResize);globalThis.removeEventListener?.('scroll',onScroll,true);root.removeEventListener?.('scroll',onScroll,true);if(scrollFrame!==null)clearTimeout(scrollFrame);if(trimTimer!==null)clearTimeout(trimTimer);for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const timer of resizeTimers.values())clearTimeout(timer);resizeTimers.clear();for(const job of queue.splice(0))job.resolve('');pending.clear();jobs.clear();for(const map of [urls,previews]){for(const url of map.values())URL.revokeObjectURL(url);map.clear();}for(const row of variants.values())URL.revokeObjectURL(row.url);variants.clear();sizes.clear();previewSizes.clear();variantSizes.clear();retained.clear();}
+    dispose(){clearTimeout(coverTimer);disposed=true;generation++;unbind();changes.disconnect();observer?.disconnect();sizingObserver?.disconnect();globalThis.removeEventListener?.('resize',onViewportResize);globalThis.removeEventListener?.('scroll',onScroll,true);root.removeEventListener?.('scroll',onScroll,true);if(scrollFrame!==null)clearTimeout(scrollFrame);if(trimTimer!==null)clearTimeout(trimTimer);for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const timer of resizeTimers.values())clearTimeout(timer);resizeTimers.clear();for(const job of queue.splice(0))job.resolve('');pending.clear();jobs.clear();for(const map of [urls,previews]){for(const url of map.values())URL.revokeObjectURL(url);map.clear();}for(const row of variants.values())URL.revokeObjectURL(row.url);variants.clear();sizes.clear();previewSizes.clear();variantSizes.clear();retained.clear();}
   };
 }

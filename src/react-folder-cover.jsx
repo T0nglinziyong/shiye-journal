@@ -13,7 +13,7 @@ function Sprig(){
   </svg>;
 }
 
-export function FolderCover({layout,samples=[],defaultCoverLayout,account,source,priority=false}){
+export function FolderCover({assetRank,layout,samples=[],defaultCoverLayout,account,source,priority=false}){
   const mode=folderLayout(layout);
   const display=mode==='plain'?[]:mode==='single'?samples.slice(0,1):samples.slice(0,4);
   return <div className="folder-cover" data-layout={mode} aria-hidden="true">
@@ -24,7 +24,7 @@ export function FolderCover({layout,samples=[],defaultCoverLayout,account,source
       <path stroke="#688162" strokeWidth="3" strokeLinecap="round" d="M19 12H49"/>
     </svg>
     {mode==='plain'?<Sprig/>:<div className="folder-prints" data-count={display.length}>
-      {display.map(({series,assets})=><SeriesCover key={series.id} className="folder-tile"
+      {display.map(({series,assets})=><SeriesCover assetRank={assetRank} key={series.id} className="folder-tile"
         series={series} assets={assets} seriesCovers={seriesCovers} account={account}
         defaultCoverLayout={defaultCoverLayout} source={source} priority={priority}/>)}
       {mode==='auto'&&Array.from({length:4-display.length},(_,i)=>

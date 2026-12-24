@@ -702,11 +702,11 @@ function LibraryPage({browser,header,state,source,kindName,format,onAction,tab,o
       </button>:null}
       {!items.length&&(browser.filtered||state.query?.trim())&&<p className="library-empty">当前范围没有符合筛选条件的素材</p>}
       {!items.length&&!browser.filtered&&!state.query?.trim()&&inSeries&&<p className="library-empty">{id===OUTSIDE?'所有素材都已归入系列':'点右上角「···」添加素材'}</p>}
-      {items.map(asset=>{
+      {items.map((asset,assetRank)=>{
         const revision=JSON.stringify([asset.title,asset.kind,asset.physicalWidthMM,asset.physicalHeightMM,
           asset.reviewStatus,asset.isFavorite,asset.blobId]);
         return <PressCard key={asset.id} className={`card ${selecting&&selection.selected.has(asset.id)?'batch-selected':''}`}
-          data-card-revision={revision} data-act="detail"
+          data-card-revision={revision} data-asset-rank={assetRank} data-act="detail"
           data-id={asset.id} data-react-action="true" aria-pressed={selecting?selection.selected.has(asset.id):undefined}
           holdDisabled={selecting||asset.isCreativePreset} onHold={()=>onEditAsset?.(asset.id)}
           onActivate={()=>{if(selecting){browser.pick(asset.id);}
@@ -956,7 +956,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   const drag=useGroupDrag(browser);
   const query=review?'':state.query,sort=state.sort||'newest';
   const filtering=!review&&(browser.filtered||assetSearchTerms(query).length>0);
-  const projection=review?{...index,rank:new Map(),totals:new Map()}:catalogBranches(state,index,id,filtering);
+  const projection=review?catalogBranches({...state,query:'',kind:'all',status:'all',libraryRecent:false,
+    catalogKindFilter:'all',catalogStatusFilter:'all'},index,null,false):catalogBranches(state,index,id,filtering);
   const {members,children,rank,totals}=projection;
   const folderCovers=tree?null:folderSamples({...index,members});
   const kind=x=>isFolder(x)?'folder':groups.has(x.id)?'series':'asset';
@@ -965,7 +966,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
   function order(a,b){
     const type=priority[kind(a)]-priority[kind(b)];
     if(type)return type;
-    if(!review&&kind(a)==='asset')return rank.get(a.id)-rank.get(b.id);
+    if(kind(a)==='asset')return rank.get(a.id)-rank.get(b.id);
     if(sort.startsWith('relevance')&&query?.trim())return (rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity);
     const date=x=>sort.startsWith('updated')?x.updatedAt||x.createdAt||'':x.createdAt||'';
     const timestamp=x=>x.virtual?date(members.get(x.id)?.[0]||{}):date(x);
@@ -1021,7 +1022,7 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         {child.length?<button className="twist" aria-expanded={opened.has(x.id)}
           aria-label={(opened.has(x.id)?'折叠':'展开')+x.title} onClick={()=>toggle(x.id)}><Icon name="right"/></button>:<i/>}
         <button type="button" className="tree-label" onClick={()=>open(x)}>
-          {image?<span className="tiny-print"><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
+          {image?<span className="tiny-print" data-asset-rank={rank.get(image.id)}><RouteImage asset={image} source={source}/></span>:<Icon name={k}/>}
           <span>{x.title}</span><small>{asset?inherited?'随上级':kindName(x.kind):child.length+(k==='series'?' 件':' 项')}</small>
         </button>
         {active&&<button className="node-pick" aria-pressed={checked} disabled={inherited} aria-label={'选择'+x.title} onClick={()=>pick(x.id)}>
@@ -1035,8 +1036,8 @@ function SeriesPage({state,browser,selection,source,seriesCovers,header,onAction
         return <div key={x.id} className={'card entry-card'+(folder?' sy-folder':'')+(checked?' batch-selected':'')+(drag.target===x.id?' drop-here':'')} data-group-id={x.id}>
           <button className="entry-cover" data-act={folder?'folder-detail':'series-detail'} data-id={x.id} data-react-action="true"
             aria-label={(active?'选择':'打开')+x.title} aria-pressed={active?checked:undefined} onClick={()=>active?pick(x.id):enter(x.id)}>
-            {folder?<FolderCover layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
-              <SeriesCover series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
+            {folder?<FolderCover assetRank={rank} layout={x.coverLayout} samples={folderCovers.get(x.id)} defaultCoverLayout={state.preferences.seriesCoverLayout} account={state.accountId} source={source} priority={i<2}/>:
+              <SeriesCover assetRank={rank} series={x} assets={items} seriesCovers={seriesCovers} defaultCoverLayout={state.preferences.seriesCoverLayout}
                 account={state.accountId} source={source} priority={i<2}/>}
             {active&&<span className="batch-check" aria-hidden="true"
             dangerouslySetInnerHTML={{__html:iconMarkup(checked?'checkSquare':'square')}}/>}
@@ -2618,18 +2619,20 @@ export function ImportSimplePage({state,onAction}){
       `已记录 ${state.importMatchedStockCount||0} 次素材使用。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
-      {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
+      {button('import-continue',state.fileContinuation?'继续导入（剩余 '+state.fileContinuation.count+' 项）':'继续导入',null,matching?'btn':'btn primary')}</div>
   </div></section>:state.importDirect?<section className="import-intro import-direct-intro" data-react-page="importDirect">
     <div className="import-direct-intro-card"><h1>直接导入素材</h1>
-      <p>每张照片保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
+      <p>每张图片或每页 PDF 保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
-        {button('select-file','添加图片','gallery','btn')}</div>
+        {button('select-file','添加图片','gallery','btn')}
+        {state.importMode==='material'&&button('select-file','文件与链接','material-files','btn')}</div>
       <small>默认设为非消耗品，之后可在素材详情中修改。</small>
     </div>
   </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong></div>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
-        {button('select-file','添加图片','gallery','btn')}</div></div>
+        {button('select-file','添加图片','gallery','btn')}
+        {state.importMode==='material'&&button('select-file','文件与链接','material-files','btn')}</div></div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
         <div className="photo-preview import-demo-preview"><img
@@ -2941,7 +2944,9 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong></div>
         <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>拾页相机</button>
-          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>添加图片</button></div></div>
+          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>添加图片</button>
+          {state.importMode==='material'&&<button className="btn" data-act="select-file" data-val="material-files" data-react-action="true"
+            onClick={()=>onAction('select-file',null,'material-files')} disabled={state.importRecords.length>=12}>文件与链接</button>}</div></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}

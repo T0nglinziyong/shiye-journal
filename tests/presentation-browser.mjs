@@ -66,6 +66,7 @@ try{
    return locked&&document.body.style.position!=='fixed'&&document.documentElement.style.overflow!=='hidden'&&document.body.style.overflow!=='hidden';
  })()`));
  await b.click('[data-view="tree"]','.tree6');
+ assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.tree6 .tiny-print')].map(x=>x.dataset.assetRank)`),['0','1']);
  const order=()=>b.evaluate(`[...document.querySelectorAll('.node6')].map(x=>x.classList.contains('folder')?'folder':x.classList.contains('series')?'series':'asset')`);
  assert.deepEqual(await order(),['folder','series','series']);
  await b.click('[aria-label="展开未归入系列素材"]','[aria-label="折叠未归入系列素材"]');
