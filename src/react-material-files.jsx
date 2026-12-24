@@ -43,8 +43,8 @@ export function MaterialFiles({limit,onClose,onFinish,selection}){
   function confirm(){
     return run(signal=>sendBatch(source.items.filter(item=>selected.includes(item)),signal));
   }
-  const pages=source?.items.every(row=>row.preview);
-  const single=pages&&selection.files.length===1;
+  const pages=source?.items.every(row=>row.page);
+  const single=selection.files.length===1;
   const all=source&&selected.length===source.items.length;
   return <div className="cloud-admin-backdrop collection-overlay">
     <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
@@ -60,12 +60,12 @@ export function MaterialFiles({limit,onClose,onFinish,selection}){
           <button disabled={!!busy||!selected.length} onClick={()=>select([])}>清空</button>
         </div>
         {!!source.ignored&&<small>已跳过 {source.ignored} 个不支持的文件。</small>}
-        <div className={'material-file-list'+(pages?' page-grid':'')}>{source.items.map((row,i)=>
+        <div className="material-file-list page-grid">{source.items.map((row,i)=>
           <label key={i} title={row.name}><input type="checkbox" checked={selected.includes(row)}
             disabled={!!busy} aria-label={row.name}
             onChange={e=>select(e.target.checked?[...selected,row]:selected.filter(x=>x!==row))}/>
-            {row.preview&&<PagePreview row={row}/>}
-            <span>{single?'第 '+row.page+' 页':row.name}</span></label>)}</div>
+            <PagePreview row={row}/>
+            <span>{single&&pages?'第 '+row.page+' 页':row.name.split('/').pop()}</span></label>)}</div>
         {selected.length>limit&&<small>本批导入 {limit} 项，保存后可继续导入剩余 {selected.length-limit} 项。</small>}
       </>:null}
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
@@ -73,18 +73,26 @@ export function MaterialFiles({limit,onClose,onFinish,selection}){
   </div>;
 }
 
+// Bound peak memory on mobile. Only visible artwork is decompressed, and
+// offscreen work waiting in the queue can be skipped before decoding.
+let previewQueue=Promise.resolve();
 function PagePreview({row}){
   const ref=useRef(null);
   useEffect(()=>{
-    let url,closed=false;
+    let url,closed=false,visible=false,pending=false;
     const img=ref.current;
     const observer=new IntersectionObserver(([entry])=>{
-      if(!entry.isIntersecting||closed)return;
-      observer.disconnect();
-      row.preview().then(blob=>{
+      if(closed)return;
+      visible=entry.isIntersecting;
+      if(!visible||pending)return;
+      pending=true;
+      previewQueue=previewQueue.then(async()=>{
+        if(closed||!visible){pending=false;return;}
+        observer.disconnect();
+        const blob=await row.preview();
         if(!closed)img.src=url=URL.createObjectURL(blob);
-      }).catch(()=>{img.hidden=true;});
-    });
+      }).catch(()=>{if(!closed)img.alt='无法预览';});
+    },{rootMargin:'120px'});
     observer.observe(img);
     return ()=>{closed=true;observer.disconnect();if(url)URL.revokeObjectURL(url);};
   },[row]);

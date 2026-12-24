@@ -1,3 +1,4 @@
+import {materialAccept} from './material-files.js';
 import {installRangeDrag} from './range-drag.js';
 import {refreshImageAttributes} from './material-image-attributes.js';
 import {creationMaterial,confirmedImprint,applyImprint} from './creation-material.js';
@@ -1907,7 +1908,7 @@ async function runAppAction(action,id,value){try{
     }
     if(value==='gallery'&&state.importMode==='material'){
       // Keep the native picker in the initiating tap (including iOS Safari).
-      fileInput.accept='image/*,application/pdf,application/zip,application/x-zip-compressed,.pdf,.zip';
+      fileInput.accept=materialAccept;
       fileInput.removeAttribute('capture');
       fileInput.click();
       break;
@@ -5479,7 +5480,7 @@ async function prepareMaterialFiles(selection,resuming=false){
 async function receivePickedFiles(files){
   if(!files.length)return;
   try{
-    if(state.importMode!=='material'||files.every(f=>/^image\/(png|jpeg|webp|heic|heif)$/i.test(f.type)&&!/\.(pdf|zip)$/i.test(f.name)))
+    if(state.importMode!=='material'||files.every(f=>/^image\/(png|jpeg|webp)$/i.test(f.type)&&!/\.(pdf|zip)$/i.test(f.name)))
       return await receiveAlbum(files);
     await prepareMaterialFiles({files});
   }catch(error){toast(explainUserError(error,'读取素材文件'));}

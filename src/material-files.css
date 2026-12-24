@@ -9,14 +9,13 @@
 .material-document{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .material-file-list{overflow:auto;min-height:64px;overscroll-behavior:contain}
 .material-file-list label{display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
-.material-file-list:not(.page-grid) label{border-bottom:1px solid #e2e6dd}
 .material-files input[type=checkbox]{width:19px;height:19px;margin:0;flex:none;accent-color:#405e4b}
 .material-file-actions{font-size:14px}
 .material-file-actions strong{margin-right:auto}
 .material-file-actions button{color:#375e4b;background:none;border:0;font:inherit;padding:0 8px;min-height:38px}
 .material-file-actions button:disabled{opacity:.45}
 .material-file-list.page-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;grid-auto-rows:max-content;align-content:start}
-.page-grid label{position:relative;flex-direction:column;gap:4px;padding:5px;border-radius:10px;background:#f3f4ee;border:1px solid transparent;font-size:12px}
+.page-grid label{min-width:0;position:relative;flex-direction:column;gap:4px;padding:5px;border-radius:10px;background:#f3f4ee;border:1px solid transparent;font-size:12px}
 .page-grid label:has(:checked){border-color:#527660;background:#e7efe5}
 .page-grid input{position:absolute;top:5px;right:5px;box-shadow:0 0 0 2px #fff;border-radius:4px}
 .page-grid img{display:block;width:100%;height:auto;aspect-ratio:4/5}
