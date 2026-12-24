@@ -1,5 +1,9 @@
 .cloud-admin-panel.material-files{display:flex;flex-direction:column;gap:9px;width:min(740px,94vw);max-height:90dvh;overflow:auto;padding:16px}
-.material-files .dialog-head,.material-file-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;flex:none}
+.material-files .material-files-header{width:100%;padding:0;flex:none}
+.material-files-header .asset-edit-head{margin:0;padding:0!important}
+.material-files-header .material-dialog-cancel{justify-self:start}
+.material-files-header .material-dialog-apply{justify-self:end;background:#52634b;color:white;border-color:#52634b}
+.material-file-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;flex:none}
 .material-files h2{font-size:18px;margin:0}
 .material-files small{color:#657264;font-size:13px;line-height:1.4;flex:none}
 .material-document{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

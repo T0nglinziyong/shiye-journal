@@ -64,13 +64,14 @@ try{
  if(grid){
    const stats=await evaluate(`(()=>{
      const list=document.querySelector('.page-grid'),box=list.getBoundingClientRect();
-     return {first:list.children[0].offsetHeight,step:list.children[3].offsetTop-list.children[0].offsetTop,visible:[...list.children].filter(x=>x.getBoundingClientRect().bottom<=box.bottom+1).length,
+     const head=document.querySelector('.material-action-head'),title=head.querySelector('h2').getBoundingClientRect();
+     return {centered:Math.abs(title.left+title.width/2-innerWidth/2)<2,cancel:getComputedStyle(head.querySelector('.material-dialog-cancel')).backgroundColor,first:list.children[0].offsetHeight,step:list.children[3].offsetTop-list.children[0].offsetTop,visible:[...list.children].filter(x=>x.getBoundingClientRect().bottom<=box.bottom+1).length,
        columns:getComputedStyle(list).gridTemplateColumns.split(' ').length,
        actions:[...document.querySelectorAll('.material-files button')].map(b=>b.textContent),
        scroll:list.scrollHeight>list.clientHeight};
    })()`);
    console.log(stats);
-   assert.ok(stats.first>95&&stats.step>=stats.first&&stats.visible>=9&&stats.visible<26&&stats.columns===3&&stats.scroll&&stats.actions.join(',')==='取消,完成,全选,清空');
+   assert.ok(stats.centered&&stats.cancel==="rgba(0, 0, 0, 0)"&&stats.first>95&&stats.step>=stats.first&&stats.visible>=9&&stats.visible<26&&stats.columns===3&&stats.scroll&&stats.actions.join(',')==='取消,完成,全选,清空');
    await click('.material-file-actions button:last-child');
    assert.ok(await evaluate('document.querySelector(".material-files .primary").disabled'));
    await click('.material-file-actions button:first-of-type');

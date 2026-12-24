@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {materialSources,readSelection} from './material-files.js';
+import {MaterialDialogHeader} from './react-material-dialog-header.jsx';
 import './material-files.css';
 
 export function MaterialFiles({limit,onClose,onFinish,selection}){
@@ -48,10 +49,9 @@ export function MaterialFiles({limit,onClose,onFinish,selection}){
   return <div className="cloud-admin-backdrop collection-overlay">
     <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
       onKeyDown={e=>{if(e.key==='Escape')onClose();}}>
-      <div className="dialog-head">
-        <button className="btn" autoFocus onClick={onClose}>取消</button>
-        <h2>{source?(pages?'选择 PDF 页面':'选择素材'):'准备素材'}</h2>
-        <button className="btn primary" disabled={!!busy||!selected.length} onClick={confirm}>完成</button>
+      <div className="material-editor-dialog material-files-header">
+        <MaterialDialogHeader title={source?(pages?'选择 PDF 页面':'选择素材'):'准备素材'}
+          onCancel={onClose} onApply={confirm} applyDisabled={!!busy||!selected.length} applyLabel="完成" focusCancel/>
       </div>
       {source?<>{single&&<small className="material-document">{selection.files[0].name}</small>}
         <div className="material-file-actions">
