@@ -11,7 +11,7 @@ from mask_alpha import soft_mask_alpha
 
 def fill_enclosed(alpha):
     """Only fill pixels with no 8-connected route to the outside."""
-    open_space = cv2.copyMakeBorder((alpha < 250).astype(np.uint8), 1, 1, 1, 1,
+    open_space = cv2.copyMakeBorder((alpha < 128).astype(np.uint8), 1, 1, 1, 1,
                                    cv2.BORDER_CONSTANT, value=1)
     cv2.floodFill(open_space, None, (0, 0), 0, flags=8)
     return np.where(open_space[1:-1, 1:-1], 255, alpha).astype(np.uint8)

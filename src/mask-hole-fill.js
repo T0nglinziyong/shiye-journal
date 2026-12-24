@@ -1,9 +1,9 @@
-export function fillEnclosedAlphaHoles(alpha,width,height){
+export function fillEnclosedAlphaHoles(alpha,width,height,threshold=250){
   if(!alpha||width<3||height<3||alpha.length!==width*height)return alpha;
   const seen=new Uint8Array(alpha.length),queue=new Int32Array(alpha.length);
   let head=0,tail=0;
   const add=index=>{
-    if(alpha[index]>=250||seen[index])return;
+    if(alpha[index]>=threshold||seen[index])return;
     seen[index]=1;queue[tail++]=index;
   };
   for(let x=0;x<width;x++){add(x);add((height-1)*width+x);}
@@ -17,17 +17,17 @@ export function fillEnclosedAlphaHoles(alpha,width,height){
     }
   }
   let filled=null;
-  for(let i=0;i<alpha.length;i++)if(alpha[i]<250&&!seen[i]){
+  for(let i=0;i<alpha.length;i++)if(alpha[i]<threshold&&!seen[i]){
     if(!filled)filled=new Uint8Array(alpha);
     filled[i]=255;
   }
   return filled||alpha;
 }
 
-export function fillCandidateMaskHoles(candidate){
+export function fillCandidateMaskHoles(candidate,threshold=250){
   const mask=candidate?.mask;
   if(!mask?.alpha?.length)return candidate;
-  const alpha=fillEnclosedAlphaHoles(mask.alpha,mask.width,mask.height);
+  const alpha=fillEnclosedAlphaHoles(mask.alpha,mask.width,mask.height,threshold);
   if(alpha===mask.alpha)return candidate;
   let pixels=0;
   for(const value of alpha)if(value>=128)pixels++;

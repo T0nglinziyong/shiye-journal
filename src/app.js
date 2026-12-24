@@ -4679,7 +4679,8 @@ async function refreshImportCandidates(regions,{manual=false}={}){
         preprocessing:recognitionPreprocessOptions()});
       const [candidate]=await waitForSegmentationJob(jobId);
       if(!candidate?.mask?.alpha?.length)throw Error('分割模型未在手动画框内找到素材，请调整框选位置');
-      return {...candidate,manualGeometry:true,manualSearchBoundary:polygon,orientedBox:null};
+      return {...selectSmartContour(candidate,recognitionPostprocessOptions().fillMaskHoles),
+        manualGeometry:true,manualSearchBoundary:polygon,orientedBox:null};
     }
     const limit=state.preferences.recognitionPixels||900,
       scale=Math.min(1,limit/Math.max(source.width*b.w,source.height*b.h)),

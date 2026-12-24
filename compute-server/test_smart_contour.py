@@ -20,6 +20,15 @@ class SmartContourTest(unittest.TestCase):
         self.assertEqual(alpha[4, 13], 0)
         self.assertTrue((np.diag(out) == 0).all())
 
+    def test_soft_single_pixel_rim_seals_hole(self):
+        mask = np.zeros((180, 180), bool)
+        mask[15:165, 15:165] = True
+        mask[16:164, 16:164] = False
+        item = pack_whole_mask(mask)
+        with ThreadPoolExecutor(1) as pool:
+            finish_page(np.full((180, 180, 3), 240, np.uint8), [item], pool)
+        self.assertEqual(item['contourArea'], 150 * 150)
+
     def test_torn_side_is_preserved_and_opposite_side_can_move(self):
         image = np.full((180, 240, 3), 255, np.uint8)
         mask = np.zeros(image.shape[:2], np.uint8)
