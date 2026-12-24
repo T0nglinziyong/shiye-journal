@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {lockPageForDialog} from './modal-page-scroll.js';
 import {visionTask} from './vision-runtime.js';
+import {trackCameraCorners} from './camera-paper-corners.js';
 import {cameraShotMatchesPreview} from './camera-shot-match.js';
 
 const sampleSize=480;
@@ -79,13 +80,10 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
         const result=await visionTask('scanner-live-quad',{pixels:sampleContext.getImageData(0,0,width,height).data,
           width,height,focusPoint:activeFocus,transferInput:true});
         if(!active)return;
-        // Smooth only nearby proposals; a new sheet can enter the view at any time.
-        const prior=cornersRef.current;
-        const distance=prior&&result?.length===4?Math.max(...result.map((p,i)=>
-          Math.hypot(p.x-prior[i].x,p.y-prior[i].y))):1;
-        const next=result?.length===4?distance<.12?
-          result.map((point,i)=>({x:prior[i].x*.45+point.x*.55,y:prior[i].y*.45+point.y*.55})):result:null;
-        cornersRef.current=next;setCorners(next);
+        if(activeFocus!==focusRef.current)return;
+        const tracked=trackCameraCorners(cornersRef.current,result);
+        cornersRef.current=tracked;setCorners(tracked.outline);
+        const next=tracked.capture;
         const auto=autoStateRef.current;
         if(!next){
           auto.stableCount=0;auto.stableCorners=null;auto.missing++;setAutoProgress(0);
@@ -100,8 +98,8 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
             auto.locked=true;auto.stableCount=0;void shootRef.current?.();
           }
         }
-        setStatus(next?activeFocus?'已锁定所选纸张，可拍摄':'已识别页面边缘，可拍摄':
-          activeFocus?'未找到所选纸张，请重新点击':'请让纸张完整进入画面');
+        setStatus(tracked.outline&&!next?'正在确认页面边缘…':next?activeFocus?'已锁定所选纸张，可拍摄':'已识别页面边缘，可拍摄':
+          activeFocus?'未找到所选页面，请重新点击':'未识别到完整页面，可点选或手动拍摄');
       }catch(error){
         if(active){cornersRef.current=null;setCorners(null);setStatus('边缘检测暂不可用，仍可手动拍摄');}
       }finally{detectingRef.current=false;}
@@ -136,7 +134,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
       const snapshot=document.createElement('canvas');snapshot.width=video.videoWidth;snapshot.height=video.videoHeight;
       snapshot.getContext('2d').drawImage(video,0,0);
       let blob;
-      const previewCorners=cornersRef.current?.map(point=>({...point}))||null;
+      const previewCorners=cornersRef.current?.capture?.map(point=>({...point}))||null;
       const track=streamRef.current?.getVideoTracks()[0];
       if(window.ImageCapture&&track?.readyState==='live'){
         let timer;
@@ -177,6 +175,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
       y=(event.clientY-rect.top-(rect.height-video.videoHeight*scale)/2)/(video.videoHeight*scale);
     if(x<0||x>1||y<0||y>1)return;
     const point={x,y,at:Date.now()};focusRef.current=point;setFocus(point);
+    cornersRef.current=null;setCorners(null);
     autoStateRef.current.stableCount=0;setAutoProgress(0);
     clearTimeout(focusTimerRef.current);
     focusTimerRef.current=setTimeout(()=>{focusRef.current=null;setFocus(null);},focusDuration);
@@ -198,6 +197,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
           </div></header>
       <div className="browser-scanner-stage" ref={stageRef} onPointerDown={selectFocus}>
         <video ref={videoRef} autoPlay playsInline muted aria-label="实时相机画面"/>
+        {!corners&&!review&&videoSize.width>1?<div className="browser-scanner-full" aria-hidden="true"/>:null}
         {corners&&!review?<svg className="browser-scanner-outline" viewBox={`0 0 ${stageSize.width} ${stageSize.height}`}
           preserveAspectRatio="none" aria-hidden="true"><polygon points={outline(corners,videoSize,stageSize)}/></svg>:null}
         {focus&&!review?<span className="browser-scanner-focus" style={focusOnStage(focus,videoSize,stageSize)} aria-hidden="true"/>:null}

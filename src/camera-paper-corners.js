@@ -22,3 +22,20 @@ export function selectCapturedPaperCorners(cameraCorners,preciseCorners){
     Math.max(area(cameraCorners),area(preciseCorners));
   return largestShift>.07||sizeRatio<.82?cameraCorners:preciseCorners;
 }
+
+// Hold the outline through one noisy frame. A held outline is display-only:
+// it must never trigger a shutter or override the full-resolution detection.
+export function trackCameraCorners(previous,result){
+  const prior=previous?.outline;
+  const shift=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p.x-b[i].x,p.y-b[i].y)));
+  if(!validCameraCorners(result))
+    return {outline:previous?.missing?null:prior??null,missing:true,capture:null};
+  const distance=prior?shift(result,prior):Infinity;
+  if(prior&&distance>.08&&(!previous.pending||shift(result,previous.pending)>.05))
+    return {outline:prior,pending:result,capture:null};
+  const weight=distance<.015?.32:distance<.08?.72:1;
+  const outline=weight===1?result:result.map((p,i)=>({
+    x:prior[i].x+(p.x-prior[i].x)*weight,y:prior[i].y+(p.y-prior[i].y)*weight
+  }));
+  return {outline,capture:outline};
+}

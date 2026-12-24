@@ -15,6 +15,7 @@
 .browser-scanner-stage video,.browser-scanner-outline{position:absolute;inset:0;display:block;width:100%;height:100%}
 .browser-scanner-stage video{object-fit:cover}
 .browser-scanner-outline{pointer-events:none}
+.browser-scanner-full{position:absolute;inset:0;pointer-events:none;background:#25c88a2a;box-shadow:inset 0 0 0 3px #41dfaa}
 .browser-scanner-outline polygon{fill:#25c88a2a;stroke:#41dfaa;stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .browser-scanner-focus{position:absolute;width:48px;height:48px;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 2px #155d41;animation:scanner-focus-pulse .38s ease-out}
 @keyframes scanner-focus-pulse{from{opacity:.4;transform:translate(-50%,-50%) scale(1.5)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
