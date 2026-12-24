@@ -1901,22 +1901,15 @@ async function runAppAction(action,id,value){try{
     break;
   }
   case 'select-file':{
-    if((value==='material-files'||value==='next-files')&&state.importMode==='material'){
-      const batch=state.importRecords,account=state.accountId;
-      const valid=()=>state.route==='import'&&state.importRecords===batch&&state.accountId===account;
-      const {MaterialFiles}=await import('./react-material-files.jsx');
-      if(valid())openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
-        onAlbum:()=>{if(valid()){closeOverlay();fileInput.removeAttribute('capture');fileInput.click();}},
-        continuation:value==='next-files'?state.fileContinuation:null,
-        onFinish:async (rows,rest,ignored)=>{
-          if(rest&&state.fileContinuation&&value!=='next-files')throw Error('请先完成上一份文件的剩余批次。');
-          if(!valid()||rows.length+batch.length>12)throw Error('导入批次已变化，请重新选择。');
-          if(value==='next-files'||rest)state.fileContinuation=rest;
-          closeOverlay();
-          const notice=[ignored&&('已跳过 '+ignored+' 个非图片文件'),rest&&('还有 '+rest.count+' 项将在后续批次导入')].filter(Boolean);
-          if(notice.length)toast(notice.join('，'));
-          await receiveImportPhotos(rows.map(row=>row.file),{pages:rows});
-        }}));
+    if(value==='next-files'&&state.importMode==='material'){
+      if(state.fileContinuation)await prepareMaterialFiles(state.fileContinuation,true);
+      break;
+    }
+    if(value==='material-files'&&state.importMode==='material'){
+      // Keep the native picker in the initiating tap (including iOS Safari).
+      fileInput.accept='image/*,application/pdf,application/zip,application/x-zip-compressed,.pdf,.zip';
+      fileInput.removeAttribute('capture');
+      fileInput.click();
       break;
     }
     if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}
@@ -1926,7 +1919,7 @@ async function runAppAction(action,id,value){try{
         maxPhotos:Math.max(0,12-state.importRecords.length),onClose:closeOverlay,
         onFinish:async(files,cameraCorners)=>{closeOverlay();return receiveImportPhotos(files,{cameraCorners});}
       }));
-    }else{fileInput.removeAttribute('capture');fileInput.click();}
+    }else{fileInput.accept='image/*';fileInput.removeAttribute('capture');fileInput.click();}
     break;
   }
   case 'preview-crop':if(state.editingPaperCorners)await previewCorrection();else{state.paperAdjustmentOriginalCorners=state.paperCorners?structuredClone(state.paperCorners):null;state.editingPaperCorners=true;render();}break;case 'confirm-import':{
@@ -5465,7 +5458,44 @@ async function receiveAlbum(files){
   }
   return receiveImportPhotos(photos.slice(0,room));
 }
-fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveAlbum(files);};
+async function prepareMaterialFiles(selection,resuming=false){
+  const batch=state.importRecords,account=state.accountId;
+  const valid=()=>state.route==='import'&&state.importMode==='material'&&state.importRecords===batch&&state.accountId===account;
+  const {MaterialFiles}=await import('./react-material-files.jsx');
+  if(!valid())return;
+  openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
+    selection,onFinish:async(rows,rest,ignored)=>{
+      if(rest&&state.fileContinuation&&!resuming)throw Error('请先完成上一份文件的剩余批次。');
+      if(!valid()||rows.length+batch.length>12)throw Error('导入批次已变化，请重新选择。');
+      if(resuming||rest)state.fileContinuation=rest;
+      closeOverlay();
+      const notice=[ignored&&('已跳过 '+ignored+' 个非图片文件'),rest&&('还有 '+rest.count+' 项将在后续批次导入')].filter(Boolean);
+      if(notice.length)toast(notice.join('，'));
+      await receiveImportPhotos(rows.map(row=>row.file),{pages:rows});
+    }}));
+}
+async function receivePickedFiles(files){
+  if(!files.length)return;
+  try{
+    if(state.importMode!=='material'||files.every(f=>/^image\/(png|jpeg|webp|heic|heif)$/i.test(f.type)&&!/\.(pdf|zip)$/i.test(f.name)))
+      return await receiveAlbum(files);
+    const manual=!!document.querySelector('#view .material-manual input:checked');
+    await prepareMaterialFiles({files,manual});
+  }catch(error){toast(explainUserError(error,'读取素材文件'));}
+}
+fileInput.onchange=()=>{const files=[...(fileInput.files||[])];fileInput.value='';void receivePickedFiles(files);};
+function acceptMaterialTransfer(event){
+  const data=event.clipboardData||event.dataTransfer;
+  if(!data||state.route!=='import'||state.importMode!=='material'||state.importSaving||
+    !document.querySelector('#view [data-val="material-files"]:not(:disabled)')||
+    document.querySelector('.cloud-admin-backdrop')||event.target.closest?.('input,textarea,[contenteditable=true]'))return;
+  if(event.type==='dragover'){
+    if([...data.types].includes('Files'))event.preventDefault();
+  }else if(data.files.length){
+    event.preventDefault();void receivePickedFiles([...data.files]);
+  }
+}
+for(const type of ['dragover','drop','paste'])document.addEventListener(type,acceptMaterialTransfer);
 workFileInput.onchange=async()=>{const file=workFileInput.files?.[0];workFileInput.value='';if(!file)return;if(file.type.startsWith('image/')){await receiveImportPhotos([file]);return;}
   try{await importEditableFile(file);}
   catch(error){console.error(error);toast('可编辑作品导入失败：'+error.message);}

@@ -2608,6 +2608,10 @@ export function SettingsAIPage({settings,preferences,onAction}){
   </SettingsDetailShell>;
 }
 
+function MaterialFileOptions(){
+  return <label className="material-manual"><input type="checkbox"/>手动选择 PDF 页或 ZIP 图片</label>;
+}
+
 export function ImportSimplePage({state,onAction}){
   const button=(name,label,value,kind='btn')=><button className={kind} data-act={name} data-val={value}
     data-react-action="true" onClick={()=>onAction(name,null,value)}>{label}</button>;
@@ -2629,12 +2633,14 @@ export function ImportSimplePage({state,onAction}){
       <p>每张图片或每页 PDF 保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
         {state.importMode==='material'?button('select-file','添加素材','material-files','btn'):button('select-file','添加图片','gallery','btn')}</div>
+      <MaterialFileOptions/>
       <small>默认设为非消耗品，之后可在素材详情中修改。</small>
     </div>
   </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong></div>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
         {state.importMode==='material'?button('select-file','添加素材','material-files','btn'):button('select-file','添加图片','gallery','btn')}</div></div>
+    {state.importMode==='material'&&<MaterialFileOptions/>}
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
         <div className="photo-preview import-demo-preview"><img
@@ -2951,6 +2957,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
               onClick={()=>onAction('select-file',null,'material-files')} disabled={state.importRecords.length>=12}>添加素材</button>:
             <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true"
               onClick={()=>onAction('select-file',null,'gallery')} disabled={state.importRecords.length>=12}>添加图片</button>}</div></div>
+      {state.importMode==='material'&&<MaterialFileOptions/>}
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
@@ -3193,6 +3200,7 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
           {state.importSaving?'正在保存…':`保存 ${snapshot?`${records.length} 个快照`:work?`${records.length} 个作品`:`${count} 个素材`}`}
         </button>
       </div>
+      {state.importDirect&&records.length<12&&<MaterialFileOptions/>}
       {state.importSaveProgress?<p className="import-save-progress" role="status">{state.importSaveProgress}</p>:null}
       <div className="review-batch-settings">{!work&&!snapshot&&!state.importDirect?<div className="review-default review-batch-mode"><strong>本批记录方式</strong>
         <select aria-label="本批记录方式" value={intakeBatch.mode==='per-photo'?'per-photo':'batch'}

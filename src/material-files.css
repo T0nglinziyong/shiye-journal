@@ -6,5 +6,3 @@
 .material-file-list label{display:flex;align-items:center;gap:10px;min-height:44px;overflow-wrap:anywhere;border-bottom:1px solid #e2e6dd}
 .material-file-list input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#405e4b}
 .material-files [role=alert]{font-size:14px;color:#95482e}
-.material-files .material-manual{display:flex;align-items:center;gap:8px;font-size:14px}.material-files .material-manual input{width:18px;height:18px;accent-color:#405e4b}
-.material-source-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
