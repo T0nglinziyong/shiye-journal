@@ -37,7 +37,7 @@ try{
     HTMLAnchorElement.prototype.click=function(){window.__downloadNames.push(this.download);return click.call(this);};
   })()`);
   await click('.mobile-editor-more','.mobile-editor-more-menu');
-  await click('.mobile-editor-more-menu>button:nth-child(5)');
+  await click('.mobile-editor-more-menu>button:nth-child(4)');
   await evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu button')].find(button=>button.textContent.includes('Goodnotes'))?.click()`);
   for(let attempt=0;attempt<100&&!await evaluate('window.__goodnotesDownloads.length');attempt++)await sleep(100);
   const file=await evaluate(`(async()=>{
@@ -58,7 +58,7 @@ try{
   const native=unzipSync(members['Goodnotes 导出测试.goodnotes']);
   assert.deepEqual([...native['schema.pb']],[8,24]);
   await click('.mobile-editor-more','.mobile-editor-more-menu');
-  await click('.mobile-editor-more-menu>button:nth-child(5)');
+  await click('.mobile-editor-more-menu>button:nth-child(4)');
   await evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu button')].find(button=>button.textContent.includes('PowerPoint'))?.click()`);
   for(let attempt=0;attempt<100&&!await evaluate('window.__pptxDownloads.length');attempt++)await sleep(100);
   assert.deepEqual(await evaluate('window.__downloadNames'),['Goodnotes 导出测试.zip','Goodnotes 导出测试.pptx']);
