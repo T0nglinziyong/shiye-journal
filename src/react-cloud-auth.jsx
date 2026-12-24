@@ -7,7 +7,7 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 let loginRoot;
 function LoginGate({status,statusKind='info',statusRevision=0,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
-  onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onSwitchAccount,
+  onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onLoginIntent,
   oauthProviders=[],onRetry,retryReady=false}){
   const [busy,setBusy]=useState(false);
   const [mode,setMode]=useState('password');
@@ -74,15 +74,13 @@ function LoginGate({status,statusKind='info',statusRevision=0,visible,onLogin,on
       <p className="cloud-opening-status">{status||'正在打开你的素材库…'}</p>
       {retryReady?<button className="cloud-opening-retry" type="button" disabled={busy}
         onClick={async()=>{setBusy(true);try{await onRetry();}finally{setBusy(false);}}}>立即重试</button>:null}
-      {retryReady&&onSwitchAccount?<button className="cloud-opening-switch" type="button"
-        disabled={busy} onClick={onSwitchAccount}>切换账号</button>:null}
     </div>
   </main>;
   return <main className="cloud-login">
     <section className="panel"><h1>{mode==='signup'?'注册拾页':testSite?'登录拾页测试站':'登录拾页'}</h1>
       <p>{testSite?'测试站仅供已授权用户使用。':'注册后即可使用自己的素材库与服务器分割功能。'}</p>
-      <form data-login hidden={!visible} onSubmit={submit} onInvalid={showInvalid}
-        onInputCapture={()=>{setFieldError(null);setDismissedError(true);}}>
+      <form data-login hidden={!visible} onFocusCapture={onLoginIntent} onPointerDownCapture={onLoginIntent} onSubmit={submit} onInvalid={showInvalid}
+        onInputCapture={()=>{onLoginIntent?.();setFieldError(null);setDismissedError(true);}}>
         {mode!=='signup'&&<div className="cloud-login-modes" role="tablist" aria-label="登录方式">
           {[['password','密码'],['email','邮箱验证码'],['phone','短信验证码']].map(([id,label])=><button
             key={id} type="button" role="tab" aria-selected={mode===id} disabled={busy}
@@ -124,7 +122,7 @@ function LoginGate({status,statusKind='info',statusRevision=0,visible,onLogin,on
         className={statusKind==='error'?'cloud-login-error':undefined}
         role={statusKind==='error'?'alert':'status'}>{status}</p>:null}
       {visible&&retryReady?<button className="cloud-login-link" type="button"
-        onClick={onSwitchAccount}>切换账号</button>:null}
+        disabled={busy} onClick={onRetry}>重新连接</button>:null}
       {visible&&oauthProviders.length?<div className="cloud-login-oauth"><p>其他已绑定的登录方式</p>
         {oauthProviders.map(provider=><button className="btn" type="button" key={provider.id}
           disabled={busy} onClick={()=>onOAuth(provider.id)}>{provider.label}登录</button>)}
