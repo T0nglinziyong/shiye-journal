@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {selectCapturedPaperCorners,validCameraCorners} from '../src/camera-paper-corners.js';
+import {selectCapturedPaperCorners,validCameraCorners,trackCameraCorners} from '../src/camera-paper-corners.js';
 
 const camera=[{x:.1,y:.1},{x:.9,y:.1},{x:.9,y:.9},{x:.1,y:.9}];
 
@@ -14,4 +14,16 @@ test('post-capture refinement is used only when it agrees with the camera frame'
   assert.equal(selectCapturedPaperCorners(null,close),close);
   assert.equal(selectCapturedPaperCorners(camera,null),camera);
   assert.equal(validCameraCorners([{x:0,y:0}]),false);
+});
+
+test('single-frame insert or dropout cannot move the outline or trigger a capture',()=>{
+  const a=trackCameraCorners(null,camera);
+  const inner=camera.map(p=>({x:p.x*.5+.25,y:p.y*.5+.25}));
+  for(const noise of [null,inner]){
+    const held=trackCameraCorners(a,noise);
+    assert.equal(held.outline,camera);
+    assert.equal(held.capture,null);
+    assert.deepEqual(trackCameraCorners(held,camera).capture,camera);
+    assert.equal(trackCameraCorners(held,noise).outline,noise);
+  }
 });
