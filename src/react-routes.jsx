@@ -621,7 +621,7 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
     {includeCustom&&!includeNone?<option value="custom">自定义背景尺寸</option>:null}</>;
 }
 
-function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
+function ImportPaperSizeAdjuster({width,height,disabled,onChange,children}){
   const [draft,setDraft]=useState({width:String(width),height:String(height)});
   const [locked,setLocked]=useState(true);
   const ratio=useRef(width>0&&height>0?width/height:1);
@@ -638,6 +638,11 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
     onChange('customImportSize',next);
   };
   return <div className="import-custom-size">
+    <div className="import-paper-size-row">
+      {children}
+      <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
+      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
+    </div>
     {['width','height'].map(axis=><div className="import-paper-size-field" key={axis}>
       <label htmlFor={`import-paper-${axis}`}>{axis==='width'?'宽':'高'}</label>
       <span className="import-paper-number"><input id={`import-paper-${axis}`} type="number" min="0" max="10000" step="0.1" value={draft[axis]}
@@ -652,8 +657,7 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
         value={Number(draft[axis])||0} disabled={disabled}
         onChange={event=>commit(axis,event.target.value)}/>
     </div>)}
-    <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
-      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
+
   </div>;
 }
 
@@ -2624,15 +2628,13 @@ export function ImportSimplePage({state,onAction}){
     <div className="import-direct-intro-card"><h1>直接导入素材</h1>
       <p>每张图片或每页 PDF 保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
-        {button('select-file','添加图片','gallery','btn')}
-        {state.importMode==='material'&&button('select-file','文件与链接','material-files','btn')}</div>
+        {state.importMode==='material'?button('select-file','添加素材','material-files','btn'):button('select-file','添加图片','gallery','btn')}</div>
       <small>默认设为非消耗品，之后可在素材详情中修改。</small>
     </div>
   </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong></div>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
-        {button('select-file','添加图片','gallery','btn')}
-        {state.importMode==='material'&&button('select-file','文件与链接','material-files','btn')}</div></div>
+        {state.importMode==='material'?button('select-file','添加素材','material-files','btn'):button('select-file','添加图片','gallery','btn')}</div></div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
         <div className="photo-preview import-demo-preview"><img
@@ -2944,9 +2946,11 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong></div>
         <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>拾页相机</button>
-          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>添加图片</button>
-          {state.importMode==='material'&&<button className="btn" data-act="select-file" data-val="material-files" data-react-action="true"
-            onClick={()=>onAction('select-file',null,'material-files')} disabled={state.importRecords.length>=12}>文件与链接</button>}</div></div>
+          {state.importMode==='material'?
+            <button className="btn primary" data-act="select-file" data-val="material-files" data-react-action="true"
+              onClick={()=>onAction('select-file',null,'material-files')} disabled={state.importRecords.length>=12}>添加素材</button>:
+            <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true"
+              onClick={()=>onAction('select-file',null,'gallery')} disabled={state.importRecords.length>=12}>添加图片</button>}</div></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
@@ -2995,14 +2999,14 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <div className="import-paper-size-heading"><label htmlFor="paper-size">{snapshot?'页面规格':'纸张尺寸'}</label>
             {!snapshot&&!matching?<button type="button" className="import-paper-rerun" disabled={busy} onClick={()=>onAction('import-recalibrate-recognize')}>重新校正识别</button>:null}</div>
-          <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
           <ImportPaperSizeAdjuster key={state.importIndex}
             width={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportWidth)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[0]}
             height={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportHeight)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[1]}
-            disabled={busy} onChange={onSettingChange}/>
+            disabled={busy} onChange={onSettingChange}>
+            <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
+          </ImportPaperSizeAdjuster>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">启用更细颗粒度分割<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier===false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',!event.target.checked)}/></label>
-              <label className="toggle-row">智能轮廓优化<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>
@@ -3179,9 +3183,9 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
     <section className="import-review" data-react-page="importReview" aria-busy={!!state.importSaving}>
       <h1>{snapshot?'确认导入快照':work?'确认导入作品':'确认要保存的素材'}</h1>
       <div className="review-actions">
-        {state.importDirect?<button className="btn" data-act="select-file" data-val="gallery"
+        {state.importDirect?<button className="btn" data-act="select-file" data-val="material-files"
           disabled={!!state.importSaving||records.length>=12}
-          onClick={action('select-file',null,'gallery')}>＋ 继续添加照片</button>:
+          onClick={action('select-file',null,'material-files')}>＋ 继续添加素材</button>:
         <button className="btn" data-act="import-back" data-react-action="true"
           disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>}
         <button className="btn primary" data-act="confirm-import" data-react-action="true"

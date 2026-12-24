@@ -41,9 +41,9 @@ try{
   if(process.env.SHIYE_TEST_POSTPROCESS){
     const baseline=await b.evaluate(`({count:document.querySelectorAll('.import-candidate-tile').length,
       source:document.querySelector('#crop-preview img')?.src,jobs:window.__SHIYE_UI_CLOUD__.state.jobRequests.length})`);
-    if(!await b.evaluate(`document.querySelector('#import-fill-mask-holes')?.closest('label')?.textContent.includes('智能轮廓优化')`))
-      throw Error('Missing smart contour switch');
-    for(const selector of ['#import-fill-mask-holes','#import-fill-mask-holes','#import-merge-carrier']){
+    if(await b.evaluate(`!!document.querySelector('#import-fill-mask-holes')`))
+      throw Error('Import must use the contour preference without a per-photo switch');
+    for(const selector of ['#import-merge-carrier']){
       await b.click(selector);
       for(let attempt=0;attempt<300;attempt++){
         if(await b.evaluate(`document.querySelector('.import-inspect')?.getAttribute('aria-busy')==='false'`))break;

@@ -5,31 +5,6 @@ const ext=name=>name.split('.').pop().toLowerCase();
 function checkSize(bytes){
   if(!Number.isSafeInteger(bytes)||bytes<0||bytes>limit)throw Error('文件过大，请分批选择，每批最多 64 MB。');
 }
-export function fileURL(text){
-  const link=text.match(/https:\/\/[^\s<>"，。]+/i)?.[0];
-  if(!link)throw Error('请粘贴 HTTPS 图片、PDF 或 ZIP 文件直链。');
-  const url=new URL(link);
-  if(url.username||url.password)throw Error('链接不能包含账号或密码。');
-  if(/(^|\.)(xiaohongshu\.com|xhslink\.com|taobao\.com|tmall\.com|tb\.cn|taobao\.cn)$/i.test(url.hostname))
-    throw Error('这是分享页面。请在原应用中保存有权使用的图片，再选择文件或粘贴图片。');
-  return url;
-}
-export async function downloadMaterial(text,signal){
-  const url=fileURL(text);
-  const response=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer',mode:'cors'});
-  const type=response.headers.get('content-type')?.split(';')[0]||'';
-  if(!response.ok||!response.body||type.startsWith('text/'))throw Error('无法读取文件，请先保存到设备后再选择。');
-  checkSize(Number(response.headers.get('content-length')));
-  const reader=response.body.getReader(),chunks=[];
-  try{
-    let bytes=0;
-    while(true){
-      const {value,done}=await reader.read();if(done)break;
-      bytes+=value.length;checkSize(bytes);chunks.push(value);
-    }
-  }finally{await reader.cancel().catch(()=>{});}
-  return new File(chunks,url.pathname.split('/').pop()||'素材',{type});
-}
 async function imageFile(blob,name){
   const header=new Uint8Array(await blob.slice(0,12).arrayBuffer());
   const signature=String.fromCharCode(...header);

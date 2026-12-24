@@ -68,7 +68,7 @@ function resolve(){
  if($('.library-view-menu:not([hidden])'))return tap(groupOption,'按系列查看','选「分组」，按系列浏览素材。')
  switch(page){
   case 'home':return tap(add,'添加素材',phone()?'点底部「＋」打开添加菜单。':'点顶部「添加」打开菜单。')
-  case 'add':return tap(gallery,'选择照片','点「添加图片」，可选电子图或实拍照。')
+  case 'add':return tap('[data-val="material-files"]','添加素材','点「添加素材」，可选相册图片、PDF 或 ZIP。')
   case 'split':return [
    tell('[data-act="manual-import-box"]','核对分割结果','用「调整框选」补选或修正。','下一步','[data-act="manual-import-box"]'),
    tell('.toggle-row:has(#import-merge-carrier)','拆分整张贴纸','要单独收录底纸上的每枚贴纸，可开启【更细颗粒度分割】。','下一步','.toggle-row:has(#import-merge-carrier)'),
