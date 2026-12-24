@@ -1,11 +1,23 @@
 import {defineConfig} from 'vite';
+import {cp} from 'node:fs/promises';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export default defineConfig(({mode})=>({
   // The preview files live under /test in the shared static host. Relative
   // assets also work when its custom domain rewrites / to that directory.
   base:process.env.VITE_SHIYE_SITE_MODE==='test'?'./':'/',
-  plugins:['ui-test','browser-test'].includes(mode)?[{
+  plugins:[{
+    // PDF.js resolves named resources at runtime, including CJK character maps.
+    // Ship them locally with their licenses, outside the app's startup precache.
+    name:'material-pdf-resources',apply:'build',
+    async writeBundle({dir}){
+      for(const part of ['cmaps','standard_fonts','wasm']){
+        await cp(join('node_modules/pdfjs-dist',part),join(dir,'pdf-resources',part),
+          {recursive:true,filter:path=>!path.includes('quickjs-eval')});
+      }
+    }
+  },...(['ui-test','browser-test'].includes(mode)?[{
     name:'cloudbase-ui-fixture',enforce:'pre',
     resolveId(source,importer){
       if(source==='./cloud-session.js'&&importer?.includes('/src/'))
@@ -13,7 +25,7 @@ export default defineConfig(({mode})=>({
       if(mode==='browser-test'&&source==='./cloud-auth-ui.js'&&importer?.includes('/src/'))
         return fileURLToPath(new URL('./tests/fixtures/browser-cloud-auth.js',import.meta.url));
     }
-  }]:[],
+  }]:[])],
   // ZIP is loaded by a dynamic import during backup/storage browser checks.
   // Pre-bundle it before Vite serves the page; otherwise first use triggers a
   // full dev-page reload in fresh CI, detaching the browser's CDP target.

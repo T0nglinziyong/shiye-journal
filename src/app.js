@@ -1901,6 +1901,18 @@ async function runAppAction(action,id,value){try{
     break;
   }
   case 'select-file':{
+    if(value==='material-files'&&state.importMode==='material'){
+      const batch=state.importRecords,account=state.accountId;
+      const valid=()=>state.route==='import'&&state.importRecords===batch&&state.accountId===account;
+      const {MaterialFiles}=await import('./react-material-files.jsx');
+      if(valid())openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
+        onFinish:async rows=>{
+          if(!valid()||rows.length+batch.length>12)throw Error('导入批次已变化，请重新选择。');
+          closeOverlay();
+          await receiveImportPhotos(rows.map(row=>row.file),{pages:rows});
+        }}));
+      break;
+    }
     if(value==='files'&&state.importMode==='work'){workFileInput.click();break;}
     if(value==='camera'){
       const {BrowserScanner}=await import('./react-browser-scanner.jsx');
@@ -5400,7 +5412,7 @@ async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
  try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
-async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
+async function receiveImportPhotos(files,{cameraCorners=[],pages=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
   if(state.importDirect){
     const start=state.importRecords.length;
     for(const [offset,file] of images.entries()){
@@ -5419,6 +5431,8 @@ async function receiveImportPhotos(files,{cameraCorners=[]}={}){const images=[..
   if(cloudEnabled&&state.importMode!=='snapshot'&&(publicSite||isUseMaterialsMode(state.importMode)||
       isComputeRecognition(state.importRecognition||state.preferences.recognition)))prepareCompute();
   saveActiveImportRecord();const start=state.importRecords.length;for(const [offset,file] of images.entries())state.importRecords.push({file,url:URL.createObjectURL(file),confirmed:false,selectedCandidates:[],selection:[],candidates:[],
+  ...(pages[offset]?.width?{corners:wholePhotoCorners(),paperSize:'custom',paperOrientation:'auto',
+    customImportWidth:pages[offset].width,customImportHeight:pages[offset].height,balanceLight:false}:{}),
   cameraCorners:validCameraCorners(cameraCorners[offset])?structuredClone(cameraCorners[offset]):null,
   // Existing-material use only needs a corrected photo and the indexed library.
   ...(isUseMaterialsMode(state.importMode)?{recognition:'auto',candidateDiscovery:'legacy'}:
