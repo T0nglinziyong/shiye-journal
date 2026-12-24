@@ -1901,14 +1901,19 @@ async function runAppAction(action,id,value){try{
     break;
   }
   case 'select-file':{
-    if(value==='material-files'&&state.importMode==='material'){
+    if((value==='material-files'||value==='next-files')&&state.importMode==='material'){
       const batch=state.importRecords,account=state.accountId;
       const valid=()=>state.route==='import'&&state.importRecords===batch&&state.accountId===account;
       const {MaterialFiles}=await import('./react-material-files.jsx');
       if(valid())openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
-        onFinish:async rows=>{
+        continuation:value==='next-files'?state.fileContinuation:null,
+        onFinish:async (rows,rest,ignored)=>{
+          if(rest&&state.fileContinuation&&value!=='next-files')throw Error('请先完成上一份文件的剩余批次。');
           if(!valid()||rows.length+batch.length>12)throw Error('导入批次已变化，请重新选择。');
+          if(value==='next-files'||rest)state.fileContinuation=rest;
           closeOverlay();
+          const notice=[ignored&&('已跳过 '+ignored+' 个非图片文件'),rest&&('还有 '+rest.count+' 项将在后续批次导入')].filter(Boolean);
+          if(notice.length)toast(notice.join('，'));
           await receiveImportPhotos(rows.map(row=>row.file),{pages:rows});
         }}));
       break;
@@ -2005,9 +2010,9 @@ async function runAppAction(action,id,value){try{
     {const destination=state.importMode==='match'?'library':state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});}break;
   case 'import-exit-cancel':state.importExitPending=false;render();break;
   case 'import-exit-confirm':{const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});break;}
-  case 'import-continue':if(state.importStep==='done'){const direct=state.importDirect;resetImportBatch();state.importDirect=direct;
+  case 'import-continue':if(state.importStep==='done'){const direct=state.importDirect,rest=state.fileContinuation;resetImportBatch();state.importDirect=direct;state.fileContinuation=rest;
     if(direct)state.importIntake={batch:{mode:'new',lastBatchMode:'new'},photos:{}};
-    render();}break;
+    render();if(rest)await handle('select-file',null,'next-files');}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
   case 'import-recalibrate-recognize':await recalibrateAndRecognizeImport();break;
   case 'rotate-photo':await rotateImportPhoto();break;
@@ -4387,6 +4392,7 @@ function scheduleImportBackgroundMatch(){
   queueMicrotask(scheduleImportBackgroundMatch);
 }
 function resetImportBatch(){
+  state.fileContinuation=null;
   // Dispose only photo-owned resources, not the shared model/Worker. Saved
   // library images have independent object URLs maintained by the store.
   state.importLoadGeneration=(state.importLoadGeneration||0)+1;
@@ -5793,6 +5799,7 @@ async function init(user,{resetPending=false,afterAccountReset=false,onFirstView
   if(resetPending)cloudResumer.suspend();
   const accountId=user?.id||'browser';
   if(state.accountId&&state.accountId!==accountId){
+    state.fileContinuation=null;
     closeTutorial();
     backgroundCreation.dispose();state.aiBusy=false;state.aiProgress='';state.aiPreviewURL=null;state.aiResultDraftID=null;
     navigationScope=null;

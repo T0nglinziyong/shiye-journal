@@ -2619,7 +2619,7 @@ export function ImportSimplePage({state,onAction}){
       `已记录 ${state.importMatchedStockCount||0} 次素材使用。`:state.importPending?'内容已安全暂存。云端同步将在后台完成，可以放心返回继续使用。':'内容已经保存。你可以返回查看，也可以继续添加下一批照片。'}</p>
     {cloudClassificationPending?<p className="import-done-helper">素材同步后会在云端自动分类；结果到达前仍可继续使用。</p>:null}
     <div className="review-actions import-done-actions">{button('import-exit',`返回${destination}`)}
-      {button('import-continue','继续导入',null,matching?'btn':'btn primary')}</div>
+      {button('import-continue',state.fileContinuation?'继续导入（剩余 '+state.fileContinuation.count+' 项）':'继续导入',null,matching?'btn':'btn primary')}</div>
   </div></section>:state.importDirect?<section className="import-intro import-direct-intro" data-react-page="importDirect">
     <div className="import-direct-intro-card"><h1>直接导入素材</h1>
       <p>每张图片或每页 PDF 保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
