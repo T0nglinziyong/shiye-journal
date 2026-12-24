@@ -1,8 +1,19 @@
-.cloud-admin-panel.material-files{display:flex;flex-direction:column;gap:12px;width:min(440px,94vw);max-height:85dvh;overflow:auto;padding:20px}
-.material-files .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
+.cloud-admin-panel.material-files{display:flex;flex-direction:column;gap:9px;width:min(740px,94vw);max-height:90dvh;overflow:auto;padding:16px}
+.material-files .dialog-head,.material-file-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;flex:none}
 .material-files h2{font-size:18px;margin:0}
-.material-files small{color:#657264;font-size:13px;line-height:1.6}
-.material-file-list{overflow:auto;min-height:64px;max-height:39dvh;overscroll-behavior:contain}
-.material-file-list label{display:flex;align-items:center;gap:10px;min-height:44px;overflow-wrap:anywhere;border-bottom:1px solid #e2e6dd}
-.material-file-list input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#405e4b}
+.material-files small{color:#657264;font-size:13px;line-height:1.4;flex:none}
+.material-document{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.material-file-list{overflow:auto;min-height:64px;overscroll-behavior:contain}
+.material-file-list label,.material-file-actions label{display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
+.material-file-list:not(.page-grid) label{border-bottom:1px solid #e2e6dd}
+.material-files input[type=checkbox]{width:19px;height:19px;margin:0;flex:none;accent-color:#405e4b}
+.material-file-actions .btn{flex:1;min-height:44px}
+.material-file-actions label{padding-right:8px}
+.material-file-list.page-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;grid-auto-rows:max-content;align-content:start}
+.page-grid label{position:relative;flex-direction:column;gap:4px;padding:5px;border-radius:10px;background:#f3f4ee;border:1px solid transparent;font-size:12px}
+.page-grid label:has(:checked){border-color:#527660;background:#e7efe5}
+.page-grid input{position:absolute;top:5px;right:5px;box-shadow:0 0 0 2px #fff;border-radius:4px}
+.page-grid img{display:block;width:100%;height:auto;aspect-ratio:4/5}
+.page-grid span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .material-files [role=alert]{font-size:14px;color:#95482e}
+@media(min-width:540px){.material-file-list.page-grid{grid-template-columns:repeat(auto-fill,minmax(106px,1fr))}}
