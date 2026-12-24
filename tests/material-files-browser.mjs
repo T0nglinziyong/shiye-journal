@@ -70,8 +70,12 @@ try{
        scroll:list.scrollHeight>list.clientHeight};
    })()`);
    console.log(stats);
-   assert.ok(stats.first>95&&stats.step>=stats.first&&stats.visible>=9&&stats.visible<26&&stats.columns===3&&stats.scroll&&stats.actions.length===2);
-   await click('.material-file-actions input');
+   assert.ok(stats.first>95&&stats.step>=stats.first&&stats.visible>=9&&stats.visible<26&&stats.columns===3&&stats.scroll&&stats.actions.join(',')==='取消,完成,全选,清空');
+   await click('.material-file-actions button:last-child');
+   assert.ok(await evaluate('document.querySelector(".material-files .primary").disabled'));
+   await click('.material-file-actions button:first-of-type');
+   assert.equal(await evaluate('document.querySelectorAll(".page-grid input:checked").length'),26);
+   await click('.material-file-actions button:last-child');
    assert.ok(await evaluate('document.querySelector(".material-files .primary").disabled'));
    await evaluate(`[...document.querySelectorAll('.page-grid input')].forEach((el,i)=>{if(i%2===0)el.click()})`);
  }

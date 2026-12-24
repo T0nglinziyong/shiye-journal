@@ -4,11 +4,13 @@
 .material-files small{color:#657264;font-size:13px;line-height:1.4;flex:none}
 .material-document{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .material-file-list{overflow:auto;min-height:64px;overscroll-behavior:contain}
-.material-file-list label,.material-file-actions label{display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
+.material-file-list label{display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere;cursor:pointer}
 .material-file-list:not(.page-grid) label{border-bottom:1px solid #e2e6dd}
 .material-files input[type=checkbox]{width:19px;height:19px;margin:0;flex:none;accent-color:#405e4b}
-.material-file-actions .btn{flex:1;min-height:44px}
-.material-file-actions label{padding-right:8px}
+.material-file-actions{font-size:14px}
+.material-file-actions strong{margin-right:auto}
+.material-file-actions button{color:#375e4b;background:none;border:0;font:inherit;padding:0 8px;min-height:38px}
+.material-file-actions button:disabled{opacity:.45}
 .material-file-list.page-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;grid-auto-rows:max-content;align-content:start}
 .page-grid label{position:relative;flex-direction:column;gap:4px;padding:5px;border-radius:10px;background:#f3f4ee;border:1px solid transparent;font-size:12px}
 .page-grid label:has(:checked){border-color:#527660;background:#e7efe5}

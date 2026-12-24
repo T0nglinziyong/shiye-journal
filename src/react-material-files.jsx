@@ -48,9 +48,17 @@ export function MaterialFiles({limit,onClose,onFinish,selection}){
   return <div className="cloud-admin-backdrop collection-overlay">
     <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
       onKeyDown={e=>{if(e.key==='Escape')onClose();}}>
-      <div className="dialog-head"><h2>{source?(pages?'选择 PDF 页面':'选择素材'):'准备素材'}</h2>
-        <button className="btn" autoFocus onClick={onClose}>取消</button></div>
+      <div className="dialog-head">
+        <button className="btn" autoFocus onClick={onClose}>取消</button>
+        <h2>{source?(pages?'选择 PDF 页面':'选择素材'):'准备素材'}</h2>
+        <button className="btn primary" disabled={!!busy||!selected.length} onClick={confirm}>完成</button>
+      </div>
       {source?<>{single&&<small className="material-document">{selection.files[0].name}</small>}
+        <div className="material-file-actions">
+          <strong>已选 {selected.length} / {source.items.length}</strong>
+          <button disabled={!!busy||all} onClick={()=>select(source.items)}>全选</button>
+          <button disabled={!!busy||!selected.length} onClick={()=>select([])}>清空</button>
+        </div>
         {!!source.ignored&&<small>已跳过 {source.ignored} 个不支持的文件。</small>}
         <div className={'material-file-list'+(pages?' page-grid':'')}>{source.items.map((row,i)=>
           <label key={i} title={row.name}><input type="checkbox" checked={selected.includes(row)}
@@ -59,11 +67,6 @@ export function MaterialFiles({limit,onClose,onFinish,selection}){
             {row.preview&&<PagePreview row={row}/>}
             <span>{single?'第 '+row.page+' 页':row.name}</span></label>)}</div>
         {selected.length>limit&&<small>本批导入 {limit} 项，保存后可继续导入剩余 {selected.length-limit} 项。</small>}
-        <div className="material-file-actions">
-          <label><input type="checkbox" checked={all} disabled={!!busy}
-            onChange={()=>select(all?[]:source.items)}/>全选</label>
-          <button className="btn primary" disabled={!!busy||!selected.length} onClick={confirm}>
-            继续导入（{selected.length}）</button></div>
       </>:null}
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
     </section>
