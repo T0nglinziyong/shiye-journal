@@ -208,3 +208,14 @@ test('material import and matching use the same selection and review card struct
  assert.equal((importedReview.match(/class="review-material-meta"/g)||[]).length,3);
  assert.equal((importedReview.match(/50 × 80 mm/g)||[]).length,3);
 });
+
+test('an empty server result ends waiting and leaves manual selection available',()=>{
+ const state={importMode:'material',importStep:'inspect',importIndex:0,assets:[],series:[],
+   importRecords:[{url:'photo.jpg',correctedURL:'page.jpg',computeRawCandidates:[],candidates:[],prefetchStatus:'ready'}],
+   correctedURL:'page.jpg',importURL:'photo.jpg',importCandidates:[],importCandidateData:[],importCandidateURLs:[],
+   importCandidateSelection:new Set(),importSamMergeSelection:new Set(),paperSize:'a4',preferences:{recognition:'fastsam-sam2-small'}};
+ const html=renderToStaticMarkup(createElement(inspection,{state,format:String,onAction:()=>{},onSettingChange:()=>{}}));
+ assert.match(html,/已完成分割 · 未找到素材/);
+ assert.doesNotMatch(html,/等待素材识别/);
+ assert.match(html,/调整框选.*手动画框/);
+});

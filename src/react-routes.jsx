@@ -2952,7 +2952,7 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
           onClick={()=>onRemoveRecord(index)}>移除</button></div>)}</div>
-      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
+      <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 {state.importIndex+1}</h2><small className="import-processing" role="status">{state.importProcessing||(matching?matchInspectionProgress(activeMatch,candidates.length):snapshot?state.correctedURL?'已完成页面校正':'等待页面校正':candidates.length?work?'已完成页面校正与区域识别':'已完成分割 · '+candidates.length+' 件候选素材':activeMatch?.computeRawCandidates?.length===0?'已完成分割 · 未找到素材':'等待素材识别')}</small></div><div className="photo-preparation-content">
         <div className="import-preparation-heading"><h3>{previewing?'查看校正结果':state.editingPaperCorners||snapshot?'调整页面边框':'检查照片'}</h3>
           <div className="import-view-actions">
             {!snapshot&&!matching?<div className="import-view-switch" aria-label="切换分割视图">
@@ -2989,6 +2989,8 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
           </div>
           {!snapshot&&!matching?<small className="import-action-hint" role="status">{state.importSamMerging?draft?.message||(canSplit&&candidates[splitIndex]?.deferSplitSources?
             `可拆分为 ${splitCount} 件，点「拆分」预览。`:'点选区域后选择合并或拆分。'):
+            !busy&&!candidates.length&&activeMatch?.computeRawCandidates?.length===0?
+            <>未找到素材。可点 <strong>调整框选</strong> 手动画框，或重新拍摄。</>:
             <>对结果不满意？用 <strong>区域编辑</strong> 调整分割颗粒度；有遗漏或边界不准时，用 <strong>调整框选</strong> 重新识别。</>}</small>:null}
         </>}
       </div></section>

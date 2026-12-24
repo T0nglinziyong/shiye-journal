@@ -4818,6 +4818,7 @@ async function previewCrop(){
   // Swift leaves unreliable automatic results empty; work import still saves
   // the page as its locked base, without inventing a full-page material.
   if(await refreshImportCandidates(regions)){
+    if(record.computeRawCandidates?.length===0&&!regions.length)record.prefetchStatus='ready';
     // No expensive work remains. Unlock before the first candidate render;
     // users must not wait for another full-page render to confirm the photo.
     state.importProcessing='';render();
