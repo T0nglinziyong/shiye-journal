@@ -7,7 +7,7 @@ const publicSite=import.meta.env?.VITE_SHIYE_SITE_MODE==='public';
 
 let loginRoot;
 function LoginGate({status,statusKind='info',statusRevision=0,visible,onLogin,onSendOtp,onVerifyOtp,onResetPassword,
-  onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onLoginIntent,
+  onConfirmReset,onSignup,onConfirmSignup,testSite=false,onOAuth,onLoginIntent,offerLogin,onShowLogin,
   oauthProviders=[],onRetry,retryReady=false}){
   const [busy,setBusy]=useState(false);
   const [mode,setMode]=useState('password');
@@ -74,6 +74,7 @@ function LoginGate({status,statusKind='info',statusRevision=0,visible,onLogin,on
       <p className="cloud-opening-status">{status||'正在打开你的素材库…'}</p>
       {retryReady?<button className="cloud-opening-retry" type="button" disabled={busy}
         onClick={async()=>{setBusy(true);try{await onRetry();}finally{setBusy(false);}}}>立即重试</button>:null}
+      {offerLogin?<button type="button" className="cloud-opening-switch" onClick={onShowLogin}>使用其他账号登录</button>:null}
     </div>
   </main>;
   return <main className="cloud-login">

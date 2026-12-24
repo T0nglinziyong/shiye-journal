@@ -73,7 +73,8 @@ test('temporary verification failure allows login and reconnects on network reco
   },async()=>({data:{session:{}}}));
   await module.startCloudSession(async(_user,{onFirstView})=>{ready++;onFirstView();});
   assert.equal(state.gate.screen,'connection');
-  assert.equal(state.gate.visible,true);
+  assert.equal(state.gate.visible,false);
+  assert.equal(state.gate.offerLogin,true);
   assert.equal(state.app.hidden,true);
   window.dispatchEvent(new Event('online'));
   await new Promise(resolve=>setTimeout(resolve,20));
@@ -117,8 +118,9 @@ test('slow recovery offers login and cannot override a new sign-in',async()=>{
   const opened=[];
   const old=module.startCloudSession(async(user,{onFirstView})=>{opened.push(user.id);onFirstView();});
   await new Promise(resolve=>setTimeout(resolve,900));
+  assert.equal(state.gate.offerLogin,true);
+  state.gate.onShowLogin();
   assert.equal(state.gate.visible,true);
-  state.gate.onLoginIntent();
   state.client.auth.signInWithPassword=async()=>({error:null});
   await state.gate.onLogin('new','placeholder');
   resolveOld({user:{id:'old'},account:{username:'old'}});
@@ -151,4 +153,39 @@ test('editing the login form cancels further automatic recovery',async()=>{
   await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(calls,1);
   assert.equal(state.gate.screen,'login');
+});
+
+test('a stale session renews once and must pass account checks again',async()=>{
+  let checks=0,refreshes=0,ready=0;
+  const state=fixture(async()=>{
+    if(++checks===1)throw Object.assign(Error('expired'),{status:401});
+    return {user:{id:'owner'},account:{username:'owner'}};
+  },async()=>({data:{session:{}}}));
+  state.client.auth.refreshSession=async()=>{refreshes++;return {data:{session:{}}};};
+  await module.startCloudSession(async(_user,{onFirstView})=>{ready++;onFirstView();});
+  assert.deepEqual([checks,refreshes,ready],[2,1,1]);
+});
+
+test('a denied renewal requires login and never opens private data',async()=>{
+  const state=fixture(async()=>{throw Object.assign(Error('expired'),{status:401});},
+    async()=>({data:{session:{}}}));
+  state.client.auth.refreshSession=async()=>({error:{code:'invalid_grant'}});
+  await module.startCloudSession(async()=>assert.fail('opened app'));
+  assert.equal(state.gate.screen,'login');
+  assert.equal(state.app.hidden,true);
+});
+
+test('an offline renewal recovers on page restore without signing out',async()=>{
+  let checks=0,opened=0;
+  const state=fixture(async()=>{
+    if(++checks===1)throw Object.assign(Error('expired'),{status:503,remoteStatus:401});
+    return {user:{id:'owner'},account:{username:'owner'}};
+  },async()=>({data:{session:{}}}));
+  state.client.auth.refreshSession=async()=>({error:{status:503}});
+  state.client.auth.signOut=async()=>assert.fail('signed out');
+  await module.startCloudSession(async(_user,{onFirstView})=>{opened++;onFirstView();});
+  assert.equal(state.gate.visible,false);
+  window.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(opened,1);
 });

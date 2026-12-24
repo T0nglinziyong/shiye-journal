@@ -37,9 +37,10 @@ export async function startCloudSession(onReady){
     Object.assign(gate,next);renderLoginGate({...gate,
     onLogin:login,onSendOtp:sendOtp,onVerifyOtp:verifyOtp,onResetPassword:resetPassword,
     onConfirmReset:confirmReset,onSignup:signup,onConfirmSignup:confirmSignup,testSite,
-    onOAuth:oauthLogin,onLoginIntent,oauthProviders,onRetry:retry});};
+    onOAuth:oauthLogin,onLoginIntent,onShowLogin:onLoginIntent,oauthProviders,onRetry:retry});};
   const clearRetry=()=>{clearTimeout(retryTimer);retryTimer=null;};
   const stopRetry=()=>{clearRetry();window.removeEventListener('online',retryOnResume);
+    window.removeEventListener('pageshow',retryOnResume);
     window.removeEventListener('focus',retryOnResume);
     document.removeEventListener('visibilitychange',retryOnResume);};
   const maxAutoRetries=3;
@@ -53,11 +54,12 @@ export async function startCloudSession(onReady){
   }
   function retryOnResume(event){
     if(connected||gate.screen!=='connection'||document.hidden||navigator.onLine===false)return;
-    if(event.type==='online')retryAttempt=0;
+    if(event.type==='online'||event.persisted||event.type==='visibilitychange')retryAttempt=0;
     if(retryAttempt>=maxAutoRetries)return;
     clearRetry();void connect();
   }
   window.addEventListener('online',retryOnResume);
+  window.addEventListener('pageshow',retryOnResume);
   window.addEventListener('focus',retryOnResume);
   document.addEventListener('visibilitychange',retryOnResume);
   async function sessionState(){
@@ -72,14 +74,36 @@ export async function startCloudSession(onReady){
     }catch{return 'unknown';}
     finally{clearTimeout(timer);}
   }
-  let generation=0;
+  let generation=0,renewing=null;
+  // Only the SDK owns credentials. A refresh mutates its session, so let it
+  // settle before starting a different login on the same client.
+  async function verifyIdentity(session,current){
+    const verify=()=>requireCloudUser({withAccount:true});
+    try{return await verify();}
+    catch(error){
+      if(!current()||(error.status!==401&&error.remoteStatus!==401))throw error;
+      if(session==='unknown')session=await sessionState();
+      if(!current()||session!=='present'||!client.auth.refreshSession){
+        if(session==='unknown')throw Object.assign(Error('会话核对未完成'),{status:503});
+        throw error;
+      }
+      renewing??=client.auth.refreshSession().finally(()=>{renewing=null;});
+      const result=await renewing;
+      if(result?.error||!result?.data?.session){
+        const denied=result?.error?.status===401||result?.error?.code==='invalid_grant';
+        throw Object.assign(Error('登录续期未完成'),{status:denied?401:503});
+      }
+      if(current())return verify();
+    }
+  }
   function onLoginIntent(){
-    if(!gate.visible||gate.screen!=='connection')return;
+    if((!gate.visible&&!gate.offerLogin)||gate.screen!=='connection')return;
     // Once a user starts typing, a late response must not open the old account.
     generation++;connecting=null;clearRetry();
-    showGate({screen:'login',retryReady:false,status:''});
+    showGate({screen:'login',visible:true,offerLogin:false,retryReady:false,status:''});
   }
   async function ensureClient(){
+    if(renewing)await renewing.catch(()=>{});
     if(client)return;
     await prepareCloudClient();
     client=cloudClient();
@@ -88,28 +112,32 @@ export async function startCloudSession(onReady){
     if(connecting)return connecting;
     clearRetry();
     if(afterSignIn)retryAttempt=0;
+    let session=afterSignIn?'present':'unknown';
     const id=++generation;
     const current=()=>id===generation;
     const loginForm=()=>showGate({screen:'login',visible:true,retryReady:false,status:'请登录以继续使用拾页。'});
-    showGate({screen:'connection',visible:!afterSignIn&&gate.visible,
+    showGate({screen:'connection',offerLogin:false,visible:!afterSignIn&&gate.visible,
       status:'正在恢复登录状态…',retryReady:false});
     // Slow SDK loading and session checks must not block the login form.
     const fallback=setTimeout(()=>{
-      if(current()&&!gate.visible)showGate({visible:true,status:'正在恢复登录状态，也可以直接登录。'});
+      if(current()&&!gate.visible){
+        if(session==='present')showGate({status:'正在恢复上次登录，无需重新输入密码。',offerLogin:true});
+        else showGate({visible:true,status:'正在恢复登录状态，也可以直接登录。'});
+      }
     },800);
     connecting=(async()=>{
       try{
         await ensureClient();
         if(!current())return false;
         if(!afterSignIn){
-          const session=await sessionState();
+          session=await sessionState();
           if(!current())return false;
           if(session==='absent'){loginForm();return false;}
         }
-        const identity=await requireCloudUser({withAccount:true});
+        const identity=await verifyIdentity(session,current);
         if(!current())return false;
         clearTimeout(fallback);
-        showGate({visible:false,status:'正在核对账号权限…'});
+        showGate({visible:false,offerLogin:false,status:'正在核对账号权限…'});
         await enter(identity);
         connected=true;stopRetry();
         return true;
@@ -119,9 +147,10 @@ export async function startCloudSession(onReady){
           if(error.status===401)loginForm();
           else showGate({screen:'login',visible:true,retryReady:false,status:error.message||'账号暂不可用',error:true});
         }else{
-          showGate({screen:'connection',visible:true,retryReady:true,status:navigator.onLine===false?
+          const remember=session==='present'&&!gate.visible;
+          showGate({screen:'connection',visible:!remember,offerLogin:remember,retryReady:true,status:navigator.onLine===false?
             '网络已断开，联网后会自动重试。':retryAttempt>=maxAutoRetries?
-            '暂时无法恢复登录，请重新连接或直接登录。':'正在重试，也可以直接登录。'});
+            '暂时无法恢复登录，请重新连接或直接登录。':remember?'正在重试恢复上次登录…':'正在重试，也可以直接登录。'});
           scheduleRetry();
         }
         return false;
