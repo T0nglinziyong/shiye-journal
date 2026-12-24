@@ -621,7 +621,7 @@ function PaperSizeOptions({includeNone=false,includeCustom=true}){
     {includeCustom&&!includeNone?<option value="custom">自定义背景尺寸</option>:null}</>;
 }
 
-function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
+function ImportPaperSizeAdjuster({width,height,disabled,onChange,children}){
   const [draft,setDraft]=useState({width:String(width),height:String(height)});
   const [locked,setLocked]=useState(true);
   const ratio=useRef(width>0&&height>0?width/height:1);
@@ -638,6 +638,11 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
     onChange('customImportSize',next);
   };
   return <div className="import-custom-size">
+    <div className="import-paper-size-row">
+      {children}
+      <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
+      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
+    </div>
     {['width','height'].map(axis=><div className="import-paper-size-field" key={axis}>
       <label htmlFor={`import-paper-${axis}`}>{axis==='width'?'宽':'高'}</label>
       <span className="import-paper-number"><input id={`import-paper-${axis}`} type="number" min="0" max="10000" step="0.1" value={draft[axis]}
@@ -652,8 +657,7 @@ function ImportPaperSizeAdjuster({width,height,disabled,onChange}){
         value={Number(draft[axis])||0} disabled={disabled}
         onChange={event=>commit(axis,event.target.value)}/>
     </div>)}
-    <label className="import-paper-size-lock">锁定宽高比<input type="checkbox" checked={locked} disabled={disabled}
-      onChange={event=>{if(event.target.checked){const w=Number(draft.width),h=Number(draft.height);ratio.current=w>0&&h>0?w/h:1;}setLocked(event.target.checked);}}/></label>
+
   </div>;
 }
 
@@ -2995,14 +2999,14 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
         <div className="inspector-scroll">{!matching?<div className="inspector-settings">
           <div className="import-paper-size-heading"><label htmlFor="paper-size">{snapshot?'页面规格':'纸张尺寸'}</label>
             {!snapshot&&!matching?<button type="button" className="import-paper-rerun" disabled={busy} onClick={()=>onAction('import-recalibrate-recognize')}>重新校正识别</button>:null}</div>
-          <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
           <ImportPaperSizeAdjuster key={state.importIndex}
             width={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportWidth)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[0]}
             height={state.paperSize==='custom'||state.paperSize==='none'?Number(state.customImportHeight)||0:importPaperDimensions({...state,bitmap:state.importBitmap,corners:state.paperCorners})[1]}
-            disabled={busy} onChange={onSettingChange}/>
+            disabled={busy} onChange={onSettingChange}>
+            <select id="paper-size" disabled={busy} value={state.paperSize?.startsWith('custom:')?'custom':state.paperSize} onChange={event=>onSettingChange('paperSize',event.target.value)}><PaperSizeOptions includeNone/></select>
+          </ImportPaperSizeAdjuster>
           {snapshot?<label className="toggle-row">校正白纸色偏<input id="balance-light" type="checkbox" disabled={busy} checked={!!state.balanceLight} onChange={event=>onRecognitionSettingChange('balanceLight',event.target.checked)}/></label>:null}
           {!snapshot?<><label className="toggle-row">启用更细颗粒度分割<input id="import-merge-carrier" type="checkbox" disabled={busy} checked={state.importMergeSharedCarrier===false} onChange={event=>onRecognitionSettingChange('importMergeSharedCarrier',!event.target.checked)}/></label>
-              <label className="toggle-row">智能轮廓优化<input id="import-fill-mask-holes" type="checkbox" disabled={busy} checked={state.importFillMaskHoles!==false} onChange={event=>onRecognitionSettingChange('importFillMaskHoles',event.target.checked)}/></label>
               </>:null}
           {!snapshot?<>
             <button className="import-default-action" id="save-import-defaults" type="button" onClick={()=>onAction("import-save-defaults")}>将当前参数设为以后导入的默认值</button>

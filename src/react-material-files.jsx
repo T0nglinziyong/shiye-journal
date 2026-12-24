@@ -1,9 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {downloadMaterial,materialSources,readSelection} from './material-files.js';
+import {materialSources,readSelection} from './material-files.js';
 import './material-files.css';
 
 export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuation}){
-  const [source,setSource]=useState(null),[selected,select]=useState([]),[link,setLink]=useState('');
+  const [source,setSource]=useState(null),[selected,select]=useState([]);
   const [manual,setManual]=useState(false);
   const [busy,status]=useState(''),[error,report]=useState('');
   const input=useRef(),lifetime=useRef(new AbortController()),active=useRef(null),working=useRef(false);
@@ -12,7 +12,7 @@ export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuatio
     if(working.current)return;
     working.current=true;report('');
     try{await action(lifetime.current.signal);}
-    catch(e){report(e.name==='TypeError'?'链接无法直接读取，请保存文件后上传。':e.message||'读取失败，请检查文件。');}
+    catch(e){report(e.message||'读取失败，请检查文件。');}
     finally{working.current=false;status('');}
   }
   useEffect(()=>{if(continuation)open(continuation.files,continuation.offset);},[]);
@@ -23,7 +23,7 @@ export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuatio
   function open(files,offset=0){
     return run(async signal=>{
       status('正在读取文件…');
-      const inputs=files||[await downloadMaterial(link,signal)];
+      const inputs=files;
       const next=await materialSources(inputs);
       if(signal.aborted){await next.close();return;}
       active.current=next;
@@ -69,13 +69,7 @@ export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuatio
         </div>
         <small>支持图片、PDF 和图片 ZIP 包，也可拖入或粘贴图片。超过 {limit} 项自动分批。</small>
         <label className="material-manual"><input type="checkbox" disabled={!!busy} checked={manual} onChange={e=>setManual(e.target.checked)}/>手动选择文件中的页面或图片</label>
-        <details>
-          <summary>从链接导入</summary>
-          <small>仅支持无需登录、允许直接读取的 HTTPS 图片、PDF 或 ZIP。小红书笔记、淘宝商品等分享页请先保存图片或截图。</small>
-          <input type="url" aria-label="文件直链" value={link} onChange={e=>setLink(e.target.value)} placeholder="粘贴 HTTPS 文件直链"/>
-          <button className="btn" disabled={!!busy||!link.trim()} onClick={()=>open()}>读取链接</button>
-        </details>
-        <small>文件与链接导入限 64 MB，动图保留静态画面。</small>
+        <small>文件导入限 64 MB，动图保留静态画面。</small>
       </>}
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
     </section>

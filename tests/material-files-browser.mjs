@@ -26,7 +26,7 @@ try{
  await wait('[data-val="material-files"]');
  assert.ok(await evaluate(`document.querySelector('[data-val="material-files"]').getBoundingClientRect().right<=innerWidth`));
  await click('[data-val="material-files"]','.material-files');
- assert.equal(await evaluate('document.querySelector("details[open]")===null'),true);
+ assert.equal(await evaluate('document.querySelector(".material-files input[type=url]")===null && !document.querySelector(".material-files").textContent.includes("链接")'),true);
  if(album){
    await evaluate('window.albumClicked=false;document.querySelector("#file-input").click=()=>window.albumClicked=true');
    await click('.material-source-actions .primary');
@@ -59,7 +59,19 @@ try{
  await click('.material-files .primary');
    await wait('.queue-card');
    assert.equal(await evaluate('document.querySelectorAll(".queue-card").length'),1);
-   console.log('PASS: PDF page enters material inspection');
+   await wait('#paper-size');
+   for(const width of [320,375,768,1280]){
+     await command('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:width<700});
+     await b.sleep(100);
+     const layout=await evaluate(`(()=>{
+       const size=document.querySelector('#paper-size').getBoundingClientRect();
+       const lock=document.querySelector('.import-paper-size-lock').getBoundingClientRect();
+       return {width:size.width,aligned:Math.abs(size.top+size.height/2-lock.top-lock.height/2)<3,
+         fits:size.right<=lock.left&&lock.right<=innerWidth,removed:!document.querySelector('#import-fill-mask-holes')};
+     })()`);
+     assert.ok(layout.aligned&&layout.fits&&layout.removed&&layout.width>65,JSON.stringify({width,layout}));
+   }
+   console.log('PASS: paper size and ratio lock aligned from 320 to 1280px');
  }else{
  await wait('.review-direct-batch,.material-files [role=alert]',12000);
  assert.equal(await evaluate('document.querySelectorAll(".review-direct-item").length'),multiple?12:3,await evaluate('document.querySelector(".material-files")?.innerText'));

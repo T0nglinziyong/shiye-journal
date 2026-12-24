@@ -2,14 +2,9 @@
 .material-files .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
 .material-files h2{font-size:18px;margin:0}
 .material-files small{color:#657264;font-size:13px;line-height:1.6}
-.material-files input[type=url]{display:block;width:100%;margin-top:8px}
 .material-file-list{overflow:auto;min-height:64px;max-height:39dvh;overscroll-behavior:contain}
 .material-file-list label{display:flex;align-items:center;gap:10px;min-height:44px;overflow-wrap:anywhere;border-bottom:1px solid #e2e6dd}
 .material-file-list input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#405e4b}
 .material-files [role=alert]{font-size:14px;color:#95482e}
 .material-files .material-manual{display:flex;align-items:center;gap:8px;font-size:14px}.material-files .material-manual input{width:18px;height:18px;accent-color:#405e4b}
 .material-source-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.material-files details{border-block:1px solid #e2e6dd;padding:12px 0}
-.material-files summary{cursor:pointer;font-size:15px;font-weight:600;color:#385946}
-.material-files details small{display:block;margin-top:10px}
-.material-files details .btn{width:100%;margin-top:10px}
