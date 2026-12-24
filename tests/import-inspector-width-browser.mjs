@@ -15,7 +15,7 @@ try{
       const a=buttons[0]?.getBoundingClientRect(),c=buttons[1]?.getBoundingClientRect();
       return {labels:buttons.map(button=>button.textContent.trim()),gap:c?.left-a?.right,
         rows:c?.top-a?.top,document:document.documentElement.scrollWidth,viewport:innerWidth};})()`);
-    assert.deepEqual(empty.labels,['拾页相机','添加图片']);
+    assert.deepEqual(empty.labels,['拾页相机','添加素材']);
     assert.ok(Math.abs(empty.gap-8)<2&&Math.abs(empty.rows)<2,JSON.stringify(empty));
     assert.ok(empty.document<=empty.viewport+2,JSON.stringify(empty));
   }

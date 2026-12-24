@@ -6,7 +6,8 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const pdf=await PDFDocument.create();
 for(const size of [[200,100],[100,200]])pdf.addPage(size).drawRectangle({width:60,height:60,color:rgb(1,0,0)});
-const multiple=process.argv.includes('--multiple');
+const album=process.argv.includes('--album');
+const multiple=album||process.argv.includes('--multiple');
 if(multiple)for(let i=0;i<10;i++)pdf.addPage([50,50]).drawRectangle({width:10+i,height:20,color:rgb(0,1,0)});
 const bytes=await pdf.save();
 const writer=new ZipWriter(new Uint8ArrayWriter(),{useWebWorkers:false});
@@ -25,6 +26,21 @@ try{
  await wait('[data-val="material-files"]');
  assert.ok(await evaluate(`document.querySelector('[data-val="material-files"]').getBoundingClientRect().right<=innerWidth`));
  await click('[data-val="material-files"]','.material-files');
+ assert.equal(await evaluate('document.querySelector("details[open]")===null'),true);
+ if(album){
+   await evaluate('window.albumClicked=false;document.querySelector("#file-input").click=()=>window.albumClicked=true');
+   await click('.material-source-actions .primary');
+   assert.equal(await evaluate('window.albumClicked'),true);
+   await evaluate(`(async()=>{
+     const canvas=document.createElement('canvas');canvas.width=100;canvas.height=90;
+     const ctx=canvas.getContext('2d'),dt=new DataTransfer();
+     for(let i=0;i<13;i++){
+       ctx.fillStyle='hsl('+i*25+' 70% 50%)';ctx.fillRect(0,0,100,90);
+       dt.items.add(new File([await new Promise(r=>canvas.toBlob(r))],i+'.png',{type:'image/png'}));
+     }
+     const input=document.querySelector('#file-input');input.files=dt.files;input.dispatchEvent(new Event('change'));
+   })()`);
+ }else{
  if(normal)await click('.material-manual input');
  await evaluate(`(()=>{
  const dt=new DataTransfer();
@@ -34,6 +50,7 @@ try{
  const input=document.querySelector('.material-files input[type=file]');
  input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
  })()`);
+ }
  if(normal){
  await wait('.material-file-list,.material-files [role=alert]',12000);
  assert.equal(await evaluate('document.querySelectorAll(".material-file-list label").length'),3,await evaluate('document.querySelector(".material-files").innerText'));
@@ -56,6 +73,6 @@ try{
    console.log('PASS: remaining item continues in second batch');
  }
  assert.deepEqual(b.errors,[]);
- if(!normal)console.log('PASS: mobile ZIP and both PDF pages automatically reach review');
+ if(!normal&&!album)console.log('PASS: mobile ZIP and both PDF pages automatically reach review');
 }catch(e){console.log(b.errors,b.consoleMessages.slice(-3),await evaluate('document.body.innerText.slice(-400)'));throw e;}
 finally{await b.close();}

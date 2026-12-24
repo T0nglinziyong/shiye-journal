@@ -2624,15 +2624,13 @@ export function ImportSimplePage({state,onAction}){
     <div className="import-direct-intro-card"><h1>直接导入素材</h1>
       <p>每张图片或每页 PDF 保存为一件完整素材，无需抠图。上传后可为整批选择系列和入库记录。</p>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
-        {button('select-file','添加图片','gallery','btn')}
-        {state.importMode==='material'&&button('select-file','文件与链接','material-files','btn')}</div>
+        {state.importMode==='material'?button('select-file','添加素材','material-files','btn'):button('select-file','添加图片','gallery','btn')}</div>
       <small>默认设为非消耗品，之后可在素材详情中修改。</small>
     </div>
   </section>:<section className="import-inspect import-empty-inspect" data-react-page="importInspection">
     <div className="import-queue"><div><strong>0 张照片</strong></div>
       <div className="import-photo-add">{button('select-file','拾页相机','camera','btn primary')}
-        {button('select-file','添加图片','gallery','btn')}
-        {state.importMode==='material'&&button('select-file','文件与链接','material-files','btn')}</div></div>
+        {state.importMode==='material'?button('select-file','添加素材','material-files','btn'):button('select-file','添加图片','gallery','btn')}</div></div>
     <div className="inspect-columns"><section className="panel import-preparation"><div className="import-photo-title"><h2>照片 1</h2><small>等待添加照片</small></div>
       <div className="photo-preparation-content"><h3>检查照片</h3>
         <div className="photo-preview import-demo-preview"><img
@@ -2944,9 +2942,11 @@ export function ImportInspectionPage({state,format,onAction,onSettingChange,asse
     <section className={`import-inspect ${snapshot?'import-snapshot-inspect':''} ${matching?'import-match-inspect':''} ${landscapePreview?'is-landscape-photo':''}`} data-react-page="importInspection" aria-busy={!!state.importProcessing}>
       <div className="import-queue"><div><strong>{state.importRecords.length} 张照片</strong></div>
         <div className="import-photo-add"><button className="btn" data-act="select-file" data-val="camera" data-react-action="true" onClick={()=>onAction("select-file",null,"camera")} disabled={state.importRecords.length>=12}>拾页相机</button>
-          <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true" onClick={()=>onAction("select-file",null,"gallery")} disabled={state.importRecords.length>=12}>添加图片</button>
-          {state.importMode==='material'&&<button className="btn" data-act="select-file" data-val="material-files" data-react-action="true"
-            onClick={()=>onAction('select-file',null,'material-files')} disabled={state.importRecords.length>=12}>文件与链接</button>}</div></div>
+          {state.importMode==='material'?
+            <button className="btn primary" data-act="select-file" data-val="material-files" data-react-action="true"
+              onClick={()=>onAction('select-file',null,'material-files')} disabled={state.importRecords.length>=12}>添加素材</button>:
+            <button className="btn primary" data-act="select-file" data-val="gallery" data-react-action="true"
+              onClick={()=>onAction('select-file',null,'gallery')} disabled={state.importRecords.length>=12}>添加图片</button>}</div></div>
       <div className="queue-strip">{state.importRecords.map((record,index)=><div key={index} className="queue-card"><button className={`queue-item ${index===state.importIndex?'active':''}`}
         data-act="import-switch" data-id={index} data-react-action="true" onClick={()=>onAction("import-switch",String(index))}><img src={record.url} alt=""/><span>照片 {index+1}<small>{record.confirmed?'已确认':matching?record.prefetchStatus==='ready'?'照片已准备':record.prefetchStatus==='running'?'后台校正中':'待校正':snapshot?'待检查':record.prefetchStatus==='running'?'后台识别中':record.prefetchStatus==='ready'?`${record.candidates.length} 件已预识别`:record.candidates?.length?`${record.candidates.length} 件素材`:'待识别'}</small></span></button>
         <button type="button" className="queue-remove" aria-label={`移除照片 ${index+1}`}
@@ -3179,9 +3179,9 @@ export function ImportReviewPage({state,format,onAction,onSeriesChange,onWorkTit
     <section className="import-review" data-react-page="importReview" aria-busy={!!state.importSaving}>
       <h1>{snapshot?'确认导入快照':work?'确认导入作品':'确认要保存的素材'}</h1>
       <div className="review-actions">
-        {state.importDirect?<button className="btn" data-act="select-file" data-val="gallery"
+        {state.importDirect?<button className="btn" data-act="select-file" data-val="material-files"
           disabled={!!state.importSaving||records.length>=12}
-          onClick={action('select-file',null,'gallery')}>＋ 继续添加照片</button>:
+          onClick={action('select-file',null,'material-files')}>＋ 继续添加素材</button>:
         <button className="btn" data-act="import-back" data-react-action="true"
           disabled={!!state.importSaving} onClick={action('import-back')}>‹ 返回检查照片</button>}
         <button className="btn primary" data-act="confirm-import" data-react-action="true"

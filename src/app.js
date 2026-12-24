@@ -1906,6 +1906,7 @@ async function runAppAction(action,id,value){try{
       const valid=()=>state.route==='import'&&state.importRecords===batch&&state.accountId===account;
       const {MaterialFiles}=await import('./react-material-files.jsx');
       if(valid())openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
+        onAlbum:()=>{if(valid()){closeOverlay();fileInput.removeAttribute('capture');fileInput.click();}},
         continuation:value==='next-files'?state.fileContinuation:null,
         onFinish:async (rows,rest,ignored)=>{
           if(rest&&state.fileContinuation&&value!=='next-files')throw Error('请先完成上一份文件的剩余批次。');
@@ -2012,7 +2013,9 @@ async function runAppAction(action,id,value){try{
   case 'import-exit-confirm':{const destination=state.importReturnRoute||'library';resetImportBatch();route(destination,{back:true,replaceHistory:true});break;}
   case 'import-continue':if(state.importStep==='done'){const direct=state.importDirect,rest=state.fileContinuation;resetImportBatch();state.importDirect=direct;state.fileContinuation=rest;
     if(direct)state.importIntake={batch:{mode:'new',lastBatchMode:'new'},photos:{}};
-    render();if(rest)await handle('select-file',null,'next-files');}break;
+    render();
+    if(rest?.album){state.fileContinuation=null;await receiveAlbum(rest.album);}
+    else if(rest)await handle('select-file',null,'next-files');}break;
   case 'manual-import-box':await openManualImportBox();break;case 'readjust-paper':state.showCorrectionPreview=false;state.editingPaperCorners=true;discardPaperPreview();render();break;case 'cancel-paper-adjust':cancelPaperAdjustment();break;case 'apply-paper-preview':await applyPaperPreview();break;
   case 'import-recalibrate-recognize':await recalibrateAndRecognizeImport();break;
   case 'rotate-photo':await rotateImportPhoto();break;
@@ -5448,7 +5451,21 @@ async function receiveImportPhotos(files,{cameraCorners=[],pages=[]}={}){const i
   if(state.importMode==='match')void prepareImportMatchIndex(state.importRecords[start])
     .catch(error=>console.warn('素材特征预热待匹配时重试',error));
   await switchImportRecord(start,true);return true;}catch(e){console.error(e);recordRuntimeIssue('handled',e,'import',{phase:'import'});toast(explainUserError(e,'照片处理'));return false;}}
-fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveImportPhotos(files);};
+async function receiveAlbum(files){
+  if(state.importMode!=='material')return receiveImportPhotos(files);
+  const photos=files.filter(file=>file.type.startsWith('image/'));
+  const room=Math.max(0,12-state.importRecords.length);
+  if(photos.length>room&&state.fileContinuation){
+    toast('请先完成当前文件的剩余批次，再添加这组照片。');return;
+  }
+  const album=photos.slice(room);
+  if(album.length){
+    state.fileContinuation={album,count:album.length};
+    toast('本批先处理 '+room+' 张，完成后可继续导入剩余 '+album.length+' 张。');
+  }
+  return receiveImportPhotos(photos.slice(0,room));
+}
+fileInput.onchange=async()=>{const files=[...(fileInput.files||[])];fileInput.value='';await receiveAlbum(files);};
 workFileInput.onchange=async()=>{const file=workFileInput.files?.[0];workFileInput.value='';if(!file)return;if(file.type.startsWith('image/')){await receiveImportPhotos([file]);return;}
   try{await importEditableFile(file);}
   catch(error){console.error(error);toast('可编辑作品导入失败：'+error.message);}

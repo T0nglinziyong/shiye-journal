@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {downloadMaterial,materialSources,readSelection} from './material-files.js';
 import './material-files.css';
 
-export function MaterialFiles({limit,direct,onClose,onFinish,continuation}){
+export function MaterialFiles({limit,direct,onClose,onFinish,onAlbum,continuation}){
   const [source,setSource]=useState(null),[selected,select]=useState([]),[link,setLink]=useState('');
   const [manual,setManual]=useState(false);
   const [busy,status]=useState(''),[error,report]=useState('');
@@ -43,11 +43,11 @@ export function MaterialFiles({limit,direct,onClose,onFinish,continuation}){
     return run(signal=>submit(source.items.filter(item=>selected.includes(item)),signal));
   }
   return <div className="cloud-admin-backdrop collection-overlay">
-    <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="文件与链接"
+    <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
       onKeyDown={e=>{if(e.key==='Escape')onClose();}}
       onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!source&&e.dataTransfer.files.length)open([...e.dataTransfer.files]);}}
       onPaste={e=>{if(!source&&e.clipboardData.files.length){e.preventDefault();open([...e.clipboardData.files]);}}}>
-      <div className="dialog-head"><h2>{source?'选择素材':'文件与链接'}</h2>
+      <div className="dialog-head"><h2>{source?'选择素材':'添加素材'}</h2>
         <button className="btn" autoFocus onClick={onClose}>取消</button></div>
       {source?<><div className="dialog-head"><strong>已选 {selected.length} / {limit}</strong>
         <button className="btn" disabled={!!busy} onClick={()=>select(selected.length?[]:source.items.slice(0,limit))}>
@@ -63,12 +63,19 @@ export function MaterialFiles({limit,direct,onClose,onFinish,continuation}){
       </>:<>
         <input hidden ref={input} type="file" multiple accept=".pdf,.zip,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,application/pdf,application/zip"
           onChange={e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);}}/>
-        <button className="btn primary" disabled={!!busy} onClick={()=>input.current.click()}>选择文件</button>
-        <small>支持图片、多页 PDF 和图片 ZIP 包。可拖入或粘贴图片。默认全部导入，超过 {limit} 项分批处理。文件合计不超过 64 MB，动图保留静态画面。</small>
-        <label className="material-manual"><input type="checkbox" disabled={!!busy} checked={manual} onChange={e=>setManual(e.target.checked)}/>手动选择页面或图片</label>
-        <label>文件直链<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="粘贴 https:// 链接"/></label>
-        <small>小红书、淘宝等分享页请先保存图片或截图，再选取或粘贴。</small>
-        <button className="btn" disabled={!!busy||!link.trim()} onClick={()=>open()}>读取链接</button>
+        <div className="material-source-actions">
+          <button className="btn primary" disabled={!!busy} onClick={onAlbum}>从相册选择</button>
+          <button className="btn" disabled={!!busy} onClick={()=>input.current.click()}>选择文件</button>
+        </div>
+        <small>支持图片、PDF 和图片 ZIP 包，也可拖入或粘贴图片。超过 {limit} 项自动分批。</small>
+        <label className="material-manual"><input type="checkbox" disabled={!!busy} checked={manual} onChange={e=>setManual(e.target.checked)}/>手动选择文件中的页面或图片</label>
+        <details>
+          <summary>从链接导入</summary>
+          <small>仅支持无需登录、允许直接读取的 HTTPS 图片、PDF 或 ZIP。小红书笔记、淘宝商品等分享页请先保存图片或截图。</small>
+          <input type="url" aria-label="文件直链" value={link} onChange={e=>setLink(e.target.value)} placeholder="粘贴 HTTPS 文件直链"/>
+          <button className="btn" disabled={!!busy||!link.trim()} onClick={()=>open()}>读取链接</button>
+        </details>
+        <small>文件与链接导入限 64 MB，动图保留静态画面。</small>
       </>}
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
     </section>
