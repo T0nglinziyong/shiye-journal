@@ -53,6 +53,7 @@
     "eventsource-parser": "4.1.1",
     "fabric": "^7.4.0",
     "fflate": "0.8.2",
+    "heic-to": "1.6.7",
     "idb": "8.0.3",
     "lucide": "1.48.0",
     "mqtt": "^5.16.1",
@@ -67,6 +68,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "roughjs": "4.6.6",
-    "undici": "7.30.2"
+    "undici": "7.30.2",
+    "utif": "3.1.0"
   }
 }

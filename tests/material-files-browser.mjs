@@ -4,6 +4,7 @@ import {ZipWriter,Uint8ArrayWriter,Uint8ArrayReader} from '@zip.js/zip.js';
 import {browserHarness} from './browser-harness.mjs';
 import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
+const zipOnly=process.argv.includes('--zip');
 const pdf=await PDFDocument.create();
 for(const size of [[200,100],[100,200]])pdf.addPage(size).drawRectangle({width:60,height:60,color:rgb(1,0,0)});
 const grid=process.argv.includes('--grid');
@@ -12,7 +13,7 @@ const multiple=grid||album||process.argv.includes('--multiple');
 if(multiple)for(let i=0;i<(grid?24:10);i++)pdf.addPage([50,50]).drawRectangle({width:10+i,height:20,color:rgb(0,1,0)});
 const bytes=await pdf.save();
 const writer=new ZipWriter(new Uint8ArrayWriter(),{useWebWorkers:false});
-await writer.add('folder/test.png',new Uint8ArrayReader(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')));
+for(const filename of zipOnly?['01-素材.png','子目录/02-贴纸.png','03-便签.png']:['folder/test.png'])await writer.add(filename,new Uint8ArrayReader(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')));
 await writer.add('readme.txt',new Uint8ArrayReader(new Uint8Array(1)));
 const archive=await writer.close();
 const b=await browserHarness('shiye-material-files',process.env.SHIYE_TEST_URL||'http://127.0.0.1:4793',
@@ -51,7 +52,7 @@ try{
  await evaluate(`(()=>{
  const dt=new DataTransfer();
  const file=(data,name)=>new File([Uint8Array.from(atob(data),x=>x.charCodeAt(0))],name);
- dt.items.add(file('${Buffer.from(bytes).toString('base64')}','sample.pdf'));
+ if(!${zipOnly})dt.items.add(file('${Buffer.from(bytes).toString('base64')}','sample.pdf'));
  if(!${grid})dt.items.add(file('${Buffer.from(archive).toString('base64')}','sample.zip'));
  const input=document.querySelector('#file-input');
  input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
@@ -61,6 +62,21 @@ try{
  await wait('.material-file-list,.material-files [role=alert]',12000);
  assert.equal(await evaluate('document.querySelectorAll(".material-file-list label").length'),grid?26:multiple?13:3,await evaluate('document.querySelector(".material-files").innerText'));
  await wait('.material-file-list img[src]');
+ if(!multiple){
+   await wait('.page-grid label:last-child img[src]');
+   for(let i=1;i<=3;i++)await wait(".page-grid label:nth-child("+i+") img[src]");
+   const sizes=await evaluate(`Promise.all([...document.querySelectorAll('.page-grid img')].map(async img=>{
+     await img.decode();return img.naturalWidth;
+   }))`);
+   assert.equal(sizes.length,3);
+   assert.ok(sizes.every(width=>width>0&&width<=240));
+   assert.equal(await evaluate('getComputedStyle(document.querySelector(".page-grid")).gridTemplateColumns.split(" ").length'),3);
+   if(zipOnly){
+     assert.equal(await evaluate('document.querySelector(".material-files h2").textContent'),'选择素材');
+     assert.equal(await evaluate('document.querySelector(".page-grid label:nth-child(2) span").textContent'),'02-贴纸.png');
+     await click('.page-grid label:nth-child(2) img');
+   }
+ }
  if(grid){
    const stats=await evaluate(`(()=>{
      const list=document.querySelector('.page-grid'),box=list.getBoundingClientRect();
@@ -105,7 +121,7 @@ try{
    console.log('PASS: paper size and ratio lock aligned from 320 to 1280px');
  }else{
  await wait('.review-direct-batch,.material-files [role=alert]',12000);
- assert.equal(await evaluate('document.querySelectorAll(".review-direct-item").length'),multiple?12:3,await evaluate('document.querySelector(".material-files")?.innerText'));
+ assert.equal(await evaluate('document.querySelectorAll(".review-direct-item").length'),multiple?12:zipOnly?2:3,await evaluate('document.querySelector(".material-files")?.innerText'));
  }
  if(multiple){
    await click('[data-act="confirm-import"]');
@@ -116,6 +132,6 @@ try{
    console.log('PASS: remaining item continues in second batch');
  }
  assert.deepEqual(b.errors,[]);
- if(!normal&&!album)console.log('PASS: mobile ZIP and both PDF pages selected to reach review');
+ if(!normal&&!album)console.log('PASS: mobile thumbnail selection reaches review');
 }catch(e){console.log(b.errors,b.consoleMessages.slice(-3),await evaluate('document.body.innerText.slice(-400)'));throw e;}
 finally{await b.close();}
