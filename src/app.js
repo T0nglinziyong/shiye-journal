@@ -1905,7 +1905,7 @@ async function runAppAction(action,id,value){try{
       if(state.fileContinuation)await prepareMaterialFiles(state.fileContinuation,true);
       break;
     }
-    if(value==='material-files'&&state.importMode==='material'){
+    if(value==='gallery'&&state.importMode==='material'){
       // Keep the native picker in the initiating tap (including iOS Safari).
       fileInput.accept='image/*,application/pdf,application/zip,application/x-zip-compressed,.pdf,.zip';
       fileInput.removeAttribute('capture');
@@ -5480,15 +5480,14 @@ async function receivePickedFiles(files){
   try{
     if(state.importMode!=='material'||files.every(f=>/^image\/(png|jpeg|webp|heic|heif)$/i.test(f.type)&&!/\.(pdf|zip)$/i.test(f.name)))
       return await receiveAlbum(files);
-    const manual=!!document.querySelector('#view .material-manual input:checked');
-    await prepareMaterialFiles({files,manual});
+    await prepareMaterialFiles({files});
   }catch(error){toast(explainUserError(error,'读取素材文件'));}
 }
 fileInput.onchange=()=>{const files=[...(fileInput.files||[])];fileInput.value='';void receivePickedFiles(files);};
 function acceptMaterialTransfer(event){
   const data=event.clipboardData||event.dataTransfer;
   if(!data||state.route!=='import'||state.importMode!=='material'||state.importSaving||
-    !document.querySelector('#view [data-val="material-files"]:not(:disabled)')||
+    !document.querySelector('#view [data-val="gallery"]:not(:disabled)')||
     document.querySelector('.cloud-admin-backdrop')||event.target.closest?.('input,textarea,[contenteditable=true]'))return;
   if(event.type==='dragover'){
     if([...data.types].includes('Files'))event.preventDefault();

@@ -4,7 +4,6 @@ import './material-files.css';
 
 export function MaterialFiles({limit,direct,onClose,onFinish,selection}){
   const [source,setSource]=useState(null),[selected,select]=useState([]);
-  const manual=selection.manual;
   const [busy,status]=useState(''),[error,report]=useState('');
   const lifetime=useRef(new AbortController()),active=useRef(null),working=useRef(false);
   useEffect(()=>()=>{lifetime.current.abort();void active.current?.close();},[]);
@@ -15,43 +14,48 @@ export function MaterialFiles({limit,direct,onClose,onFinish,selection}){
     catch(e){report(e.message||'读取失败，请检查文件。');}
     finally{working.current=false;status('');}
   }
-  useEffect(()=>{open(selection.files,selection.offset);},[]);
+  useEffect(()=>{open(selection.files);},[]);
   async function submit(items,signal,rest=null,ignored=0){
     const rows=await readSelection(items,signal,i=>status('正在准备 '+i+' / '+items.length));
     if(!signal.aborted)await onFinish(rows,rest,ignored);
   }
-  function open(files,offset=0){
+  function open(files){
     return run(async signal=>{
       status('正在读取文件…');
       const inputs=files;
       const next=await materialSources(inputs);
       if(signal.aborted){await next.close();return;}
       active.current=next;
-      const remaining=next.items.slice(offset),batch=remaining.slice(0,limit);
-      if(!remaining.length)throw Error('没有剩余素材。');
-      const showPicker=()=>{setSource({...next,items:remaining});select(batch);};
-      if(manual){showPicker();return;}
-      const rest=remaining.length>limit?{files:inputs,offset:offset+limit,count:remaining.length-limit}:null;
-      try{await submit(batch,signal,rest,offset?0:next.ignored);}
+      const items=selection.indices?.map(i=>next.items[i])??next.items;
+      const showPicker=()=>{setSource({...next,items});select(items);};
+      if(next.choose&&!selection.indices){showPicker();return;}
+      try{await sendBatch(items,signal);}
       catch(e){if(!signal.aborted)showPicker();throw e;}
     });
   }
+  function sendBatch(items,signal){
+    const next=active.current;
+    const indices=items.slice(limit).map(item=>next.items.indexOf(item));
+    const rest=indices.length?{files:selection.files,indices,count:indices.length}:null;
+    return submit(items.slice(0,limit),signal,rest,selection.indices?0:next.ignored);
+  }
   function confirm(){
-    return run(signal=>submit(source.items.filter(item=>selected.includes(item)),signal));
+    return run(signal=>sendBatch(source.items.filter(item=>selected.includes(item)),signal));
   }
   return <div className="cloud-admin-backdrop collection-overlay">
     <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
       onKeyDown={e=>{if(e.key==='Escape')onClose();}}>
-      <div className="dialog-head"><h2>{source?'选择素材':'准备素材'}</h2>
+      <div className="dialog-head"><h2>{source?(source.items.every(row=>row.preview)?'选择 PDF 页面':'选择素材'):'准备素材'}</h2>
         <button className="btn" autoFocus onClick={onClose}>取消</button></div>
-      {source?<><div className="dialog-head"><strong>已选 {selected.length} / {limit}</strong>
-        <button className="btn" disabled={!!busy} onClick={()=>select(selected.length?[]:source.items.slice(0,limit))}>
-          {selected.length?'清空选择':source.items.length>limit?'选前 '+limit+' 项':'全选'}</button></div>
+      {source?<><div className="dialog-head"><strong>已选 {selected.length} / {source.items.length}</strong>
+        <button className="btn" disabled={!!busy} onClick={()=>select(selected.length?[]:source.items)}>
+          {selected.length?'清空选择':'全选'}</button></div>
+        {selected.length>limit&&<small>本批先导入 {limit} 项，保存后可继续导入剩余已选项。</small>}
         {!!source.ignored&&<small>已跳过 {source.ignored} 个不支持的文件。</small>}
         <div className="material-file-list">{source.items.map((row,i)=>
           <label key={i}><input type="checkbox" checked={selected.includes(row)}
-            disabled={!!busy||(!selected.includes(row)&&selected.length>=limit)}
-            onChange={e=>select(e.target.checked?[...selected,row]:selected.filter(x=>x!==row))}/>{row.name}</label>)}</div>
+            disabled={!!busy}
+            onChange={e=>select(e.target.checked?[...selected,row]:selected.filter(x=>x!==row))}/>{row.preview&&<PagePreview row={row}/>}{row.name}</label>)}</div>
         <small>{direct?'每张图片或每页 PDF 保存为一件素材。':'每张图片或每页 PDF 单独识别，可在下一步检查抠图。'}</small>
         <div className="dialog-head"><button className="btn" disabled={!!busy} onClick={onClose}>返回</button>
           <button className="btn primary" disabled={!!busy||!selected.length} onClick={confirm}>继续导入</button></div>
@@ -59,4 +63,22 @@ export function MaterialFiles({limit,direct,onClose,onFinish,selection}){
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
     </section>
   </div>;
+}
+
+function PagePreview({row}){
+  const ref=useRef(null);
+  useEffect(()=>{
+    let url,closed=false;
+    const img=ref.current;
+    const observer=new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting||closed)return;
+      observer.disconnect();
+      row.preview().then(blob=>{
+        if(!closed)img.src=url=URL.createObjectURL(blob);
+      }).catch(()=>{img.hidden=true;});
+    });
+    observer.observe(img);
+    return ()=>{closed=true;observer.disconnect();if(url)URL.revokeObjectURL(url);};
+  },[row]);
+  return <img ref={ref} width="74" height="84" alt="" style={{objectFit:'contain',flex:'none'}}/>;
 }
