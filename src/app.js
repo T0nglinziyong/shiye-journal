@@ -5464,7 +5464,7 @@ async function prepareMaterialFiles(selection,resuming=false){
   const valid=()=>state.route==='import'&&state.importMode==='material'&&state.importRecords===batch&&state.accountId===account;
   const {MaterialFiles}=await import('./react-material-files.jsx');
   if(!valid())return;
-  openOverlay(createElement(MaterialFiles,{limit:12-batch.length,direct:state.importDirect,onClose:closeOverlay,
+  openOverlay(createElement(MaterialFiles,{limit:12-batch.length,onClose:closeOverlay,
     selection,onFinish:async(rows,rest,ignored)=>{
       if(rest&&state.fileContinuation&&!resuming)throw Error('请先完成上一份文件的剩余批次。');
       if(!valid()||rows.length+batch.length>12)throw Error('导入批次已变化，请重新选择。');

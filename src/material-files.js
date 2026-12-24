@@ -58,7 +58,7 @@ async function pdfItems(file,add,release){
   const doc=await task.promise.catch(e=>{throw Error(e.name==='PasswordException'?'请先解锁 PDF 再导入。':'无法读取 PDF，请检查文件是否完整。');});
   for(let i=1;i<=doc.numPages;i++){
     const name=file.name.replace(/\.pdf$/i,'')+' · 第 '+i+' 页';
-    add({name,preview:async()=>(await renderPage(doc,i,180)).blob,read:async()=>{
+    add({name,page:i,preview:async()=>(await renderPage(doc,i,180)).blob,read:async()=>{
       const {blob,width,height}=await renderPage(doc,i);
       return {file:new File([blob],name+'.png',{type:'image/png'}),width,height};
     }});

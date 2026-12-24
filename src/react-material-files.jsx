@@ -1,8 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {materialSources,readSelection} from './material-files.js';
+import {MaterialDialogHeader} from './react-material-dialog-header.jsx';
 import './material-files.css';
 
-export function MaterialFiles({limit,direct,onClose,onFinish,selection}){
+export function MaterialFiles({limit,onClose,onFinish,selection}){
   const [source,setSource]=useState(null),[selected,select]=useState([]);
   const [busy,status]=useState(''),[error,report]=useState('');
   const lifetime=useRef(new AbortController()),active=useRef(null),working=useRef(false);
@@ -42,23 +43,30 @@ export function MaterialFiles({limit,direct,onClose,onFinish,selection}){
   function confirm(){
     return run(signal=>sendBatch(source.items.filter(item=>selected.includes(item)),signal));
   }
+  const pages=source?.items.every(row=>row.preview);
+  const single=pages&&selection.files.length===1;
+  const all=source&&selected.length===source.items.length;
   return <div className="cloud-admin-backdrop collection-overlay">
     <section className="cloud-admin-panel material-files" role="dialog" aria-modal="true" aria-label="添加素材"
       onKeyDown={e=>{if(e.key==='Escape')onClose();}}>
-      <div className="dialog-head"><h2>{source?(source.items.every(row=>row.preview)?'选择 PDF 页面':'选择素材'):'准备素材'}</h2>
-        <button className="btn" autoFocus onClick={onClose}>取消</button></div>
-      {source?<><div className="dialog-head"><strong>已选 {selected.length} / {source.items.length}</strong>
-        <button className="btn" disabled={!!busy} onClick={()=>select(selected.length?[]:source.items)}>
-          {selected.length?'清空选择':'全选'}</button></div>
-        {selected.length>limit&&<small>本批先导入 {limit} 项，保存后可继续导入剩余已选项。</small>}
+      <div className="material-editor-dialog material-files-header">
+        <MaterialDialogHeader title={source?(pages?'选择 PDF 页面':'选择素材'):'准备素材'}
+          onCancel={onClose} onApply={confirm} applyDisabled={!!busy||!selected.length} applyLabel="完成" focusCancel/>
+      </div>
+      {source?<>{single&&<small className="material-document">{selection.files[0].name}</small>}
+        <div className="material-file-actions">
+          <strong>已选 {selected.length} / {source.items.length}</strong>
+          <button disabled={!!busy||all} onClick={()=>select(source.items)}>全选</button>
+          <button disabled={!!busy||!selected.length} onClick={()=>select([])}>清空</button>
+        </div>
         {!!source.ignored&&<small>已跳过 {source.ignored} 个不支持的文件。</small>}
-        <div className="material-file-list">{source.items.map((row,i)=>
-          <label key={i}><input type="checkbox" checked={selected.includes(row)}
-            disabled={!!busy}
-            onChange={e=>select(e.target.checked?[...selected,row]:selected.filter(x=>x!==row))}/>{row.preview&&<PagePreview row={row}/>}{row.name}</label>)}</div>
-        <small>{direct?'每张图片或每页 PDF 保存为一件素材。':'每张图片或每页 PDF 单独识别，可在下一步检查抠图。'}</small>
-        <div className="dialog-head"><button className="btn" disabled={!!busy} onClick={onClose}>返回</button>
-          <button className="btn primary" disabled={!!busy||!selected.length} onClick={confirm}>继续导入</button></div>
+        <div className={'material-file-list'+(pages?' page-grid':'')}>{source.items.map((row,i)=>
+          <label key={i} title={row.name}><input type="checkbox" checked={selected.includes(row)}
+            disabled={!!busy} aria-label={row.name}
+            onChange={e=>select(e.target.checked?[...selected,row]:selected.filter(x=>x!==row))}/>
+            {row.preview&&<PagePreview row={row}/>}
+            <span>{single?'第 '+row.page+' 页':row.name}</span></label>)}</div>
+        {selected.length>limit&&<small>本批导入 {limit} 项，保存后可继续导入剩余 {selected.length-limit} 项。</small>}
       </>:null}
       {busy&&<small role="status">{busy}</small>}{error&&<span role="alert">{error}</span>}
     </section>

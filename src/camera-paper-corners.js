@@ -23,18 +23,24 @@ export function selectCapturedPaperCorners(cameraCorners,preciseCorners){
   return largestShift>.07||sizeRatio<.82?cameraCorners:preciseCorners;
 }
 
-// Hold the outline through one noisy frame. A held outline is display-only:
-// it must never trigger a shutter or override the full-resolution detection.
+// Hold only the display through brief dropouts. Never pass stale corners to
+// the shutter. At 160 ms per sample a new target must persist for ~320 ms.
 export function trackCameraCorners(previous,result){
   const prior=previous?.outline;
   const shift=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p.x-b[i].x,p.y-b[i].y)));
+  const lost=(previous?.lost||0)+1;
   if(!validCameraCorners(result))
-    return {outline:previous?.missing?null:prior??null,missing:true,capture:null};
-  const distance=prior?shift(result,prior):Infinity;
-  if(prior&&distance>.08&&(!previous.pending||shift(result,previous.pending)>.05))
-    return {outline:prior,pending:result,capture:null};
-  const weight=distance<.015?.32:distance<.08?.72:1;
-  const outline=weight===1?result:result.map((p,i)=>({
+    return {outline:lost<4?prior??null:null,lost,capture:null};
+  if(!prior)return {outline:result,capture:result};
+  const distance=shift(result,prior);
+  if(distance>.045){
+    const streak=previous.pending&&shift(result,previous.pending)<.035?previous.streak+1:1;
+    if(streak<3)return {outline:lost<6?prior:null,lost,pending:result,streak,capture:null};
+    return {outline:result,capture:result,changed:true};
+  }
+  // Ignore sub-pixel flutter, then follow deliberate motion progressively.
+  const weight=Math.min(.64,Math.max(0,(distance-.004)*20));
+  const outline=weight===0?prior:result.map((p,i)=>({
     x:prior[i].x+(p.x-prior[i].x)*weight,y:prior[i].y+(p.y-prior[i].y)*weight
   }));
   return {outline,capture:outline};

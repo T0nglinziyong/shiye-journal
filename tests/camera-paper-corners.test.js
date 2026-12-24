@@ -24,6 +24,24 @@ test('single-frame insert or dropout cannot move the outline or trigger a captur
     assert.equal(held.outline,camera);
     assert.equal(held.capture,null);
     assert.deepEqual(trackCameraCorners(held,camera).capture,camera);
-    assert.equal(trackCameraCorners(held,noise).outline,noise);
+    const second=trackCameraCorners(held,noise);
+    assert.equal(second.outline,camera);
+    assert.equal(second.capture,null);
+    const third=trackCameraCorners(second,noise);
+    if(noise)assert.equal(third.capture,inner);
+    else assert.equal(trackCameraCorners(third,null).outline,null);
   }
+});
+
+test('stable frame ignores flutter and alternating inner boxes but follows pans',()=>{
+  const shift=x=>camera.map(p=>({...p,x:p.x+x}));
+  let state=trackCameraCorners(null,camera);
+  for(let i=0;i<20;i++){
+    state=trackCameraCorners(state,shift(.07));
+    assert.equal(state.capture,null);
+    state=trackCameraCorners(state,shift(i%2?.002:-.002));
+    assert.equal(state.outline,camera);
+  }
+  for(let i=1;i<=7;i++)state=trackCameraCorners(state,shift(i*.01));
+  assert.ok(state.outline[0].x>.15);
 });

@@ -33,7 +33,7 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
   const dialogRef=useRef(null),videoRef=useRef(null),stageRef=useRef(null),streamRef=useRef(null),runningRef=useRef(false),
     detectingRef=useRef(false),lastDetectRef=useRef(0),cornersRef=useRef(null),photosRef=useRef([]),
     reviewRef=useRef(false),autoRef=useRef(false),shootRef=useRef(null),busyRef=useRef(false),
-    autoStateRef=useRef({stableCount:0,stableCorners:null,locked:false,missing:0}),
+    autoStateRef=useRef({stableCount:0,stableCorners:null,locked:false}),
     focusRef=useRef(null),focusTimerRef=useRef(null);
   const [status,setStatus]=useState('正在打开相机…'),[photos,setPhotos]=useState([]),
     [corners,setCorners]=useState(null),[videoSize,setVideoSize]=useState({width:1,height:1}),
@@ -86,10 +86,10 @@ export function BrowserScanner({maxPhotos=12,onClose,onFinish}){
         const next=tracked.capture;
         const auto=autoStateRef.current;
         if(!next){
-          auto.stableCount=0;auto.stableCorners=null;auto.missing++;setAutoProgress(0);
-          if(auto.missing>=2)auto.locked=false;
+          auto.stableCount=0;auto.stableCorners=null;setAutoProgress(0);
+          if(!tracked.outline)auto.locked=false;
         }else{
-          auto.missing=0;
+          if(tracked.changed)auto.locked=false;
           auto.stableCount=stableQuad(result,auto.stableCorners)?auto.stableCount+1:0;
           auto.stableCorners=result;
           setAutoProgress(Math.min(1,auto.stableCount/5));

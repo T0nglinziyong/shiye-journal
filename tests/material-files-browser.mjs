@@ -6,9 +6,10 @@ import {installUiCloudBase} from './fixtures/ui-cloudbase-harness.mjs';
 
 const pdf=await PDFDocument.create();
 for(const size of [[200,100],[100,200]])pdf.addPage(size).drawRectangle({width:60,height:60,color:rgb(1,0,0)});
+const grid=process.argv.includes('--grid');
 const album=process.argv.includes('--album');
-const multiple=album||process.argv.includes('--multiple');
-if(multiple)for(let i=0;i<10;i++)pdf.addPage([50,50]).drawRectangle({width:10+i,height:20,color:rgb(0,1,0)});
+const multiple=grid||album||process.argv.includes('--multiple');
+if(multiple)for(let i=0;i<(grid?24:10);i++)pdf.addPage([50,50]).drawRectangle({width:10+i,height:20,color:rgb(0,1,0)});
 const bytes=await pdf.save();
 const writer=new ZipWriter(new Uint8ArrayWriter(),{useWebWorkers:false});
 await writer.add('folder/test.png',new Uint8ArrayReader(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')));
@@ -51,15 +52,35 @@ try{
  const dt=new DataTransfer();
  const file=(data,name)=>new File([Uint8Array.from(atob(data),x=>x.charCodeAt(0))],name);
  dt.items.add(file('${Buffer.from(bytes).toString('base64')}','sample.pdf'));
- dt.items.add(file('${Buffer.from(archive).toString('base64')}','sample.zip'));
+ if(!${grid})dt.items.add(file('${Buffer.from(archive).toString('base64')}','sample.zip'));
  const input=document.querySelector('#file-input');
  input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
  })()`);
  }
  if(!album){
  await wait('.material-file-list,.material-files [role=alert]',12000);
- assert.equal(await evaluate('document.querySelectorAll(".material-file-list label").length'),multiple?13:3,await evaluate('document.querySelector(".material-files").innerText'));
+ assert.equal(await evaluate('document.querySelectorAll(".material-file-list label").length'),grid?26:multiple?13:3,await evaluate('document.querySelector(".material-files").innerText'));
  await wait('.material-file-list img[src]');
+ if(grid){
+   const stats=await evaluate(`(()=>{
+     const list=document.querySelector('.page-grid'),box=list.getBoundingClientRect();
+     const head=document.querySelector('.material-action-head'),title=head.querySelector('h2').getBoundingClientRect();
+     return {centered:Math.abs(title.left+title.width/2-innerWidth/2)<2,cancel:getComputedStyle(head.querySelector('.material-dialog-cancel')).backgroundColor,first:list.children[0].offsetHeight,step:list.children[3].offsetTop-list.children[0].offsetTop,visible:[...list.children].filter(x=>x.getBoundingClientRect().bottom<=box.bottom+1).length,
+       columns:getComputedStyle(list).gridTemplateColumns.split(' ').length,
+       actions:[...document.querySelectorAll('.material-files button')].map(b=>b.textContent),
+       scroll:list.scrollHeight>list.clientHeight};
+   })()`);
+   console.log(stats);
+   assert.ok(stats.centered&&stats.cancel==="rgba(0, 0, 0, 0)"&&stats.first>95&&stats.step>=stats.first&&stats.visible>=9&&stats.visible<26&&stats.columns===3&&stats.scroll&&stats.actions.join(',')==='取消,完成,全选,清空');
+   await click('.material-file-actions button:last-child');
+   assert.ok(await evaluate('document.querySelector(".material-files .primary").disabled'));
+   await click('.material-file-actions button:first-of-type');
+   assert.equal(await evaluate('document.querySelectorAll(".page-grid input:checked").length'),26);
+   await click('.material-file-actions button:last-child');
+   assert.ok(await evaluate('document.querySelector(".material-files .primary").disabled'));
+   await evaluate(`[...document.querySelectorAll('.page-grid input')].forEach((el,i)=>{if(i%2===0)el.click()})`);
+ }
+
  if(normal){
  await click('.material-file-list input');
  await click('.material-file-list label:last-child input');
