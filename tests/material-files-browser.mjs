@@ -23,11 +23,12 @@ try{
  const normal=process.argv.includes('--inspect');
  await click('.main-nav-add','.shell-add-sheet');
  await evaluate(`[...document.querySelectorAll('.shell-add-option')].find(x=>x.querySelector('strong').textContent==='${normal?'导入素材':'直接导入'}').click()`);
- await wait('[data-val="material-files"]');
- assert.ok(await evaluate(`document.querySelector('[data-val="material-files"]').getBoundingClientRect().right<=innerWidth`));
- if(normal)await click('.material-manual input');
+ await wait('[data-val="gallery"]');
+ assert.ok(await evaluate(`document.querySelector('[data-val="gallery"]').getBoundingClientRect().right<=innerWidth`));
+ assert.equal(await evaluate('document.querySelector(".material-manual")'),null);
  await command('Page.setInterceptFileChooserDialog',{enabled:true});
- const point=await evaluate(`(()=>{const rect=document.querySelector('[data-val="material-files"]').getBoundingClientRect();return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};})()`);
+ await b.sleep(350);
+ const point=await evaluate(`(()=>{const rect=document.querySelector('[data-val="gallery"]').getBoundingClientRect();return {x:rect.left+rect.width/2,y:rect.top+rect.height/2};})()`);
  for(const type of ['mousePressed','mouseReleased'])await command('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
  for(let i=0;i<40&&!b.fileChoosers.length;i++)await b.sleep(50);
  assert.equal(b.fileChoosers.length,1);
@@ -55,12 +56,17 @@ try{
  input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
  })()`);
  }
- if(normal){
+ if(!album){
  await wait('.material-file-list,.material-files [role=alert]',12000);
- assert.equal(await evaluate('document.querySelectorAll(".material-file-list label").length'),3,await evaluate('document.querySelector(".material-files").innerText'));
+ assert.equal(await evaluate('document.querySelectorAll(".material-file-list label").length'),multiple?13:3,await evaluate('document.querySelector(".material-files").innerText'));
+ await wait('.material-file-list img[src]');
+ if(normal){
  await click('.material-file-list input');
  await click('.material-file-list label:last-child input');
+ }
  await click('.material-files .primary');
+ }
+ if(normal){
    await wait('.queue-card');
    assert.equal(await evaluate('document.querySelectorAll(".queue-card").length'),1);
    await wait('#paper-size');
@@ -89,6 +95,6 @@ try{
    console.log('PASS: remaining item continues in second batch');
  }
  assert.deepEqual(b.errors,[]);
- if(!normal&&!album)console.log('PASS: mobile ZIP and both PDF pages automatically reach review');
+ if(!normal&&!album)console.log('PASS: mobile ZIP and both PDF pages selected to reach review');
 }catch(e){console.log(b.errors,b.consoleMessages.slice(-3),await evaluate('document.body.innerText.slice(-400)'));throw e;}
 finally{await b.close();}

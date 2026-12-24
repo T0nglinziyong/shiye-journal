@@ -120,7 +120,7 @@ test('first correction page shows located library material without unrelated tex
  assert.match(markup,/class="candidate-thumb"/);
  assert.match(markup,/class="import-candidate-tile selected"/);
  assert.doesNotMatch(markup,/替换匹配/);
- assert.match(markup,/添加素材/);
+ assert.match(markup,/添加图片/);
  assert.doesNotMatch(markup,/素材 1/);
  assert.match(markup,/下一步 · 核对作品/);
 });

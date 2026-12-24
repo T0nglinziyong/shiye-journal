@@ -6,16 +6,17 @@ const b=await browserHarness('shiye-inspector-width',process.env.SHIYE_TEST_URL|
   async({command})=>command('Page.addScriptToEvaluateOnNewDocument',
     {source:`(${installUiCloudBase.toString()})(window);`}));
 try{
-  await b.wait('.series-grid');
-  await b.click('.swift-tabs button:nth-child(2)','.asset-grid');
-  await b.click('[data-act="import"]','.import-nav');
+  await b.click(".main-nav-add",".shell-add-sheet");
+  await b.evaluate(`[...document.querySelectorAll(".shell-add-option")].find(x=>x.querySelector("strong").textContent==="导入素材").click()`);
+  await b.wait(".import-queue");
   for(const width of [320,390]){
     await b.command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:true});
+    await b.sleep(350);
     const empty=await b.evaluate(`(()=>{const buttons=[...document.querySelectorAll('.import-queue .import-photo-add button')];
       const a=buttons[0]?.getBoundingClientRect(),c=buttons[1]?.getBoundingClientRect();
       return {labels:buttons.map(button=>button.textContent.trim()),gap:c?.left-a?.right,
         rows:c?.top-a?.top,document:document.documentElement.scrollWidth,viewport:innerWidth};})()`);
-    assert.deepEqual(empty.labels,['拾页相机','添加素材']);
+    assert.deepEqual(empty.labels,['拾页相机','添加图片']);
     assert.ok(Math.abs(empty.gap-8)<2&&Math.abs(empty.rows)<2,JSON.stringify(empty));
     assert.ok(empty.document<=empty.viewport+2,JSON.stringify(empty));
   }

@@ -31,11 +31,11 @@ async function imageFile(blob,name){
   }catch{throw Error('图片无法解码或尺寸过大，请检查 '+name);}
   finally{URL.revokeObjectURL(url);}
 }
-async function renderPage(doc,n){
+async function renderPage(doc,n,maxSide=3000){
   const page=await doc.getPage(n),canvas=document.createElement('canvas');
   try{
     const unit=page.getViewport({scale:1});
-    const scale=Math.min(3,3000/Math.max(unit.width,unit.height));
+    const scale=Math.min(3,maxSide/Math.max(unit.width,unit.height));
     const viewport=page.getViewport({scale});
     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
     if(!canvas.width||!canvas.height)throw Error('PDF 页面尺寸异常');
@@ -58,7 +58,7 @@ async function pdfItems(file,add,release){
   const doc=await task.promise.catch(e=>{throw Error(e.name==='PasswordException'?'请先解锁 PDF 再导入。':'无法读取 PDF，请检查文件是否完整。');});
   for(let i=1;i<=doc.numPages;i++){
     const name=file.name.replace(/\.pdf$/i,'')+' · 第 '+i+' 页';
-    add({name,read:async()=>{
+    add({name,preview:async()=>(await renderPage(doc,i,180)).blob,read:async()=>{
       const {blob,width,height}=await renderPage(doc,i);
       return {file:new File([blob],name+'.png',{type:'image/png'}),width,height};
     }});
@@ -96,19 +96,19 @@ export async function materialSources(files){
     if(items.length>=500)throw Error('超过 500 项，请拆分文件后导入。');
     items.push(item);
   };
-  let ignored=0;
+  let ignored=0,choose=false;
   try{
     checkSize(files.reduce((n,f)=>n+f.size,0));
     for(const f of files){
       const suffix=ext(f.name);
-      if(suffix==='pdf'||f.type==='application/pdf')await pdfItems(f,add,release);
-      else if(suffix==='zip'||f.type==='application/zip')ignored+=await zipItems(f,add,release);
+      if(suffix==='pdf'||f.type==='application/pdf'){choose=true;await pdfItems(f,add,release);}
+      else if(suffix==='zip'||f.type==='application/zip'||f.type==='application/x-zip-compressed'){choose=true;ignored+=await zipItems(f,add,release);}
       else if(Object.hasOwn(extensions,suffix)||Object.values(extensions).includes(f.type))
         add({name:f.name,bytes:f.size,read:()=>imageFile(f,f.name)});
       else ignored++;
     }
     if(!items.length)throw Error('未找到支持的图片。请选择图片、PDF 或含图片的 ZIP。');
-    return {items,ignored,close};
+    return {items,ignored,close,choose};
   }catch(e){await close();throw e;}
 }
 export async function readSelection(items,signal,progress){
