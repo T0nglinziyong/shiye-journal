@@ -1,3 +1,4 @@
+import {PagePairing,SaveArrangement} from './react-page-pairing.jsx';
 import {paletteScorer,limitPalette} from './palette-search.js';
 import {insightSwatches,dominantShade,hex,storedColors} from './inventory-colors.js';
 import {readColors} from './inventory-color-cache.js';
@@ -1193,7 +1194,8 @@ function MatchingBasketButton({asset,isUsed,onToggle}){
     }}>{busy?(isUsed?'移出中…':asset.kind==='seal'?'生成印迹…':'加入中…'):isUsed?'移出本页':'加入本页'}</button>;
 }
 
-export function MatchingPage({state,source,loadAsset,kindName,session,onAction,onMatchingChange}){
+export function MatchingPage({state,source,loadAsset,kindName,session,onAction,onMatchingChange,onPairing}){
+  const [rollback,setRollback]=useState(null);
   const [,refresh]=useState(0);
   const [shelfTab,setShelfTab]=useState(state.matchView?.shelfTab??'recommend');
   const [shelfQuery,setShelfQuery]=useState(state.matchView?.shelfQuery??'');
@@ -1273,7 +1275,11 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
     <div className="matching-layout"><details className="panel match-stage-section" open><summary className="match-panel-head"><h2>临时画布</h2><button className="match-enter-canvas" type="button" data-act="match-canvas-enter" data-react-action="true" onClick={event=>{event.preventDefault();event.stopPropagation();onAction('match-canvas-enter');}}>进入画布</button><small>{sceneEntries.length}件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary>
       <div className="match-fold-body">
       <div className="match-stage-settings"><select id="match-mode" aria-label="页面模式" value={state.matchMode} onChange={event=>change('matchMode',event.target.value)}><option value="single">单页</option><option value="spread">双页</option></select>
-        <select id="match-ratio" aria-label="纸张规格" value={state.matchRatio} onChange={event=>change('matchRatio',event.target.value)}><PaperSizeOptions includeCustom={false}/></select></div>
+        <select id="match-ratio" aria-label="纸张规格" value={state.matchRatio} onChange={event=>change('matchRatio',event.target.value)}><PaperSizeOptions includeCustom={false}/></select>
+        <PagePairing state={state} page={scenePage} source={source} session={session} apply={async(initial,result)=>{
+          const undo=await onPairing(initial,result);
+          setRollback(undo);setLiveNodeSize(null);setActiveNodeID(null);
+        }}/></div>
       <div className="match-stage-board" style={{'--match-page-ratio':pageSize.width/pageSize.height}}><div className={`match-stage-paper ${state.matchMode==='single'?'single':''}`} onPointerDown={event=>{if(event.target===event.currentTarget){setActiveNodeID(null);}}}>
         <span className="match-stage-gutter" aria-hidden="true"/>
         {scenePage?<MatchingCanvasScene page={scenePage} loadAsset={loadAsset} selectedID={activeNodeID}
@@ -1290,7 +1296,10 @@ export function MatchingPage({state,source,loadAsset,kindName,session,onAction,o
           aria-pressed={activeNodeAsset?state.coreIDs.includes(activeNodeAsset.id):false}
           onClick={activeNodeAsset?action('match-core',activeNodeAsset.id):undefined}>{activeNodeAsset?(state.coreIDs.includes(activeNodeAsset.id)?'★ 已标星':'☆ 标星'):'☆ 标星'}</button>
           <button type="button" onClick={()=>{onAction('match-canvas-remove-object',activeNodeID);setActiveNodeID(null);}}>移出本页</button></div></div>:
-      <p className="match-stage-hint">点选对象可查看并调整，拖动对象可调整位置。</p>}
+      rollback&&rollback.revision===state.matchCanvasRevision&&scenePage===rollback.page?
+        <div className="pair-undo"><span>已应用模板</span><button onClick={()=>void onPairing(rollback,rollback.restore).then(()=>{
+          setRollback(null);setActiveNodeID(null);
+        }).catch(e=>onAction('match-canvas-issue',null,e.message))}>撤销排版</button></div>:<p className="match-stage-hint">点选对象可查看并调整，拖动对象可调整位置。</p>}
 </div>
     </div></details>
       <details className="panel match-recommendations" open><summary className="match-panel-head"><h2>素材架</h2><small>{shelfRows.length} 件</small><span className="match-panel-state"><span className="when-closed">展开</span><span className="when-open">收起</span></span></summary><div className="match-fold-body">
@@ -1487,7 +1496,7 @@ const editorFabricCanvases=new Map();
 
 export function getEditorFabricCanvas(draftID){return editorFabricCanvases.get(draftID);}
 
-function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
+function EditorMobileMore({onAction,project,projects,pageID,temporary=false,onSaveLayout}){
   const [open,setOpen]=useState(null);
   const buttonRef=useRef(null),menuRef=useRef(null);
   useEffect(()=>{
@@ -1510,6 +1519,7 @@ function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
   const act=(action,id,value)=>{setOpen(null);onAction(action,id,value);};
   const exportPage=format=>act('work-page-export-selected',[pageID],format);
   const exportAll=action=>act(action);
+  const saveLayout=open==='main'&&onSaveLayout?<button type="button" onClick={()=>{setOpen(null);onSaveLayout();}}>存为我的模板</button>:null;
   return <><button ref={buttonRef} type="button" className="mobile-editor-more" aria-label="更多编辑操作"
     aria-expanded={!!open} onClick={()=>setOpen(open?null:'main')}
     dangerouslySetInnerHTML={{__html:iconMarkup('more')}}/>
@@ -1518,12 +1528,14 @@ function EditorMobileMore({onAction,project,projects,pageID,temporary=false}){
       {open==='main'?temporary?<>
         <button type="button" onClick={()=>act('match-canvas-add')}>将此页添加至…</button>
         <button type="button" onClick={()=>setOpen('export-page')}>导出本页</button>
+        {saveLayout}
       </>:<>
         <button type="button" disabled={!canRemovePage} onClick={()=>setOpen('move')}>将此页移至...</button>
         <button type="button" onClick={()=>act('work-page-add-before',pageID)}>在此页前插入</button>
         <button type="button" onClick={()=>act('work-page-add',pageID)}>在此页后插入</button>
         <button type="button" onClick={()=>setOpen('export-page')}>导出本页</button>
         <button type="button" onClick={()=>setOpen('export-all')}>导出全部</button>
+        {saveLayout}
         <button type="button" className="danger" disabled={!canRemovePage}
           onClick={()=>act('work-page-delete',pageID)}>删除本页</button>
       </>:open==='move'?<>
@@ -1558,6 +1570,7 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
   onAction,onInspectorChange,onTitleCommit,
   sceneRevision,onFabricSelection,onFabricBeforeChange,onFabricChange,onFabricIssue,
   onFabricViewportChange,loadFabricAsset,retainFabricAssets,materials=[]}){
+  const [saveLayout,setSaveLayout]=useState(false);
   const inset=useStudioInsets();
   const [reading,setReading]=useState(false);
   const project=state.activeProject;
@@ -1650,7 +1663,10 @@ function EditorCanvas({state,draft,editorEntry,asset,source,format,
         <button className="btn" data-act="undo" aria-label="撤销" dangerouslySetInnerHTML={{__html:iconMarkup('undo')}}/>
         <button className="btn" data-act="redo" aria-label="重做" dangerouslySetInnerHTML={{__html:iconMarkup('redo')}}/>
         <EditorMobileMore onAction={onAction} project={project} projects={state.projects||[]}
-          pageID={activeLeafID} temporary={temporary}/>
+          pageID={activeLeafID} temporary={temporary}
+          onSaveLayout={!state.cutSession&&!state.inspectorSession?()=>setSaveLayout(true):null}/>
+        {saveLayout?<SaveArrangement state={state} page={draft} close={()=>setSaveLayout(false)}
+          saved={()=>onAction('match-canvas-issue',null,'已保存到搭配 · 我的模板')}/>:null}
       </div></div>
     <WorkbenchTray cutting={state.tool==='scissors'} mobile={mobile} viewportHeight={viewportHeight} onHost={setTray}/>
     <FabricEditorToolbar selectionActions={selectionActions} mobile={mobile} tray={tray} loadAsset={loadFabricAsset}

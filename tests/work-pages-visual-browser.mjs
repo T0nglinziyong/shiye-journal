@@ -92,8 +92,8 @@ try{
       await b.click('.mobile-editor-more','.mobile-editor-more-menu');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
         ['将此页移至...','在此页前插入','在此页后插入',
-          '导出本页','导出全部','删除本页']);
-      await b.click('.mobile-editor-more-menu>button:nth-child(5)');
+          '导出本页','导出全部','存为我的模板','删除本页']);
+      await b.click('.mobile-editor-more-menu>button:nth-child(4)');
       assert.deepEqual(await b.evaluate('[...document.querySelectorAll(".mobile-editor-more-menu>button")].map(button=>button.textContent.trim())'),
         ['‹ 返回','PDF','图像（ZIP）','Goodnotes（ZIP）','PowerPoint（PPTX）']);
       await b.click('.mobile-editor-more');
