@@ -17,7 +17,7 @@ const restored=await b.evaluate(`document.querySelector('#canvas-page').getBound
 assert.ok(Math.abs(restored-fitted)<2,'canvas zoom-out should restore the fitted page');
 await b.click('.mobile-editor-more','.mobile-editor-more-menu');
 assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.mobile-editor-more-menu>button')].map(button=>button.textContent.trim())`),
-  ['将此页添加至…','导出本页']);
+  ['将此页添加至…','导出本页','存为我的模板']);
 assert.equal(await b.evaluate("!!document.querySelector('.mobile-editor-overview, .mobile-editor-page-number')"),false);
 await b.click('[data-act="back-works"]','.match-enter-canvas');
 await b.click('[data-act="match-canvas-enter"]','#canvas-page');

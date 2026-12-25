@@ -1,3 +1,4 @@
+import {checkPairingStock} from './page-pairing.js';
 import {materialAccept} from './material-files.js';
 import {installRangeDrag} from './range-drag.js';
 import {refreshImageAttributes} from './material-image-attributes.js';
@@ -1026,7 +1027,7 @@ function render(){
         }})
     :state.route==='matching'
     ?createElement(MatchingPage,{state,source:image,loadAsset:loadMatchingAsset,kindName,session:matchingSession,
-      onAction:handle,onMatchingChange:updateMatchingFromReact})
+      onAction:handle,onMatchingChange:updateMatchingFromReact,onPairing:applyPagePairing})
     :state.route==='data'
     ?createElement(InventoryDataPage,{state,source:image,onAction:handle,onInventoryRecordCommit:commitInventoryRecordChanges,
       loadColorCover:id=>privateImages.load(id,false,{background:true,allowRemoteOriginal:false}),
@@ -3350,9 +3351,10 @@ function matchingCanvasProject(){
   void matchingSession.persist();
   return p;
 }
-async function prepareMatchingImprints(page){
+async function prepareMatchingImprints(page,include=null){
   const placements=[];
   for(const node of page.items){
+    if(include&&!include.has(node.assetID))continue;
     const a=asset(node.assetID);
     if(a?.kind!=='seal'||node.imprintPlacement||node.splitParentId||node.cropRect||node.materialMask)continue;
     await ensureCreationImprint(a);
@@ -3360,6 +3362,31 @@ async function prepareMatchingImprints(page){
   }
   for(const [node,imprint] of placements)applyImprint(node,imprint);
   return placements.length;
+}
+async function applyPagePairing(initial,result){
+  const project=state.matchCanvasProject,original=matchingCanvasPage(project);
+  const check=()=>{
+    if(!original||original!==initial.page||state.route!=='matching'||project!==state.matchCanvasProject||
+      (state.accountId||'browser')!==initial.account||state.matchCanvasRevision!==initial.revision||
+      JSON.stringify(original.layers)!==initial.signature)throw Error('画布已变化，请重新打开模板搭配');
+    checkPairingStock(state.assets,state.inventoryRecords,result.newIDs);
+  };
+  check();
+  const page=attachSceneV2(structuredClone(result.page));
+  if(!result.undo){
+    await prepareMatchingImprints(page,new Set(result.newIDs));
+    check();
+    validateUserSceneEdit(original,page,state.assets);
+    reconcileMatchingMaterialPresence(page,state.assets);
+  }
+  const ids=new Set(sceneLayerEntries(page,{hidden:true}).filter(e=>e.kind==='material').map(e=>e.value.assetID));
+  const restore={undo:true,page:original,newIDs:[],basket:state.basket,coreIDs:state.coreIDs};
+  project.drafts[project.drafts.indexOf(original)]=page;
+  state.basket=result.basket||[...ids];
+  state.coreIDs=result.coreIDs||state.coreIDs.filter(id=>ids.has(id));
+  state.matchCanvasRevision=(state.matchCanvasRevision||0)+1;
+  updateMatchingRegions();
+  return {account:initial.account,revision:state.matchCanvasRevision,page,signature:JSON.stringify(page.layers),restore};
 }
 async function enterMatchingCanvas(){
   captureMatchingDirection();
@@ -5411,11 +5438,11 @@ async function rasterizeExportPage(entry,scale){
   return canvas;
 }
 async function printPage(){const d=current(),canvas=await rasterize(d,2),url=canvas.toDataURL('image/png');const child=window.open('','_blank');if(!child){toast('请允许打开打印预览窗口');return;}child.document.write(`<html><head><title>${esc(state.activeProject.title)}</title><style>@page{size:A4;margin:0}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="${url}" onload="window.print()"></body></html>`);child.document.close();}
-async function rasterize(d,scale,{preview=false,drawBackground=true}={}){
+async function rasterize(d,scale,{preview=false,drawBackground=true,interactive=false}={}){
  const sources=editorEntry(d).filter(e=>e.kind==='material').map(e=>e.value);
  const ids=[...new Set(sources.filter(node=>!node.sourceStaticPath&&!(!node.sourceBlobId&&asset(node.assetID)?.staticPath))
    .map(node=>node.sourceBlobId||asset(node.assetID)?.blobId).filter(Boolean))],release=privateImages.retain(ids);
- try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
+ try{await Promise.all(ids.map(id=>privateImages.load(id,preview?false:true)));const result=await renderSceneCanvas(d,{scale,drawBackground,backgroundYield:interactive?()=>new Promise(resolve=>requestAnimationFrame(resolve)):yieldToForeground,loadMaterialImage:async(id,node)=>{const a=asset(id),staticPath=node?.sourceStaticPath||(!node?.sourceBlobId&&a?.staticPath);if(staticPath)return decodeSceneImage(staticPath);const blobId=node?.sourceBlobId||a?.blobId;if(!blobId)throw Error('作品引用的素材图片不存在：'+id);return decodeSceneImage(preview?imagePlaceholder(blobId):(urls.get(blobId)||image(blobId)));}});return result.canvas;}finally{release();}
 }
 async function receiveImportPhotos(files,{cameraCorners=[],pages=[]}={}){const images=[...files].filter(f=>f.type.startsWith('image/')).slice(0,Math.max(0,12-state.importRecords.length));if(!images.length)return false;try{
   if(state.importDirect){
