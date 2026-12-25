@@ -18,8 +18,17 @@ const area=b=>b.w*b.h;
 const clamp=(n,l,h)=>Math.min(h,Math.max(l,n));
 const ratio=(a,b)=>Math.min(a,b)/Math.max(a,b);
 const weight={m:1.6,b:1,s:1,w:.8,t:.72,a:.58};
-const roleKind={m:['photo','sticker','card'],b:['paper','note','card'],s:['card','note','photo','ticket','paper'],
- w:['seal','text','ticket','postal'],t:['tape'],a:['sticker','seal','ornament','postal']};
+// Hard eligibility comes before scoring and also applies to pinned sources.
+// Personal templates with an original material retain that exact kind.
+const kinds={
+ photo:['photo'],ticket:['ticket'],main:['photo','card'],
+ cutout:['sticker','ephemera','graphic','ornament'],
+ banner:['photo','card','paper','ephemera'],strip:['tape','paper','ephemera'],
+ backing:['paper','note'],support:['card','note','ticket','postal','paper','ephemera'],
+ lettering:['graphic','text','sticker','seal','ephemera','card','note'],
+ accent:['sticker','seal','ornament','postal','graphic']
+};
+const profileByRole={m:'main',b:'backing',s:'support',w:'lettering',t:'strip',a:'accent'};
 const roleIndex={m:0,s:1,b:2,w:3,t:5,a:6};
 
 export function saveArrangement(page,assets,title){
@@ -67,7 +76,8 @@ export function projectArrangement(template,page){
   // Keep the ruled area aligned with its original long edge.
   if(turn&&lines)[w,h,angle]=[h,w,angle+(template.vertical?-90:90)];
   return geometry(W/2+(x-.5)*width,H/2+(y-.5)*height,w,h,angle,
-   lines?{rows:role||0,i}:{role,shape,kind,i});
+   lines?{rows:role||0,i}:{role,shape,kind,i,profile:template.profiles?.[i]||
+    (role==='m'&&shape==='custom'?'cutout':profileByRole[role])});
  }
  return {slots:template.slots.map((s,i)=>box(s,i)),writing:template.writing.map((s,i)=>box(s,i,true)),width,height};
 }
@@ -113,34 +123,22 @@ function candidate(page,asset,vector,match,node){
  return {asset,node,sample,vector,match,subjects,labels:describeAsset(asset),roles:roleMass(asset,vector),fw,fh,cx,cy,density,lettering,dieCut,
    alpha:raw?visual?.alphaOccupancy:null};
 }
-function affinity(slot,row,band){
- const {asset:a,roles,lettering,dieCut}=row;
- const kind=a.kind,role=slot.role;
- const strip=kind==='tape'||(['ephemera','graphic','paper','note','ornament'].includes(kind)&&
-   Math.max(row.sample.width/row.sample.height,row.sample.height/row.sample.width)>=2);
- let score=roleKind[role].includes(kind) ? .85:.26;
- if(role==='w')score=lettering;
- if(role==='t'||band&&['m','b'].includes(role))score=strip?1:0;
- else if(role==='b')score=kind==='paper'||kind==='note'||a.role==='background'?1:kind==='card' ? .65:0;
- else if(role==='m'){
-  if(slot.shape==='custom'){
-   const contour=ratio(row.sample.width/row.sample.height,slot.w/slot.h);
-   score=dieCut ? .4+.6*contour : kind==='sticker' ? .55:.08;
-  }
-  else if(a.role==='focal'&&['ephemera','graphic','other'].includes(kind))score=.85;
-  else if(kind==='paper'||kind==='note')score=.49;
-  else if(kind==='photo'||kind==='card')score=1;
- }
- if(role==='a'&&slot.shape==='ellipse'&&dieCut)score+=.12;
- if(slot.kind)score=.42*score+(slot.kind===kind ? .58:0);
- if(role==='m'&&!band&&a.role==='accent'&&!slot.kind)score*=.6;
- if(!score)return 0;
- return Math.min(1,.83*score+.17*Math.min(1,roles[roleIndex[role]]*2));
+function affinity(slot,row){
+ const {asset,roles,lettering,dieCut}=row;
+ const {profile,kind,role}=slot;
+ if(kind)return asset.kind===kind?1:0;
+ if(!kinds[profile]?.includes(asset.kind))return 0;
+ if(profile==='cutout'&&!dieCut)return 0;
+ if(profile==='lettering'&&lettering<.68)return 0;
+ if(profile==='strip'&&asset.kind!=='tape'&&Math.max(row.fw*row.sample.width/(row.fh*row.sample.height),
+    row.fh*row.sample.height/(row.fw*row.sample.width))<1.9)return 0;
+ const strength=profile==='lettering'?lettering:1;
+ return .83*strength+.17*Math.min(1,roles[roleIndex[role]]*2);
 }
 function option(slot,row,W,H,seed,relevance){
  const {sample,fw,fh}=row;
  const band=Math.max(slot.w/slot.h,slot.h/slot.w)>3.3;
- const role=affinity(slot,row,band);
+ const role=affinity(slot,row);
  if(role<.3)return null;
  const tape=sample.tapeStrip;
  const rotate=(tape||['paper','tape','ornament'].includes(row.asset.kind)||row.lettering&&(slot.role==='w'||slot.role==='t'||band))&&
@@ -160,10 +158,9 @@ function option(slot,row,W,H,seed,relevance){
  }
  const rw=(length||w*fw)/targetW,rh=h*fh/targetH;
  const size=Math.sqrt(rw*rh),aspect=ratio(rw,rh);
- const main=slot.role==='m'||slot.role==='b';
- if(slot.role==='t'&&Math.min(rw,rh)<.48)return null;
- if(slot.role==='m'&&slot.shape==='custom'&&aspect<.62)return null;
- if(size<(main ? .68:.52)||size>1.52||Math.min(rw,rh)<(main ? .49:.33)||Math.max(rw,rh)>1.91||aspect<.36)return null;
+ // Compare both visible sides, aspect and area after projection. A very
+ // narrow strip cannot qualify merely by compensating with extra length.
+ if(!(ratio(size,1)>=.8&&ratio(rw,1)>=.72&&ratio(rh,1)>=.72&&aspect>=.72))return null;
  const fit=placementFit(rw,rh,Math.min(1,row.density/.7));
  const b=geometry(slot.x,slot.y,w,h,angle,{alpha:row.alpha,flip:sample.isFlippedHorizontally});
  if(b.rx>W/2+1e-7||b.ry>H/2+1e-7)return null;
@@ -245,7 +242,7 @@ function solve(template,ctx){
   placed.push(entry);
   base+=value*Math.max(0,1-entry.cost);
  }
- let beam=[{placed,score:0,used:new Set(),shapes:0}];
+ let beam=[{placed,score:0,used:new Set()}];
  const open=[...remaining].sort((a,b)=>order(a)-order(b)||area(b)-area(a));
  for(const slot of open){
   const options=pool.map(row=>option(slot,row,W,H,seed,relevance)).filter(Boolean)
@@ -258,15 +255,6 @@ function solve(template,ctx){
    next.push(partial);
    const first=partial.placed.find(p=>p.row)?.row;
    const anchor=existing[0]||first;
-   // Decorative geometry has excellent fit but low semantic specificity.
-   // Never let it stand in for required content or exhaustively fill a page.
-   if(partial.shapes<2&&['a','t','b'].includes(slot.role)&&!slot.kind){
-    const style=placementShape(slot.role,anchor?.asset,slot.shape);
-    const shape=position({slot,b:slot,style},partial.placed,writing,W,H,page.pageMode==='spread');
-    const quality=placementScore(.49,.39,1-shape.cost);
-    const gain=(quality-.38)*weight[slot.role];
-    if(gain>0)next.push({...partial,placed:[...partial.placed,shape],score:partial.score+gain,shapes:partial.shapes+1});
-   }
    if(!shortlists.has(anchor)){
     const shortlist=anchor?options.map(o=>{
      const match=o.match+paired(anchor,o.row);
@@ -288,15 +276,30 @@ function solve(template,ctx){
   }
   beam=next.sort(byScore).slice(0,5);
  }
- // A decoration can win a slot, but it cannot constitute a proposal on
- // an otherwise empty canvas. Keep the best branch with real content.
- const winner=beam.find(p=>p.placed.some(item=>item.row))||{placed,score:0,used:new Set()};
+ // Fill after the material search. Paper never takes a slot away from a
+ // suitable real piece, and does not become a synthetic semantic anchor.
+ const winner=beam[0];
  const mains=slots.filter(s=>s.role==='m');
  if(!mains.length)mains.push(...slots.filter(s=>s.role==='s').sort((a,b)=>area(b)-area(a)).slice(0,1));
  const missingMain=mains.filter(s=>!winner.placed.some(p=>p.slot===s)).length;
  const score=-.65*missingMain/Math.max(1,mains.length)+base/Math.max(1,existing.length)+winner.score/slots.reduce((sum,s)=>sum+weight[s.role],0)
   +.1*frameFit+(!template.personal&&template.vertical===(W<H) ? .07 : 0);
- const shapes=winner.placed.some(p=>p.row)?winner.placed.filter(p=>p.style):[];
+ const shapes=[];
+ const anchor=winner.placed.find(p=>p.row)?.row.asset;
+ for(const slot of slots){
+  if(winner.placed.some(p=>p.slot===slot))continue;
+  const style=placementShape(slot.role,anchor,slot.shape);
+  if(!style)continue;
+  // A rotated source strip can slightly overrun the page. Only the
+  // generated paper may shrink, and its two sides share one scale.
+  const scale=Math.min(1,W/(2*slot.rx),H/(2*slot.ry));
+  const b=geometry(slot.x,slot.y,slot.w*scale,slot.h*scale,slot.angle);
+  b.x=clamp(b.x,b.rx,W-b.rx);
+  b.y=clamp(b.y,b.ry,H-b.ry);
+  // Respect fixed content and previously edited graphics in fill mode.
+  if(winner.placed.some(p=>p.fixed&&overlap(b,p.b)>.65))continue;
+  shapes.push({slot,style,b});
+ }
  return {template,score,shapes,writing,width,height,missingMain,added:winner.used.size,entries:winner.placed.filter(p=>p.row),missing:slots.length-winner.placed.filter(p=>p.slot&&p.row).length-shapes.length};
 }
 
@@ -438,7 +441,7 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
   choices(templates=passportLayouts){return templates.map(t=>solve(t,context)).sort(byScore);},
   realize(plan){
    const next=attachSceneV2(structuredClone(snapshot));
-   if(mode==='replace'&&!plan.added)throw Error('没有合适的新素材，原画布已保留');
+   if(mode==='replace'&&!plan.added&&!plan.shapes?.length)throw Error('没有合适的新素材，原画布已保留');
    next.layers=next.layers.filter(n=>!replaced.has(n.id)&&!previousRules.has(n.id));
    const before=[],after=[],newIDs=[];
    for(const {row,b,slot,fixed,length} of [...plan.entries].sort((a,b)=>(a.slot?.i??0)-(b.slot?.i??0))){
@@ -452,11 +455,15 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
      (slot.role==='b'?before:after).push(n);
     }
    }
+   const paper=[];
    for(const {style,b,slot} of plan.shapes){
     const n=renderPlacementShape(next,style,{x:b.x,y:b.y,width:b.w,height:b.h,rotation:b.angle});
     n.templateRole=slot.role;
-    (slot.role==='b'?before:after).push(n);
+    // Paper sits behind foreground pieces, even if the latter already
+    // existed on the canvas. Only small accents and labels sit on top.
+    (slot.role==='b'?before:['m','s','t'].includes(slot.role)?paper:after).push(n);
    }
+   before.push(...paper);
    const items=[...plan.entries,...plan.shapes,...obstacles];
    let rules=0;
    for(const line of plan.writing){

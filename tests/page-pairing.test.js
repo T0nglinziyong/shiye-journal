@@ -31,10 +31,10 @@ test('every layout yields bounded, editable, unique pieces at actual scale',()=>
   const page=draft({mode,ratio:'tn-passport'}),engine=buildPairing({page,assets});
   for(const plan of engine.choices()){
    const applied=engine.realize(plan);
-   assert.ok(applied.newIDs.length>0,plan.template.title);
+   assert.equal(applied.newIDs.length+applied.shapeCount,plan.template.slots.length,plan.template.title);
    assert.equal(new Set(applied.newIDs).size,applied.newIDs.length);
    validateUserSceneEdit(page,applied.page,assets);
-   for(const {b} of plan.entries){
+   for(const {b} of [...plan.entries,...plan.shapes]){
     assert.ok(b.x>=b.rx-1e-7&&b.x+b.rx<=page.canvas.width+1e-7&&b.y>=b.ry-1e-7&&b.y+b.ry<=1000+1e-7);
    }
   }
@@ -126,11 +126,11 @@ test('ruled writing areas survive apply, reapply and personal save without multi
  }
  const first=apply(page),notes=p=>p.layers.filter(n=>n.kind==='linedNote');
  assert.deepEqual(notes(first.page).map(n=>n.shapeOptions.rows),[4,4]);
- assert.equal(first.newIDs.length,first.page.layers.length-2);
+ assert.equal(first.newIDs.length+first.shapeCount,first.page.layers.length-2);
  assert.equal(notes(apply(first.page).page).length,2);
  assert.equal(notes(apply(first.page,'fill').page).length,2);
  const saved=saveArrangement(first.page,assets,'书写');
- assert.equal(saved.slots.length,first.newIDs.length);
+ assert.equal(saved.slots.length,first.newIDs.length+first.shapeCount);
  assert.deepEqual(saved.writing.map(r=>r[5]),[4,4]);
  const protectedNote=notes(first.page)[0];
  protectedNote.stroke='#aabbcc';
@@ -173,21 +173,21 @@ test('descriptions of the page and of a slot can each break a size tie',()=>{
   }
  }
 });
-test('geometry can fill missing decoration only, never a subject, lettering or an inventory ID',()=>{
+test('editable geometry fills every vacant role without inventory IDs or duplicate shapes',()=>{
  const page=spread();
  const t={personal:true,aspect:176/125,slots:[[.25,.5,63/176,90/125,0,'m','rect'],
   [.72,.27,.3,.08,0,'t','rect'],[.72,.5,.16,.22,0,'a','ellipse'],[.72,.75,.3,.08,0,'w','rect']],writing:[]};
  const engine=buildPairing({page,assets:[assets[0]]});
  const plan=engine.choices([t])[0];
- assert.equal(plan.missing,1);
+ assert.equal(plan.missing,0);
  const result=engine.realize(plan);
  assert.deepEqual(result.newIDs,[assets[0].id]);
- assert.equal(result.shapeCount,2);
+ assert.equal(result.shapeCount,3);
  assert.ok(result.page.layers.filter(n=>n.type==='shape').every(n=>!n.assetID));
  validateUserSceneEdit(page,result.page,assets);
  const repeat=buildPairing({page:result.page,assets:[assets[0]]});
- assert.equal(repeat.realize(repeat.choices([t])[0]).page.layers.length,3);
- assert.equal(buildPairing({page,assets:[]}).choices([t])[0].shapes.length,0);
+ assert.equal(repeat.realize(repeat.choices([t])[0]).page.layers.length,4);
+ assert.equal(buildPairing({page,assets:[]}).choices([t])[0].shapes.length,4);
 });
 test('shape replacement rechecks selection, retains position and drops the physical material reference',async()=>{
  const {replaceMaterialWithShape}=await import('../src/scene-material-edit.js');
@@ -212,4 +212,48 @@ test('a lettering slot avoids printed codes and incidental letters on an object'
  const text={...label,id:'title',title:'手写短句'};
  const plan=buildPairing({page,assets:[...codes,text]}).choices([t])[0];
  assert.equal(plan.entries[0].row.asset.id,'title');
+});
+
+test('all 22 layouts can be used as editable paper drafts with an empty library',()=>{
+ for(const [mode,ratio] of [['spread','tn-passport'],['spread','a5'],['single','weeks']]){
+  const page=draft({mode,ratio}),engine=buildPairing({page,assets:[]});
+  for(const plan of engine.choices()){
+   const output=engine.realize(plan);
+   assert.deepEqual(output.newIDs,[]);
+   assert.equal(output.shapeCount,plan.template.slots.length);
+   assert.equal(new Set(plan.shapes.map(s=>s.slot.i)).size,output.shapeCount);
+   for(const {b,slot} of plan.shapes){
+    assert.ok(slot.profile);
+    assert.ok(b.x>=b.rx-1e-6&&b.x+b.rx<=page.canvas.width+1e-6&&b.y>=b.ry-1e-6&&b.y+b.ry<=page.canvas.height+1e-6,plan.template.title);
+   }
+   validateUserSceneEdit(page,output.page,[]);
+  }
+ }
+});
+
+test('right-page photo and ticket restrict kind first, then projected size and proportions',()=>{
+ const page=spread(),t=passportLayouts[1],{slots}=projectArrangement(t,page);
+ const make=(i,kind,x=1,y=1)=>({...assets[0],kind,id:kind+i,physicalWidthMM:slots[i].w/8*x,physicalHeightMM:slots[i].h/8*y});
+ const choose=(...pool)=>buildPairing({page,assets:pool}).choices([t])[0];
+ for(const wrong of [make(0,'card'),make(0,'photo',.7,.7),make(0,'photo',1.3,1.3),make(0,'photo',.75,1.2)]){
+  const p=choose(wrong,make(2,'photo'));
+  assert.ok(p.shapes.some(s=>s.slot.i===0));
+  assert.ok(p.shapes.some(s=>s.slot.i===2));
+ }
+ const plan=choose(make(0,'photo',.91,.9),make(2,'ticket'));
+ assert.equal(plan.entries.find(p=>p.slot.i===0).row.asset.kind,'photo');
+ assert.equal(plan.entries.find(p=>p.slot.i===2).row.asset.kind,'ticket');
+});
+
+test('saved material kinds are binding and a locked piece is never covered by a fallback',()=>{
+ const page=spread(),photo=assets[0],n=creationMaterial(photo,page,704,500,1);
+ page.layers.push(n);
+ const t=saveArrangement(page,[photo],'单张照片');
+ const wrong={...photo,id:'card',kind:'card'};
+ const p=buildPairing({page:spread(),assets:[wrong]}).choices([t])[0];
+ assert.equal(p.added,0);
+ assert.equal(p.shapes.length,1);
+ const blocked=buildPairing({page,assets:[photo],mode:'fill'}).choices([{...t,slots:t.slots.map(s=>[...s.slice(0,7),'card'])}])[0];
+ assert.equal(blocked.shapes.length,0);
+ assert.equal(blocked.missing,1);
 });

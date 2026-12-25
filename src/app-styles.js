@@ -30,3 +30,4 @@ import './editor-studio.css';
 import './journal-workbench.css';
 import './studio-four.css';
 import './journal-shelf.css';
+import './detail-actions.css';
