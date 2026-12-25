@@ -30,6 +30,12 @@ try{
     }
     if(title==='素材放在哪里？')assert.match(await evaluate("document.querySelector('[data-lit]').textContent"),/湖畔来信/);
     if(title==='核对位置')assert.equal(await evaluate("document.querySelectorAll('.match-detail-photos polygon').length"),2);
+    if(title==='切换胶带视图'){
+      assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.mp-actions-v4 svg'),svg=>{
+        const {width,height}=svg.getBoundingClientRect();
+        return [width,height,svg.closest('button').scrollWidth<=svg.closest('button').clientWidth+1];
+      })`),[[18,18,true],[18,18,true]]);
+    }
     if(title==='胶带余量')assert.match(await evaluate("document.querySelector('#coach').textContent"),/剩余 3 件/);
     if(title==='库存总览')assert.match(await evaluate("document.querySelector('#coach').textContent"),/剩余 9 件/);
     assert.equal(await evaluate("document.querySelector('#coach [data-do=next]')?.textContent.trim()"),

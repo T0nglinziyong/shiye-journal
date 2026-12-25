@@ -1,6 +1,9 @@
 import {primitive} from './domain.js';
 
 const styles={
+ m:{kind:'rectangle',title:'主体纸片',strength:.43},
+ s:{kind:'rectangle',title:'拼贴纸片',strength:.23},
+ w:{kind:'roundedRectangle',title:'标题色块',strength:.67},
  b:{kind:'rectangle',title:'打底纸',strength:.29},
  t:{kind:'rectangle',title:'装饰色带',strength:.54},
  a:{kind:'ellipse',title:'圆形点缀',strength:.62},
@@ -26,6 +29,8 @@ export function placementShape(role,asset,outline){
    hex.slice(1).match(/../g).some(c=>parseInt(c,16)<200))||'#638272';
  const tone=style.strength;
  const fill='#'+rgb.slice(1).match(/../g).map(c=>Math.round(248*(1-tone)+parseInt(c,16)*tone).toString(16).padStart(2,'0')).join('');
+ if(role==='m'&&outline==='custom'||role==='s'&&outline==='ellipse')
+  return {kind:'ellipse',fill,title:style.title,role};
  const square=role==='a'&&outline==='rect';
  return {kind:square?'roundedRectangle':style.kind,fill,title:square?'方形点缀':style.title,role};
 }
