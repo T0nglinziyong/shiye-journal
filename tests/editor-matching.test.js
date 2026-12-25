@@ -69,7 +69,7 @@ test('replacement retains similar people alongside cross-category options in eve
     person('wide',{physicalWidthMM:60,physicalHeightMM:20})]);
   assert.ok(same.score>differentRole.score&&same.score>wide.score);
   assert.equal(same.replacement.fit,1);
-  assert.equal(same.score,15);
+  assert.ok(Math.abs(same.score-20)<1e-10);
 });
 test('new coverage respects actual selected instance, rotation, stacking and preexisting overlap',()=>{
   const target=item('brown',{x:100,rotation:90,zIndex:2});
@@ -94,4 +94,30 @@ test('transparent contour can preserve a detail even at identical physical size'
   assert.equal(rows[0].replacement.fit,0);
   assert.equal(rows[1].replacement.fit,1);
   assert.equal(rankRecommendationCandidates(rows)[0].asset.id,'cutout');
+});
+
+test('extreme area mismatch has an extra penalty in every replacement direction',()=>{
+ const [same,half]=replacements([item('brown',{x:100})],[person('same'),person('half',{physicalWidthMM:15,physicalHeightMM:20})]);
+ const factor=.5*.25/.64;
+ assert.equal(half.score,same.score*factor);
+ for(const [key,value] of Object.entries(same.directionScores))assert.equal(half.directionScores[key],value*factor);
+ assert.equal(same.style,undefined);
+});
+test('an editable block competes for backing paper without beating an equally suitable real paper',()=>{
+ const draft={...page(),pageMode:'single',canvas:{width:200,height:200},layers:[item('paper',{x:100})]};
+ const paper=(id,w=30,h=40)=>asset(id,'garden',{kind:'paper',role:'background',physicalWidthMM:w,physicalHeightMM:h});
+ const rows=scoreEditorMaterials({context:editorMatchingContext(draft),assets:[paper('paper'),paper('good'),paper('tiny',6,8)],
+   scope:'replace',focusID:'paper',targetID:'paper'});
+ const ranked=rankRecommendationCandidates(rows);
+ assert.equal(ranked[0].asset.id,'good');
+ assert.equal(ranked[1].style.kind,'rectangle');
+ assert.equal(ranked[2].asset.id,'tiny');
+});
+
+test('the principal subject beats an incidental match with the same categories and size',()=>{
+ const rows=replacements([item('brown',{x:100})],[
+  person('incidental',{contentCategories:['objects','people']}),
+  person('portrait',{contentCategories:['people','objects']})]);
+ assert.ok(rows[1].replacement.similar>rows[0].replacement.similar);
+ assert.equal(rankRecommendationCandidates(rows)[0].asset.id,'portrait');
 });

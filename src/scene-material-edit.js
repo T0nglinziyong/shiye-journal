@@ -1,3 +1,6 @@
+import {decorativeRole,placementShape,renderPlacementShape} from './placement-shapes.js';
+import {canReplaceWholeMaterial} from './editor-matching.js';
+import {buildMaterialLedger,compactMaterialLedger} from './material-ledger.js';
 // Trusted material operations reuse production geometry + ledger validation.
 // Ordinary property edits cannot use this module to bypass physical limits.
 import {assertSceneEditable,findSceneNode,sceneLayerEntries} from './scene-v2.js';
@@ -6,7 +9,7 @@ import {validateScenePhysical,validateUserSceneEdit} from './creative.js';
 import {replaceSceneMaterial} from './scene-advanced-ops.js';
 import {reshapeTapeStrip} from './tape-strip.js';
 import {materialMaskGeometry} from './material-mask.js';
-import {AI_SCENE_POLICY,requireScenePolicy,assertPolicyOwnership,assertSceneCapability} from './scene-edit-policy.js';
+import {USER_SCENE_POLICY,AI_SCENE_POLICY,requireScenePolicy,assertPolicyOwnership,assertSceneCapability} from './scene-edit-policy.js';
 
 function editValidator(page,assets,policy){
  if(!policy.takeover)return ()=>validateScenePhysical(page,assets);
@@ -26,6 +29,30 @@ export function replaceEditableMaterial(page,id,assetID,assets,{policy=AI_SCENE_
  target(page,id,policy);
  const validate=editValidator(page,assets,policy);
  return sceneStructureTransaction(page,()=>{replaceSceneMaterial(page,id,assetID,assets);validate();return findSceneNode(page,id);},{policy});
+}
+// This route is only offered by the user's replacement picker. Derive the
+// decoration again from the selected asset, never accept arbitrary SVG.
+export function replaceMaterialWithShape(page,id,expectedAssetID,assets){
+ const policy=USER_SCENE_POLICY;
+ const node=target(page,id,policy);
+ const asset=assets.find(a=>a.id===node.assetID);
+ const style=asset&&placementShape(decorativeRole(asset),asset);
+ if(!style||asset.id!==expectedAssetID||!canReplaceWholeMaterial({kind:'material',value:node},asset))
+  throw Error('该素材不能替换为图形');
+ const validate=editValidator(page,assets,policy);
+ return sceneStructureTransaction(page,()=>{
+  const shape=renderPlacementShape(page,style,node);
+  shape.id=node.id;
+  for(const key of ['layoutConstraint','opacity','isFlippedHorizontally','blendMode']){
+   if(node[key]!=null)shape[key]=node[key];
+  }
+  // Preserve local coordinates and sibling order, including within groups.
+  for(const key of Object.keys(node))delete node[key];
+  Object.assign(node,shape);
+  page.craftLedger=compactMaterialLedger(buildMaterialLedger(page,assets));
+  validate();
+  return node;
+ },{policy});
 }
 export function reshapeEditableTape(page,id,asset,points,options,assets,{policy=AI_SCENE_POLICY}={}){
  const node=target(page,id,policy);if(!node.tapeStrip)throw Error('请选择胶带段');

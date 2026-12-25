@@ -1,3 +1,4 @@
+import {renderPlacementShape} from './placement-shapes.js';
 import {Choices,EraserTypes,Glyph,LassoOptions,MarkerTypes,PenTypes,QuickObject,Slider,Swatches,TextFormat} from './studio-controls.jsx';
 import {Grip} from './editor-studio.jsx';
 import {EditorMaterialPanel} from './editor-collage.jsx';
@@ -256,7 +257,19 @@ function MaterialPicker({state,draft,materials,series,source,onPick,visibleSide,
     <div className="canvas-picker-grid" data-matching={matching} key={JSON.stringify([tab,basis,direction,query,group,kind,start])} onScroll={event=>{
       const node=event.currentTarget;
       if(node.scrollHeight-node.scrollTop-node.clientHeight<150)setShown(count=>Math.min(rows.length,count+40));
-    }}>{ordered.slice(0,shown).map(({asset,item})=>{
+    }}>{ordered.slice(0,shown).map(({asset,item,style})=>{
+      if(style&&basis==='replace'){
+        const shape=renderPlacementShape(draft,style,selected.value);
+        const preview='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(shapeThumbnailSVG(shape));
+        return <button type="button" key={asset.id} data-no-drop="" aria-label={'替换为'+style.title}
+          onClick={()=>{
+            if(window.confirm('用可编辑图形「'+style.title+'」替换「'+focus.title+'」？保留位置、尺寸和层级。'))
+              onAction('fabric-replace-material',focus.id,{asShape:true,targetID:selected.value.id,pageID:draft.id});
+          }}>
+          <span className="material-piece-image"><img src={preview} alt=""/></span>
+          <span><span className="studio-caption">{style.title}</span><small className="picker-material-size">可编辑图形</small></span>
+        </button>;
+      }
       const stamp=asset.kind==='seal'&&(!item||item.imprintPlacement);
       const imprint=stamp&&!item&&confirmedImprint(asset);
       return <button type="button" key={item?.id||asset.id} data-material-id={asset.id} aria-label={asset.title} title={[asset.title,materialSizeLabel(asset,item)].filter(Boolean).join(" · ")}
