@@ -74,3 +74,91 @@ test('personal templates store geometry, never material IDs, files or writing',(
  const engine=buildPairing({page:spread(),assets:assets.slice(1)});
  assert.equal(engine.choices([saved])[0].added,1);
 });
+
+test('projection uses a single centered scale and saved layouts keep their own page aspect',()=>{
+ const paper=draft({mode:'spread',ratio:'a5'}),t=passportLayouts[1];
+ const original=projectArrangement(t,spread()),scaled=projectArrangement(t,paper);
+ const k=Math.min(paper.canvas.width/1408,paper.canvas.height/1000);
+ for(const key of ['slots','writing'])for(const [i,a] of original[key].entries()){
+  const b=scaled[key][i];
+  assert.ok(Math.abs(b.w/a.w-k)<1e-8&&Math.abs(b.h/a.h-k)<1e-8);
+  assert.ok(Math.abs(b.x-paper.canvas.width/2-(a.x-704)*k)<1e-8);
+ }
+ const source=draft({mode:'single',ratio:'weeks'});
+ source.layers.push(creationMaterial(assets[1],source,200,500,1));
+ const saved=saveArrangement(source,assets,'长页');
+ const {slots}=projectArrangement(saved,spread());
+ assert.ok(Math.abs(slots[0].w-slots[0].h)<1e-7);
+ assert.equal(saved.aspect,source.canvas.width/source.canvas.height);
+});
+
+test('physical paper size changes the winning subject even with identical aspect ratios',()=>{
+ const t={personal:true,aspect:1,slots:[[.5,.5,.5,.5,0,'m','rect']],writing:[]};
+ const choices=[12,50,100].map((mm,i)=>({...assets[0],id:'size-'+i,physicalWidthMM:mm,physicalHeightMM:mm}));
+ for(const height of [100,200]){
+  const page=spread();page.canvas.width=1000;page.physicalPageHeightMM=height;
+  const engine=buildPairing({page,assets:choices});
+  const plan=engine.choices([t])[0],applied=engine.realize(plan);
+  assert.equal(applied.page.layers[0].width,500);
+  assert.equal(plan.entries[0].row.asset.physicalWidthMM,height/2);
+  const empty=buildPairing({page,assets:choices.slice(0,1)}).choices([t])[0];
+  assert.equal(empty.missingMain,1);
+  assert.equal(empty.added,0);
+ }
+});
+test('a bottle is not a tape strip, an arbitrary stamp is not lettering, blank margins do not fill a focal slot',()=>{
+ const square={...assets[0],physicalWidthMM:50,physicalHeightMM:50};
+ const blank={...square,systemAttributes:{visualBoundsRatio:[.35,.35,.65,.65]}};
+ const bottle={...assets[1],physicalWidthMM:12,physicalHeightMM:60};
+ const stamp={...assets[2],kind:'seal',physicalWidthMM:38,physicalHeightMM:13};
+ const word={...stamp,id:'word',kind:'graphic',kindDetail:'graphic.writing'};
+ const page=spread(),t={personal:true,aspect:176/125,slots:[
+  [.25,.5,50/176,50/125,0,'m','rect'],[.63,.5,12/176,60/125,0,'t','rect'],
+  [.84,.8,38/176,13/125,0,'w','rect']],writing:[]};
+ const plan=buildPairing({page,assets:[blank,stamp,bottle,word]}).choices([t])[0];
+ assert.deepEqual(plan.entries.map(e=>e.row.asset.id),['word']);
+});
+test('ruled writing areas survive apply, reapply and personal save without multiplying or counting as inventory',()=>{
+ const t=passportLayouts[1],page=spread();
+ function apply(page,mode='arrange'){
+  const engine=buildPairing({page,assets,mode});
+  return engine.realize(engine.choices([t])[0]);
+ }
+ const first=apply(page),notes=p=>p.layers.filter(n=>n.kind==='linedNote');
+ assert.deepEqual(notes(first.page).map(n=>n.shapeOptions.rows),[4,4]);
+ assert.equal(first.newIDs.length,first.page.layers.length-2);
+ assert.equal(notes(apply(first.page).page).length,2);
+ assert.equal(notes(apply(first.page,'fill').page).length,2);
+ const saved=saveArrangement(first.page,assets,'书写');
+ assert.equal(saved.slots.length,first.newIDs.length);
+ assert.deepEqual(saved.writing.map(r=>r[5]),[4,4]);
+ const protectedNote=notes(first.page)[0];
+ protectedNote.stroke='#aabbcc';
+ assert.deepEqual(apply(first.page).page.layers.find(n=>n.id===protectedNote.id),protectedNote);
+});
+
+test('shortening a tape path fits the projected strip without scaling band width',()=>{
+ const page=spread(),tape={...assets[4],physicalWidthMM:130,physicalHeightMM:12};
+ const t={personal:true,aspect:176/125,slots:[[.5,.5,70/176,12/125,0,'t','rect']],writing:[]};
+ const engine=buildPairing({page,assets:[tape]});
+ const result=engine.realize(engine.choices([t])[0]);
+ const [band]=result.page.layers;
+ assert.ok(Math.abs(band.tapeStrip.pathLengthMM-70)<1e-5);
+ assert.equal(band.tapeStrip.physicalWidthMM,12);
+ validateUserSceneEdit(page,result.page,[tape]);
+});
+
+test('a tiny preselected accent does not take the focal slot and identical photos are not repeated',()=>{
+ const page=spread();
+ const photo={...assets[0],imageHash:'same'};
+ const copy={...photo,id:'another'};
+ const alt={...photo,id:'other',imageHash:'unique',physicalWidthMM:60};
+ page.layers.push(creationMaterial(assets[1],page,720,500,1));
+ const t={personal:true,aspect:176/125,slots:[
+  [.23,.5,63/176,90/125,0,'m','rect'],[.77,.5,63/176,90/125,0,'m','rect'],
+  [.5,.5,18/176,18/125,0,'a','ellipse']],writing:[]};
+ const plan=buildPairing({page,assets:[photo,copy,alt,assets[1]],coreIDs:[assets[1].id]}).choices([t])[0];
+ assert.equal(plan.entries.find(p=>p.row.node).slot.role,'a');
+ assert.equal(plan.missingMain,0);
+ assert.ok(plan.entries.some(e=>e.row.asset.id==='other'));
+});
