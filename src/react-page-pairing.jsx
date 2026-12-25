@@ -99,7 +99,7 @@ function Studio({state,page,session,source,close,apply}){
   },20);
   return ()=>clearTimeout(timer);
  },[page,pins,mode,seed,state,avoid]);
- const best=useMemo(()=>model?.ranked.filter(p=>!p.missingMain&&(p.added||mode==='arrange'&&p.entries.some(e=>!e.fixed)))||[],[model,mode]);
+ const best=useMemo(()=>model?.ranked.filter(p=>!p.missingMain&&(p.added||mode==='arrange'&&p.entries.some(e=>!e.fixed)||mode!=='replace'&&p.shapes.length>0))||[],[model,mode]);
  const current=useMemo(()=>{
   if(!model||!selected)return null;
   return selected.personal?model.engine.choices([selected])[0]:model.ranked.find(p=>p.template.id===selected.id);
@@ -107,7 +107,7 @@ function Studio({state,page,session,source,close,apply}){
  const results=useMemo(()=>{
   const cards=current?[current]:tab==='best'?best.slice(batch,batch+4):[];
   return cards.map(plan=>{
-   const usable=plan.added>0||mode==='arrange'&&plan.entries.some(e=>!e.fixed);
+   const usable=plan.added>0||mode==='arrange'&&plan.entries.some(e=>!e.fixed)||mode!=='replace'&&plan.shapes.length>0;
    return {plan,result:usable?{...model.engine.realize(plan),previewID:crypto.randomUUID()}:null};
   });
  },[model,current,tab,best,batch,mode]);
@@ -149,16 +149,16 @@ function Studio({state,page,session,source,close,apply}){
     })}</div>:null}</>:null}
     {pending?<p role="status">正在挑选合适的素材…</p>:selected?
      <><div className="pair-large"><Preview detail session={session} result={result} template={selected}/></div>
-       {result?<div className="pair-meta"><b>新增 {result.newIDs.length} 件</b><span>{current.missingMain?'缺少合适的主体':current.missing?'留空 '+current.missing+' 处':'已排好'}</span></div>:
+       {result?<div className="pair-meta"><b>新增 {result.newIDs.length} 件素材{result.shapeCount?` · ${result.shapeCount} 个图形`:''}</b><span>{current.missingMain?'缺少合适的主体':current.missing?'留空 '+current.missing+' 处':'已排好'}</span></div>:
         <p>暂无合适的素材，请更换版式、调整纸张或先添加素材。</p>}
        {result?<div className="pair-strip">{result.newIDs.map(id=>byID.get(id)).filter(Boolean).map(a=>
         <span key={a.id}><img alt="" src={a.staticPath||source(a.blobId)}/>{a.title}</span>)}</div>:null}
        {selected.personal?<button className="pair-delete" onClick={remove}>删除本机模板</button>:
         <div className="pair-ref"><Diagram template={selected}/><div><b>原版式 · 第 {selected.sheet} 页第 {selected.position} 式</b>
-         <p>{current?'等比适配 '+Math.round(current.width*page.physicalPageHeightMM/page.canvas.height)+' × '+Math.round(current.height*page.physicalPageHeightMM/page.canvas.height)+' mm。':''}素材保留实物尺寸。{result?.rules?'横线可在画布中编辑。':''}</p></div></div>}
+         <p>{selected.description}</p><p>{current?'等比适配 '+Math.round(current.width*page.physicalPageHeightMM/page.canvas.height)+' × '+Math.round(current.height*page.physicalPageHeightMM/page.canvas.height)+' mm。':''}素材保留实物尺寸。{result?.rules?'横线可在画布中编辑。':''}</p></div></div>}
       </>:results.length?<div className="pair-grid">{results.map(({plan,result:r})=>
        <button key={plan.template.id} onClick={()=>open(plan.template)}><div><Preview session={session} template={plan.template} result={r}/></div>
-        <b>{plan.template.title}</b><small>新增 {plan.added} 件</small></button>)}</div>:
+        <b>{plan.template.title}</b><small>新增 {plan.added} 件{plan.shapes.length?` · ${plan.shapes.length} 个图形`:''}</small></button>)}</div>:
       <div className="pair-empty"><p>{page.layers.length?'没有合适的组合，试试其他排版方式。':'先在素材架选一件喜欢的素材，或浏览全部版式。'}</p>
        <button className="btn" onClick={()=>choose('all')}>浏览全部版式</button></div>}
    </>:<>

@@ -162,3 +162,43 @@ test('a tiny preselected accent does not take the focal slot and identical photo
  assert.equal(plan.missingMain,0);
  assert.ok(plan.entries.some(e=>e.row.asset.id==='other'));
 });
+
+test('descriptions of the page and of a slot can each break a size tie',()=>{
+ const t={personal:true,aspect:176/125,title:'试排',slots:[[.5,.5,63/176,90/125,0,'m','rect']],writing:[]};
+ const pool=['人物','植物'].map((title,i)=>({...assets[0],id:String(i),title}));
+ const engine=buildPairing({page:spread(),assets:pool});
+ for(const title of ['人物','植物']){
+  for(const text of [{description:title},{slotDescriptions:[title]}]){
+   assert.equal(engine.choices([{...t,...text}])[0].entries[0].row.asset.title,title);
+  }
+ }
+});
+test('geometry can fill missing decoration only, never a subject, lettering or an inventory ID',()=>{
+ const page=spread();
+ const t={personal:true,aspect:176/125,slots:[[.25,.5,63/176,90/125,0,'m','rect'],
+  [.72,.27,.3,.08,0,'t','rect'],[.72,.5,.16,.22,0,'a','ellipse'],[.72,.75,.3,.08,0,'w','rect']],writing:[]};
+ const engine=buildPairing({page,assets:[assets[0]]});
+ const plan=engine.choices([t])[0];
+ assert.equal(plan.missing,1);
+ const result=engine.realize(plan);
+ assert.deepEqual(result.newIDs,[assets[0].id]);
+ assert.equal(result.shapeCount,2);
+ assert.ok(result.page.layers.filter(n=>n.type==='shape').every(n=>!n.assetID));
+ validateUserSceneEdit(page,result.page,assets);
+ const repeat=buildPairing({page:result.page,assets:[assets[0]]});
+ assert.equal(repeat.realize(repeat.choices([t])[0]).page.layers.length,3);
+ assert.equal(buildPairing({page,assets:[]}).choices([t])[0].shapes.length,0);
+});
+test('shape replacement rechecks selection, retains position and drops the physical material reference',async()=>{
+ const {replaceMaterialWithShape}=await import('../src/scene-material-edit.js');
+ const page=spread(),before=spread(),asset={...assets[2],role:'background'};
+ const node=creationMaterial(asset,page,350,580,8);
+ node.rotation=12;page.layers.push(node);before.layers.push(structuredClone(node));
+ assert.throws(()=>replaceMaterialWithShape(page,node.id,'unrelated',[asset]));
+ const shape=replaceMaterialWithShape(page,node.id,asset.id,[asset]);
+ assert.equal(shape.type,'shape');
+ for(const key of ['width','height','x','y','id','rotation','zIndex'])assert.equal(shape[key],before.layers[0][key]);
+ assert.equal(page.items.length,0);
+ assert.equal(shape.sourceBlobId,undefined);
+ validateUserSceneEdit(before,page,[asset]);
+});

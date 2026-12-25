@@ -1,3 +1,6 @@
+import {placementFit,placementScore} from './placement-score.js';
+import {placementShape,renderPlacementShape} from './placement-shapes.js';
+import {describeAsset,describeSlot,briefMatcher} from './placement-brief.js';
 import {creationMaterial} from './creation-material.js';
 import {attachSceneV2,sceneLayerEntries} from './scene-v2.js';
 import {worldBox} from './scene-spatial.js';
@@ -33,9 +36,9 @@ export function saveArrangement(page,assets,title){
   if(kind==='text'||kind==='ink'){writing.push(rect);continue;}
   if(kind!=='material'&&kind!=='shape')continue;
   const asset=byID.get(n.assetID);
-  const role=n.tapeStrip?'t':asset?.kind==='paper'?'b':asset?.kind==='seal'?'w':
-    asset?.role==='focal'||w*h>W*H*.08?'m':w*h<W*H*.025?'a':'s';
-  slots.push([...rect,role,asset?.shape==='die-cut'?'custom':'rect',asset?.kind||'']);
+  const role=n.templateRole||(n.tapeStrip?'t':asset?.kind==='paper'?'b':asset?.kind==='seal'?'w':
+    asset?.role==='focal'||w*h>W*H*.08?'m':w*h<W*H*.025?'a':'s');
+  slots.push([...rect,role,n.kind==='ellipse'?'ellipse':asset?.shape==='die-cut'?'custom':'rect',asset?.kind||'']);
  }
  if(!slots.length)throw Error('请先在纸面上放入素材或图形');
  if(!slots.some(s=>s[5]==='m'))slots.reduce((a,b)=>a[2]*a[3]>b[2]*b[3]?a:b)[5]='m';
@@ -108,7 +111,7 @@ function candidate(page,asset,vector,match,node){
    (asset.role==='information'&&!asset.contentCategories?.length);
  const subjects=(asset.contentCategories||[]).filter(c=>!['objects','abstract','written'].includes(c));
  const dieCut=asset.shape==='die-cut'||(density<.84&&asset.kind!=='paper');
- return {asset,node,sample,vector,match,subjects,roles:roleMass(asset,vector),fw,fh,cx,cy,density,lettering,dieCut,
+ return {asset,node,sample,vector,match,subjects,labels:describeAsset(asset),roles:roleMass(asset,vector),fw,fh,cx,cy,density,lettering,dieCut,
    alpha:raw?visual?.alphaOccupancy:null};
 }
 function affinity(slot,row,band){
@@ -135,7 +138,7 @@ function affinity(slot,row,band){
  if(!score)return 0;
  return Math.min(1,.83*score+.17*Math.min(1,roles[roleIndex[role]]*2));
 }
-function option(slot,row,W,H,seed){
+function option(slot,row,W,H,seed,relevance){
  const {sample,fw,fh}=row;
  const band=Math.max(slot.w/slot.h,slot.h/slot.w)>3.3;
  const role=affinity(slot,row,band);
@@ -162,7 +165,7 @@ function option(slot,row,W,H,seed){
  if(slot.role==='t'&&Math.min(rw,rh)<.48)return null;
  if(slot.role==='m'&&slot.shape==='custom'&&aspect<.62)return null;
  if(size<(main ? .68:.52)||size>1.52||Math.min(rw,rh)<(main ? .49:.33)||Math.max(rw,rh)>1.91||aspect<.36)return null;
- const fit=.52*ratio(size,1)+.32*aspect+.16*Math.min(1,row.density/.7);
+ const fit=placementFit(rw,rh,Math.min(1,row.density/.7));
  const b=geometry(slot.x,slot.y,w,h,angle,{alpha:row.alpha,flip:sample.isFlippedHorizontally});
  if(b.rx>W/2+1e-7||b.ry>H/2+1e-7)return null;
  // A transparent border can move the ink far from the editing centre.
@@ -171,7 +174,9 @@ function option(slot,row,W,H,seed){
  // Break close focal ties in favour of a documented subject or subtype.
  const uncertain=slot.role==='m'&&row.vector&&!row.asset.contentCategories?.length&&!row.asset.kindDetail;
  const bonus=seed?((row.hash*seed)%101)/1050-(row.avoid ? .18:0):0;
- return {row,slot,b,length,size,aspect,score:.23*row.match+.31*role+.46*fit+bonus-(uncertain ? .07:0),fit};
+ const similar=.7*role+.3*relevance.get(slot)(row);
+ const match=row.match+bonus-(uncertain ? .07:0);
+ return {row,slot,b,length,size,match,similar,score:placementScore(match,similar,fit),fit};
 }
 function position(opt,placed,writing,W,H,spread){
  const {slot,b}=opt;
@@ -183,7 +188,7 @@ function position(opt,placed,writing,W,H,spread){
   const next={...b,x:clamp(b.x+ox+dx*W,b.rx,W-b.rx),y:clamp(b.y+oy+dy*H,b.ry,H-b.ry)};
   let cost=distance(next,b)/Math.min(W,H)*.72;
   if(spread&&Math.abs(next.x-W/2)<next.rx){
-   const print=slot.role==='w'||['text','seal'].includes(opt.row.asset.kind);
+   const print=slot.role==='w'||['text','seal'].includes(opt.row?.asset.kind);
    cost+=print ? .38 : slot.role==='t'||slot.role==='b'?0:.06;
   }
   for(const line of writing){
@@ -211,15 +216,22 @@ function solve(template,ctx){
  const {width:W,height:H}=page.canvas;
  const {slots,writing,width,height}=projectArrangement(template,page),remaining=new Set(slots);
  const frameFit=width*height/(W*H);
+ const relevance=new Map();
+ const whole=briefMatcher(template.description||template.title);
+ for(const slot of slots){
+  slot.description=template.slotDescriptions?.[slot.i]||describeSlot(slot);
+  const local=briefMatcher(slot.description);
+  relevance.set(slot,row=>.65*local(row)+.35*whole(row));
+ }
  const placed=[...obstacles];
  let base=0;
  for(const row of existing){
   const fixed=row.fixed;
   let choice=null;
   for(const slot of remaining){
-   const opt=option(slot,row,W,H,0);
+   const opt=option(slot,row,W,H,0,relevance);
    if(!opt)continue;
-   const value=opt.score+.035*weight[slot.role]-(fixed?distance(slot,row.box)/Math.min(W,H):0);
+   const value=opt.score*(1-Math.min(1,fixed?distance(slot,row.box)/Math.min(W,H):0))+.035*weight[slot.role];
    if(!choice||choice.value<value)choice={slot,opt,value};
   }
   if(!choice||fixed&&distance(choice.slot,row.box)>.48*Math.min(W,H)){
@@ -230,43 +242,52 @@ function solve(template,ctx){
   if(!fixed&&entry.cost>.95){placed.push({row,b:row.box,fixed:true});continue;}
   remaining.delete(slot);
   placed.push(entry);
-  base+=value-entry.cost;
+  base+=value*Math.max(0,1-entry.cost);
  }
- let beam=[{placed,score:0,used:new Set()}];
+ let beam=[{placed,score:0,used:new Set(),shapes:0}];
  const open=[...remaining].sort((a,b)=>order(a)-order(b)||area(b)-area(a));
  for(const slot of open){
-  const options=pool.map(row=>option(slot,row,W,H,seed)).filter(Boolean)
+  const options=pool.map(row=>option(slot,row,W,H,seed,relevance)).filter(Boolean)
    .sort(byScore).slice(0,8);
   const next=[];
   for(const partial of beam){
    next.push(partial);
+   const first=partial.placed.find(p=>p.row)?.row;
+   const anchor=existing[0]||first;
+   // Decorative geometry has excellent fit but low semantic specificity.
+   // Never let it stand in for required content or exhaustively fill a page.
+   if(partial.shapes<2&&['a','t','b'].includes(slot.role)&&!slot.kind){
+    const style=placementShape(slot.role,anchor?.asset,slot.shape);
+    const shape=position({slot,b:slot,style},partial.placed,writing,W,H,page.pageMode==='spread');
+    const quality=placementScore(.49,.39,1-shape.cost);
+    const gain=(quality-.38)*weight[slot.role];
+    if(gain>0)next.push({...partial,placed:[...partial.placed,shape],score:partial.score+gain,shapes:partial.shapes+1});
+   }
    for(const option of options){
     const id=option.row.asset.id;
     if(partial.used.has(id))continue;
     const pick=position(option,partial.placed,writing,W,H,page.pageMode==='spread');
-    // On an empty canvas the first proposed focal piece becomes the context
-    // for the following slots, just as if it had been selected by hand.
-    const first=!existing.length&&partial.placed.find(p=>p.row);
-    const anchor=first?.row||existing[0];
     const extra=anchor?paired(anchor,option.row):0;
     const duplicate=partial.placed.some(p=>p.row&&ctx.duplicate(p.row,option.row));
-    const gain=(pick.score+extra-pick.cost-(duplicate ? .66:0)-(slot.role==='m' ? .29 : .45))*weight[slot.role];
+    const fit=pick.fit*Math.max(0,1-pick.cost);
+    const quality=placementScore(pick.match+extra,pick.similar,fit);
+    const gain=(quality-(duplicate ? .54:0)-(slot.role==='m' ? .19 : .29))*weight[slot.role];
     if(gain<=0)continue;
-    next.push({placed:[...partial.placed,pick],score:partial.score+gain,used:new Set([...partial.used,id])});
+    next.push({...partial,placed:[...partial.placed,pick],score:partial.score+gain,used:new Set([...partial.used,id])});
    }
   }
   beam=next.sort(byScore).slice(0,5);
  }
- const winner=beam[0];
+ // A decoration can win a slot, but it cannot constitute a proposal on
+ // an otherwise empty canvas. Keep the best branch with real content.
+ const winner=beam.find(p=>p.placed.some(item=>item.row))||{placed,score:0,used:new Set()};
  const mains=slots.filter(s=>s.role==='m');
  if(!mains.length)mains.push(...slots.filter(s=>s.role==='s').sort((a,b)=>area(b)-area(a)).slice(0,1));
  const missingMain=mains.filter(s=>!winner.placed.some(p=>p.slot===s)).length;
- // Reward composition fidelity independently from filling many accents.
- const selectedMains=winner.placed.filter(p=>mains.includes(p.slot)&&p.size);
- const mismatch=selectedMains.reduce((sum,p)=>sum+.32*(1-ratio(p.size,1))+.16*(1-p.aspect),0)/Math.max(1,selectedMains.length);
- const score=-mismatch-.65*missingMain/Math.max(1,mains.length)+base/Math.max(1,existing.length)+winner.score/slots.reduce((sum,s)=>sum+weight[s.role],0)
+ const score=-.65*missingMain/Math.max(1,mains.length)+base/Math.max(1,existing.length)+winner.score/slots.reduce((sum,s)=>sum+weight[s.role],0)
   +.1*frameFit+(!template.personal&&template.vertical===(W<H) ? .07 : 0);
- return {template,score,writing,width,height,missingMain,added:winner.used.size,entries:winner.placed.filter(p=>p.row),missing:slots.length-winner.placed.filter(p=>p.slot).length};
+ const shapes=winner.placed.some(p=>p.row)?winner.placed.filter(p=>p.style):[];
+ return {template,score,shapes,writing,width,height,missingMain,added:winner.used.size,entries:winner.placed.filter(p=>p.row),missing:slots.length-winner.placed.filter(p=>p.slot&&p.row).length-shapes.length};
 }
 
 // A ruled area is one editable, borderless note. Keep text/ink reservations
@@ -328,7 +349,7 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
   const a=byID.get(n.assetID);
   const fixed=parents.length||n.locked||n.isLocked||n.splitParentId||n.cropRect||n.materialMask||n.vectorMask||
     n.layoutConstraint||linked.has(n.id)||locked.has(n.id)||mode==='fill';
-  if(kind==='shape'&&n.kind==='linedNote'&&n.templateRule&&!fixed&&n.templateRule===ruleSignature(n)){
+  if(kind==='shape'&&n.templateRule&&!fixed&&n.templateRule===ruleSignature(n)){
    previousRules.add(n.id);continue;
   }
   if(kind!=='material'||!a){obstacles.push({b:itemBox(snapshot,n),fixed:true,ruled:n.kind==='linedNote'});continue;}
@@ -375,7 +396,7 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
   const visual=similarity(first,other);
   // The first subject guides both content and palette. Near-copies get
   // their own penalty, so a shared theme need not repeat the same motif.
-  const score=.23*((match.get(b.id)??other.match)-other.match)+.22*colorFit+
+  const score=.55*((match.get(b.id)??other.match)-other.match)+.22*colorFit+
     (theme ? .105:subject ? .085:unrelated?-.135:0)+(visual?clamp(visual-.63,-.18,.16)*.32:0);
   scores.set(other,score);
   return score;
@@ -420,7 +441,12 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
      (slot.role==='b'?before:after).push(n);
     }
    }
-   const items=[...plan.entries,...obstacles];
+   for(const {style,b,slot} of plan.shapes){
+    const n=renderPlacementShape(next,style,{x:b.x,y:b.y,width:b.w,height:b.h,rotation:b.angle});
+    n.templateRole=slot.role;
+    (slot.role==='b'?before:after).push(n);
+   }
+   const items=[...plan.entries,...plan.shapes,...obstacles];
    let rules=0;
    for(const line of plan.writing){
     if(!line.rows||obstacles.some(p=>p.ruled&&overlap(line,p.b)>.5))continue;
@@ -431,9 +457,9 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
    before.forEach((n,i)=>n.zIndex=Math.min(0,...levels)-before.length+i);
    after.forEach((n,i)=>n.zIndex=Math.max(0,...levels)+i+1);
    for(const n of [...before,...after])if(n.generationBaseline)n.generationBaseline.zIndex=n.zIndex;
-   for(const n of before)if(n.kind==='linedNote')n.templateRule=ruleSignature(n);
+   for(const n of [...before,...after])if(n.kind==='linedNote'||n.templateRole)n.templateRule=ruleSignature(n);
    next.layers=[...before,...next.layers,...after];
-   return {page:next,newIDs,rules,removed:replaced.size};
+   return {page:next,newIDs,rules,shapeCount:plan.shapes.length,removed:replaced.size};
   }
  };
 }

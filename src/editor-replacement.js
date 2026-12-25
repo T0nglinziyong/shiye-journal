@@ -1,10 +1,13 @@
 // Replacement preserves the selected layer's center, angle, flip and stacking
 // order. Only the incoming material returns to its natural physical size.
+import {placementScore,placementFit} from './placement-score.js';
+import {decorativeRole,placementShape} from './placement-shapes.js';
+import {recommendationWeights} from './matching-materials.js';
 import {roleMass} from './matching-evidence.js';
 import {cosineVector,preparedMatchingVector} from './matching-vector-ranker.js';
 import {inverseMatrix,multiplyMatrix,rigidMatrix,transformPoint} from './scene-spatial.js';
 
-const ratio=(a,b)=>Math.min(a,b)/Math.max(a,b);
+
 const clamp=x=>Math.max(0,Math.min(1,x));
 function overlap(left=[],right=[]){
   if(!left.length||!right.length)return null;
@@ -22,7 +25,7 @@ function similarity(a,b,left,right){
   const semantic=left&&right?clamp(cosineVector(left.embedding,right.embedding)):
     tags??overlap(a.tags,b.tags)??.5;
   const role=cosineVector(roleMass(a,left?.profile?left:null),roleMass(b,right?.profile?right:null));
-  return .45*content+.35*semantic+.2*role;
+  return .8*(.45*content+.35*semantic+.2*role)+.2*Number(a.kind===b.kind);
 }
 
 const grid=row=>row?.profile?.visual?.alphaOccupancy;
@@ -75,19 +78,29 @@ export function scoreReplacements(rows,{layers,scale},original,targetID,vectors,
   const source=preparedMatchingVector(byID.get(original.id)),oldGrid=grid(source);
   const measured=scale>0&&Number.isFinite(scale)&&target.width>0&&target.height>0;
   const risk=measured?coverageRisk(layers,index,byID,oldGrid):null;
+  const role=decorativeRole(original);
+  if(role&&measured){
+    const style=placementShape(role,original);
+    const directions=Object.keys(recommendationWeights);
+    const asset={id:'shape:'+style.kind,title:style.title,physicalWidthMM:target.width/scale,physicalHeightMM:target.height/scale};
+    rows=[...rows,{asset,style,score:10,penalty:0,reasons:['可编辑图形'],
+      directionReasons:Object.fromEntries(directions.map(k=>[k,['可编辑图形']])),
+      directionScores:Object.fromEntries(directions.map(k=>[k,5]))}];
+  }
   return rows.map(row=>{
     const {asset,vector}=row;
     const w=asset.physicalWidthMM*scale,h=asset.physicalHeightMM*scale;
-    const alpha=grid(vector);
-    const size=Math.sqrt(ratio(w,target.width)*ratio(h,target.height));
-    const aspect=ratio(w/h,target.width/target.height);
-    const shape=alpha&&oldGrid?1-alpha.reduce((s,x,i)=>s+Math.abs(x-oldGrid[i]),0)/64:null;
-    const geometry=.65*size+.35*aspect;
-    const fit=measured?(shape==null?geometry:.8*geometry+.2*shape)*(1-risk(w,h,alpha)):.5;
-    const similar=similarity(original,asset,source,vector);
+    const alpha=row.style?.kind==='ellipse'?Array.from({length:64},(_,i)=>
+      Number((i%8-3.5)**2+(Math.floor(i/8)-3.5)**2<=16)):grid(vector);
+    const shape=alpha&&oldGrid?1-alpha.reduce((s,x,i)=>s+Math.abs(x-oldGrid[i]),0)/64:1;
+    const fit=measured?placementFit(w/target.width,h/target.height,shape,risk(w,h,alpha)):1;
+    const similar=row.style ? .34:similarity(original,asset,source,vector);
     // The shared ranker uses 0–20 overall and 0–10 per direction. Preserve
     // its preset penalty exactly once and keep the original in every mode.
-    const blend=match=>.5*(hasSurvivors?match:.5)+.3*similar+.2*fit;
+    // Unknown labels are not contrary evidence. Keep cross-category choices
+    // available while preferring a documented subject in common.
+    const disjoint=!row.style&&overlap(original.contentCategories,asset.contentCategories)===0;
+    const blend=match=>placementScore(hasSurvivors?match:.5,similar,fit)*(disjoint ? .75:1);
     const match=(row.score-row.penalty)/20;
     return {...row,score:20*blend(match)+row.penalty,replacement:{similar,fit},
       directionScores:Object.fromEntries(Object.entries(row.directionScores)

@@ -17,7 +17,7 @@ import {styleFor} from './scene-node-properties.js';
 installRangeDrag(document);
 configureJournalFontLoader(family=>import('./journal-web-fonts.js').then(module=>module.loadJournalWebFont(family)));
 import {commitSceneEditSession} from './scene-edit-session.js';
-import {editMaterialGeometry,restoreMaterialBaseline,replaceEditableMaterial,reshapeEditableTape,naturalMaterialSize} from './scene-material-edit.js';
+import {editMaterialGeometry,restoreMaterialBaseline,replaceMaterialWithShape,replaceEditableMaterial,reshapeEditableTape,naturalMaterialSize} from './scene-material-edit.js';
 import {groupEditableScene,ungroupEditableScene,moveEditableScene,removeEditableScene} from './scene-structure-edit.js';
 import {applySceneNodePatch,applySceneWorldPatch,applyScenePagePatch,insertSceneLayer} from './scene-edit-kernel.js';
 import {paperColorFor} from './paper-colors.js';
@@ -3029,10 +3029,13 @@ async function runAppAction(action,id,value){try{
     if(value?.targetID&&(value.targetID!==selectedID||value.pageID!==d.id))break;
     try{
       const trial=attachSceneV2(structuredClone(d));
-      replaceEditableMaterial(trial,selectedID,id,state.assets,{policy:USER_SCENE_POLICY});
+      const change=page=>value?.asShape
+        ?replaceMaterialWithShape(page,selectedID,id,state.assets)
+        :replaceEditableMaterial(page,selectedID,id,state.assets,{policy:USER_SCENE_POLICY});
+      change(trial);
       validateUserSceneEdit(d,trial,state.assets);
-      checkpoint();replaceEditableMaterial(d,selectedID,id,state.assets,{policy:USER_SCENE_POLICY});
-      saveProject();render();toast('素材已更换，位置与层级已保留');
+      checkpoint();change(d);
+      saveProject();render();toast(value?.asShape?'已替换为可编辑图形':'素材已更换，位置与层级已保留');
     }catch(error){toast(error.message||'无法更换素材');}
     break;
   }
