@@ -1,6 +1,6 @@
 import {placementFit,placementScore} from './placement-score.js';
 import {placementShape,renderPlacementShape} from './placement-shapes.js';
-import {describeAsset,describeSlot,briefMatcher} from './placement-brief.js';
+import {letteringStrength,describeAsset,describeSlot,briefMatcher} from './placement-brief.js';
 import {creationMaterial} from './creation-material.js';
 import {attachSceneV2,sceneLayerEntries} from './scene-v2.js';
 import {worldBox} from './scene-spatial.js';
@@ -107,8 +107,7 @@ function candidate(page,asset,vector,match,node){
  const cx=sample.width*((r+l)/2-.5)*(sample.isFlippedHorizontally?-1:1);
  const cy=sample.height*((b+t)/2-.5);
  const density=clamp((visual?.visibleFraction??asset.systemAttributes?.alphaCoverage??1)/(fw*fh),.1,1);
- const lettering=asset.kindDetail==='graphic.writing'||asset.kind==='text'||asset.contentCategories?.[0]==='written'||
-   (asset.role==='information'&&!asset.contentCategories?.length);
+ const lettering=letteringStrength(asset);
  const subjects=(asset.contentCategories||[]).filter(c=>!['objects','abstract','written'].includes(c));
  const dieCut=asset.shape==='die-cut'||(density<.84&&asset.kind!=='paper');
  return {asset,node,sample,vector,match,subjects,labels:describeAsset(asset),roles:roleMass(asset,vector),fw,fh,cx,cy,density,lettering,dieCut,
@@ -120,7 +119,7 @@ function affinity(slot,row,band){
  const strip=kind==='tape'||(['ephemera','graphic','paper','note','ornament'].includes(kind)&&
    Math.max(row.sample.width/row.sample.height,row.sample.height/row.sample.width)>=2);
  let score=roleKind[role].includes(kind) ? .85:.26;
- if(role==='w')score=lettering?1:0;
+ if(role==='w')score=lettering;
  if(role==='t'||band&&['m','b'].includes(role))score=strip?1:0;
  else if(role==='b')score=kind==='paper'||kind==='note'||a.role==='background'?1:kind==='card' ? .65:0;
  else if(role==='m'){
@@ -144,7 +143,7 @@ function option(slot,row,W,H,seed,relevance){
  const role=affinity(slot,row,band);
  if(role<.3)return null;
  const tape=sample.tapeStrip;
- const rotate=(tape||['paper','tape','ornament'].includes(row.asset.kind)||row.lettering&&(slot.role!=='m'||band))&&
+ const rotate=(tape||['paper','tape','ornament'].includes(row.asset.kind)||row.lettering&&(slot.role==='w'||slot.role==='t'||band))&&
    (slot.h>slot.w)!==(sample.height>sample.width);
  // Rotation in the PPT can flip a symmetrical placeholder upside down.
  const tilt=slot.kind?slot.angle:slot.angle-180*Math.round(slot.angle/180);
@@ -175,7 +174,7 @@ function option(slot,row,W,H,seed,relevance){
  const uncertain=slot.role==='m'&&row.vector&&!row.asset.contentCategories?.length&&!row.asset.kindDetail;
  const bonus=seed?((row.hash*seed)%101)/1050-(row.avoid ? .18:0):0;
  const similar=.7*role+.3*relevance.get(slot)(row);
- const match=row.match+bonus-(uncertain ? .07:0);
+ const match=row.match+bonus-(uncertain ? .07:0)+(slot.role==='w'&&row.lettering===1 ? .26:0);
  return {row,slot,b,length,size,match,similar,score:placementScore(match,similar,fit),fit};
 }
 function position(opt,placed,writing,W,H,spread){
@@ -184,7 +183,9 @@ function position(opt,placed,writing,W,H,spread){
  const parent=placed.find(p=>p.slot&&p.slot.role==='m'&&distance(p.slot,slot)<Math.max(p.slot.w,p.slot.h)*.65);
  const ox=parent?clamp(parent.b.x-parent.slot.x,-W*.08,W*.08):0;
  const oy=parent?clamp(parent.b.y-parent.slot.y,-H*.08,H*.08):0;
- for(const [dx,dy] of [[0,0],[-.05,0],[.05,0],[0,-.05],[0,.05],[-.09,0],[.09,0],[0,-.09],[0,.09]]){
+ const shifts=[[0,0],[-.05,0],[.05,0],[0,-.05],[0,.05],[-.09,0],[.09,0],[0,-.09],[0,.09]];
+ if(['m','s'].includes(slot.role)&&placed.some(p=>p.fixed))shifts.push([-.16,0],[.16,0],[0,-.16],[0,.16]);
+ for(const [dx,dy] of shifts){
   const next={...b,x:clamp(b.x+ox+dx*W,b.rx,W-b.rx),y:clamp(b.y+oy+dy*H,b.ry,H-b.ry)};
   let cost=distance(next,b)/Math.min(W,H)*.72;
   if(spread&&Math.abs(next.x-W/2)<next.rx){
@@ -248,7 +249,10 @@ function solve(template,ctx){
  const open=[...remaining].sort((a,b)=>order(a)-order(b)||area(b)-area(a));
  for(const slot of open){
   const options=pool.map(row=>option(slot,row,W,H,seed,relevance)).filter(Boolean)
-   .sort(byScore).slice(0,8);
+   .sort(byScore);
+  // A geometric shortlist alone can exclude every thematically related
+  // piece. Rank in context before the more expensive collision search.
+  const shortlists=new Map();
   const next=[];
   for(const partial of beam){
    next.push(partial);
@@ -263,15 +267,21 @@ function solve(template,ctx){
     const gain=(quality-.38)*weight[slot.role];
     if(gain>0)next.push({...partial,placed:[...partial.placed,shape],score:partial.score+gain,shapes:partial.shapes+1});
    }
-   for(const option of options){
+   if(!shortlists.has(anchor)){
+    const shortlist=anchor?options.map(o=>{
+     const match=o.match+paired(anchor,o.row);
+     return {...o,match,score:placementScore(match,o.similar,o.fit)};
+    }).sort(byScore):options;
+    shortlists.set(anchor,shortlist.slice(0,12));
+   }
+   for(const option of shortlists.get(anchor)){
     const id=option.row.asset.id;
     if(partial.used.has(id))continue;
     const pick=position(option,partial.placed,writing,W,H,page.pageMode==='spread');
-    const extra=anchor?paired(anchor,option.row):0;
     const duplicate=partial.placed.some(p=>p.row&&ctx.duplicate(p.row,option.row));
     const fit=pick.fit*Math.max(0,1-pick.cost);
-    const quality=placementScore(pick.match+extra,pick.similar,fit);
-    const gain=(quality-(duplicate ? .54:0)-(slot.role==='m' ? .19 : .29))*weight[slot.role];
+    const quality=placementScore(pick.match,pick.similar,fit);
+    const gain=(quality-(duplicate ? .54:0)-(['m','s','w'].includes(slot.role) ? .19 : .29))*weight[slot.role];
     if(gain<=0)continue;
     next.push({...partial,placed:[...partial.placed,pick],score:partial.score+gain,used:new Set([...partial.used,id])});
    }
@@ -391,13 +401,14 @@ export function buildPairing({page,assets,vectors=[],records=[],coreIDs=[],exclu
   const a=first.asset,b=other.asset;
   const theme=a.themeTags?.some(t=>b.themeTags?.includes(t));
   const subject=first.subjects.some(c=>other.subjects.includes(c));
+  const samePrimary=subject&&a.contentCategories?.[0]===b.contentCategories?.[0];
   const unrelated=!theme&&!subject&&first.subjects.length&&other.subjects.length;
   const colorFit=(color?.(b,5)??5)/10-.5;
   const visual=similarity(first,other);
   // The first subject guides both content and palette. Near-copies get
   // their own penalty, so a shared theme need not repeat the same motif.
   const score=.55*((match.get(b.id)??other.match)-other.match)+.22*colorFit+
-    (theme ? .105:subject ? .085:unrelated?-.135:0)+(visual?clamp(visual-.63,-.18,.16)*.32:0);
+    (theme||samePrimary ? .18:subject ? .09:unrelated?-.18:0)+(visual?clamp(visual-.63,-.18,.16)*.32:0);
   scores.set(other,score);
   return score;
  }

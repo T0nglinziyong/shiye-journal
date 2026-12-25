@@ -69,7 +69,7 @@ test('replacement retains similar people alongside cross-category options in eve
     person('wide',{physicalWidthMM:60,physicalHeightMM:20})]);
   assert.ok(same.score>differentRole.score&&same.score>wide.score);
   assert.equal(same.replacement.fit,1);
-  assert.equal(same.score,20*(.625*.5+.375));
+  assert.ok(Math.abs(same.score-20)<1e-10);
 });
 test('new coverage respects actual selected instance, rotation, stacking and preexisting overlap',()=>{
   const target=item('brown',{x:100,rotation:90,zIndex:2});
@@ -96,10 +96,11 @@ test('transparent contour can preserve a detail even at identical physical size'
   assert.equal(rankRecommendationCandidates(rows)[0].asset.id,'cutout');
 });
 
-test('the same content at half width and height loses half its score in every replacement direction',()=>{
+test('extreme area mismatch has an extra penalty in every replacement direction',()=>{
  const [same,half]=replacements([item('brown',{x:100})],[person('same'),person('half',{physicalWidthMM:15,physicalHeightMM:20})]);
- assert.equal(half.score,same.score/2);
- for(const [key,value] of Object.entries(same.directionScores))assert.equal(half.directionScores[key],value/2);
+ const factor=.5*.25/.64;
+ assert.equal(half.score,same.score*factor);
+ for(const [key,value] of Object.entries(same.directionScores))assert.equal(half.directionScores[key],value*factor);
  assert.equal(same.style,undefined);
 });
 test('an editable block competes for backing paper without beating an equally suitable real paper',()=>{
@@ -111,4 +112,12 @@ test('an editable block competes for backing paper without beating an equally su
  assert.equal(ranked[0].asset.id,'good');
  assert.equal(ranked[1].style.kind,'rectangle');
  assert.equal(ranked[2].asset.id,'tiny');
+});
+
+test('the principal subject beats an incidental match with the same categories and size',()=>{
+ const rows=replacements([item('brown',{x:100})],[
+  person('incidental',{contentCategories:['objects','people']}),
+  person('portrait',{contentCategories:['people','objects']})]);
+ assert.ok(rows[1].replacement.similar>rows[0].replacement.similar);
+ assert.equal(rankRecommendationCandidates(rows)[0].asset.id,'portrait');
 });

@@ -202,3 +202,14 @@ test('shape replacement rechecks selection, retains position and drops the physi
  assert.equal(shape.sourceBlobId,undefined);
  validateUserSceneEdit(before,page,[asset]);
 });
+
+test('a lettering slot avoids printed codes and incidental letters on an object',()=>{
+ const page=spread(),t={personal:true,aspect:176/125,slots:[[.5,.5,38/176,13/125,0,'w','rect']],writing:[]};
+ const label={...assets[1],role:'information',physicalWidthMM:38,physicalHeightMM:13,contentCategories:['written']};
+ const codes=[{...label,id:'code',title:'条形码标签',tags:['字母']},
+  {...label,id:'tape',title:'蓝色磁带',contentCategories:['objects','written'],tags:['字母A']}];
+ assert.equal(buildPairing({page,assets:codes}).choices([t])[0].entries.length,0);
+ const text={...label,id:'title',title:'手写短句'};
+ const plan=buildPairing({page,assets:[...codes,text]}).choices([t])[0];
+ assert.equal(plan.entries[0].row.asset.id,'title');
+});

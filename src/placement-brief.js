@@ -3,7 +3,7 @@ import {cosineVector,matchedOptions} from './matching-vector-ranker.js';
 // The descriptions interpret layout functions, not a prescribed subject.
 // The same visual attribute index as the matching page runs offline.
 const purposes={
- m:'主视觉，完整的照片、卡片或人物贴纸',
+ m:'主视觉，完整的照片、卡片或贴纸',
  b:'层次柔和的打底纸或便签',
  s:'呼应主体的照片、票据或剪贴纸片',
  w:'有可读文字的标题字或字条',
@@ -40,4 +40,18 @@ export function briefMatcher(text){
   cache.set(row,score);
   return score;
  };
+}
+
+// A printed caption has a different purpose from a product code. Prefer
+// positive evidence of lettering; an information role alone is ambiguous.
+export function letteringStrength(asset){
+ const words=[asset.title,...(asset.tags||[]),...(asset.contentTags||[])].join(' ');
+ if(/条形码|条码|二维码|包装|barcode/i.test(words))return 0;
+ if(asset.kind==='text'||asset.kindDetail==='graphic.writing')return 1;
+ const print=/字母|字样|标语|短句|标题|手写|书法|语录|诗句|文字[剪卡贴]|汉字|lettering|typography/i;
+ // A cassette labelled "A" can have a letter tag without being lettering.
+ if(print.test(asset.title||''))return 1;
+ if(asset.contentCategories?.[0]==='written')return print.test(words)?1:.68;
+ if(!asset.contentCategories?.length&&print.test(words))return .8;
+ return asset.role==='information'&&!asset.contentCategories?.length ? .48:0;
 }
