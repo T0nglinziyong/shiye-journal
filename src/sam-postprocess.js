@@ -78,8 +78,12 @@ export function restoreFineParent(chosen,smart){
 export function postprocessSamCandidates(raw,{mergeSharedCarrier=true,smart=true,backgrounds=[]}={}){
   if(mergeSharedCarrier)
     return mergeSharedCarriers(raw,backgrounds).map(region=>selectSmartContour(region,smart));
+  // Full-sheet partitions are an alternate fine layer, not extra coarse
+  // objects. Manual edits create a new list and invalidate this layer.
+  if(raw.paperPanels?.length>=2)return raw.paperPanels.map(part=>selectSmartContour(part,smart));
   return raw.flatMap(region=>{
-    if(region.deferSplitSources&&splitSources(region).length>=2){
+    // Ambiguous suggestions stay available for an explicit region split.
+    if(region.deferSplitSources&&region.autoFine!==false&&splitSources(region).length>=2){
       const parts=fineRegions(region,smart);
       if(parts.length)return parts;
     }

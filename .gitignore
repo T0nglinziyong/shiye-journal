@@ -22,3 +22,7 @@ credentials.json
 /public/creation-resources.json
 /test-results/
 /.cloudbase-build/
+
+# Native CPU kernel built on the target server
+/compute-server/_fine_edges.so
+/compute-server/solve22.so

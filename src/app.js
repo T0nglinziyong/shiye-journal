@@ -155,6 +155,7 @@ import {applyFreshClassification,classifyCloudAsset,classifyCloudProject} from '
 import {initialMaterialClassification} from './material-classification.js';
 import {resetPaperCorrection} from './paper-ui.js';
 import {rectifyA4Frame,suggestPaperCorners} from './perspective.js';
+import {replaceAutomaticCrop,reviewSuggestedPaper} from './import-paper-guard.js';
 import {selectCapturedPaperCorners,validCameraCorners} from './camera-paper-corners.js';
 import {analysisPixels,decodeRecognitionImage,sourcePixels} from './recognition-raster.js';
 import {isUntouchedLegacyExample} from './legacy-builtins.js';
@@ -4223,7 +4224,8 @@ async function prefetchImportRecord(rec,settings,revision,signal){
     const initial=importPaperDimensions({...settings,bitmap,corners:null});
     const suggested=(rec.corners||['none','custom'].includes(settings.paperSize))?null:
       await suggestPaperCorners(bitmap,initial[0]/initial[1]).catch(()=>null);
-    const preciseCorners=isUseMaterialsMode(settings.mode)?materialMatchPaperCorners(suggested):suggested;
+    const preciseCorners=isUseMaterialsMode(settings.mode)?materialMatchPaperCorners(suggested):
+      reviewSuggestedPaper(bitmap,suggested,settings.mode,rec);
     const detectedCorners=rec.corners||selectCapturedPaperCorners(rec.cameraCorners,preciseCorners);if(!valid())return;
     const corners=detectedCorners||(settings.wholePaper&&settings.paperSize!=='none'&&
       !isUseMaterialsMode(settings.mode)?wholePhotoCorners():null);
@@ -4288,6 +4290,7 @@ async function prefetchImportRecord(rec,settings,revision,signal){
       if(!valid())return;
       setImportPrefetchPhase(rec,'正在整理分割区域…','整理中');
       rec.computeRawCandidates=[...candidates];rec.computeHiddenCandidates=[...candidates];
+      if(candidates.paperPanels&&!isUseMaterialsMode(settings.mode))rec.computeRawCandidates.paperPanels=candidates.paperPanels;
       candidates=postprocessSamCandidates(rec.computeRawCandidates,{
         mergeSharedCarrier:settings.mergeSharedCarrier,smart:settings.fillMaskHoles,
         backgrounds:rec.computeBackgrounds});
@@ -4468,7 +4471,8 @@ async function switchImportRecord(index,skipSave=false){
   const suggested=(rec.corners||rec.autoPaperCorners||['none','custom'].includes(state.paperSize)||
     isUseMaterialsMode(state.importMode)&&rec.prefetchStatus==='ready'&&rec.correctedBitmap)?null:
     await suggestPaperCorners(bitmap,(()=>{const [pw,ph]=paperDimensions();return pw/ph;})()).catch(()=>null);
-  const preciseCorners=isUseMaterialsMode(state.importMode)?materialMatchPaperCorners(suggested):suggested;
+  const preciseCorners=isUseMaterialsMode(state.importMode)?materialMatchPaperCorners(suggested):
+    reviewSuggestedPaper(bitmap,suggested,state.importMode,rec);
   const detectedCorners=rec.corners||rec.autoPaperCorners||selectCapturedPaperCorners(rec.cameraCorners,preciseCorners);if(!isCurrent())return;
   state.paperCorners=detectedCorners||(state.wholePaper&&state.paperSize!=='none'&&
     !isUseMaterialsMode(state.importMode)?wholePhotoCorners():null);
@@ -4560,10 +4564,11 @@ async function previewCorrection(){
 }
 async function applyPaperPreview(){
   const rec=state.importRecords[state.importIndex];if(!state.paperPreviewBitmap)return;
-  if(correctionMatches(rec)&&state.correctedBitmap){state.showCorrectionPreview=false;state.editingPaperCorners=false;state.paperAdjustmentOriginalCorners=null;discardPaperPreview();render();return;}
+  if(correctionMatches(rec)&&state.correctedBitmap){rec.paperCornersConfirmed=true;state.showCorrectionPreview=false;state.editingPaperCorners=false;state.paperAdjustmentOriginalCorners=null;discardPaperPreview();render();return;}
   if(rec.manualEdits&&!confirm('重新校正会舍弃本照片的名称、手动选框和修补结果并重新识别，继续吗？'))return;
   state.correctedBitmap?.close?.();if(state.correctedURL)URL.revokeObjectURL(state.correctedURL);
   const [pw,ph]=paperDimensions();
+  rec.paperCornersConfirmed=true;
   state.correctedBitmap=state.paperPreviewBitmap;state.correctedURL=state.paperPreviewURL;state.paperPreviewBitmap=null;state.paperPreviewURL=null;state.paperPreviewApplied=false;state.showCorrectionPreview=false;state.editingPaperCorners=false;state.paperAdjustmentOriginalCorners=null;rec.correctedBitmap=state.correctedBitmap;rec.correctedURL=state.correctedURL;rec.appliedCorners=JSON.stringify(state.paperCorners);rec.appliedPaperRatio=pw/ph;rec.backgroundDetected=true;rec.manualEdits=false;rec.confirmed=false;
   if(isUseMaterialsMode(state.importMode)){
     rec.matchResult=null;rec.matchSignature=null;rec.matchStatus='matching';
@@ -4793,6 +4798,7 @@ async function previewCrop(){
     record.computeBackgrounds=regions.backgrounds||[];
     record.computeJobId=null;
     record.computeRawCandidates=[...regions];record.computeHiddenCandidates=[...regions];
+    if(regions.paperPanels&&!isUseMaterialsMode(state.importMode))record.computeRawCandidates.paperPanels=regions.paperPanels;
     // The corrected page is already on the compute host. Let index lookup
     // and matching overlap with local material-preview preparation.
     if(isUseMaterialsMode(state.importMode))void startImportJournalMatch(record);
@@ -4836,9 +4842,11 @@ async function recalibrateAndRecognizeImport(){
   if(state.importMode==='snapshot'||state.importProcessing&&!(record?.prefetchStatus==='ready'&&!record?.prefetchPhase))return;
   const bitmap=state.importBitmap;
   if(!record||!bitmap){toast('请先等待照片准备完成');return;}
-  const [width,height]=paperDimensions(),ratio=width>0&&height>0?width/height:bitmap.width/bitmap.height;
-  const corners=state.paperCorners||wholePhotoCorners(),
-    previous={bitmap:state.correctedBitmap,url:state.correctedURL,
+  const reset=replaceAutomaticCrop(state,record);
+  const corners=reset?wholePhotoCorners():state.paperCorners||wholePhotoCorners();
+  const [width,height]=paperDimensions(corners),ratio=width>0&&height>0?width/height:bitmap.width/bitmap.height;
+  const previous={bitmap:state.correctedBitmap,url:state.correctedURL,
+      corners:state.paperCorners,recordCorners:record.corners,autoCorners:record.autoPaperCorners,
       jobId:record.computeJobId,jobBitmap:record.computeJobBitmap,
       raw:record.computeRawCandidates,hidden:record.computeHiddenCandidates,
       background:record.computeBackgrounds,
@@ -4851,6 +4859,10 @@ async function recalibrateAndRecognizeImport(){
     corrected=result.canvas;correctedURL=URL.createObjectURL(result.blob);
     state.correctedBitmap=record.correctedBitmap=corrected;
     state.correctedURL=record.correctedURL=correctedURL;
+    if(reset){
+      state.paperCorners=corners;
+      record.autoPaperCorners=structuredClone(corners);
+    }
     record.appliedCorners=JSON.stringify(corners);record.appliedPaperRatio=ratio;
     record.computeJobId=null;record.computeJobBitmap=null;
     record.computeRawCandidates=null;record.computeHiddenCandidates=null;record.computeBackgrounds=[];
@@ -4867,6 +4879,11 @@ async function recalibrateAndRecognizeImport(){
     record.computeJobId=previous.jobId;record.computeJobBitmap=previous.jobBitmap;
     record.computeRawCandidates=previous.raw;record.computeHiddenCandidates=previous.hidden;
     record.computeBackgrounds=previous.background;
+    if(reset){
+      state.paperCorners=previous.corners;
+      record.corners=previous.recordCorners;
+      record.autoPaperCorners=previous.autoCorners;
+    }
     record.appliedCorners=previous.appliedCorners;record.appliedPaperRatio=previous.appliedPaperRatio;
     toast('重新校正识别失败：'+(error?.message||'请稍后重试'));
   }finally{state.importProcessing='';render();}
@@ -4930,7 +4947,7 @@ async function changeImportRecognitionSetting(key,value){
         // Switch only the active candidates, preserving manual edits and removals.
         const smart=recognitionPostprocessOptions().fillMaskHoles;
         await refreshImportCandidates(state.importCandidateData.map(item=>selectSmartContour(item.region,smart)));
-      }else if(reuse&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&record?.computeRawCandidates?.length){
+      }else if(reuse&&isComputeRecognition(state.importRecognition||state.preferences.recognition)&&(record?.computeRawCandidates?.length||record?.computeRawCandidates?.paperPanels?.length)){
         state.importSamMergeSelection=new Set();
         const regions=postprocessSamCandidates(record.computeRawCandidates,{
           mergeSharedCarrier:state.importMergeSharedCarrier!==false,
@@ -4980,7 +4997,7 @@ function editImportReviewCandidate(recordIndex,candidateIndex,changes){
 }
 
 async function chooseCandidate(index){if(index>=0){state.importCandidateSelection=new Set([index]);render();}else await previewCrop();}
-function paperDimensions(){return importPaperDimensions({paperSize:state.paperSize,paperOrientation:state.paperOrientation,bitmap:state.importBitmap,corners:state.paperCorners,customImportWidth:state.customImportWidth,customImportHeight:state.customImportHeight});}
+function paperDimensions(corners=state.paperCorners){return importPaperDimensions({paperSize:state.paperSize,paperOrientation:state.paperOrientation,bitmap:state.importBitmap,corners,customImportWidth:state.customImportWidth,customImportHeight:state.customImportHeight});}
 function correctionMatches(record){
   return !!record?.appliedCorners&&record.appliedCorners===JSON.stringify(state.paperCorners);
 }

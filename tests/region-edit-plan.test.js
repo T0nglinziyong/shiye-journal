@@ -54,6 +54,30 @@ test('suggested FastSAM splits stay inside one parent until confirmed',()=>{
   assert.match(draft.message,/预览 2 件/);
 });
 
+test('manual-only suggestions keep their parent in fine mode and remain splittable after restoring it',()=>{
+  const parent={...region(0,0,10,12),deferSplitSources:true,autoFine:false,
+    splitSources:[region(0,0,5,12),region(5,0,5,12)],
+    smartContour:{mask:region(0,0,10,12).mask,pixels:120}};
+  const neighbor={...region(10,0,10,12),deferSplitSources:true,
+    splitSources:[region(10,0,5,12),region(15,0,5,12)]};
+  const input=[parent,neighbor],before=structuredClone(input);
+  for(const smart of [true,false]){
+    const fine=postprocessSamCandidates(input,{mergeSharedCarrier:false,smart});
+    assert.equal(fine.length,3);
+    assert.equal(fine[0].autoFine,false);
+    assert.equal(fine[0].pixels,120);
+    const preview=planRegionSplit(fine,0,smart);
+    assert.deepEqual(preview.highlight,[2,3]);
+    assert.deepEqual(preview.regions.slice(0,2),fine.slice(1));
+    assert.deepEqual(preview.regions.slice(2).map(part=>part.pixels),[60,60]);
+    const restored=planRegionMerge(preview.regions,preview.highlight,[],null,smart).regions;
+    assert.equal(restored.at(-1).autoFine,false);
+    assert.equal(planRegionSplit(restored,2,smart).regions.length,4);
+    assert.equal(postprocessSamCandidates(input,{smart}).length,2);
+  }
+  assert.deepEqual(input,before);
+});
+
 test('fine mode and a single split share reversible contours and restore the complete source',()=>{
   const parent=region(0,0,12,12),other=region(14,4,4,4);
   const a=region(0,0,6,12),b=region(6,0,6,12);
@@ -91,4 +115,15 @@ test('a larger optimized parent cannot suppress a small valid fine region',()=>{
   assert.deepEqual(parts.map(p=>p.pixels),[3,64]);
   parent.splitSources[0]=box(0,0,1,2);
   assert.equal(postprocessSamCandidates([parent],{mergeSharedCarrier:false}).length,1);
+});
+
+test('rectified paper panels are fine-only and do not override user edits',()=>{
+  const a=region(0,0,10,20),b=region(10,0,10,20),ink=region(3,3,4,6);
+  for(const raw of [[],[ink]]){
+    raw.paperPanels=[a,b];
+    assert.deepEqual(postprocessSamCandidates(raw),[...raw]);
+    assert.deepEqual(postprocessSamCandidates(raw,{mergeSharedCarrier:false}),[a,b]);
+    assert.deepEqual(postprocessSamCandidates([...raw],{mergeSharedCarrier:false}),[...raw]);
+    assert.deepEqual(postprocessSamCandidates(raw),[...raw]);
+  }
 });

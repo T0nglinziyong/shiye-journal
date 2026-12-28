@@ -38,13 +38,15 @@ def _prompts(image, detector, device):
         return proposals
 
 
-def _pack(mask, alpha, left, top):
+def _pack(mask, alpha, left, top, *, geometry_only=False):
     clean = remove_isolated_noise(mask)
     x, y, w, h = cv2.boundingRect(clean.view(np.uint8))
     if not w or not h:
         return None
     crop = np.s_[y:y+h, x:x+w]
     binary = clean[crop]
+    if geometry_only:
+        return dict(bbox_xyxy=[left+x, top+y, left+x+w, top+y+h], area=int(binary.sum()))
     soft = np.minimum(soft_mask_alpha(binary), alpha[crop])
     soft[~binary] = 0
     return dict(bbox_xyxy=[left+x, top+y, left+x+w, top+y+h], area=int(binary.sum()),
@@ -57,7 +59,7 @@ def _alpha(item):
     return np.frombuffer(raw, dtype=np.uint8).reshape(b-y, r-x)
 
 
-def grouped_children(objects, proposals):
+def grouped_children(objects, proposals, *, geometry_only=False):
     """Assign each mask to at most one parent. Never split nested print details."""
     if not objects or len(proposals) < 2:
         return {}
@@ -104,7 +106,7 @@ def grouped_children(objects, proposals):
         if len(distinct) < 2:
             continue
         # Spend time on edge cleanup and encoding only after deduplication.
-        children = [child for args in distinct if (child := _pack(*args))
+        children = [child for args in distinct if (child := _pack(*args, geometry_only=geometry_only))
                     and child['area'] >= parent_area*.005]
         if len(children) >= 2:
             result[int(i)] = children
@@ -132,11 +134,20 @@ def finish_children(image, parent, children):
             roi[(_alpha(child) ^ delta) >= 128] = False
 
 
-def page_splits(image, objects, detector, device, predictor=None, timing=None, pool=None):
+def page_splits(image, objects, detector, device, predictor=None, timing=None, pool=None, capture=None):
     try:
         if not objects or max(image.shape[:2]) > 1024:
             return {}
-        sources = grouped_children(objects, _prompts(image, detector, device))
+        from orient import apply
+        raw = apply(image,objects,detector,device,_prompts,3)
+        if capture is not None: capture["raw25"] = raw
+        sources = grouped_children(objects, raw)
+        if capture is not None and predictor is not None and sources:
+            try:
+                from fine_engine import features
+                capture["context"] = features(objects, image, predictor, raw)
+            except Exception:
+                traceback.print_exc()
         if sources and predictor is not None:
             start = time.perf_counter()
             try:
@@ -150,14 +161,32 @@ def page_splits(image, objects, detector, device, predictor=None, timing=None, p
     finally:
         if predictor is not None:
             predictor.reset_predictor()
+    if sources and capture is not None and capture.get("context") is not None:
+        # The fine engine only reads original alpha. Large, fully replaced
+        # groups would otherwise run the entire contour pass twice.
+        pending = [i for i, children in sources.items() if len(children) >= 8]
+        if pending:
+            capture["pending"] = pending
+    else:
+        pending = ()
     if sources:
         start = time.perf_counter()
         def finish(i):
             finish_children(image, objects[i], sources[i])
-        list((pool.map if pool else map)(finish, sources))
+        list((pool.map if pool else map)(finish, [i for i in sources if i not in pending]))
         if timing is not None:
             timing["splitContourMs"] = round(1000*(time.perf_counter()-start))
     return sources
+
+
+def complete_pending(image, objects, pending, pool):
+    """Contour metadata, not object identity, indicates a completed replacement."""
+    def complete_group(i):
+        parent = objects[i]
+        children = parent.get("subregions", ())
+        if any("contourBox" not in item for item in children):
+            finish_children(image, parent, children)
+    list(pool.map(complete_group, pending))
 
 
 def _decode_children(predictor, boxes, crops):

@@ -624,6 +624,7 @@ async function runtimeStatus(){
   const temp=statusPath+'.tmp';
   await writeFile(temp,JSON.stringify({pid:process.pid,root:path.resolve(root,'..'),updatedAt:Date.now(),draining,
     readySamLanes:samDaemons.filter(daemon=>daemon.isReady).length,
+    readyFineLanes:samDaemons.filter(daemon=>daemon.isReady&&daemon.fineEnabled).length,
     waitingForGpu:gpuPool.waiting,
     busy:lanes.busy||Boolean(creative?.busy)}),{mode:0o600});
   await rename(temp,statusPath);

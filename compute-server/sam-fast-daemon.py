@@ -71,7 +71,8 @@ def main():
     from mask_alpha import encode_mask_alpha, remove_isolated_noise, pack_whole_mask
     from electronic_materials import segment_electronic
     from smart_contour import finish_page
-    from fast_split import page_splits
+    from fast_split import page_splits, finish_children
+    from paper_panels import sheet_layout, manual_panel, fine_panels, sheet_parent
     contour_pool = ThreadPoolExecutor(max_workers=2)
 
     models = {
@@ -99,6 +100,14 @@ def main():
         whole = WholeDetector(weights, device)
     # Only the whole-page route needs separate FastSAM sources. Manual prompts,
     # matching and the legacy hybrid already have their own processing paths.
+    edge_engine = None
+    weights_dir = os.getenv("SHIYE_FINE_WEIGHTS")
+    if weights_dir and whole and device == "cuda" and os.getenv("SHIYE_FAST_SPLIT", "1") != "0":
+        try:
+            from fine_engine import Engine
+            edge_engine = Engine(weights_dir)
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
     split_pool = (ThreadPoolExecutor(max_workers=1) if whole is not None and
                   os.getenv("SHIYE_FAST_SPLIT", "1") != "0" else None)
     if device == "cuda":
@@ -115,7 +124,8 @@ def main():
                 warm_predictor.set_image(sample)
                 warm_predictor.reset_predictor()
         torch.cuda.synchronize()
-    print(json.dumps({"ready": True, "whole": whole.version if whole else None}), flush=True)
+    print(json.dumps({"ready": True, "whole": whole.version if whole else None,
+                      "fineEnabled": edge_engine is not None}), flush=True)
 
     def execute(job):
         nonlocal fast_hybrid
@@ -151,6 +161,9 @@ def main():
         refine_prompt = job.get("scope") == "material-refine"
         if job.get("scope") not in (None, "material", "material-foreground", "material-detect-all", "material-refine", "match") or (job.get("scope") == "material" and not material_prompt) or (job.get("scope") == "match" and job.get("box") is None) or (job.get("scope") in ("material-foreground", "material-detect-all") and job.get("box") is not None) or (refine_prompt and (job.get("box") is None or not job.get("mask"))):
             raise ValueError("Invalid material segmentation method or box")
+        if source_image.width * source_image.height > (4_000_000 if material_scope else 20_000_000):
+            source_image.close()
+            raise ValueError("SAM image size is out of bounds")
         if material_scope:
             rgba = source_image.convert("RGBA")
             background = Image.new("RGBA", rgba.size, "white")
@@ -161,9 +174,24 @@ def main():
         digital_items = (segment_electronic(image)
             if hybrid and job.get("electronicCutout") is True and not material_scope
             and job.get("box") is None else None)
-        if min(width, height) < (32 if material_scope else 600) or width * height > (4_000_000 if material_scope else 20_000_000):
-            raise ValueError("SAM image size is out of bounds")
         ratio = width / height
+        islands = False
+        # The preview may send an original digital sheet. Only admit a new
+        # aspect ratio on a positive image-based separation, never on a flag alone.
+        if (edge_engine and hybrid and digital_items is None and job.get("scope") is None
+                and job.get("box") is None and job.get("electronicCutout") is True
+                and min(width, height) >= 320 and max(width, height) <= 1024
+                and ("A" not in source_image.getbands() or source_image.getchannel("A").getextrema()[0] >= 128)
+                and (min(width,height)<600 or min(abs(ratio-297/210), abs(ratio-210/297)) > .05)):
+            try:
+                from fine_paper import standalone
+                digital_items = standalone(image)
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
+            islands = digital_items is not None
+        minimum = 32 if material_scope else (320 if edge_engine and digital_items is not None else 600)
+        if min(width, height) < minimum:
+            raise ValueError("SAM image size is out of bounds")
         if not material_scope and job.get("scope") != "match" and digital_items is None and min(abs(ratio - 297 / 210), abs(ratio - 210 / 297)) > .05:
             raise ValueError("Input is not a corrected A4 page")
         if model_size not in cache:
@@ -174,6 +202,10 @@ def main():
             "denoise": False, "localContrast": False})
         use_whole = (whole is not None and hybrid and digital_items is None
                      and job.get("scope") is None and job.get("box") is None)
+        # Bounded CPU/GPU overlap. The future and all its buffers live for one job only.
+        sheet_work = (contour_pool.submit(edge_engine.prepare, image)
+                      if edge_engine and use_whole and job.get("fastSplit", True)
+                      and max(image.shape[:2]) <= 1024 else None)
         model_image = image if digital_items is not None or use_whole else preprocess_image(image, preprocessing)
         context = torch.autocast(device_type="cuda", dtype=torch.bfloat16) if device == "cuda" else torch.no_grad()
         materials = output / "materials"
@@ -227,6 +259,15 @@ def main():
                     mask, soft_logits, score = select_manual_prompt_prediction(
                         predictor.predict, box, image, largest_connected_component,
                         carrier_future=carrier_future)
+                if job.get("scope") is None:
+                    # Only import prompts, never matching or cutout editing.
+                    try:
+                        layout = sheet_layout(image)
+                        adjusted = manual_panel(layout, box, mask)
+                        if adjusted is not mask:
+                            mask, soft_logits = adjusted, None
+                    except Exception:
+                        traceback.print_exc(file=sys.stderr)
                 if material_scope:
                     mask &= np.asarray(rgba)[:, :, 3] >= 128
                     mask, _, _ = largest_connected_component(mask)
@@ -412,9 +453,56 @@ def main():
             # Overlap FastSAM with CPU contour fitting and direction proposals.
             # It reads only the raw masks and boxes, never the changing contour data.
             split = None
+            capture = {} if edge_engine and max(image.shape[:2]) <= 1024 else None
+            page_alpha = None
+            if capture is not None and "A" in source_image.getbands():
+                candidate_alpha = np.asarray(source_image.getchannel("A"))
+                if candidate_alpha.min() < 128:
+                    page_alpha = candidate_alpha
+            if islands:
+                hybrid_timings["edges"] = ["digital"]
+            if digital_items is not None and not islands and capture is not None and job.get("fastSplit", True):
+                try:
+                    panels = edge_engine.panels(image, objects, hybrid_timings, contour_pool, page_alpha)
+                    if panels:
+                        manifest["densePaperPanels" if len(panels) > 100 else "paperPanels"] = panels
+                except Exception:
+                    hybrid_timings["panelFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
             if use_whole and split_pool and objects and job.get("fastSplit", True):
                 split = split_pool.submit(page_splits, image, objects, fast_hybrid.fast, device,
-                                          page_predictor if refine else None, hybrid_timings, contour_pool)
+                                          page_predictor if refine else None, hybrid_timings, contour_pool, capture)
+            sheet_children = None
+            # Rectified, full-frame paper can have visible panel boundaries
+            # even when the detector returned only ink or no whole objects.
+            # Keep the alternate layer independent of the primary candidates.
+            if use_whole and split_pool and job.get("fastSplit", True):
+                try:
+                    panel_start = time.perf_counter()
+                    panels = None
+                    if capture is not None:
+                        try:
+                            prepared = sheet_work.result() if sheet_work is not None else None
+                            panels = edge_engine.panels(image, objects, hybrid_timings, contour_pool,
+                                                        page_alpha, prepared)
+                        except Exception:
+                            hybrid_timings["panelFailed"] = True
+                            traceback.print_exc(file=sys.stderr)
+                    finished = panels is not None
+                    if not finished:
+                        panels = fine_panels(image, objects)
+                    parent = sheet_parent(objects, image.shape)
+                    if panels and parent is not None:
+                        if not finished:
+                            finish_children(image, parent, panels)
+                        sheet_children = panels
+                    elif panels:
+                        if not finished:
+                            finish_page(image, panels, contour_pool, digital=False)
+                        manifest["densePaperPanels" if len(panels) > 100 else "paperPanels"] = panels
+                    hybrid_timings["panelMs"] = round((time.perf_counter()-panel_start)*1000)
+                except Exception:
+                    traceback.print_exc(file=sys.stderr)
             contour_start = time.perf_counter()
             finish_page(image, objects, contour_pool, digital=digital_items is not None)
             hybrid_timings["contourMs"] = round((time.perf_counter()-contour_start)*1000)
@@ -432,6 +520,82 @@ def main():
                     hybrid_timings["fastSplitGroups"] = len(sources)
                     hybrid_timings["fastSplitChildren"] = sum(map(len, sources.values()))
                 hybrid_timings["fastSplitWaitMs"] = round((time.perf_counter()-wait_start)*1000)
+            joint_ranking = capture is not None and page_alpha is None and job.get("fastSplit",True) and use_whole and split_pool and not hybrid_timings.get("fastSplitFailed")
+            if joint_ranking:
+                from apply_rank import apply
+                tick=time.perf_counter()
+                apply(edge_engine,image,manifest,capture.get("context"),sheet_children,contour_pool,hybrid_timings)
+                hybrid_timings['edgeMs']=round((time.perf_counter()-tick)*1000)
+            else:
+                if sheet_children:
+                    # The regular split UI and fine mode share the same layer.
+                    objects[0].update(subregions=sheet_children, deferSplitSources=True)
+                    hybrid_timings.update(fastSplitGroups=1, fastSplitChildren=len(sheet_children))
+                if (use_whole and split_pool and capture is not None and job.get("fastSplit", True)
+                        and not sheet_children and "paperPanels" not in manifest):
+                    tick = time.perf_counter()
+                    try:
+                        patch = edge_engine.refine(
+                            image, objects, capture.get("context"), hybrid_timings, contour_pool)
+                        for i, parts in patch.items():
+                            if parts:
+                                objects[i].update(subregions=parts, deferSplitSources=True)
+                            else:
+                                # Preserve the manual split action for ambiguous cases.
+                                objects[i]["autoFine"] = False
+                        accepted = [p["subregions"] for p in objects
+                                    if p.get("subregions") and p.get("autoFine", True)]
+                        hybrid_timings.update(fastSplitGroups=len(accepted),
+                                              fastSplitChildren=sum(map(len, accepted)))
+                    except Exception:
+                        hybrid_timings["edgeFailed"] = True
+                        traceback.print_exc(file=sys.stderr)
+                    finally:
+                        hybrid_timings["edgeMs"] = round(1000 * (time.perf_counter() - tick))
+            if capture and split is not None and not hybrid_timings.get("fastSplitFailed"):
+                # Finish only surviving groups, including manual-only suggestions.
+                # Each sibling set must be processed in order to allocate free pixels.
+                try:
+                    from fast_split import complete_pending
+                    complete_pending(image, objects, capture.get("pending", ()), contour_pool)
+                except Exception:
+                    hybrid_timings["splitContourFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
+            if joint_ranking and os.environ.get("SHIYE_LOCAL_DENSITY","1") != "0":
+                tick = time.perf_counter()
+                try:
+                    import density
+                    density.improve(image,manifest,fast_hybrid.fast,device,contour_pool,hybrid_timings)
+                except Exception:
+                    hybrid_timings["densityFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
+                finally:
+                    hybrid_timings["densityMs"] = round(1000*(time.perf_counter()-tick))
+            if joint_ranking and os.environ.get("SHIYE_REPEAT_RECOVERY", "1") != "0":
+                tick = time.perf_counter()
+                try:
+                    import repeat25
+                    repeat25.improve(image, manifest, capture.get("raw25", []), fast_hybrid.fast, device, hybrid_timings)
+                except Exception:
+                    hybrid_timings["repeatFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
+                finally:
+                    hybrid_timings["repeatMs"] = round(1000*(time.perf_counter()-tick))
+            if not joint_ranking and capture is not None and page_alpha is None and (use_whole or digital_items is not None) and job.get("fastSplit", True):
+                try:
+                    edge_engine.filter_page(image, manifest, hybrid_timings)
+                except Exception:
+                    hybrid_timings["imprintFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
+            if (use_whole and capture is not None and page_alpha is None
+                    and manifest.get("paperPanels") and job.get("fastSplit", True)):
+                try:
+                    from fine_engine import promote_full_sheet
+                    if promote_full_sheet(image, manifest):
+                        hybrid_timings["fullSheet"] = True
+                except Exception:
+                    hybrid_timings["fullSheetFailed"] = True
+                    traceback.print_exc(file=sys.stderr)
         if use_whole:
             manifest["detector"] = whole.version
         if backgrounds:

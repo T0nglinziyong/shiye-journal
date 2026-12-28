@@ -8,7 +8,7 @@ const script=fileURLToPath(new URL('./sam-fast-daemon.py',import.meta.url));
 
 export class SamDaemonClient{
   constructor(samRoot){this.samRoot=samRoot;this.child=null;this.pending=new Map();this.ready=null;
-    this.isReady=false;this.stopping=false;this.restartTimer=null;this.restartDelay=1000;}
+    this.isReady=false;this.fineEnabled=false;this.stopping=false;this.restartTimer=null;this.restartDelay=1000;}
   start(){
     if(this.child)return this.ready;
     this.stopping=false;
@@ -21,7 +21,12 @@ export class SamDaemonClient{
     const lines=createInterface({input:child.stdout});
     lines.on('line',line=>{
       let message;try{message=JSON.parse(line);}catch{return;}
-      if(message.ready){this.isReady=true;this.restartDelay=1000;resolveReady();return;}
+      if(message.ready){
+        this.fineEnabled=message.fineEnabled===true;
+        if(process.env.SHIYE_FINE_WEIGHTS&&process.env.SHIYE_FAST_SPLIT!=='0'&&!this.fineEnabled)
+          console.warn('细分功能未启用，请检查内核、权重和分割服务配置');
+        this.isReady=true;this.restartDelay=1000;resolveReady();return;
+      }
       const pending=this.pending.get(message.id);
       if(!pending)return;
       if(Array.isArray(message.orientationBoxes)){
@@ -83,6 +88,7 @@ export class ElasticSamDaemonClient{
     this.daemon=null;this.idleTimer=null;this.stopping=null;this.closed=false;
   }
   get isReady(){return this.daemon?.isReady===true;}
+  get fineEnabled(){return this.daemon?.fineEnabled===true;}
   async warm(){
     await this.withDaemon(daemon=>daemon.start());
   }
