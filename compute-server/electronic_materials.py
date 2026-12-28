@@ -71,7 +71,8 @@ def segment_electronic(image):
         if (area<min_area and max(cw,ch)<max_noise_extent) or (
             min(cw,ch)<max_thin_width and area<min_area*12):
             continue
-        clean[labels==index]=1
+        window = np.s_[y:y+ch, x:x+cw]
+        clean[window][labels[window]==index]=1
     clean=cv2.morphologyEx(clean,cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)))
     contours,_=cv2.findContours(clean,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
     items=[]
@@ -89,7 +90,9 @@ def segment_electronic(image):
         # unrelated objects; leave such sheets to the model.
         if coverage<.12:
             continue
-        boolean=mask.astype(bool)
+        if len(items) >= 30:
+            return None
+        boolean=mask.view(bool)
         items.append({'segmentation':boolean,'bbox_xyxy':[x,y,x+cw,y+ch],
             'area':int(np.count_nonzero(boolean)),'source':'electronic-cpu'})
     items.sort(key=lambda item:(item['bbox_xyxy'][1],item['bbox_xyxy'][0]))

@@ -15,6 +15,7 @@ const appURL=channel==='dev'?
   'https://shiye-journal-dev-shiye-pg-test-d1gg723f7fb356ccc.webapps.tcloudbase.com':
   'https://shiyejournal.vip';
 const historyBranch=channel;
+const requireFine=Boolean(process.env.SHIYE_FINE_WEIGHTS)&&process.env.SHIYE_FAST_SPLIT!=='0';
 await mkdir(base,{recursive:true});
 const lock=join(base,'.sync-lock');
 try{await mkdir(lock);}catch(e){if(e.code==='EEXIST')process.exit(0);throw e;}
@@ -42,6 +43,7 @@ try{
   }catch{/* An unverified hotfix must follow the regular App release. */}
  }
  if(activeCommit===commit||compatibleComputeHotfix){
+  if(requireFine&&!(current.readyFineLanes>=1))throw Error('当前细分内核未就绪，请检查计算服务配置');
   console.log(compatibleComputeHotfix?'计算服务热修复与 App 资源一致，保留当前版本':'计算服务器与 App 已是同一版本');
   process.exitCode=0;
  }
@@ -50,6 +52,10 @@ try{
   await run('git',['merge-base','--is-ancestor',commit,`origin/${historyBranch}`]);
   const release=join(base,commit);
   try{await access(release);}catch{await run('git',['worktree','add','--detach',release,commit]);}
+  if(requireFine){
+    const samRoot=process.env.SHIYE_SAM_ROOT||resolve(release,'../sam2.1-local');
+    await run(join(samRoot,'.venv/bin/python'),['compute-server/build_fine.py'],release);
+  }
   await run('npm',['ci'],release);
   await run(process.execPath,['scripts/build-offline-runtime.mjs'],release);
   const local=JSON.parse(await readFile(join(release,'public/creation-resources.json'),'utf8'));
@@ -62,7 +68,7 @@ try{
   const link=join(base,'current'),temp=link+'.next';previous=await readlink(link);await rm(temp,{force:true});await symlink(release,temp);await rename(temp,link);switched=true;
   await run('systemctl',['--user','restart','shiye-compute.service']);
   const healthDeadline=Date.now()+90000;
-  for(;;){await delay(1000);const s=await status();if(s.root===release&&!s.draining&&s.pid!==current.pid&&s.readySamLanes>=1)break;if(Date.now()>healthDeadline)throw Error('新版本常驻分割模型未就绪');}
+  for(;;){await delay(1000);const s=await status();if(s.root===release&&!s.draining&&s.pid!==current.pid&&s.readySamLanes>=1&&(!requireFine||s.readyFineLanes>=1))break;if(Date.now()>healthDeadline)throw Error('新版本常驻分割模型未就绪');}
   drained=false;switched=false;
   await writeFile(join(base,'release.json'),JSON.stringify({channel,commit,resourceVersion:local.version,updatedAt:new Date().toISOString()}));
   console.log(`已同步 ${channel} App 发布版本：${commit}`);

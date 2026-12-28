@@ -170,7 +170,8 @@ test('packed SAM result restores transparent holes without per-object downloads'
   const extraSplitSources=Array.from({length:21},()=>({bbox_xyxy:[0,0,1,1],area:1,
     maskBits:Buffer.from([0x01]).toString('base64')}));
   const manifest=new Blob([JSON.stringify({version:2,width:4,height:2,model:'fastsam-sam2-small',detector:'shiye-whole-b-test',
-    objects:[{bbox_xyxy:[0,0,4,2],area:7,deferSplitSources:true,contourBox:[.5,.5,1,1,2,.93],contourArea:8,
+    densePaperPanels:Array.from({length:192},()=>extraSplitSources[0]),
+    objects:[{bbox_xyxy:[0,0,4,2],area:7,deferSplitSources:true,autoFine:false,contourBox:[.5,.5,1,1,2,.93],contourArea:8,
       contourDelta:Buffer.from(zlibSync(Uint8Array.from([0,0,0,0,255,0,0,0]))).toString('base64'),maskBits:Buffer.from([0xef]).toString('base64'),
       subregions:[{bbox_xyxy:[0,0,2,2],area:4,maskBits:Buffer.from([0x0f]).toString('base64'),
         subregions:[{bbox_xyxy:[0,0,1,1],area:1,maskBits:Buffer.from([0x01]).toString('base64')}]},
@@ -197,6 +198,10 @@ test('packed SAM result restores transparent holes without per-object downloads'
     assert.equal(regions[0].splitSources[0].splitSources[0].pixels,1);
     assert.equal(regions[0].splitSources.length,22);
     assert.equal(regions[0].deferSplitSources,true);
+    assert.equal(regions[0].autoFine,false);
+    assert.equal(regions.paperPanels.length,192);
+    assert.equal(regions.paperPanels[191].pixels,1);
+    assert.equal(regions[0].splitSources[0].autoFine,undefined);
     assert.deepEqual([...regions.backgrounds[0].mask.alpha],Array(8).fill(255));
     assert.equal(regions.backgrounds[0].carrierModel,'sam2-auto');
   }finally{
@@ -392,4 +397,34 @@ test('matching preserves manual coordinates, reuses the original input and only 
     await assert.rejects(api.submitJournalMaterialMatch(png,{...opts,expectedUserID:'changed'}),/账号已切换/);
     assert.equal(uploads.length,2);assert.equal(jobs.length,3);
   }finally{delete globalThis.__computeMock;}
+});
+
+test('very dense fine layer keeps legacy prefix, bounds count and decoded pixels',async()=>{
+ const p={bbox_xyxy:[0,0,1,1],area:1,maskBits:Buffer.from([1]).toString('base64')};
+ const body={version:2,width:100,height:100,model:'fastsam-sam2-small',objects:[p],
+  densePaperPanels:Array(250).fill(p),extendedFinePanels:Array(750).fill(p)};
+ const old={window:globalThis.window,document:globalThis.document};
+ globalThis.window={addEventListener(){},removeEventListener(){}};
+ globalThis.document={addEventListener(){},removeEventListener(){}};
+ globalThis.__computeMock={storage:{from:()=>({download:async()=>({data:new Blob([JSON.stringify(body)])})})},
+  client:{from:()=>({select:()=>({eq:()=>({single:async()=>({data:{id:jobID,status:'completed',
+   result_path:`${userID}/compute/${jobID}/result.json`}})})})})}};
+ try{
+  const {waitForSegmentationJob}=await moduleUnderTest();
+  const result=await waitForSegmentationJob(jobID);
+  assert.equal(result.paperPanels.length,1000);
+  assert.equal(result.length,1);
+  body.extendedFinePanels.push(p);
+  await assert.rejects(waitForSegmentationJob(jobID),/扩展细分/);
+  body.extendedFinePanels=[{...p,subregions:[p]}];
+  await assert.rejects(waitForSegmentationJob(jobID),/扩展细分/);
+  body.extendedFinePanels=[p];
+  body.densePaperPanels.pop();
+  await assert.rejects(waitForSegmentationJob(jobID),/扩展细分/);
+ }finally{
+  delete globalThis.__computeMock;
+  for(const [key,value] of Object.entries(old)){
+   if(value===undefined)delete globalThis[key];else globalThis[key]=value;
+  }
+ }
 });

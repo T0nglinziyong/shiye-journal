@@ -492,6 +492,7 @@ async function decodeSegmentationManifest(manifest,prefix){
       }
     }
     if(object.deferSplitSources===true)region.deferSplitSources=true;
+    if(typeof object.autoFine==='boolean')region.autoFine=object.autoFine;
     if(object.subregions!==undefined){
       if(depth>=8||!Array.isArray(object.subregions)||
         (subregionCount+=object.subregions.length)>1000)
@@ -530,6 +531,29 @@ async function decodeSegmentationManifest(manifest,prefix){
       segmentationFrameWidth:manifest.width,segmentationFrameHeight:manifest.height,
       mask:{width:canvas.width,height:canvas.height,alpha,topologyPreserved:true}};
   });
+  // Older clients enforce a cap of 100 on paperPanels. A separate optional
+  // field lets them keep coarse results for larger sheets during rollout.
+  if(manifest.version===2&&(manifest.paperPanels!==undefined||manifest.densePaperPanels!==undefined)){
+    const dense=manifest.densePaperPanels!==undefined;
+    const panels=dense?manifest.densePaperPanels:manifest.paperPanels;
+    if((dense&&manifest.paperPanels!==undefined)||!Array.isArray(panels)||
+       panels.length<(dense?101:2)||panels.length>(dense?250:100))
+      throw Error('纸张细分结果无效');
+    regions.paperPanels=panels.map(item=>decodePackedTree(item));
+  }
+  // The first 250 cells remain decodable by clients predating the extension.
+  if(manifest.version===2&&manifest.extendedFinePanels!==undefined){
+    const extra=manifest.extendedFinePanels;
+    if(manifest.densePaperPanels?.length!==250||!Array.isArray(extra)||!extra.length||extra.length>750)
+      throw Error('纸张扩展细分结果无效');
+    let remaining=4*manifest.width*manifest.height;
+    for(const item of extra){
+      const [x,y,r,b]=item?.bbox_xyxy||[];
+      if(![x,y,r,b].every(Number.isInteger)||item.subregions!==undefined||
+         (remaining-=(r-x)*(b-y))<0)throw Error('纸张扩展细分区域无效');
+      regions.paperPanels.push(decodePackedTree(item));
+    }
+  }
   if(manifest.version===2&&manifest.backgrounds!==undefined){
     if(!Array.isArray(manifest.backgrounds)||manifest.backgrounds.length>12)throw Error('整件素材数据无效');
     regions.backgrounds=manifest.backgrounds.map(object=>{
